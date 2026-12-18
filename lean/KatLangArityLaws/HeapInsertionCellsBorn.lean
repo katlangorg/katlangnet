@@ -241,11 +241,14 @@ theorem addressContract_rec {rec : EvalRec} (h : addressContract.Rec rec) : Addr
 theorem addressContract_body : addressContract.Body := fun rec hrec c s _ hpre =>
   AddressInvariant.evalStep_sound rec (addressContract_rec hrec) c (AddressInvariant.callPre_mono c) s hpre.1 hpre.2
 
+private def outsideInvKey : AliasBindingCellKey :=
+  { hostMarks := [], componentMarks := [], remainder := "" }
+
 /-- A state outside `Inv`: an alias cell recorded at an address the empty heap does not hold. -/
-def outsideInv : EvalState := { aliasCells := [(⟨[], [], ""⟩, 0)] }
+def outsideInv : EvalState := { aliasCells := [(outsideInvKey, 0)] }
 
 theorem outsideInv_not_inv : ¬ Inv outsideInv := fun h =>
-  absurd (h.aliasCells (⟨[], [], ""⟩, 0) List.mem_cons_self) (by simp [outsideInv])
+  absurd (h.aliasCells (outsideInvKey, 0) List.mem_cons_self) (by simp [outsideInv])
 
 /-- **THE ADDRESS INVARIANT AT EVERY ENTRY** of a run from a request made inside E-5's contract, at every fuel:
     the entry state satisfies `Inv` and the request's arguments are valid in its heap. -/
@@ -1776,6 +1779,33 @@ theorem enter_bnd {a : Algorithm} {ctx : EvalCtx} {env : ValEnv} {s u : EvalStat
     cases hk
     exact Nat.lt_succ_self _
 
+/-- The entry of a binding cell's row returns a context bounded by the activations it leaves: the entry of an
+    exported calculation records none and changes only the need tier and the binding context, which no bound
+    reads. -/
+theorem enterAliasCellRow_bnd {wired : Algorithm} {ctx : EvalCtx} {state s u : EvalState} {c : EvalCtx}
+    (ha : BAlg s.lexicalActivations.size wired) (hc : BCtx s.lexicalActivations.size ctx)
+    (hrun : (enterAliasCellRow wired ctx state).runState s = (.ok c, u)) : BCtx u.lexicalActivations.size c := by
+  unfold enterAliasCellRow at hrun
+  split at hrun
+  · let rowCtx : EvalCtx := { ctx with needEnv := [], bindingContext := s.nextBindingContext }
+    let rowState : EvalState := { s with nextBindingContext := s.nextBindingContext + 1 }
+    have hrow : (ctx.enterExportedCalculation).runState s = (.ok rowCtx, rowState) := rfl
+    have hcrow : BCtx rowState.lexicalActivations.size rowCtx := hc
+    rw [EvalM.bind_runState, hrow] at hrun
+    dsimp only at hrun
+    split at hrun
+    · exact enter_bnd (s := rowState) ha hcrow hrun
+    · unfold enterPropertyOwnerBody at hrun
+      rw [EvalM.bind_runState] at hrun
+      split at hrun
+      · rename_i entered t he
+        cases hrun
+        have hb := enter_bnd (s := rowState) ha (by exact hcrow) he
+        exact hb
+      · cases hrun
+      · cases hrun
+  · exact enter_bnd ha hc hrun
+
 /-- **THE BINDING CELL OF A RUNTIME-TARGET ALIAS** (`aliasBindingCell`): a parameter row is supplied in the using
     context under the alias, a recorded cell is read, and a first use enters the alias's body and suspends the row
     in the entered context. From a using context valid in the heap and an alias, row and context bounded by the
@@ -1802,31 +1832,10 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
     | none =>
       obtain ⟨c, u, he, hneeds, _, hprefix, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
       rw [hrun] at hspec ⊢
-      -- The row entry (owner decision of 2026-12-12) changes only the binding-context counter, and its
-      -- context's need tier is the using context's or empty.
-      obtain ⟨hrn, hra, _, _⟩ := RuntimeAliasLaws.aliasRowState_fields wired s
-      have hrinv : AddressInvariant.Inv (RuntimeAliasLaws.aliasRowState wired s) := by
-        unfold RuntimeAliasLaws.aliasRowState
-        split
-        · exact ⟨hs.inv.collectors, hs.inv.cells, hs.inv.activations, hs.inv.cache, hs.inv.aliasCells⟩
-        · exact hs.inv
-      have hrv : ValidCtx (RuntimeAliasLaws.aliasRowState wired s).needs (RuntimeAliasLaws.aliasRowContext wired ctx s) := by
-        rw [hrn]
-        unfold RuntimeAliasLaws.aliasRowContext
-        split
-        · show ValidNeedEnv s.needs []
-          exact fun _ hm => (by cases hm)
-        · exact hv
-      have henter := AddressInvariant.enterAlgorithmBody_spec
-        (P := fun h => ValidCtx h (RuntimeAliasLaws.aliasRowContext wired ctx s)) (a := wired) (env := [])
-        (fun _ h => ⟨h, AddressInvariant.VEV.nil⟩) (AddressInvariant.hmono_ctx _) _ hrinv hrv
+      have henter := AddressInvariant.enterAliasCellRow_spec (P := fun h => ValidCtx h ctx) (wired := wired)
+        (state := s) (fun _ h => h) (AddressInvariant.hmono_ctx ctx) s hs.inv hv
       rw [he] at henter
-      have hcb : BCtx (RuntimeAliasLaws.aliasRowState wired s).lexicalActivations.size
-          (RuntimeAliasLaws.aliasRowContext wired ctx s) := by
-        rw [hra]
-        unfold RuntimeAliasLaws.aliasRowContext
-        split <;> exact hc
-      have hbc : BCtx u.lexicalActivations.size c := enter_bnd (by rw [hra]; exact ha) hcb he
+      have hbc : BCtx u.lexicalActivations.size c := enterAliasCellRow_bnd ha hc he
       have hle : s.lexicalActivations.size ≤ u.lexicalActivations.size := hprefix.size_le
       have hu : CellsBorn u := fun a cell h =>
         BornSusp.mono hprefix (hs.born a cell (by rw [← hneeds]; exact h))

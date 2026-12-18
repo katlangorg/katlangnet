@@ -390,16 +390,17 @@ theorem aliasBindingCellKey_separates_components (a b : Algorithm) (ctx ctx' : E
     aliasBindingCellKey a ctx s ≠ aliasBindingCellKey b ctx' s' :=
   fun eq => h (congrArg AliasBindingCellKey.componentMarks eq)
 
-/-- SAME-OBJECT REUSE of binding cells: equal host marks, component marks, declaration, scope shape
+/-- SAME-OBJECT REUSE of binding cells: equal host marks, component marks, declaration, kind, scope shape
     and binding-context component are one cell key. -/
 theorem aliasBindingCellKey_eq_of_components (a b : Algorithm) (ctx ctx' : EvalCtx) (s s' : EvalState)
     (hm : hostMarks 0 (ScopeCtx.hostChainOf a.parent) = hostMarks 0 (ScopeCtx.hostChainOf b.parent))
     (hc : hostMarks 0 (ScopeCtx.componentChainOf a.parent) = hostMarks 0 (ScopeCtx.componentChainOf b.parent))
     (hd : a.declarationId = b.declarationId)
+    (hk : a.isForwardingCarrier = b.isForwardingCarrier)
     (hs : aliasBindingCellScopeOwnerKey a = aliasBindingCellScopeOwnerKey b)
     (hb : aliasCellBindingContext a ctx s = aliasCellBindingContext b ctx' s') :
     aliasBindingCellKey a ctx s = aliasBindingCellKey b ctx' s' := by
-  unfold aliasBindingCellKey aliasBindingCellScopeKey; rw [hm, hc, hd, hs, hb]
+  unfold aliasBindingCellKey aliasBindingCellScopeKey; rw [hm, hc, hd, hk, hs, hb]
 
 /-! ## 5. Owned reconstruction -/
 

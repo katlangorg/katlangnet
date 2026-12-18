@@ -258,11 +258,15 @@ theorem valueViewCell_spec {P : EvalState → Prop} {a : Algorithm} {ctx : EvalC
   split
   · rw [EvalM.bind_runState, get_run]
     dsimp only
-    cases hl : lookupAliasCell (aliasBindingCellKey _ ctx s) s.aliasCells with
+    cases hk : recordedCarrier? _ s.aliasCells with
     | none => exact ⟨vs, Grows.refl _, fun x hx => by cases hx; exact AddressInvariant.OptAddr.nil⟩
-    | some address =>
-      have ha : address < s.needs.size := AddressInvariant.GotV.aliasCell ⟨vs.inv, Nat.le_refl _⟩ hl
-      exact ⟨vs, Grows.refl _, fun x hx => by cases hx; exact AddressInvariant.OptAddr.mk ha⟩
+    | some carrier =>
+      simp only [Option.bind_some]
+      cases hl : lookupAliasCell (aliasBindingCellKey _ ctx s) s.aliasCells with
+      | none => exact ⟨vs, Grows.refl _, fun x hx => by cases hx; exact AddressInvariant.OptAddr.nil⟩
+      | some address =>
+        have ha : address < s.needs.size := AddressInvariant.GotV.aliasCell ⟨vs.inv, Nat.le_refl _⟩ hl
+        exact ⟨vs, Grows.refl _, fun x hx => by cases hx; exact AddressInvariant.OptAddr.mk ha⟩
   · exact ⟨vs, Grows.refl _, fun x hx => by cases hx; exact AddressInvariant.OptAddr.nil⟩
 
 attribute [bp_spec] valueViewCell_spec

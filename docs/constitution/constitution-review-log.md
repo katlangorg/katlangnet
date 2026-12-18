@@ -3344,6 +3344,63 @@ The [arity algebra](../../lean/CoreArityAlgebra.lean) binds values to names. The
 
 Earlier entries of this log, the lineages and the dated notes of the Q-66 row call binding results open on their dates and are unchanged.
 
+## The cell of an inline carrier that no call owns — implemented 2026-12-17
+
+Over `main` @ `9cb1eb2f`. The owner [decided](decision-lineages.md#fwd-04--the-place-decides-who-owns-an-inline-carriers-cell-owner-decision-of-2026-12-17-option-a) that the run owns the binding cell of an inline carrier where no actual call owns the place it is written in (option (a)). Lean and C# changed together.
+
+[FWD-04](constitution.md#law-fwd-04) gains the rule in its *Lifetime* clause, qualifications for the row of a run-owned cell, a loaded module's root and a host's property-less transparent reference and one example. [PROP-08](constitution.md#law-prop-08) names the row of such a cell beside the exported calculations, and the cache-scope qualification of [RES-08](constitution.md#law-res-08) refers to the rule. FWD-02, FWD-03, PROP-04 to PROP-07, PROP-09 and MOD-06 to MOD-09 were reviewed and needed no edit. Every law title, identifier, anchor and marker is unchanged, so the [index](constitution-summary.md) needed none either.
+
+Every program below starts with `Capture(meta c) = c` / `Only(*xs) = tick() * 100` / `Mk(n) = if(tick() > 0, Capture(Only(n)), 0)`. The earlier outcomes are those of both evaluators at `9cb1eb2f`.
+
+| Program | Until this change | Now | Canonical case |
+| --- | --- | --- | --- |
+| `Both(f) = f(), f` / `Both({ Mk(5).Algorithm }), tick()` | `S[S[200, 200], 4]` | `S[S[200, 200], 3]` | `cache-inline-carrier-call-then-read-shares-one-receiver` |
+| `Both(f) = f, f()` / `Both({ Mk(5).Algorithm }), tick()` | `S[S[200, 400], 5]` | `S[S[200, 300], 4]` | `cache-inline-carrier-read-then-call-shares-one-receiver` |
+| `Call(g) = g()` / `Two(f) = f(), Call(f)` / `Two({ Mk(5).Algorithm }), tick()` | `S[S[200, 400], 5]` | `S[S[200, 300], 4]` | `cache-inline-carrier-called-from-two-contexts-shares-one-receiver` |
+| `Both(f) = f(), f` / `Use = Both({ Mk(5).Algorithm })` / `Use, tick()` | `S[S[200, 200], 4]` | `S[S[200, 200], 3]` | `cache-inline-carrier-in-a-property-that-is-read-shares-one-receiver` |
+| `Both(f) = f(), f` / `Both({ Helper = 0 ⏎ Mk(5).Algorithm }), tick()` | `S[S[200, 200], 4]` | `S[S[200, 200], 3]` | `cache-inline-carrier-with-a-helper-shares-one-receiver` |
+| `Both(f) = f(), f` / `Both({ Mk(5).Algorithm }), Both({ Mk(5).Algorithm }), tick()` | `S[S[200, 200], S[500, 200], 7]` | `S[S[200, 200], S[400, 200], 5]` | `cache-inline-carrier-each-occurrence-has-its-own-receiver` |
+| `Both(f) = f(), f` / `Use(k) = Both({ Mk(k).Algorithm })` / `Use(5), tick()` | `S[S[200, 200], 3]` | `S[S[200, 200], 3]` | `cache-inline-carrier-in-a-parameterized-body-belongs-to-the-call` |
+| `Both(f) = f(), f` / `Use = Both({ Mk(5).Algorithm })` / `Use(), tick()` | `S[S[200, 200], 3]` | `S[S[200, 200], 3]` | `cache-inline-carrier-in-a-called-property-belongs-to-the-call` |
+
+Each result is the one the bare link `Mk(5).Algorithm` gives in the same place, and for a single occurrence also the one of the named carrier `B = { Mk(5).Algorithm }`.
+
+**Other outcomes of the rule.** Each program has an inline carrier that no call owns.
+
+- **A carrier that reads itself.** A receiver that re-enters its own carrier's demand is a `DemandCycle`, as it already was through the named carrier. Until this change the second use had another cell and could finish.
+- **A member of the carrier.** The carrier's row and a later `f.Helper` share one entry of `Helper` in either order, also where the reader's owner is a bare-read algorithm with only a collector. There `Helper` ran twice until this change.
+- **A loaded module's root read by the carrier's row.** The row has a binding context of its own, and a module's root still has one cell per reader's context. With `M = load('…')` over a module whose one row is `Mk(5).Algorithm` and `Mk3(v) = if(v > 0, Capture(Only(v)), 0)`, the rows `M(), { Mk3(M()).Algorithm }, tick()` gave `S[200, 400, 5]` and give `S[200, 500, 6]`, as they do with the named carrier.
+- **A carrier in a module's rows.** A call of the property that holds the module (`Quote(x) = load('…')`) does not own the module's own levels, so the run owns a carrier written there, as it owns a named one's cell.
+
+**Implementation.**
+
+- **Lean.** `aliasCellIsExported` in [KatLang.lean](../../lean/KatLang.lean) answers for an inline carrier by its place, with `propertyOwnerInvocation`. `aliasBindingCellKey` reads its answer, and `enterAliasCellRow` is the one entry of a cell's row.
+- **C#.** `AliasCellIsExported` and `EnterAliasCellRow` in [Evaluator.Aliases.cs](../../dotnet/src/KatLang/Evaluator.Aliases.cs) state the same two rules, and `ZeroArgPropertyCacheKey.ForAliasBindingCell` takes the first one's answer. The synchronous and asynchronous routes supply the cell through one method, so no call route, value read or publication route has a rule of its own.
+
+**Evidence.**
+
+- **C#.** [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) runs each program beside its bare and its named form on six routes, on the ordinary and the planned invocation route, and so do five programs that read the target's entry after the calls through the carrier. It also checks:
+  - all 24 orders of a call, a read, and a call and a read from another algorithm;
+  - that the row of a cell the run owns takes nothing from its first reader, and that the row of a call's cell still starts in its first reader's context;
+  - a receiver that fails, whose failure every later use gets without another run;
+  - the cells a run keeps, and a loaded module's root.
+
+  Six changed copies of the rule were built outside the checkout, and at least one of these tests failed for each. [RuntimeCallableAliasMechanismTests](../../dotnet/tests/KatLang.Tests/RuntimeCallableAliasMechanismTests.cs) checks the key and racing readers.
+- **Lean.** [RuntimeAlias.lean](../../lean/KatLangArityLaws/RuntimeAlias.lean) proves that all uses of a carrier that no call owns have one key and one cell, that a call's carrier is keyed without its reader, and that the row of an exported cell does not depend on the need cells or the binding context of its first reader. [RuntimeAliasGuards.lean](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) § INLINE CARRIERS counts the receivers and the cells of whole programs.
+- **Limits.** The laws are about the key, the cell and the entry of its row. That a whole program runs a receiver once is executed, not proved, and nothing is proved about C# code. The [ledger](../design/formal-correspondence-ledger.md) rows E-20, E-22, E-23 and E-36 hold the statements.
+
+**Scope check, 2026-12-18, over `06033623`.** The review found that checking property absence and the module mark alone included a host's transparent reference. The lifetime decision now checks the structural kind too. The ordinary value view uses the original kind for one cell lookup. [RuntimeAlias.lean](../../lean/KatLangArityLaws/RuntimeAlias.lean) proves the lookup and the zero-supply demand assuming records for the declaration agree on kind. [AliasKeyGuards.lean](../../lean/KatLangArityLaws/AliasKeyGuards.lean), [RuntimeAliasGuards.lean](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) and [InlineCarrierCellLifetimeTests](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) check the distinction, including direct calls of a value-only target.
+
+**Found and unchanged.** Everything below was there at `9cb1eb2f`. The first three are differences between the engines.
+
+- With `T = tick()`, `C(meta c) = if(tick() > 0, c, 0)` and `B(f) = f(), f`, replace the braced argument of `B({ C(T()).Algorithm })` with a fresh host-built transparent reference over the same target. The result remains `(3, 3)` in Lean and `(2, 3)` in C#. With `B(f) = f, f()` it remains `(2, 4)` in Lean and `(2, 3)` in C#. The original braced argument gives `(2, 2)` and `(2, 3)` respectively in both engines under the new rule.
+
+- A loaded module's root can have different cells in the two engines when one algorithm both calls and reads it. With the module above and `Both(f) = f(), f`, the rows `Both(M), tick()` give `S[S[300, 300], 4]` in Lean and `S[S[200, 400], 5]` in C#. With `Both(f) = f, f()` both give `S[S[200, 400], 5]`.
+- A bare read of an algorithm with only a collector can share a member's entry in C# that Lean evaluates again. `Coll(*xs) = { V(f) = f, f.H ⏎ V({ public H = count(xs) + tick() ⏎ H + 0 }) }` / `Coll, tick()` gives `S[S[1, 2], 3]` in Lean and `S[S[1, 1], 2]` in C#. No alias takes part.
+- Where an actual call owns the carrier, its row starts in the context of its first reader, so the order of the uses can decide how often a member of the carrier is evaluated. With `Mk(n) = if(n > 0, Capture(Only(n)), 0)` and `Use(k) = { Both(f) = f, f.Helper ⏎ Both({ public Helper = k * 0 + tick() ⏎ Mk(Helper).Algorithm }) }`, the rows `Use(5), tick()` give `S[S[200, 1], 3]`. With `Both(f) = f(), f.Helper` they give `S[S[200, 3], 4]`. Both engines agree, and the named carrier gives the same.
+
+No numbered question or inventory total changed. Earlier entries describe the former key on their dates and are unchanged.
+
 ## Stronger formal links — Q-66 resolved by owner decision of 2026-12-17, recorded 2026-12-18
 
 The owner accepted Option B for [Q-66](open-questions.md#q-66) within the limits of the [six-item review](#binding-results--q-66-item-1-proved-2026-12-17). Universal evaluator equivalence and formal verification of C# remain outside the decision. The results agree with [FORMAL-07](constitution.md#law-formal-07), ledger rows E-9, E-11, E-17, E-41 and E-42, and the Lean declarations, including their premises and counterexamples.

@@ -4965,8 +4965,9 @@ public static partial class Evaluator
     /// THE ENTRY OF AN EXPORTED CALCULATION (owner decision 2026-12-12, option B with B1 (ii)): the context and
     /// the value environment every calculation of an <see cref="PropertyExposure.Exported"/> binding runs in —
     /// the read's miss and re-entrant calculation (<see cref="GetOrEvaluateZeroArgPropertyResultCore"/>), the
-    /// qualifying zero-supply invocation (CACHE-PUB-1), their async twins, and the row of an exported runtime
-    /// alias's binding cell. It INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a
+    /// qualifying zero-supply invocation (CACHE-PUB-1), their async twins, and the row of a runtime alias's
+    /// exported binding cell (<see cref="AliasCellIsExported"/>: an exported alias's, or an inline carrier's that
+    /// no actual call owns). It INHERITS NOTHING FROM ITS READER: the reader's context whose need tier is a
     /// freshly minted EMPTY tier (<see cref="MintNeedBindingContext"/> over no binding, no inherited tier and no
     /// name — a binding boundary that binds nothing, whose tier IS a fresh binding-context identity,
     /// <see cref="BindingContextIdentity"/>), and an empty value environment under that same identity

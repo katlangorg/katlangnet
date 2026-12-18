@@ -14,14 +14,14 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1005
+- specification surface cases: 1013
 - excluded parse-level cases (Lean has no surface parser): 188
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 793
+- Lean-guarded cases: 801
 - probe observations (checked by surface runners): 1882
 - cache-publication pilot (KL-06): 13 cases guard their published zero-argument cache entries
   (10 with entries, 3 with an empty cache; 2 of them fail);
-  the other 780 programs have no cache observation, which is not an empty cache;
+  the other 788 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3508,6 +3508,46 @@ def case_cache_inline_carrier_of_computed_reference_evaluates_it_once : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Twice0" (alg ["f"] [] [] [(.call (.param "f") []), (.call (.param "f") [])])] [(.call (.resolve "Twice0") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), .resolve "Only", (.call (.resolve "tick") [])])
 #guard obs case_cache_inline_carrier_of_computed_reference_evaluates_it_once == "ok raw=S[S[200, 300], 200, 4] n=3"
 
+-- cache-inline-carrier-call-then-read-shares-one-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Both({ Mk(5).Algorithm }), tick()
+def case_cache_inline_carrier_call_then_read_shares_one_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_call_then_read_shares_one_receiver == "ok raw=S[S[200, 200], 3] n=2"
+
+-- cache-inline-carrier-read-then-call-shares-one-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f, f() \n Both({ Mk(5).Algorithm }), tick()
+def case_cache_inline_carrier_read_then_call_shares_one_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [.param "f", (.call (.param "f") [])])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_read_then_call_shares_one_receiver == "ok raw=S[S[200, 300], 4] n=2"
+
+-- cache-inline-carrier-called-from-two-contexts-shares-one-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Call(g) = g() \n Two(f) = f(), Call(f) \n Two({ Mk(5).Algorithm }), tick()
+def case_cache_inline_carrier_called_from_two_contexts_shares_one_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Call" (alg ["g"] [] [] [(.call (.param "g") [])]), privateProp "Two" (alg ["f"] [] [] [(.call (.param "f") []), (.call (.resolve "Call") [.param "f"])])] [(.call (.resolve "Two") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_called_from_two_contexts_shares_one_receiver == "ok raw=S[S[200, 300], 4] n=2"
+
+-- cache-inline-carrier-in-a-property-that-is-read-shares-one-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Use = Both({ Mk(5).Algorithm }) \n Use, tick()
+def case_cache_inline_carrier_in_a_property_that_is_read_shares_one_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Use" (alg [] [] [] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))])]), privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"])] [.resolve "Use", (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_in_a_property_that_is_read_shares_one_receiver == "ok raw=S[S[200, 200], 3] n=2"
+
+-- cache-inline-carrier-with-a-helper-shares-one-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Both({ \n   Helper = 0 \n   Mk(5).Algorithm \n }), tick()
+def case_cache_inline_carrier_with_a_helper_shares_one_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [privateProp "Helper" (alg [] [] [] [.num 0])] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_with_a_helper_shares_one_receiver == "ok raw=S[S[200, 200], 3] n=2"
+
+-- cache-inline-carrier-each-occurrence-has-its-own-receiver [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Both({ Mk(5).Algorithm }), Both({ Mk(5).Algorithm }), tick()
+def case_cache_inline_carrier_each_occurrence_has_its_own_receiver : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_each_occurrence_has_its_own_receiver == "ok raw=S[S[200, 200], S[400, 200], 5] n=3"
+
+-- cache-inline-carrier-in-a-parameterized-body-belongs-to-the-call [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Use(k) = Both({ Mk(k).Algorithm }) \n Use(5), tick()
+def case_cache_inline_carrier_in_a_parameterized_body_belongs_to_the_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"]), privateProp "Use" (alg ["k"] [] [] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.param "k"]) "Algorithm" none)) none false))])])] [(.call (.resolve "Use") [.num 5]), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_in_a_parameterized_body_belongs_to_the_call == "ok raw=S[S[200, 200], 3] n=2"
+
+-- cache-inline-carrier-in-a-called-property-belongs-to-the-call [access-boundaries]: Capture(meta c) = c \n Only(*xs) = tick() * 100 \n Mk(n) = if(tick() > 0, Capture(Only(n)), 0) \n Both(f) = f(), f \n Use = Both({ Mk(5).Algorithm }) \n Use(), tick()
+def case_cache_inline_carrier_in_a_called_property_belongs_to_the_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Use" (alg [] [] [] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [] ((.dotCall (.call (.resolve "Mk") [.num 5]) "Algorithm" none)) none false))])]), privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), .param "f"])] [(.call (.resolve "Use") []), (.call (.resolve "tick") [])])
+#guard obs case_cache_inline_carrier_in_a_called_property_belongs_to_the_call == "ok raw=S[S[200, 200], 3] n=2"
+
 -- hunt-need-spread-formed-before-ordinary-cells [variadic-calls]: F(*xs) = xs \n F(tick(), (tick(), tick())*)
 def case_hunt_need_spread_formed_before_ordinary_cells : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "F") [(.call (.resolve "tick") []), (.sequenceSpread (.capture [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]))])])
@@ -4319,7 +4359,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 793 canonical Lean-guarded specification cases.
+-- 801 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4963,6 +5003,14 @@ def specCaseIds : List String := [
   "cache-inline-carrier-of-parameter-establishes-supplied-target",
   "cache-inline-carrier-of-captured-callee-establishes-its-entry",
   "cache-inline-carrier-of-computed-reference-evaluates-it-once",
+  "cache-inline-carrier-call-then-read-shares-one-receiver",
+  "cache-inline-carrier-read-then-call-shares-one-receiver",
+  "cache-inline-carrier-called-from-two-contexts-shares-one-receiver",
+  "cache-inline-carrier-in-a-property-that-is-read-shares-one-receiver",
+  "cache-inline-carrier-with-a-helper-shares-one-receiver",
+  "cache-inline-carrier-each-occurrence-has-its-own-receiver",
+  "cache-inline-carrier-in-a-parameterized-body-belongs-to-the-call",
+  "cache-inline-carrier-in-a-called-property-belongs-to-the-call",
   "hunt-need-spread-formed-before-ordinary-cells",
   "hunt-need-collector-selection-demands-one-cell-once",
   "hunt-need-repeated-name-value-contribution-anchors",
@@ -5121,7 +5169,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 793
+#guard specCaseIds.length == 801
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

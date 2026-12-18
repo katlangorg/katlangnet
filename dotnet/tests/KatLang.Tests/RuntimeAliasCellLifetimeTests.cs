@@ -20,6 +20,9 @@ namespace KatLang.Tests;
 ///   their declaring activation's identity and share the cell, every explicit call mints a fresh
 ///   identity and gets a fresh cell (CACHE-OWNER-D1).</item>
 ///   <item>A parameter row stays the parameter's own cell.</item>
+///   <item>An INLINE CARRIER is no property, so the place it is written in decides: the owning call's cell, or the
+///   run's where no actual call owns the place (owner decision 2026-12-17;
+///   <see cref="InlineCarrierCellLifetimeTests"/>).</item>
 /// </list>
 /// Formerly the cell was keyed by the nearest ACTIVATION of the declaring chain, so a property-style
 /// read (which mints an activation that only inherits the binding identity) established a second cell
@@ -371,11 +374,13 @@ public sealed class RuntimeAliasCellLifetimeTests(ITestOutputHelper output)
         Assert.Equal(3, budget.AliasBindingCells.AddedCount);
     }
 
-    [Fact]
-    public void APropertylessAlias_KeepsItsExistingStructuralWiringIdentity()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APropertylessAlias_KeepsItsExistingStructuralWiringIdentity(bool reference)
     {
         var ctx = Evaluator.EvalCtx.Empty;
-        var alias = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "Algorithm"));
+        var alias = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "Algorithm")) { IsReference = reference };
         var firstOwner = new Algorithm.User(null, [], [], [], OutputBundle.Empty);
         var secondOwner = new Algorithm.User(null, [], [], [], OutputBundle.Empty);
         Assert.NotSame(firstOwner.Declaration, secondOwner.Declaration);
@@ -470,11 +475,13 @@ public sealed class RuntimeAliasCellLifetimeTests(ITestOutputHelper output)
     /// The cell of a dead binding identity is collected while the run's store is alive, and the cell of
     /// a live identity is kept: a partition is held weakly by the identity OBJECT.
     /// </summary>
-    [Fact]
-    public void TheCellOfADeadBindingIdentity_IsCollected_WhileALiveIdentityKeepsItsCell()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheCellOfADeadBindingIdentity_IsCollected_WhileALiveIdentityKeepsItsCell(bool reference)
     {
         var ctx = Evaluator.EvalCtx.Empty;
-        var alias = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "Algorithm"));
+        var alias = new Algorithm.Alias(null, [], [], new Expr.DotCall(new Expr.Resolve("R"), "Algorithm")) { IsReference = reference };
         var kept = Activated(ctx);
         var keptCell = Evaluator.AliasBindingCell(alias with { Parent = kept }, ctx);
         var (deadCell, deadIdentity) = EstablishUnderAFreshIdentity(alias, ctx);
@@ -571,10 +578,11 @@ public sealed class RuntimeAliasCellLifetimeTests(ITestOutputHelper output)
         return new WeakReference(previous);
     }
 
+    // A level an actual call activated: it owns the cell of an inline carrier written in it.
     private static ScopeCtx Activated(Evaluator.EvalCtx ctx)
         => new(null, [], [], ["p"])
         {
-            Activation = ParameterActivation.Capture(["p"], ctx, new List<(string Name, Result Value)>()),
+            Activation = ParameterActivation.Capture(["p"], ctx, new List<(string Name, Result Value)>(), invoked: true),
         };
 
     // A separate frame, so neither the fresh identity nor its cell stays reachable from the asserting method's locals.

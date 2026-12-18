@@ -268,8 +268,8 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     /// property-style key: the SAME declaring-owner identity a property read uses
     /// (<see cref="PropertyDeclaringOwner.CacheIdentityOfLevel"/>: an evaluator owner's declaration and
     /// structural scope, every ownerless host level by reference, HOST-ALIAS-R14 / HOST-NESTED-1),
-    /// the alias's DECLARATION in the binding slot (an inline alias
-    /// has no property and keeps its existing structural wiring identity; a declaration is never a
+    /// the alias's DECLARATION in the binding slot (an inline carrier
+    /// has no property and keeps its structural wiring identity; a declaration is never a
     /// property binding (<see cref="PropertyBindingIdentity"/>), so a cell key equals no
     /// property key) and the SAME environment component (<see cref="EnvironmentIdentity"/>):
     /// <list type="bullet">
@@ -279,14 +279,20 @@ internal readonly record struct ZeroArgPropertyCacheKey(
     ///   where no call owns the chain (from outside the owner, at the root);</item>
     ///   <item>a local-only alias has one cell per declaring BINDING identity: property-style reads
     ///   inherit their declaring activation's identity and share the cell, every explicit call mints
-    ///   a fresh identity and gets a fresh cell (CACHE-OWNER-D1).</item>
+    ///   a fresh identity and gets a fresh cell (CACHE-OWNER-D1);</item>
+    ///   <item>an INLINE CARRIER has no exposure, so its place decides (owner decision 2026-12-17):
+    ///   one run-scoped cell per written occurrence where no actual call owns that place, and one
+    ///   cell per owning call where one does;</item>
+    ///   <item>a property-less transparent reference or a loaded module's root is keyed as a local-only alias.</item>
     /// </list>
+    /// <paramref name="exported"/> is that decision (<c>Evaluator.AliasCellIsExported</c>).
     /// Never an activation: several activations share one binding identity.
     /// </summary>
     internal static ZeroArgPropertyCacheKey ForAliasBindingCell(
         DeclarationIdentity declaration,
         ScopeCtx? declaringScope,
         Property? binding,
+        bool exported,
         object accessIdentity,
         object runIdentity)
         => new(
@@ -294,7 +300,7 @@ internal readonly record struct ZeroArgPropertyCacheKey(
                 ? PropertyDeclaringOwner.CacheIdentityOfLevel(scope)
                 : StructuralOwnerIdentity.FromScope(declaringScope),
             declaration,
-            EnvironmentIdentity(binding is { Exposure: PropertyExposure.Exported }, declaringScope, accessIdentity),
+            EnvironmentIdentity(exported, declaringScope, accessIdentity),
             runIdentity);
 }
 

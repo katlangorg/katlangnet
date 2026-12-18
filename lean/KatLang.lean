@@ -1416,7 +1416,7 @@ inductive PropertyIdentity where
   | runtime : Nat -> PropertyIdentity
   | module : Nat -> PropertyIdentity
   | host : Nat -> PropertyIdentity
-  deriving Repr, BEq
+  deriving Repr, BEq, DecidableEq
 
 /-- The host-scope token an identity slot carries, if it is one (`PropertyIdentity.host`). -/
 def PropertyIdentity.hostToken? : Option PropertyIdentity -> Option Nat
@@ -2631,15 +2631,18 @@ structure ParameterActivation where
 /-- The key of a runtime-target alias's BINDING CELL (`EvalState.aliasCells`, built by
     `aliasBindingCellKey`): the ordered HOST MARKS of the alias's declaring chain (`hostMarks` over
     `ScopeCtx.hostChainOf`), its ordered owned COMPONENT MARKS (over `ScopeCtx.componentChainOf`), and
-    the rest of the key as OPAQUE printed text (`remainder`): the printed declaration, `@`, the printed
-    declaring owner, `@` and the printed binding-context component. Two keys name one cell exactly when
-    the three fields are equal (ledger E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
+    the alias's declaration and kind. The declaring owner and binding context are OPAQUE printed
+    text (`remainder`). The declaration fixes its kind at admission, so a value view can read that
+    fact from the record (`valueViewCell?`). Two keys name one cell exactly when all fields are equal (ledger E-36). C#: `ZeroArgPropertyCacheKey.ForAliasBindingCell`. -/
 structure AliasBindingCellKey where
   /-- The host marks of the declaring chain, innermost first: C#'s by-reference identity of every
       ownerless host level on the chain (HOST-LEAN-O6). -/
   hostMarks : List (Nat × Nat)
   /-- The owned component marks of the declaring chain, innermost first. -/
   componentMarks : List (Nat × Nat)
+  /-- The declaration and its written kind survive the conversion to an ordinary value view. -/
+  declaration : Option PropertyIdentity := none
+  carrier : Bool := false
   /-- The rest of the key, printed by `reprStr` and compared as opaque text. -/
   remainder : String
   deriving DecidableEq, Repr
@@ -2668,7 +2671,8 @@ structure EvalState where
   nextRuntimeDeclaration : Nat := 0
   /-- META-S3-2: the BINDING CELL of each runtime-target alias under its property-lifetime key
       (`aliasBindingCellKey`: per owning invocation when its own property is exported, per
-      declaring binding context when it is local-only), established on first use by `aliasBindingCell` and never
+      declaring binding context when it is local-only, and for an inline carrier per owning call or,
+      where no call owns its place, per run), established on first use by `aliasBindingCell` and never
       changed. Read by `lookupAliasCell`: the first record under a key wins. -/
   aliasCells : List (AliasBindingCellKey × Nat) := []
   /-- The run's `tick()` counter: the number of `tick` executions so far — zero when the run
@@ -2903,8 +2907,9 @@ namespace EvalCtx
       lexical activations are the reader's: a captured parameter is read through its lexical owner's
       activation, and a member through the one accessibility check. Its callers are the exported
       branch of `EvalBody.evalZeroArgPropertyAccessCounted` (a property-style read's calculation, a
-      re-entrant calculation and a qualifying zero-supply invocation) and the row of an exported
-      runtime alias's binding cell (`aliasBindingCellRecorded`). C#: `Evaluator.EnterExportedCalculation`. -/
+      re-entrant calculation and a qualifying zero-supply invocation) and the row of a binding cell
+      that is keyed as an exported one (`aliasCellIsExported`, `enterAliasCellRow`).
+      C#: `Evaluator.EnterExportedCalculation`. -/
   def enterExportedCalculation (ctx : EvalCtx) : EvalM EvalCtx :=
     bindParameters [] { ctx with needEnv := [] }
 end EvalCtx
@@ -8071,23 +8076,36 @@ def aliasOwnProperty? (wired : Algorithm) : Option PropDef :=
       props.find? (fun p => p.alg.declarationId == some declaration)
   | _, _ => none
 
-/-- Whether the alias's binding cell is keyed like an EXPORTED property's entry — by the owning
-    invocation of its declaring chain, the run where there is none: its own property is `exported` (the front end's
-    classification of its row, an INPUT here exactly as it is for the property cache). An alias
-    with no property of its own (`aliasOwnProperty?`) is treated as local-only: its cell is keyed
-    by its declaring binding context. -/
-def aliasCellIsExported (wired : Algorithm) : Bool :=
+/-- Only the structural kind of alias is a forwarding carrier (FWD-03). -/
+def Algorithm.isForwardingCarrier : Algorithm → Bool
+  | .alias _ _ _ _ _ reference => !reference
+  | _ => false
+
+/-- Whether the alias's binding cell is an EXPORTED one: keyed by the owning invocation of its
+    declaring chain, the run where there is none, and its row started as an exported calculation.
+    * An alias that is a property of its declaring scope is judged by its own property's exposure
+      (the front end's classification of its row, an INPUT here exactly as it is for the property
+      cache).
+    * An INLINE CARRIER is a structural forwarding carrier with no property and no module mark.
+      The place it is written in decides
+      (owner decision 2026-12-17): its cell is an exported one exactly where NO ACTUAL CALL owns
+      that place. The run then owns one cell per written occurrence. Where an actual call owns the
+      place, the cell is that call's, keyed by its declaring binding context.
+    * A property-less transparent reference supplied by a host and a loaded module's root
+      keep their declaring binding context, including the reader's context on an unactivated chain.
+    C#: `Evaluator.AliasCellIsExported`. -/
+def aliasCellIsExported (wired : Algorithm) (state : EvalState) : Bool :=
   match aliasOwnProperty? wired with
   | some property => property.exposure.isExported
-  | none => false
+  | none => !wired.isModuleRoot && wired.isForwardingCarrier && (propertyOwnerInvocation wired.parent state).isNone
 
 /-- The BINDING-CONTEXT component of an alias's binding-cell key: exactly the component a
     property-style read of the alias's own property would carry (`propertyKeyBindingContext`, the
-    function `zeroArgPropertyCacheKey` uses) — none for an exported alias, otherwise the binding
-    context of the nearest activated level of its declaring chain (`propertyOwnerBindingContext`),
-    or the access context on an unactivated chain. -/
+    function `zeroArgPropertyCacheKey` uses) — the owning invocation, if any, for an exported cell
+    (`aliasCellIsExported`), otherwise the binding context of the nearest activated level of its
+    declaring chain (`propertyOwnerBindingContext`), or the access context on an unactivated chain. -/
 def aliasCellBindingContext (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : Option Nat :=
-  propertyKeyBindingContext (aliasCellIsExported wired) (propertyOwnerBindingContext wired.parent state) ctx
+  propertyKeyBindingContext (aliasCellIsExported wired state) (propertyOwnerBindingContext wired.parent state) ctx
     (propertyOwnerInvocation wired.parent state)
 
 /-- A property alias uses the property cache's declaring-owner component. A property-less literal
@@ -8098,7 +8116,7 @@ def aliasBindingCellScopeOwnerKey (wired : Algorithm) : Option String :=
     if (aliasOwnProperty? wired).isSome then propertyKeyOwner scope else reprStr (cacheScopeShape scope)
 
 /-- The STRUCTURAL part of `aliasBindingCellKey`: the host and component marks of the declaring
-    chain (as in `aliasCellKey`), and as its remainder the alias's printed declaration and its declaring
+    chain (as in `aliasCellKey`), the declaration and its kind, and as its remainder the declaring
     owner's printed property key (`cacheScopeShape`, which carries no identity slot and no activation).
     It reads no activation: `ScopeCtx.hostChain`, `ScopeCtx.componentChain` and `propertyKeyOwner` all
     ignore them. The owner's declaration remains part of a PROPERTY alias's key even when two owners
@@ -8106,7 +8124,9 @@ def aliasBindingCellScopeOwnerKey (wired : Algorithm) : Option String :=
 def aliasBindingCellScopeKey (wired : Algorithm) : AliasBindingCellKey :=
   { hostMarks := hostMarks 0 (ScopeCtx.hostChainOf wired.parent)
     componentMarks := hostMarks 0 (ScopeCtx.componentChainOf wired.parent)
-    remainder := reprStr wired.declarationId ++ "@" ++ reprStr (aliasBindingCellScopeOwnerKey wired) }
+    declaration := wired.declarationId
+    carrier := wired.isForwardingCarrier
+    remainder := reprStr (aliasBindingCellScopeOwnerKey wired) }
 
 /-- The cell key of the structural scope `scope` under the binding-context component `context`: the
     printed component closes the remainder after `@`. -/
@@ -8126,7 +8146,13 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
       BINDING CONTEXT (`propertyOwnerBindingContext`, the context a local-only property key
       carries): property-style reads inherit their declaring activation's context
       (`enterPropertyOwnerBody`) and share the cell, an explicit call binds a fresh context and
-      gets a fresh cell (CACHE-OWNER-D1; `aliasBindingCellKey_agree`).
+      gets a fresh cell (CACHE-OWNER-D1; `aliasBindingCellKey_agree`);
+    * an INLINE CARRIER has one cell per written occurrence and actual call that owns its place,
+      and one per RUN where no actual call owns it, whoever reads it and in whatever order (owner
+      decision 2026-12-17; `aliasBindingCellKey_inline_run_scoped`,
+      `aliasBindingCellKey_inline_call_owned`);
+    * a property-less transparent reference or a module root has one cell per declaring binding
+      context, as a local-only alias.
     The key has NO activation INDEX, so neither an activation a property-style read mints nor
     one an unrelated local-only sibling forces can split or merge cells. The structural part is
     `aliasBindingCellScopeKey` (host and component marks included: HOST-ALIAS-R14, HOST-NESTED-1,
@@ -8136,13 +8162,29 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
-/-- The RECORDED binding cell of a non-parameter row (`aliasBindingCell`): the recorded address, or
-    the row supplied in the alias's entered body context and recorded under `aliasBindingCellKey`,
-    read in the state the use starts from (before the alias's own body entry). The row of an alias
-    whose own property is exported is an exported calculation: it is supplied in
+/-- The context a binding cell's row is supplied in, the alias entered as its head; `state` is the
+    state the use starts from, which decides the key too. The row of an exported cell
+    (`aliasCellIsExported`) is an exported calculation: it starts in
     `EvalCtx.enterExportedCalculation` (no inherited need cell, a fresh binding context; owner
-    decision 2026-12-12, option B with B1 (ii)); a local-only alias's row is supplied in the using
-    context. The key decides reuse: no reader is judged. (Until 2026-12-13 the row's context was
+    decision 2026-12-12, option B with B1 (ii)), so nothing of it depends on which use came first;
+    every other row starts in the using context. An inline carrier that the run owns is entered as a
+    property-style read enters an exported property's body (`EvalBody.evalPropertyDemandCounted`,
+    CACHE-OWNER-D1): an activation recorded for its own declarations keeps the binding context of its
+    declaring chain, so the row and a later member read share one entry, whichever comes first (owner
+    decision 2026-12-17). C#: `Evaluator.EnterAliasCellRow`. -/
+def enterAliasCellRow (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : EvalM EvalCtx := do
+  if aliasCellIsExported wired state then
+    let rowCtx ← ctx.enterExportedCalculation
+    match aliasOwnProperty? wired with
+    | some _ => enterAlgorithmBody wired rowCtx []
+    | none =>
+      enterPropertyOwnerBody wired rowCtx [] ((propertyOwnerBindingContext wired.parent state).getD rowCtx.bindingContext)
+  else enterAlgorithmBody wired ctx []
+
+/-- The RECORDED binding cell of a non-parameter row (`aliasBindingCell`): the recorded address, or
+    the row supplied in its entered context (`enterAliasCellRow`) and recorded under
+    `aliasBindingCellKey`, read in the state the use starts from (before the alias's own body entry).
+    The key decides reuse: no reader is judged. (Until 2026-12-13 the row's context was
     also marked with the new cell and the cell's input record opened, inert bookkeeping of the
     deleted reuse judgment, ledger R-1.) -/
 def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
@@ -8151,8 +8193,7 @@ def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx)
   match lookupAliasCell key state.aliasCells with
   | some address => pure address
   | none =>
-    let rowCtx ← if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx
-    let declaringCtx ← enterAlgorithmBody wired rowCtx []
+    let declaringCtx ← enterAliasCellRow wired ctx state
     let address ← supplyNeed target declaringCtx []
     modify fun s => { s with aliasCells := (key, address) :: s.aliasCells }
     pure address
@@ -8164,7 +8205,8 @@ def aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx)
     allocated, `aliasBindingCell_parameter_transport`); every other row has the LIFETIME OF ITS
     PROPERTY's cache entry (ALIAS-CELL-LIFETIME, `aliasBindingCellKey`): established once per
     declaration, structural declaring scope and owning invocation when the alias's own property is
-    exported, once per declaring binding context when it is local-only, and recorded in
+    exported, once per declaring binding context when it is local-only, for an inline carrier once
+    per owning call or, where no call owns its place, once per run, and recorded in
     `EvalState.aliasCells`, so every later use under that key reads the record
     (`aliasBindingCell_canonical`, `aliasBindingCell_shared`). Establishing it evaluates
     nothing: it may enter the alias's body scope, allocate one suspended cell and record its address
@@ -8179,18 +8221,27 @@ def aliasBindingCell (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM
   | .param _ => supplyNeed target (ctx.push wired) []
   | _ => aliasBindingCellRecorded wired target ctx
 
+/-- The kind of a declaration with a recorded cell. Admission requires all occurrences of one
+    declaration to agree on this bit (FWD-03). This reads no binding context or cell address. -/
+def recordedCarrier? (id : Option PropertyIdentity) : List (AliasBindingCellKey × Nat) → Option Bool
+  | [] => none
+  | (key, _) :: rest => if key.declaration = id then some key.carrier else recordedCarrier? id rest
+
 /-- THE VALUE VIEW'S CELL (L-RUN, M4★, superseding D4's first-observation claim): the recorded binding
     cell of the runtime-target alias whose value view `a` is (`Algorithm.aliasPropertyView` keeps the
-    alias's declaration and scope, so `aliasBindingCellKey` finds it in the invoking context `ctx`),
+    alias's declaration and scope). The ordinary body carries no alias flag. Read the declaration's
+    kind from its binding records (THE ONE DECLARATION RULE), then ask for exactly one key in `ctx`,
     read AFTER the ordinary binder's cardinality gate — a zero-supply invocation of a value-only
     reference returns that cell's VALUE every time, so the supplied computation never reruns. A
     parameter row records no cell: its view reads the parameter, whose own cell it is. Reads only.
     C#: `Evaluator.ValueViewCell`. -/
 def valueViewCell? (a : Algorithm) (ctx : EvalCtx) : EvalM (Option Nat) := do
   match a with
-  | .mk _ [] _ _ [_] _ =>
+  | .mk p [] op pr [row] id =>
       let state ← get
-      pure (lookupAliasCell (aliasBindingCellKey a ctx state) state.aliasCells)
+      pure ((recordedCarrier? id state.aliasCells).bind fun carrier =>
+        let wired := Algorithm.alias p op pr row id (!carrier)
+        lookupAliasCell (aliasBindingCellKey wired ctx state) state.aliasCells)
   | _ => pure none
 
 /-- The outcome of ONE runtime step of an alias chase (META-S3-2, M4★): `terminal` — the binding cell

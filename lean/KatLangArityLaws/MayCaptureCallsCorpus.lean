@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5198
-- guarded: 4956 (847 may capture calls, 4109 cannot)
+- corpus programs: 5206
+- guarded: 4964 (855 may capture calls, 4109 cannot)
 - excluded: 242
-  language-spec: 1005 programs, 793 guarded (149 may capture calls), 172 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 1013 programs, 801 guarded (157 may capture calls), 172 with a local-only member, 188 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -691,6 +691,14 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_of_parameter_establishes_supplied_target == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_of_captured_callee_establishes_its_entry == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_of_computed_reference_evaluates_it_once == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_call_then_read_shares_one_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_read_then_call_shares_one_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_called_from_two_contexts_shares_one_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_in_a_property_that_is_read_shares_one_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_with_a_helper_shares_one_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_each_occurrence_has_its_own_receiver == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_in_a_parameterized_body_belongs_to_the_call == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_cache_inline_carrier_in_a_called_property_belongs_to_the_call == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_spread_formed_before_ordinary_cells == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_collector_selection_demands_one_cell_once == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_hunt_need_repeated_name_value_contribution_anchors == false
@@ -1488,6 +1496,14 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_cache_inline_carrier_of_parameter_establishes_supplied_target,
   LanguageSpecCases.case_cache_inline_carrier_of_captured_callee_establishes_its_entry,
   LanguageSpecCases.case_cache_inline_carrier_of_computed_reference_evaluates_it_once,
+  LanguageSpecCases.case_cache_inline_carrier_call_then_read_shares_one_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_read_then_call_shares_one_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_called_from_two_contexts_shares_one_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_in_a_property_that_is_read_shares_one_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_with_a_helper_shares_one_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_each_occurrence_has_its_own_receiver,
+  LanguageSpecCases.case_cache_inline_carrier_in_a_parameterized_body_belongs_to_the_call,
+  LanguageSpecCases.case_cache_inline_carrier_in_a_called_property_belongs_to_the_call,
   LanguageSpecCases.case_hunt_need_spread_formed_before_ordinary_cells,
   LanguageSpecCases.case_hunt_need_collector_selection_demands_one_cell_once,
   LanguageSpecCases.case_hunt_need_repeated_name_value_contribution_anchors,
@@ -1646,8 +1662,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 793
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 149
+#guard languageSpecPrograms.length == 801
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 157
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def languageSpecProgramsWithLocalOnlyMember : Nat := 172
@@ -10053,5 +10069,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4956 gate guards over 5198 corpus programs.
+-- 4964 gate guards over 5206 corpus programs.
 end KatLang.MayCaptureCallsCorpus

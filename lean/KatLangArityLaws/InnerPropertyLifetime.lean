@@ -415,16 +415,32 @@ theorem other_invocation_reads_another_key (owner : Algorithm)
 
 /-! ## 4. Alias cells -/
 
-/-- An EXPORTED alias's binding cell is keyed by the owning invocation of its declaring chain: one
-    cell per call of its owner, and one run-scoped cell where no call owns the chain. -/
+/-- A chain that an actual call owns has an activated level, so its declaring binding context is the
+    chain's own: a key that names it never falls back to the reader's context. -/
+theorem owner_context_of_invocation : ∀ (chain : Option ScopeCtx) (s : EvalState) {n : Nat},
+    propertyOwnerInvocation chain s = some n → (propertyOwnerBindingContext chain s).isSome = true
+  | none, _, _, h => by cases h
+  | some (.mk parent ps op pr out br act id), s, n, h => by
+      rw [ownerInvocation_level] at h
+      simp only [propertyOwnerBindingContext]
+      cases hf : act.bind (fun id => s.lexicalActivations[id]?) with
+      | some found => rfl
+      | none =>
+        rw [hf] at h
+        exact owner_context_of_invocation parent s h
+
+/-- An EXPORTED binding cell (`aliasCellIsExported`: an exported alias's, or an inline carrier's whose
+    place no call owns) is keyed by the owning invocation of its declaring chain: one cell per call of
+    its owner, and one run-scoped cell where no call owns the chain. -/
 theorem aliasCell_exported_follows_the_owning_invocation (wired : Algorithm) (ctx : EvalCtx) (s : EvalState)
-    (h : aliasCellIsExported wired = true) :
+    (h : aliasCellIsExported wired s = true) :
     aliasCellBindingContext wired ctx s = propertyOwnerInvocation wired.parent s := by
   simp only [aliasCellBindingContext, propertyKeyBindingContext, h, ite_true]
 
-/-- A local-only alias's binding cell is keyed as before, by its declaring binding context. -/
+/-- Every other binding cell — a local-only alias's, an inline carrier's whose place an actual call
+    owns, a property-less transparent reference's or a module root's — uses its declaring binding context. -/
 theorem aliasCell_local_only_unchanged (wired : Algorithm) (ctx : EvalCtx) (s : EvalState)
-    (h : aliasCellIsExported wired = false) :
+    (h : aliasCellIsExported wired s = false) :
     aliasCellBindingContext wired ctx s =
       some ((propertyOwnerBindingContext wired.parent s).getD ctx.bindingContext) := by
   simp only [aliasCellBindingContext, propertyKeyBindingContext, h, Bool.false_eq_true, ite_false]

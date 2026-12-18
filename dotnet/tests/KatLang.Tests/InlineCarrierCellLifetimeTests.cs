@@ -1,0 +1,534 @@
+using KatLang.Evaluation;
+using KatLang.Evaluation.Caching;
+using Xunit.Abstractions;
+
+namespace KatLang.Tests;
+
+/// <summary>
+/// THE BINDING CELL OF AN INLINE CARRIER (owner decision 2026-12-17, option (a)): a forwarding carrier written
+/// inline over a runtime row, such as <c>{ Mk(5).Algorithm }</c>, is no property of its declaring scope, so it has
+/// no exposure and the PLACE it is written in decides its cell's lifetime (<c>Evaluator.AliasCellIsExported</c>,
+/// Lean <c>aliasCellIsExported</c>).
+/// <list type="bullet">
+///   <item>Where no actual call owns that place, the RUN owns one cell per written occurrence, as FWD-04 gives an
+///   exported alias. Every use shares every receiver demand, whoever reads it and whichever use comes first, and the
+///   row starts with nothing inherited from its first reader (PROP-08).</item>
+///   <item>Where an actual call owns the place, the cell is that call's, as before the decision.</item>
+///   <item>A loaded module's root is no property either and no inline carrier: its cell is keyed as before
+///   (<see cref="ALoadedModulesRoot_KeepsACellPerReadersContext"/>).</item>
+/// </list>
+/// Before the decision the cell of a carrier that no call owns was keyed by the READER's binding context, so a
+/// call through the carrier and a read of it ran the computed receiver once each.
+/// <para>The source table runs on the six established routes (<see cref="SixRouteAgreement"/>: engine sync and async,
+/// suspending async twin, generic, optimized, forced twin), on the ordinary and the planned invocation route
+/// (<see cref="InvocationPlanTestSeam"/>). The host-built trees run synchronously and on the forced async twin. Lean: <c>KatLangArityLaws/RuntimeAlias.lean</c>
+/// (<c>aliasBindingCellKey_inline_run_scoped</c>, <c>aliasBindingCellKey_inline_call_owned</c>,
+/// <c>exported_row_ignores_reader_tiers</c>), <c>RuntimeAliasGuards.lean</c> § INLINE CARRIERS and the
+/// <c>cache-inline-carrier-*</c> specification cases.</para>
+/// </summary>
+public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
+{
+    // One evaluation of the receiver Mk(n) costs one tick and one call of its callee Only another, so the
+    // last tick() of a program counts every execution of both.
+    private const string Counted =
+        "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\n";
+
+    // The receiver takes no tick of its own, so the ticks count the calls of Only and the evaluations of a member.
+    private const string QuietReceiver =
+        "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\n";
+
+    // trace(n) logs each evaluation of the receiver and nothing else; the callee's value is the constant 7.
+    private const string Traced =
+        "Capture(meta c) = c\nSeven(*xs) = 7\nMk(n) = if(trace(n) > 0, Capture(Seven(n)), 0)\n";
+
+    private const string CallRead = "Both(f) = f(), f\n";
+    private const string ReadCall = "Both(f) = f, f()\n";
+    private const string TwoContexts = "Call(g) = g()\nTwo(f) = f(), Call(f)\n";
+
+    // A receiver whose callee Z owns a cache entry, so a call through the carrier can establish it (PROP-06).
+    private const string Publishing = "Z = tick() * 100\nMz(n) = if(tick() > 0, Capture(Z()), 0)\nCall(g) = g()\n";
+
+    /// <summary>
+    /// One program over <see cref="Counted"/>: the inline carrier, the bare link written in the same place, the named
+    /// carrier where one declaration can stand for the written occurrences, the one required result and, where the
+    /// decision changed it, the former result.
+    /// </summary>
+    public sealed record Row(string Id, string Inline, string Bare, string? Named, string Expected, string? Was = null)
+    {
+        public override string ToString() => Id;
+    }
+
+    private static readonly Row[] Table =
+    [
+        // ── No actual call owns the place: the six programs of the decision ──
+        new("call, read",
+            CallRead + "Both({ Mk(5).Algorithm }), tick()",
+            CallRead + "Both(Mk(5).Algorithm), tick()",
+            "B = { Mk(5).Algorithm }\n" + CallRead + "Both(B), tick()",
+            "S[S[200, 200], 3]", Was: "S[S[200, 200], 4]"),
+        new("read, call",
+            ReadCall + "Both({ Mk(5).Algorithm }), tick()",
+            ReadCall + "Both(Mk(5).Algorithm), tick()",
+            "B = { Mk(5).Algorithm }\n" + ReadCall + "Both(B), tick()",
+            "S[S[200, 300], 4]", Was: "S[S[200, 400], 5]"),
+        new("calls from two contexts",
+            TwoContexts + "Two({ Mk(5).Algorithm }), tick()",
+            TwoContexts + "Two(Mk(5).Algorithm), tick()",
+            "B = { Mk(5).Algorithm }\n" + TwoContexts + "Two(B), tick()",
+            "S[S[200, 300], 4]", Was: "S[S[200, 400], 5]"),
+        new("in a property's row, read",
+            CallRead + "Use = Both({ Mk(5).Algorithm })\nUse, tick()",
+            CallRead + "Use = Both(Mk(5).Algorithm)\nUse, tick()",
+            "B = { Mk(5).Algorithm }\n" + CallRead + "Use = Both(B)\nUse, tick()",
+            "S[S[200, 200], 3]", Was: "S[S[200, 200], 4]"),
+        new("with a helper",
+            CallRead + "Both({ Helper = 0\nMk(5).Algorithm }), tick()",
+            CallRead + "Both(Mk(5).Algorithm), tick()",
+            "B = { Helper = 0\nMk(5).Algorithm }\n" + CallRead + "Both(B), tick()",
+            "S[S[200, 200], 3]", Was: "S[S[200, 200], 4]"),
+        // Two written occurrences are two carriers, each with its own cell.
+        new("two written occurrences",
+            CallRead + "Both({ Mk(5).Algorithm }), Both({ Mk(5).Algorithm }), tick()",
+            CallRead + "Both(Mk(5).Algorithm), Both(Mk(5).Algorithm), tick()",
+            null,
+            "S[S[200, 200], S[400, 200], 5]", Was: "S[S[200, 200], S[500, 200], 7]"),
+
+        // ── An actual call owns the place: unchanged ──
+        new("in a parameterized body",
+            CallRead + "Use(k) = Both({ Mk(k).Algorithm })\nUse(5), tick()",
+            CallRead + "Use(k) = Both(Mk(k).Algorithm)\nUse(5), tick()",
+            CallRead + "Use(k) = { B = { Mk(k).Algorithm }\nBoth(B) }\nUse(5), tick()",
+            "S[S[200, 200], 3]"),
+        new("in a property's row, called",
+            CallRead + "Use = Both({ Mk(5).Algorithm })\nUse(), tick()",
+            CallRead + "Use = Both(Mk(5).Algorithm)\nUse(), tick()",
+            CallRead + "Use = { B = { Mk(5).Algorithm }\nBoth(B) }\nUse(), tick()",
+            "S[S[200, 200], 3]"),
+        // Each owning call has its own cell: two receivers.
+        new("in a parameterized body, called twice",
+            CallRead + "Use(k) = Both({ Mk(k).Algorithm })\nUse(5), Use(5), tick()",
+            CallRead + "Use(k) = Both(Mk(k).Algorithm)\nUse(5), Use(5), tick()",
+            CallRead + "Use(k) = { B = { Mk(k).Algorithm }\nBoth(B) }\nUse(5), Use(5), tick()",
+            "S[S[200, 200], S[400, 200], 5]"),
+
+        // ── Publication: a call through a run-owned carrier establishes Z's empty entry, or leaves the one it finds.
+        // The lookup of the target's binding and the call read one cell, whichever algorithm makes the call. ──
+        Publication("publication, call, read", CallRead, "Both(X), Z, tick()", "S[S[200, 200], 200, 3]", "S[S[200, 200], 200, 4]"),
+        Publication("publication, read, call", ReadCall, "Both(X), Z, tick()", "S[S[200, 300], 200, 4]", "S[S[200, 400], 200, 5]"),
+        Publication("publication, call in another algorithm, read",
+            "Both(f) = Call(f), f\n", "Both(X), Z, tick()", "S[S[200, 200], 200, 3]", "S[S[200, 200], 200, 4]"),
+        Publication("publication, read, call in another algorithm",
+            "Both(f) = f, Call(f)\n", "Both(X), Z, tick()", "S[S[200, 300], 200, 4]", "S[S[200, 400], 200, 5]"),
+        Publication("publication, entry already established",
+            CallRead, "Z, Both(X), Z, tick()", "S[100, S[300, 100], 100, 4]", "S[100, S[300, 100], 100, 5]"),
+    ];
+
+    private static Row Publication(string id, string both, string rows, string expected, string was)
+        => new(id,
+            Publishing + both + rows.Replace("X", "{ Mz(5).Algorithm }", StringComparison.Ordinal),
+            Publishing + both + rows.Replace("X", "Mz(5).Algorithm", StringComparison.Ordinal),
+            Publishing + both + "B = { Mz(5).Algorithm }\n" + rows.Replace("X", "B", StringComparison.Ordinal),
+            expected, was);
+
+    public static TheoryData<Row> Rows => new(Table);
+
+    [Theory]
+    [MemberData(nameof(Rows))]
+    public async Task AnInlineCarrier_GivesTheBareLinksAndTheNamedCarriersOutcome_OnEveryRoute(Row row)
+    {
+        output.WriteLine($"{row.Id}: {row.Expected}{(row.Was is null ? "" : $" (was {row.Was})")}");
+        string?[] forms = [row.Inline, row.Bare, row.Named];
+        foreach (var source in forms.OfType<string>())
+        {
+            var outcome = await OnEveryRouteAsync(Counted + source);
+            Assert.Equal("ok", outcome.Kind);
+            Assert.Equal(row.Expected, outcome.Value);
+        }
+    }
+
+    // ── Who reads first decides nothing ────────────────────────────────────────────────
+
+    public static TheoryData<string> UseOrders
+    {
+        get
+        {
+            var orders = new TheoryData<string>();
+            string[] uses = ["f()", "f", "Call(f)", "Read(f)"];
+            foreach (var a in uses)
+                foreach (var b in uses.Except([a]))
+                    foreach (var c in uses.Except([a, b]))
+                        orders.Add(string.Join(", ", (string[])[a, b, c, uses.Except([a, b, c]).Single()]));
+            return orders;
+        }
+    }
+
+    /// <summary>A call, a read, and a call and a read from another context: in all 24 orders the receiver runs once.</summary>
+    [Theory]
+    [MemberData(nameof(UseOrders))]
+    public async Task EveryUseSharesOneReceiver_WhicheverComesFirst(string uses)
+    {
+        var outcome = await OnEveryRouteAsync(
+            Traced + "Call(g) = g()\nRead(g) = g\nAll(f) = " + uses + "\nAll({ Mk(5).Algorithm })");
+        Assert.Equal("ok", outcome.Kind);
+        Assert.Equal("S[7, 7, 7, 7]", outcome.Value);
+        Assert.Equal(["trace(5)"], outcome.HostCalls);
+    }
+
+    /// <summary>
+    /// The row of a run-owned cell starts with nothing inherited from its first reader, and a member that the row and
+    /// a later <c>f.Helper</c> both read has one entry, whichever comes first. <c>Helper</c> ticks once (1), the callee
+    /// once per fresh evaluation (200), and the last <c>tick()</c> is 3.
+    /// </summary>
+    [Theory]
+    // A bare read of a collecting-only algorithm is no call, so the run owns the carrier; formerly Helper ran twice.
+    [InlineData("Coll(*xs)", "Coll", "count(xs) + tick()", "f, f.Helper", "S[S[200, 1], 3]")]
+    [InlineData("Coll(*xs)", "Coll", "count(xs) + tick()", "f(), f.Helper", "S[S[200, 1], 3]")]
+    [InlineData("Coll(*xs)", "Coll", "count(xs) + tick()", "f.Helper, f", "S[S[1, 200], 3]")]
+    [InlineData("Coll(*xs)", "Coll", "count(xs) + tick()", "f.Helper, f()", "S[S[1, 200], 3]")]
+    // A property-style read of a plain property: unchanged.
+    [InlineData("Use", "Use", "tick()", "f, f.Helper", "S[S[200, 1], 3]")]
+    [InlineData("Use", "Use", "tick()", "f(), f.Helper", "S[S[200, 1], 3]")]
+    [InlineData("Use", "Use", "tick()", "f.Helper, f", "S[S[1, 200], 3]")]
+    [InlineData("Use", "Use", "tick()", "f.Helper, f()", "S[S[1, 200], 3]")]
+    public async Task TheRowAndAMemberReadShareOneEntry_WhicheverComesFirst(
+        string owner, string read, string helper, string uses, string expected)
+    {
+        var outcome = await OnEveryRouteAsync(
+            QuietReceiver + owner + " = {\nBoth(f) = " + uses + "\nBoth({ public Helper = " + helper
+            + "\nMk(Helper).Algorithm })\n}\n" + read + ", tick()");
+        Assert.Equal("ok", outcome.Kind);
+        Assert.Equal(expected, outcome.Value);
+    }
+
+    /// <summary>
+    /// THE ROW TAKES NOTHING FROM ITS FIRST READER. A loaded module's root still has one cell per reader's binding context
+    /// (<see cref="ALoadedModulesRoot_KeepsACellPerReadersContext"/>), so a row that calls one shows which context it runs
+    /// in. <c>WithModule</c> calls the module before it calls the carrier: a row started in that reader's context would find
+    /// the module's cell and save the receiver's tick, in this order only. The row has a context of its own, so the
+    /// program takes seven ticks whichever reader comes first, with the named carrier alike.
+    /// </summary>
+    [Theory]
+    [InlineData("Plain(f), WithModule(f)", "S[S[300, S[500, 600]], 7]")]
+    [InlineData("WithModule(f), Plain(f)", "S[S[S[200, 500], 600], 7]")]
+    public async Task TheRowOfARunOwnedCell_TakesNothingFromItsFirstReader(string uses, string expected)
+    {
+        var definitions = Counted + "Mk3(v) = if(v > 0, Capture(Only(v)), 0)\nPlain(f) = pause(f())\nWithModule(f) = M(), f()\n"
+            + "Go(f) = " + uses + "\n";
+        foreach (var suspending in new[] { false, true })
+        {
+            Assert.Equal(expected, await WithModuleAsync(definitions + "Go({ Mk3(M()).Algorithm }), tick()", suspending));
+            Assert.Equal(expected, await WithModuleAsync(definitions + "C = { Mk3(M()).Algorithm }\nGo(C), tick()", suspending));
+        }
+    }
+
+    /// <summary>
+    /// WHERE AN ACTUAL CALL OWNS THE PLACE, THE DECISION CHANGES NOTHING. The row still starts in the context of the cell's
+    /// first reader: after a call first, <c>f.Helper</c> evaluates <c>Helper</c> again. The named carrier does the same.
+    /// </summary>
+    [Theory]
+    [InlineData("f, f.Helper", "S[S[200, 1], 3]")]
+    [InlineData("f(), f.Helper", "S[S[200, 3], 4]")]
+    [InlineData("f.Helper, f", "S[S[1, 200], 3]")]
+    public async Task ACallOwnedCarriersRow_StartsInItsReadersContext_AsBefore(string uses, string expected)
+    {
+        const string carrier = "{ public Helper = k * 0 + tick()\nMk(Helper).Algorithm }";
+        foreach (var form in new[] { "Both(" + carrier + ")", "B = " + carrier + "\nBoth(B)" })
+        {
+            var outcome = await OnEveryRouteAsync(
+                QuietReceiver + "Use(k) = {\nBoth(f) = " + uses + "\n" + form + "\n}\nUse(5), tick()");
+            Assert.Equal("ok", outcome.Kind);
+            Assert.Equal(expected, outcome.Value);
+        }
+    }
+
+    // ── A receiver that fails ───────────────────────────────────────────────────────
+
+    private const string Failing = "Capture(meta c) = c\nFail(n) = if(trace(n) > 0, 1 / 0, 0)\nCall(g) = g()\n";
+
+    /// <summary>The receiver's failure is the program's, reported alike whichever use demands it first.</summary>
+    [Theory]
+    [InlineData("f(), f")]
+    [InlineData("f, f()")]
+    [InlineData("Call(f), f")]
+    public async Task AFailingReceiver_RunsOnce_AndItsFailureIsTheOutcome_OnEveryRoute(string uses)
+    {
+        var carrier = await OnEveryRouteAsync(Failing + "Both(f) = " + uses + "\nBoth({ Fail(5).Algorithm })");
+        Assert.Equal("err", carrier.Kind);
+        Assert.StartsWith("DivisionByZero:", Assert.Single(carrier.Errors), StringComparison.Ordinal);
+        Assert.Equal(["trace(5)"], carrier.HostCalls);
+    }
+
+    /// <summary>
+    /// THE FAILURE IS KEPT. No surface program can continue after a failure, so the uses are captured unforced through
+    /// the <see cref="InvocationPlanTestSeam"/> and demanded one after the other: a call and a read in <c>Use</c>, and a
+    /// call in <c>Call</c>. Each one gives the failure of the first, and the receiver has run once.
+    /// </summary>
+    [Theory]
+    [InlineData(false, "f(), Call(f), f")]
+    [InlineData(false, "f, f(), Call(f)")]
+    [InlineData(false, "Call(f), f, f()")]
+    [InlineData(true, "f(), Call(f), f")]
+    [InlineData(true, "f, f(), Call(f)")]
+    [InlineData(true, "Call(f), f, f()")]
+    public async Task AFailingReceiversFailure_IsKept_ForEveryLaterUse(bool asynchronous, string uses)
+    {
+        var receivers = new List<string>();
+        NeedCell?[] demands = [];
+        Result Trace(IReadOnlyList<Result> args)
+        {
+            lock (receivers)
+                receivers.Add(SixRouteAgreement.Neutral(args[0]));
+            return args[0];
+        }
+        var operations = HostOperations.Create(
+            asynchronous
+                ? HostOperation.CreateAsync("trace", async (args, _) => { await Task.Yield(); return Trace(args); }, "x")
+                : HostOperation.Create("trace", (args, _) => Trace(args), "x"),
+            HostOperation.Create("Hold", (_, _) => throw new InvalidOperationException("the seam must intercept Hold"), "a", "b", "c"));
+        var seam = new InvocationPlanTestSeam(new Dictionary<string, Func<IReadOnlyList<NeedCell?>, Result>>
+        {
+            ["Hold"] = cells => { demands = [.. cells]; return new Result.Atom(0); },
+        });
+        var parsed = Parser.Parse(
+            Failing + "Use(f) = Hold(" + uses + ")\nUse({ Fail(5).Algorithm })", new RunOptions { HostOperations = operations });
+        Assert.False(parsed.HasErrors, string.Join(" | ", parsed.Diagnostics.Select(static d => d.Message)));
+        var program = new Expr.AlgorithmExpr(parsed.Root);
+
+        EvaluationBudget budget;
+        using (InvocationPlanTestSeam.Activate(seam))
+        {
+            var (result, run) = asynchronous
+                ? await Evaluator.RunCountedObservedAsync(
+                    program, zeroArgPropertyResultCache: new RunScopedAsyncZeroArgPropertyResultCache(), hostOperations: operations)
+                : Evaluator.RunCountedObserved(program, hostOperations: operations);
+            Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+            budget = run;
+        }
+        Assert.Equal(3, demands.Length);
+        Assert.Empty(receivers);
+
+        var failures = new List<EvalError>();
+        foreach (var demand in demands)
+        {
+            var outcome = asynchronous ? await demand!.DemandAsync() : demand!.Demand();
+            Assert.True(outcome.IsError);
+            failures.Add(Innermost(outcome.Error));
+        }
+        Assert.All(failures, failure => Assert.Same(failures[0], failure));
+        Assert.IsType<EvalError.DivByZero>(failures[0]);
+        Assert.Equal(["5"], receivers);
+        Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+        Assert.Single(budget.AliasBindingCells.RunWideValues);
+    }
+
+    private static EvalError Innermost(EvalError error)
+    {
+        while (error is EvalError.WithContext context)
+            error = context.Inner;
+        return error;
+    }
+
+    // ── Property-less host references and structural controls ────────────────────
+
+    // Keep the braced argument exactly as parsed. The host variant replaces that argument alone
+    // with a fresh transparent reference to the same target, using the public constructor default.
+    private static Algorithm.User WithArgumentKind(Algorithm.User owner, bool reference)
+    {
+        var call = Assert.IsType<Expr.Call>(Assert.Single(owner.Output));
+        var argument = Assert.IsType<Expr.AlgorithmExpr>(Assert.Single(call.Args));
+        var carrier = Assert.IsType<Algorithm.Alias>(argument.Algorithm);
+        Assert.False(carrier.IsReference);
+        if (!reference) return owner;
+
+        var alias = new Algorithm.Alias(null, [], [], carrier.Target);
+        Assert.True(alias.IsReference);
+        var hostCall = call with { Args = new OutputBundle([new Expr.AlgorithmExpr(alias)]) };
+        return owner with { Output = new OutputBundle([hostCall]) };
+    }
+
+    private const string HostPrefix = "T = tick()\nC(meta c) = if(tick() > 0, c, 0)\n";
+
+    // For the transparent reference the pre-change C# results differ from Lean's (3, 3) and (2, 4).
+    // Only the structural control shares its receiver across the two reader contexts.
+    [Theory]
+    [InlineData(true, "f(), f", "S[2, 3]", 3)]
+    [InlineData(true, "f, f()", "S[2, 3]", 3)]
+    [InlineData(false, "f(), f", "S[2, 2]", 2)]
+    [InlineData(false, "f, f()", "S[2, 3]", 3)]
+    public async Task HostReferenceAndBracedControl_KeepTheirOwnLifetimes(
+        bool reference, string uses, string expected, int ticks)
+    {
+        var root = SourceProvenance.ParseValid(HostPrefix + $"B(f) = {uses}\nB({{ C(T()).Algorithm }})").Root;
+        var program = new Expr.AlgorithmExpr(WithArgumentKind(root, reference));
+        foreach (var asyncRoute in new[] { false, true })
+        {
+            var (result, budget) = await ObserveAsync(program, asyncRoute);
+            Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+            Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+            Assert.Equal(ticks, budget.TickCount);
+            Assert.Equal(reference ? 2 : 1, budget.AliasBindingCells.AddedCount);
+            Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData("f(), f")]
+    [InlineData("f, f()")]
+    public async Task FailingHostReceiver_KeepsTheFirstFailureInItsOwnPartition(string uses)
+    {
+        var root = SourceProvenance.ParseValid(
+            $"Bad(n) = if(tick() > 0, 1 / 0, n)\nB(f) = {uses}\nB({{ Bad(1).Algorithm }})").Root;
+        foreach (var reference in new[] { false, true })
+        foreach (var asyncRoute in new[] { false, true })
+        {
+            var (result, budget) = await ObserveAsync(new Expr.AlgorithmExpr(WithArgumentKind(root, reference)), asyncRoute);
+            Assert.True(result.IsError);
+            Assert.IsType<EvalError.DivByZero>(Innermost(result.Error));
+            Assert.Equal(1, budget.TickCount);
+            Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+            Assert.Equal(reference ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+        }
+    }
+
+    // A structural miss at xs.G leaves a value-only extension. Invoke the host declaration
+    // directly: passing a transparent reference with no callable through f would lose callability.
+    // The bare collector read owns no invocation. Each explicit call owns a fresh cell.
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ValueView_InvokesTheOriginalCellOfEitherKind(bool reference, bool callFirst)
+    {
+        foreach (var invoked in new[] { false, true })
+        {
+            var source = "G(o) = tick()\nB(f) = f\nOuter(*xs) = B({ xs.G })\n"
+                + (invoked ? "Outer(), Outer()" : "Outer");
+            var root = SourceProvenance.ParseValid(source).Root;
+            var outer = root.Properties.Single(p => p.Name == "Outer");
+            var owner = WithArgumentKind(Assert.IsType<Algorithm.User>(outer.Value), reference);
+            var argument = Assert.Single(Assert.IsType<Expr.Call>(Assert.Single(owner.Output)).Args);
+            var invoke = new Expr.Call(argument, OutputBundle.Empty);
+            var rows = callFirst ? new OutputBundle([invoke, argument, invoke]) : new OutputBundle([argument, invoke, invoke]);
+            var changed = outer with { Value = owner with { Output = rows } };
+            var program = new Expr.AlgorithmExpr(root with
+            {
+                Properties = [.. root.Properties.Select(p => p.Name == "Outer" ? changed : p)],
+            });
+            foreach (var asyncRoute in new[] { false, true })
+            {
+                var (result, budget) = await ObserveAsync(program, asyncRoute);
+                Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+                Assert.Equal(invoked ? "S[S[1, 1, 1], S[2, 2, 2]]" : "S[1, 1, 1]", SixRouteAgreement.Neutral(result.Value.Value));
+                Assert.Equal(invoked ? 2 : 1, budget.TickCount);
+                Assert.Equal(invoked ? 2 : 1, budget.AliasBindingCells.AddedCount);
+                Assert.Equal(reference || invoked ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+            }
+        }
+    }
+
+    private static async Task<(EvalResult<Evaluator.CountedResult> Result, EvaluationBudget Budget)> ObserveAsync(
+        Expr program, bool asyncRoute)
+        => asyncRoute
+            ? await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: new RunScopedAsyncZeroArgPropertyResultCache())
+            : Evaluator.RunCountedObserved(program);
+
+    // ── Storage follows lifetime ───────────────────────────────────────────────────
+
+    private const int Rounds = 20_000;
+    private const int MaxLivePartitions = 64;
+
+    /// <summary>A carrier that no call owns is one run-wide cell, however many calls use it.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARunOwnedCarrier_UsedInEveryRoundOfALoop_IsOneRunWideCell(bool enableOptimizations)
+    {
+        var (value, budget) = Run(
+            "Cap(meta r) = r\nInc(v) = v + 1\nGo(f) = {\nStep(x) = f(x)\nStep(0).repeat(20000)\n}\nGo({ Cap(Inc(0)).Algorithm })",
+            enableOptimizations);
+        Assert.Equal("20000", value);
+        Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+        Assert.Single(budget.AliasBindingCells.RunWideValues);
+        Assert.Equal(0, budget.AliasBindingCells.LivePartitionCount());
+    }
+
+    /// <summary>A carrier written in a loop's step is the round's: one cell per round, none kept when the round is over.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACallOwnedCarrier_WrittenInALoopsStep_DoesNotRetainFinishedRoundsCells(bool enableOptimizations)
+    {
+        var (value, budget) = Run(
+            "Cap(meta r) = r\nInc(v) = v + 1\nAp(f, x) = f(x)\nStep(x) = Ap({ Cap(Inc(0)).Algorithm }, x)\nStep(0).repeat(20000)",
+            enableOptimizations);
+        ForceFullCollection();
+        var live = budget.AliasBindingCells.LivePartitionCount();
+        output.WriteLine($"optimizations {enableOptimizations}: cells {budget.AliasBindingCells.AddedCount}, live partitions {live}");
+        Assert.Equal("20000", value);
+        Assert.Equal(Rounds, budget.AliasBindingCells.AddedCount);
+        Assert.Empty(budget.AliasBindingCells.RunWideValues);
+        Assert.InRange(live, 0, MaxLivePartitions);
+        GC.KeepAlive(budget);
+    }
+
+    // ── The limit of the decision ──────────────────────────────────────────────────
+
+    /// <summary>
+    /// A loaded module's root is no property of its declaring scope and no inline carrier. The decision leaves it as it
+    /// was: on a chain no call owns, one cell per reader's binding context, so the read in <c>Both</c> and the call it
+    /// makes evaluate the receiver <c>Mk(5)</c> once each (ticks 1 and 3). An inline carrier in its place gives
+    /// <c>S[S[200, 300], 4]</c>.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALoadedModulesRoot_KeepsACellPerReadersContext(bool suspending)
+        => Assert.Equal("S[S[200, 400], 5]", await WithModuleAsync(ReadCall + "Both(M), pause(tick())", suspending));
+
+    // ── Harness ───────────────────────────────────────────────────────────────────
+
+    // The observation all six routes agree on, on the ordinary and on the planned invocation route.
+    private static async Task<SixRouteAgreement.Observation> OnEveryRouteAsync(string source)
+    {
+        var ordinary = await SixRouteAgreement.OnEveryRouteAsync(source);
+        using (InvocationPlanTestSeam.Activate(new InvocationPlanTestSeam()))
+        {
+            var planned = await SixRouteAgreement.OnEveryRouteAsync(source);
+            Assert.True(ordinary.AgreesWith(planned), $"ordinary: {ordinary}\nplanned: {planned}\n{source}");
+        }
+        return ordinary;
+    }
+
+    // A program in which M holds a loaded module whose one row is Mk(5).Algorithm. pause(x) gives x back; as an
+    // asynchronous host operation it makes the engine run its suspending twin.
+    private static async Task<string> WithModuleAsync(string source, bool suspending)
+    {
+        var options = new RunOptions
+        {
+            AllowedHosts = ["modules.example"],
+            DownloadCode = static (_, _) => ValueTask.FromResult(Counted + "Mk(5).Algorithm"),
+            HostOperations = HostOperations.Create(suspending
+                ? HostOperation.CreateAsync("pause", static async (args, _) => { await Task.Yield(); return args[0]; }, "x")
+                : HostOperation.Create("pause", static (args, _) => args[0], "x")),
+        };
+        var result = await KatLangEngine.RunAsync("M = load('https://modules.example/carrier.kat')\n" + source, options);
+        return SixRouteAgreement.Neutral(Assert.IsType<RunResult.Success>(result).Value);
+    }
+
+    private static (string Value, EvaluationBudget Budget) Run(string source, bool enableOptimizations)
+    {
+        var parsed = SourceProvenance.ParseValid(source);
+        var (result, budget) = Evaluator.RunCountedObserved(
+            new Expr.AlgorithmExpr(parsed.Root), enableOptimizations: enableOptimizations);
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+        return (SixRouteAgreement.Neutral(result.Value.Value), budget);
+    }
+
+    private static void ForceFullCollection()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+        GC.WaitForPendingFinalizers();
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+    }
+}

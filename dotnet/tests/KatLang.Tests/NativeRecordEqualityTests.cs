@@ -576,6 +576,7 @@ public class NativeRecordEqualityTests(ITestOutputHelper output)
 
     private static object? Different(Type type, object? current)
     {
+        if (type == typeof((int, bool, bool?))) return (1, true, (bool?)false); // User forwarding facts
         if (type == typeof(bool)) return current is not true;
         if (type == typeof(int)) return (current as int? ?? 0) + 1;
         if (type == typeof(string)) return (current as string) + "'";

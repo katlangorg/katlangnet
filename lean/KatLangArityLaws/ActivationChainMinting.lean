@@ -914,6 +914,31 @@ theorem enterAlgorithmBody_msound {w : MintWorld} {a : Algorithm} {ctx : EvalCtx
   rw [hneeds] at hc'
   exact Minted.mono hle c (vs.cells i c hc')
 
+/-- The property-style body entry in triple form: `enterAlgorithmBody` with another binding context. -/
+theorem enterPropertyOwnerBody_msound {w : MintWorld} {a : Algorithm} {ctx : EvalCtx} (env : ValEnv) (bc : Nat)
+    (ha : MAlg w a) (hc : MCtx w ctx) :
+    MSound w (enterPropertyOwnerBody a ctx env bc) (fun w' ctx' => MCtx w' ctx') := by
+  unfold enterPropertyOwnerBody
+  exact MSound.bind (enterAlgorithmBody_msound env ha
+      (ctx := { ctx with bindingContext := bc, enteringInvocation := false }) hc)
+    (fun _ _ _ hentered => MSound.pure _ hentered)
+
+/-- The entry of a binding cell's row in triple form. The entry of an exported calculation keeps the call
+    stack, the declaring chain, the heap and the activations, so only the body entry mints. -/
+theorem enterAliasCellRow_msound {w : MintWorld} {a : Algorithm} {ctx : EvalCtx} (state : EvalState)
+    (ha : MAlg w a) (hc : MCtx w ctx) :
+    MSound w (enterAliasCellRow a ctx state) (fun w' ctx' => MCtx w' ctx') := by
+  unfold enterAliasCellRow
+  split
+  · refine MSound.bind (Q := fun w' ctx' => MCtx w' ctx') (fun s vs => ⟨w, .refl _, ⟨vs.bound, vs.cells⟩,
+      fun entered h => ?_⟩) (fun w' rowCtx hle hrow => ?_)
+    · cases h
+      exact hc
+    · split
+      · exact enterAlgorithmBody_msound [] (ha.mono hle) hrow
+      · exact enterPropertyOwnerBody_msound [] _ (ha.mono hle) hrow
+  · exact enterAlgorithmBody_msound [] ha hc
+
 /-- Family dispatch in triple form. -/
 theorem wireSelectedBranchBody_msound {w : MintWorld} {callee body : Algorithm} (names : List Ident) (ctx : EvalCtx)
     (env : ValEnv) (hcal : MAlg w callee) (hbody : MAlg w body) :
@@ -969,16 +994,7 @@ theorem aliasBindingCell_msound {w : MintWorld} {a : Algorithm} {target : Expr} 
       exact ⟨w, .refl _, hs, fun _ _ => trivial⟩
     | none =>
       obtain ⟨entered, u, he, _, _, _, hrun⟩ := RuntimeAliasLaws.aliasBindingCell_establishes _ _ _ _ hnp hl
-      -- The row entry keeps the call stack, the declaring chain, the heap and the activations.
-      have hctx : MCtx w (RuntimeAliasLaws.aliasRowContext a ctx s) := by
-        unfold RuntimeAliasLaws.aliasRowContext
-        split <;> exact hc
-      have hrow : MInv w (RuntimeAliasLaws.aliasRowState a s) := by
-        unfold RuntimeAliasLaws.aliasRowState
-        split
-        · exact ⟨hs.bound, hs.cells⟩
-        · exact hs
-      obtain ⟨w', hle, hu, hentered⟩ := enterAlgorithmBody_msound [] ha hctx _ hrow
+      obtain ⟨w', hle, hu, hentered⟩ := enterAliasCellRow_msound s ha hc s hs
       rw [he] at hu hentered
       rw [hrun]
       have hcell := hu.pushCell (cell := { suspension := .expression target entered [] })

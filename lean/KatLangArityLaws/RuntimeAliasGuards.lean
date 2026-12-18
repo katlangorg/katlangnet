@@ -291,7 +291,8 @@ OWNING INVOCATION (the inner-property lifetime rule, November 2026: every actual
 has a fresh cell, and the reads from outside every call share the one run-scoped cell; from
 2026-11-15 until that rule it had one cell per run);
 a LOCAL-ONLY one has one cell per declaring binding context, which property-style reads inherit and
-explicit calls replace. The exposure is the front end's classification — an INPUT, written on each
+explicit calls replace; an INLINE CARRIER is no property, and the place it is written in decides
+(§ INLINE CARRIERS below). The exposure is the front end's classification — an INPUT, written on each
 `PropDef` here exactly as the encoder emits it. Formerly the key carried the declaring chain's
 ACTIVATIONS, so a property-style read (which records an activation that only inherits the binding
 context) established a second cell, and an unrelated local-only sibling — which decides whether a
@@ -417,11 +418,8 @@ def twoContexts : EvalState :=
       { values := [], bindingContext := 10 }] }
 def accessCtx (context : Nat) : EvalCtx := { callStack := [], bindingContext := context }
 
-#guard aliasCellIsExported (keyedAlias .exported none)
-#guard !aliasCellIsExported (keyedAlias (.localCapturedAncestorParams ["p"]) none)
--- No property of its own in the declaring scope: keyed as a local-only alias.
-#guard !aliasCellIsExported ((alias (algorithm R)).withDeclarationId (some (.shared 8))
-  |>.withParent (some (keyedLevel .exported none)))
+#guard aliasCellIsExported (keyedAlias .exported none) twoContexts
+#guard !aliasCellIsExported (keyedAlias (.localCapturedAncestorParams ["p"]) none) twoContexts
 #guard aliasBindingCellKey (keyedAlias .exported (some 0)) (accessCtx 1) twoContexts
   == aliasBindingCellKey (keyedAlias .exported (some 1)) (accessCtx 2) EvalState.empty
 #guard aliasBindingCellKey (keyedAlias .exported none) (accessCtx 1) twoContexts
@@ -463,5 +461,136 @@ def keyedOwner (declaration : Nat) : ScopeCtx :=
 
 #guard aliasBindingCellKey ((keyedAlias .exported none).withParent (some (keyedOwner 20))) (accessCtx 1) twoContexts
   != aliasBindingCellKey ((keyedAlias .exported none).withParent (some (keyedOwner 21))) (accessCtx 1) twoContexts
+
+/-! ## INLINE CARRIERS (owner decision 2026-12-17): the place decides the cell's lifetime
+
+A forwarding carrier written inline is no property of its declaring scope, so it has no exposure. Where no
+actual call owns the place it is written in, the run owns its cell, and every use of that written
+occurrence shares it, whichever reader comes first. Where an actual call owns the place, the cell is that
+call's. Before the decision an unowned carrier's cell was keyed by the READER's binding context, so each
+context ran the computed receiver again: the first five programs below ran it twice. -/
+
+def inlineCarrier (activation : Option Nat) : Algorithm :=
+  .alias (some (keyedLevel .exported activation)) [] [] (algorithm R) (some (.shared 8)) false
+def hostReference (activation : Option Nat) : Algorithm :=
+  .alias (some (keyedLevel .exported activation)) [] [] (algorithm R) (some (.shared 9)) true
+def moduleRootAlias : Algorithm :=
+  .alias (some (keyedLevel .exported none)) [] [] (algorithm R) (some (.module 8)) false
+
+-- THE KEY. No level activated, or a level a read activated: the run owns the cell, and the key is one
+-- for every access context and state. A level an actual call entered: the call owns it.
+#guard aliasCellIsExported (inlineCarrier none) twoCalls && aliasCellIsExported (inlineCarrier (some 2)) twoCalls
+#guard !aliasCellIsExported (inlineCarrier (some 0)) twoCalls
+#guard aliasBindingCellKey (inlineCarrier none) (accessCtx 1) twoCalls
+  == aliasBindingCellKey (inlineCarrier none) (accessCtx 2) EvalState.empty
+#guard aliasBindingCellKey (inlineCarrier (some 2)) (accessCtx 1) twoCalls
+  == aliasBindingCellKey (inlineCarrier none) (accessCtx 2) twoCalls
+#guard aliasBindingCellKey (inlineCarrier (some 0)) (accessCtx 1) twoCalls
+  == aliasBindingCellKey (inlineCarrier (some 0)) (accessCtx 2) twoCalls
+#guard aliasBindingCellKey (inlineCarrier (some 0)) (accessCtx 1) twoCalls
+  != aliasBindingCellKey (inlineCarrier (some 1)) (accessCtx 1) twoCalls
+#guard aliasBindingCellKey (inlineCarrier (some 0)) (accessCtx 1) twoCalls
+  != aliasBindingCellKey (inlineCarrier none) (accessCtx 1) twoCalls
+-- A transparent reference has the declaring context even without a call. A read activation
+-- supplies it and an unactivated chain uses the reader's.
+#guard !aliasCellIsExported (hostReference none) twoCalls
+#guard aliasBindingCellKey (hostReference none) (accessCtx 1) twoCalls
+  != aliasBindingCellKey (hostReference none) (accessCtx 2) twoCalls
+#guard aliasCellBindingContext (hostReference (some 2)) (accessCtx 1) twoContexts == some 10
+#guard aliasBindingCellKey (hostReference (some 0)) (accessCtx 1) twoCalls
+  == aliasBindingCellKey (hostReference (some 0)) (accessCtx 2) twoCalls
+#guard aliasBindingCellKey (hostReference (some 0)) (accessCtx 1) twoCalls
+  != aliasBindingCellKey (hostReference (some 1)) (accessCtx 1) twoCalls
+-- A loaded module's root is no property either and no inline carrier: on an unactivated chain the access
+-- context still decides.
+#guard !aliasCellIsExported moduleRootAlias twoCalls
+#guard aliasBindingCellKey moduleRootAlias (accessCtx 1) twoCalls
+  != aliasBindingCellKey moduleRootAlias (accessCtx 2) twoCalls
+
+/-- `{ props ⏎ Mk4(n).Algorithm }` written inline, as one declaration. -/
+def inlineLink (declaration : Nat) (n : Expr) (props : List PropDef := []) : Expr :=
+  .algorithmExpr (.alias none [] props (algorithm (callN "Mk4" [n])) (some (.shared declaration)) false)
+
+/-- `CallRead(f) = f(), f`, `ReadCall(f) = f, f()`, `Call4(g) = g()`, `Two(f) = f(), Call4(f)`,
+    `Use4 = CallRead({ Mk4(5).Algorithm })` and `UseK4(k) = CallRead({ Mk4(k).Algorithm })`. -/
+def inlineDecls : List (Ident × Algorithm) :=
+  [("Z4", alg [] [] [] [.num 42]),
+   ("Mk4", alg ["t"] [] [] [callN "Id" [terminalCapture]]),
+   ("CallRead", alg ["f"] [] [] [.call (.param "f") [], .param "f"]),
+   ("ReadCall", alg ["f"] [] [] [.param "f", .call (.param "f") []]),
+   ("Call4", alg ["g"] [] [] [.call (.param "g") []]),
+   ("Two", alg ["f"] [] [] [.call (.param "f") [], callN "Call4" [.param "f"]]),
+   ("Use4", alg [] [] [] [callN "CallRead" [inlineLink 811 (.num 5)]]),
+   ("UseK4", alg ["k"] [] [] [callN "CallRead" [inlineLink 812 (.param "k")]])]
+
+/-- The value, the receiver executions and the recorded binding cells of an inline-carrier program. -/
+def inlineObservation (rows : List Expr) : Option (Result × Nat × Nat) :=
+  match lifetimeOf inlineDecls rows with
+  | some (value, cells, _) => some (value, cellsOf (heapRA inlineDecls rows) terminalCapture, cells)
+  | none => none
+
+-- WHOLE PROGRAMS. No call owns the place: one receiver and one cell for the written occurrence, through a
+-- call and a value read in either order, through two contexts, from a property's row and beside a helper.
+#guard inlineObservation [callN "CallRead" [inlineLink 801 (.num 5)]] == some (twice42, 1, 1)
+#guard inlineObservation [callN "ReadCall" [inlineLink 801 (.num 5)]] == some (twice42, 1, 1)
+#guard inlineObservation [callN "Two" [inlineLink 801 (.num 5)]] == some (twice42, 1, 1)
+#guard inlineObservation [.resolve "Use4"] == some (twice42, 1, 1)
+#guard inlineObservation [callN "CallRead" [inlineLink 801 (.num 5) [privateProp "Helper" (alg [] [] [] [.num 0])]]]
+  == some (twice42, 1, 1)
+-- Each written occurrence has its own cell.
+#guard inlineObservation [callN "CallRead" [inlineLink 801 (.num 5)], callN "CallRead" [inlineLink 802 (.num 5)]]
+  == some (.sequenceValue [twice42, twice42], 2, 2)
+-- An actual call owns the place: one cell per owning call, as before the decision.
+#guard inlineObservation [callN "UseK4" [.num 5]] == some (twice42, 1, 1)
+#guard inlineObservation [callN "Use4" []] == some (twice42, 1, 1)
+#guard inlineObservation [callN "UseK4" [.num 5], callN "UseK4" [.num 5]]
+  == some (.sequenceValue [twice42, twice42], 2, 2)
+
+/-- The host's transparent argument and the braced control differ only in alias kind.
+    T = tick(), C(meta c) = if(tick() > 0, c, 0), B(f) = f(), f (or the reverse). -/
+def hostOrder (reference callFirst : Bool) : Option (Result × Nat × Nat) :=
+  let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
+  let receiver := callN "C" [callN "T" []]
+  let e := alg [] [] [
+    privateProp "T" (alg [] [] [] [tickCall]),
+    privateProp "C" (algWithParameters [{ name := "c", kind := .metaRef }] [] []
+      [callN "if" [.comparison tickCall [{ op := .gt, operand := .num 0 }], .param "c", .num 0]]),
+    privateProp "B" (alg ["f"] [] [] rows)]
+    [callN "B" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
+  match (runResultM (.algorithmExpr e)).runState {} with
+  | (.ok value, state) => some (value, state.aliasCells.length, state.tickCounter)
+  | _ => none
+
+-- The host reference retains Lean's results, which differ from C#'s (2, 3) in both orders.
+#guard hostOrder true true == some (.sequenceValue [.atom 3, .atom 3], 2, 3)
+#guard hostOrder true false == some (.sequenceValue [.atom 2, .atom 4], 2, 4)
+#guard hostOrder false true == some (.sequenceValue [.atom 2, .atom 2], 1, 2)
+#guard hostOrder false false == some (.sequenceValue [.atom 2, .atom 3], 1, 3)
+
+/-- A missing member on the collector is the value-only extension G(o) = tick().
+    Invoke the same host declaration directly twice. Passing a value-only transparent reference
+    through a parameter would drop callability. The single tick belongs to the original cell. -/
+def viewOrder (reference callFirst invoked : Bool) : Option (Result × Nat × Nat) :=
+  let arg := Expr.algorithmExpr (.alias none [] [] (.dotCall (.param "xs") "GV" none) (some (.shared 819)) reference)
+  let rows := if callFirst then [Expr.call arg [], arg, .call arg []] else [arg, .call arg [], .call arg []]
+  lifetimeOf [("GV", alg ["o"] [] [] [tickCall]),
+    ("CV", algWithParameters [{ name := "xs", kind := .collecting }] [] [] rows)]
+    [if invoked then callN "CV" [] else .resolve "CV"]
+
+#guard [true, false].all fun reference => [true, false].all fun first => [true, false].all fun invoked =>
+  viewOrder reference first invoked == some (.sequenceValue [.atom 1, .atom 1, .atom 1], 1, 1)
+
+-- A failing receiver is demanded once and the projection failure is kept distinct from absence.
+def failingOrder (reference callFirst : Bool) : Bool :=
+  let rows : List Expr := if callFirst then [.call (.param "f") [], .param "f"] else [.param "f", .call (.param "f") []]
+  let receiver := callN "Bad" [.num 1]
+  let (outcome, state) := publicationState4 [
+    ("Bad", alg ["n"] [] [] [callN "if" [.comparison tickCall [{ op := .gt, operand := .num 0 }],
+      .binary .div (.num 1) (.num 0), .param "n"]]),
+    ("Check", alg ["f"] [] [] rows)]
+    [callN "Check" [.algorithmExpr (.alias none [] [] (algorithm receiver) none reference)]]
+  isDivByZero outcome && state.tickCounter == 1 && state.aliasCells.length == 1
+
+#guard [true, false].all fun reference => [true, false].all (failingOrder reference)
 
 end KatLang.RuntimeAliasGuards

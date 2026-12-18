@@ -16974,3 +16974,18 @@ The owner decided to remove three remains of replaced designs. The decision clos
 **Superseded statements that must NOT appear as current law:** an internal node joins items and drops `()`; the empty sequence expression has a depth; Lean's cache key has an access kind; `Expr.SequenceConstruct` is an obsolete form kept for hosts.
 
 **Evidence.** The [Q-53 entry](open-questions.md#q-53) links the code, the tests and the Lean guards. The [review log](constitution-review-log.md#vestiges-of-the-join-the-nested-empty-sequence-and-the-split-cache-key--q-53-implemented-2026-12-17) records the change to each law.
+
+## FWD-04 — the place decides who owns an inline carrier's cell, owner decision of 2026-12-17 (option (a))
+
+The owner decided which cell a forwarding carrier written inline over a runtime row has, such as `{ Mk(5).Algorithm }`, where no actual call owns the place it is written in. The run owns it, one cell for each written occurrence, as [FWD-04](constitution.md#law-fwd-04) gives an exported alias. Lean and C# implement the decision in the change that records it.
+
+1. **Before the decision.** An inline carrier is no property of its declaring scope, so it has no exposure. Its cell was keyed as a local-only alias's, by its declaring binding context. Where no level of that chain is activated, the key was the context of whoever read the carrier. Uses from two contexts had two cells, and a computed receiver ran once for each. With `Capture(meta c) = c`, `Only(*xs) = tick() * 100` and `Mk(n) = if(tick() > 0, Capture(Only(n)), 0)`, the program `Both(f) = f(), f` / `Both({ Mk(5).Algorithm }), tick()` gave `S[S[200, 200], 4]`. The bare link `Mk(5).Algorithm` and the named carrier `B = { Mk(5).Algorithm }`, in the same place, gave `S[S[200, 200], 3]`.
+2. **The decision.** Every use of such a carrier shares every receiver demand, whoever reads it and whichever use comes first. The program gives `S[S[200, 200], 3]`. Reading a property is no call, so a carrier in the row of a property that is only read is the run's too.
+3. **The row.** It starts with nothing inherited from its first reader, as an exported calculation does ([PROP-08](constitution.md#law-prop-08)). What the row gives does not depend on which use comes first, apart from the order of effects.
+4. **Unchanged.** Where an actual call owns the place, the carrier has one cell for each owning call. Each written occurrence has its own cell. Publication follows [PROP-06](constitution.md#law-prop-06): finding the target's binding evaluates nothing and reads the same cell as the call.
+5. **Scope.** The owner approved the change for structural forwarding carriers written inline. Property-less host-built transparent references and loaded module roots (`M = load('…')` over a module whose one row is a runtime row) keep their declaring binding context.
+6. **Migration.** A program that relied on a second run of the receiver now gets what the first one gave. Write one carrier for each run that is wanted, or write the carrier in an algorithm and call that algorithm for each.
+
+**Superseded statement that must NOT appear as current law:** an inline carrier's cell follows the nearest activated level of its chain, and its reader where there is none.
+
+The decision completes the property lifetime of an alias's cell (owner decision of 2026-11-15) for a carrier that is no property. The [review log](constitution-review-log.md#the-cell-of-an-inline-carrier-that-no-call-owns--implemented-2026-12-17) records the evidence.

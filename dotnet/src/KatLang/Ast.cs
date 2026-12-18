@@ -4092,6 +4092,7 @@ public closed record Algorithm
         internal User(Alias alias)
             : base(alias.Declaration)
         {
+            _forwarding = new((default, false, alias.IsReference));
             Parent = alias.Parent;
             ParameterPatterns = [];
             Opens = alias.Opens;
@@ -4229,7 +4230,12 @@ public closed record Algorithm
         /// </summary>
         public bool HasExplicitParameterList { get; init; }
 
-        private readonly RuntimeStateSlot<int?> _forwardingParameterStart;
+        // Keep both optional forwarding facts in the space of the nullable index. A second slot
+        // would enlarge every ordinary algorithm and every copy wired during evaluation.
+        private readonly RuntimeStateSlot<(int Start, bool HasStart, bool? ViewIsReference)> _forwarding;
+
+        // Only a value view has an alias kind. The body already carries its declaration and wiring.
+        internal bool? ValueViewIsReference => _forwarding.Value.ViewIsReference;
 
         /// <summary>
         /// Q-04 (decided September 28 2026): the index of the first <see cref="ParameterPatterns"/>
@@ -4248,8 +4254,8 @@ public closed record Algorithm
         /// </summary>
         internal int? ForwardingParameterStart
         {
-            get => _forwardingParameterStart.Value;
-            init => _forwardingParameterStart = new(value);
+            get => _forwarding.Value.HasStart ? _forwarding.Value.Start : null;
+            init => _forwarding = new((value.GetValueOrDefault(), value.HasValue, ValueViewIsReference));
         }
 
         /// <summary>
@@ -4411,7 +4417,7 @@ public closed record Algorithm
                     && RecordGraphEquality.FieldEquals(Properties, user.Properties)
                     && RecordGraphEquality.FieldEquals(Output, user.Output)
                     && RecordGraphEquality.FieldEquals(HasExplicitParameterList, user.HasExplicitParameterList)
-                    && RecordGraphEquality.FieldEquals(_forwardingParameterStart, user._forwardingParameterStart)
+                    && RecordGraphEquality.FieldEquals(_forwarding, user._forwarding)
                     && RecordGraphEquality.FieldEquals(_assignmentGroup, user._assignmentGroup)
                     && RecordGraphEquality.FieldEquals(_assignmentTargetIndex, user._assignmentTargetIndex)
                     && RecordGraphEquality.FieldEquals(AssignmentDeconstructionRowIndex, user.AssignmentDeconstructionRowIndex)
@@ -4429,7 +4435,7 @@ public closed record Algorithm
             hash = RecordGraphEquality.Combine(hash, Properties);
             hash = RecordGraphEquality.Combine(hash, Output);
             hash = RecordGraphEquality.Combine(hash, HasExplicitParameterList);
-            hash = RecordGraphEquality.Combine(hash, _forwardingParameterStart);
+            hash = RecordGraphEquality.Combine(hash, _forwarding);
             hash = RecordGraphEquality.Combine(hash, _assignmentGroup);
             hash = RecordGraphEquality.Combine(hash, _assignmentTargetIndex);
             hash = RecordGraphEquality.Combine(hash, AssignmentDeconstructionRowIndex);
@@ -4627,7 +4633,10 @@ public closed record Algorithm
     /// whose callable identity is known only at run time. A RUNTIME-TARGET ALIAS is an alias whose own target is a runtime row;
     /// its callable is the identity its ONE binding cell projects — a cell with the lifetime of the same
     /// row's property cache entry (per owning invocation for an exported alias, run-scoped outside
-    /// any owning call, per declaring binding identity for a local-only alias) — OF ANY ARITY
+    /// any owning call, per declaring binding identity for a local-only alias; an INLINE carrier is no
+    /// property, so it has one per owning call, or one per run where no actual call owns the place it is
+    /// written in. A property-less transparent reference and a module root keep their declaring binding
+    /// identity) — OF ANY ARITY
     /// (M4★), and when the cell projects none the alias is its VALUE VIEW (<see cref="User(Alias)"/>),
     /// whose zero-supply invocation returns that cell's VALUE, never a rerun of the row. A host-built alias whose target is
     /// anything else, or whose static targets form a cycle, is rejected before evaluation

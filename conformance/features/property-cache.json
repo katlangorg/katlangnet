@@ -446,5 +446,117 @@
     "expectedRaw": "S[S[200, 300], 200, 4]",
     "expectedEmittedCount": 3,
     "explanation": "`Mk(5)` is worked out once, for the first call (tick 1), and both calls through the carrier use that one reference. The first `f()` is a fresh call of `Only` (tick 2, `200`) that establishes `Only`'s empty entry; the second is fresh again (tick 3, `300`) and replaces nothing. Finding where to publish evaluates nothing: the bare `Only` reads `200` and the final `tick()` is 4."
+  },
+  {
+    "id": "cache-inline-carrier-call-then-read-shares-one-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nBoth({ Mk(5).Algorithm }), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "No call owns the place where the carrier `{ Mk(5).Algorithm }` is written, so it has one reference for the run. `Mk(5)` is worked out once (tick 1). The call `f()` is a fresh call of `Only` (tick 2, `200`), and the read `f` gives the value that call established. The final `tick()` is 3."
+  },
+  {
+    "id": "cache-inline-carrier-read-then-call-shares-one-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f, f()\nBoth({ Mk(5).Algorithm }), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 300)\n4"
+      }
+    ],
+    "expectedRaw": "S[S[200, 300], 4]",
+    "expectedEmittedCount": 2,
+    "explanation": "The order of the uses does not matter: `Mk(5)` is still worked out once (tick 1). The read `f` evaluates `Only` (tick 2, `200`), and the call `f()` is fresh (tick 3, `300`). The final `tick()` is 4."
+  },
+  {
+    "id": "cache-inline-carrier-called-from-two-contexts-shares-one-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nCall(g) = g()\nTwo(f) = f(), Call(f)\nTwo({ Mk(5).Algorithm }), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 300)\n4"
+      }
+    ],
+    "expectedRaw": "S[S[200, 300], 4]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call `f()` in `Two` and the call `g()` in `Call` use one reference, so `Mk(5)` is worked out once (tick 1). Both calls of `Only` are fresh (ticks 2 and 3)."
+  },
+  {
+    "id": "cache-inline-carrier-in-a-property-that-is-read-shares-one-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nUse = Both({ Mk(5).Algorithm })\nUse, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "Reading `Use` is not a call, so no call owns the carrier written in it. `Mk(5)` is worked out once, as when the carrier is written in the last row."
+  },
+  {
+    "id": "cache-inline-carrier-with-a-helper-shares-one-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nBoth({\n  Helper = 0\n  Mk(5).Algorithm\n}), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The carrier's own declaration `Helper` changes nothing: `Mk(5)` is worked out once for the call and the read."
+  },
+  {
+    "id": "cache-inline-carrier-each-occurrence-has-its-own-receiver",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nBoth({ Mk(5).Algorithm }), Both({ Mk(5).Algorithm }), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n(400, 200)\n5"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], S[400, 200], 5]",
+    "expectedEmittedCount": 3,
+    "explanation": "Each written carrier has its own reference, so `Mk(5)` is worked out once for each (ticks 1 and 3). The first `f()` (tick 2, `200`) establishes the value of `Only` that both reads of `f` give. The second `f()` is a fresh call (tick 4, `400`)."
+  },
+  {
+    "id": "cache-inline-carrier-in-a-parameterized-body-belongs-to-the-call",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nUse(k) = Both({ Mk(k).Algorithm })\nUse(5), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The call `Use(5)` owns the carrier written in its body, and works `Mk(k)` out once (tick 1) for the call and the read."
+  },
+  {
+    "id": "cache-inline-carrier-in-a-called-property-belongs-to-the-call",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(tick() > 0, Capture(Only(n)), 0)\nBoth(f) = f(), f\nUse = Both({ Mk(5).Algorithm })\nUse(), tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 200)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 200], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "`Use()` is a call, so it owns the carrier written in `Use`. `Mk(5)` is worked out once for that call."
   }
 ]

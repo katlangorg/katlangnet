@@ -10,10 +10,10 @@ namespace KatLang.Tests;
 ///   <item>Option A classification by the front end (FWD-02 after Q-75 / DOT-05 inference and formula
 ///   lifting, never instead of them — except OD-B's parameter-rooted member path, M4★);</item>
 ///   <item>the ONE binding cell per property-lifetime key (<see cref="Evaluator.AliasBindingCell"/>,
-///   ALIAS-CELL-LIFETIME: the declaration, the structural declaring scope and the declaring binding
-///   identity — never an activation): canonical, retained, established without evaluating anything, a
-///   parameter row's own cell, first-wins under concurrency and retry-stable inside a non-initiating
-///   observation (Guard B);</item>
+///   ALIAS-CELL-LIFETIME: the declaration, the structural declaring scope and, by the alias's exposure or an
+///   inline carrier's place, the declaring binding identity, the owning call or the run — never an activation):
+///   canonical, retained, established without evaluating anything, a parameter row's own cell, first-wins under
+///   concurrency and retry-stable inside a non-initiating observation (Guard B);</item>
 ///   <item>the run pre-mark and the classification of supplied reference cells at their formation;</item>
 ///   <item>the editor's unknown-signature presentation.</item>
 /// </list>
@@ -94,30 +94,41 @@ public class RuntimeCallableAliasMechanismTests
 
     // An EVALUATOR-OWNED declaring level (an ownerless host level is an identity of its own, by
     // reference: HOST-ALIAS-R14), so two of them over one property list are ONE structural scope and
-    // differ only in their activation: none, a fresh call's binding identity, or — when
-    // `bindingIdentity` is given — an activation that INHERITS that identity, as the activation a
-    // property-style read of a parameterless owner mints does (CACHE-OWNER-D1).
+    // differ only in their activation: none, a fresh binding identity (an actual call's when `invoked`),
+    // or — when `bindingIdentity` is given — an activation that INHERITS that identity, as the activation
+    // a property-style read of a parameterless owner mints does (CACHE-OWNER-D1).
     private static readonly Algorithm.User LevelOwner = new(null, [], [], [], OutputBundle.Empty);
 
     private static ScopeCtx OwnedLevel(
-        Evaluator.EvalCtx ctx, IReadOnlyList<Property> properties, bool activated = true, object? bindingIdentity = null)
+        Evaluator.EvalCtx ctx, IReadOnlyList<Property> properties, bool activated = true, object? bindingIdentity = null,
+        bool invoked = false)
         => new(null, [], properties, ["p"])
         {
             Owner = LevelOwner,
             Activation = activated
-                ? ParameterActivation.Capture(["p"], ctx, new List<(string Name, Result Value)>(), bindingIdentity)
+                ? ParameterActivation.Capture(["p"], ctx, new List<(string Name, Result Value)>(), bindingIdentity, invoked)
                 : null,
         };
+
+    // The context of another reader in the same run: a binding context of its own.
+    private static Evaluator.EvalCtx AnotherReader(Evaluator.EvalCtx ctx)
+        => Evaluator.EnterExportedCalculation(ctx, new List<(string Name, Result Value)>(), out _);
 
     [Fact]
     public void TheBindingCell_IsCanonicalPerDeclarationAndDeclaringBindingIdentity_AndEstablishingItEvaluatesNothing()
     {
         var ctx = Evaluator.EvalCtx.Empty;
-        // An alias that is no property of its declaring scope is keyed as a local-only one.
+        // A LOCAL-ONLY alias (an inline carrier, which is no property, is judged by its place: the next test).
         var alias = new Algorithm.Alias(null, [], [], Link("R"));
-        var first = OwnedLevel(ctx, []);
-        var second = OwnedLevel(ctx, []);
-        var unactivated = OwnedLevel(ctx, [], activated: false);
+        var twin = new Algorithm.Alias(null, [], [], Link("R"));
+        IReadOnlyList<Property> properties =
+        [
+            new Property("A", alias, Exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters),
+            new Property("B", twin, Exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters),
+        ];
+        var first = OwnedLevel(ctx, properties);
+        var second = OwnedLevel(ctx, properties);
+        var unactivated = OwnedLevel(ctx, properties, activated: false);
 
         var cell = Evaluator.AliasBindingCell(Wired(alias, first), ctx);
         Assert.Same(cell, Evaluator.AliasBindingCell(Wired(alias, first), ctx));
@@ -126,20 +137,19 @@ public class RuntimeCallableAliasMechanismTests
         Assert.False(cell.HasCompletedValue);
         Assert.Equal(0, cell.ProjectionComputations);
 
-        // Another binding identity of the same declaration (a fresh call), the run level, and another
-        // declaration with the same row each have their own cell.
+        // Another binding identity of the same declaration (a fresh call), the unactivated level (the reader's
+        // context), and another declaration with the same row each have their own cell.
         var other = Evaluator.AliasBindingCell(Wired(alias, second), ctx);
         Assert.NotSame(cell, other);
-        var runLevel = Evaluator.AliasBindingCell(Wired(alias, unactivated), ctx);
-        Assert.NotSame(cell, runLevel);
-        Assert.Same(runLevel, Evaluator.AliasBindingCell(Wired(alias, unactivated), ctx));
-        var twin = new Algorithm.Alias(null, [], [], Link("R"));
+        var readersLevel = Evaluator.AliasBindingCell(Wired(alias, unactivated), ctx);
+        Assert.NotSame(cell, readersLevel);
+        Assert.Same(readersLevel, Evaluator.AliasBindingCell(Wired(alias, unactivated), ctx));
         Assert.NotSame(cell, Evaluator.AliasBindingCell(Wired(twin, first), ctx));
 
         // ALIAS-CELL-LIFETIME: the cell is keyed by the declaring BINDING IDENTITY, never by the
         // activation. ANOTHER activation that carries the first one's identity — what a property-style
         // read of the owner mints — reaches the SAME cell (formerly a second cell per activation).
-        var read = OwnedLevel(ctx, [], bindingIdentity: first.Activation!.ValueEnvironmentIdentity);
+        var read = OwnedLevel(ctx, properties, bindingIdentity: first.Activation!.ValueEnvironmentIdentity);
         Assert.NotSame(first.Activation, read.Activation);
         Assert.Same(cell, Evaluator.AliasBindingCell(Wired(alias, read), ctx));
         Assert.Equal(4, ctx.Budget.AliasBindingCells.AddedCount);
@@ -153,6 +163,76 @@ public class RuntimeCallableAliasMechanismTests
         Assert.NotSame(hostCell, Evaluator.AliasBindingCell(Wired(alias, ActivatedScope(ctx)), ctx));
         GC.KeepAlive(first);
         GC.KeepAlive(second);
+    }
+
+    /// <summary>
+    /// AN INLINE CARRIER is no property of its declaring scope, so the place it is written in decides (owner decision
+    /// 2026-12-17): the actual call that owns the place has one cell for it, and where no call does — no activated
+    /// level, or only levels that reads activated — the RUN has one. The reader takes no part in either.
+    /// </summary>
+    [Fact]
+    public void AnInlineCarrier_HasOneCellPerOwningCall_AndOnePerRunWhereNoCallOwnsItsPlace()
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var cells = ctx.Budget.AliasBindingCells;
+        var carrier = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = false };
+        var firstCall = OwnedLevel(ctx, [], invoked: true);
+        var secondCall = OwnedLevel(ctx, [], invoked: true);
+        var owned = Evaluator.AliasBindingCell(Wired(carrier, firstCall), ctx);
+        Assert.Same(owned, Evaluator.AliasBindingCell(Wired(carrier, firstCall), AnotherReader(ctx)));
+        Assert.NotSame(owned, Evaluator.AliasBindingCell(Wired(carrier, secondCall), ctx));
+        Assert.Empty(cells.RunWideValues);
+
+        var runOwned = Evaluator.AliasBindingCell(Wired(carrier, OwnedLevel(ctx, [], activated: false)), AnotherReader(ctx));
+        Assert.True(runOwned.HasRuntimeProjection);
+        Assert.False(runOwned.HasCompletedValue);
+        Assert.Equal(0, runOwned.ProjectionComputations);
+        foreach (var reader in new[] { ctx, AnotherReader(ctx), AnotherReader(ctx) })
+        {
+            Assert.Same(runOwned, Evaluator.AliasBindingCell(Wired(carrier, OwnedLevel(ctx, [], activated: false)), reader));
+            Assert.Same(runOwned, Evaluator.AliasBindingCell(Wired(carrier, OwnedLevel(ctx, [])), reader));
+        }
+        Assert.Same(runOwned, Assert.Single(cells.RunWideValues));
+        Assert.Equal(3, cells.AddedCount);
+
+        // Another written occurrence is another declaration, with a cell of its own.
+        var twin = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = false };
+        Assert.NotSame(runOwned, Evaluator.AliasBindingCell(Wired(twin, OwnedLevel(ctx, [], activated: false)), ctx));
+        Assert.Equal(2, cells.RunWideValues.Count);
+        GC.KeepAlive(firstCall);
+        GC.KeepAlive(secondCall);
+    }
+
+    /// <summary>
+    /// A property-less transparent reference and a module root of either kind keep the declaring
+    /// binding context. On an unactivated chain this gives each reader's context its own cell.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void ReferencesAndModuleRoots_KeepTheDeclaringBindingContext(bool reference, bool module)
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var root = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = reference, IsModuleElaborated = module };
+        Assert.Equal(module, root.IsModuleRoot);
+        var wired = Wired(root, OwnedLevel(ctx, [], activated: false));
+        var (first, second) = (AnotherReader(ctx), AnotherReader(ctx));
+        var cell = Evaluator.AliasBindingCell(wired, first);
+        Assert.Same(cell, Evaluator.AliasBindingCell(wired, first));
+        Assert.NotSame(cell, Evaluator.AliasBindingCell(wired, second));
+        Assert.Equal(2, ctx.Budget.AliasBindingCells.AddedCount);
+        foreach (var invoked in new[] { false, true })
+        {
+            var owner = OwnedLevel(ctx, [], invoked: invoked);
+            var retained = Evaluator.AliasBindingCell(Wired(root, owner), first);
+            Assert.Same(retained, Evaluator.AliasBindingCell(Wired(root, owner), second));
+            Assert.NotSame(retained, Evaluator.AliasBindingCell(Wired(root, OwnedLevel(ctx, [], invoked: invoked)), first));
+            GC.KeepAlive(owner);
+        }
+        Assert.Empty(ctx.Budget.AliasBindingCells.RunWideValues);
+        GC.KeepAlive(first.NeedEnv);
+        GC.KeepAlive(second.NeedEnv);
     }
 
     [Fact]
@@ -200,19 +280,22 @@ public class RuntimeCallableAliasMechanismTests
         Assert.False(supplied.HasCompletedValue);
     }
 
+    /// <summary>Sixteen readers, each in a binding context of its own, agree on an inline carrier's one cell.</summary>
     [Fact]
     public async Task RacingEstablishments_AgreeOnOneCell()
     {
         var ctx = Evaluator.EvalCtx.Empty;
-        var alias = new Algorithm.Alias(null, [], [], Link("R"));
-        foreach (var parent in new[] { ActivatedScope(ctx), new ScopeCtx(null, [], []) })
+        var alias = new Algorithm.Alias(null, [], [], Link("R")) { IsReference = false };
+        // A level only a read activated and an unactivated one (the run's cell), and a call's own.
+        foreach (var parent in new[] { ActivatedScope(ctx), new ScopeCtx(null, [], []), OwnedLevel(ctx, [], invoked: true) })
         {
             var wired = Wired(alias, parent);
             using var start = new Barrier(16);
             var cells = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
             {
+                var reader = AnotherReader(ctx);
                 start.SignalAndWait();
-                return Evaluator.AliasBindingCell(wired, ctx);
+                return Evaluator.AliasBindingCell(wired, reader);
             })));
             Assert.All(cells, cell => Assert.Same(cells[0], cell));
         }

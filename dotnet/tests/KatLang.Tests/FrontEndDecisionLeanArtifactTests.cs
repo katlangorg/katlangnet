@@ -755,8 +755,11 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // and `runtime-alias-declared-member-after-a-projection-and-an-unused-loop`, and 77 with the two `Capture(meta c)`
     // cases of the inline forwarding carrier (PROP-06, owner decision of 2026-12-16, Option B):
     // `cache-inline-carrier-of-captured-callee-establishes-its-entry` and
-    // `cache-inline-carrier-of-computed-reference-evaluates-it-once`.
-    private const int ExpectedCorpusMetaBinderGroups = 77;
+    // `cache-inline-carrier-of-computed-reference-evaluates-it-once`, and 85 with the eight `Capture(meta c)` cases of the
+    // inline carrier's binding cell (FWD-04, owner decision of 2026-12-17, option (a)): the six
+    // `cache-inline-carrier-*-shares-one-receiver` and `cache-inline-carrier-each-occurrence-has-its-own-receiver` programs
+    // and the two `cache-inline-carrier-*-belongs-to-the-call` programs.
+    private const int ExpectedCorpusMetaBinderGroups = 85;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

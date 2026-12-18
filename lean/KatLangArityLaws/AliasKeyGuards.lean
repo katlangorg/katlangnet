@@ -6,8 +6,8 @@ open KatLang KatLang.CallReferenceGuards KatLang.AlgorithmProjectionGuards KatLa
 # The two alias keys: executable checks (ledger E-35, E-36)
 
 An alias chase records each binding it passes under an `AliasChaseKey`, and a run's table of binding
-cells is keyed by `AliasBindingCellKey`. Each key is three typed fields: the host marks and the owned
-component marks of the alias's declaring chain, and the rest of the identity as opaque printed text. Their
+cells is keyed by `AliasBindingCellKey`. Both have host and owned component marks and an opaque printed
+remainder. The cell key also identifies the declaration and its kind for value-view lookup. Their
 laws are in `HostScopeIdentity.lean` and `RuntimeAlias.lean`; more guards of both keys are in
 `RuntimeAliasGuards.lean` and `CoreTests/HostScopeIdentity.lean`. Each guard here EXECUTES compiled code:
 the printed remainders are compared by running the printer, which no kernel proof reduces (E-18.13).
@@ -155,7 +155,8 @@ def keyOf (u : Algorithm × EvalCtx × EvalState) : AliasBindingCellKey := alias
 #guard sampleUses.length == 108
 -- Fewer keys than uses: the samples identify some uses (one cell for several contexts, states or
 -- wirings) and separate others (two declarations are two cells: `componentLevel 1` and
--- `componentLevel 2`, directly and nested).
+-- `componentLevel 2`, directly and nested). The declaration-less samples are transparent
+-- references, so each access context has its own key.
 #guard (sampleUses.map keyOf).eraseDups.length == 20
 
 -- IDENTIFIED REUSE: one declaration under a level and under that level with an activation has one key.
@@ -169,11 +170,18 @@ example : aliasBindingCellKey (anonymousUnder target (hostLevel 1)) (accessCtx 1
     aliasBindingCellKey (anonymousUnder (.param "p") (hostLevel 1)) (accessCtx 1) {} := rfl
 #guard aliasChaseKey (anonymousUnder target (hostLevel 1)) != aliasChaseKey (anonymousUnder (.param "p") (hostLevel 1))
 
--- VALUE-VIEW IDENTITY: the value view is keyed as its alias.
-#guard sampleUses.all fun u => match u.1 with
-  | .alias p op pr row id reference =>
-      aliasBindingCellKey (Algorithm.alias p op pr row id reference).aliasPropertyView u.2.1 u.2.2 == keyOf u
+-- VALUE-VIEW IDENTITY: a record for another declaration and a record for the same declaration
+-- under another key must not hide the original address. Check the real lookup on both kinds.
+def viewFindsCell (u : Algorithm × EvalCtx × EvalState) : Bool :=
+  let key := keyOf u
+  let other := { key with declaration := some (.shared 500), carrier := !key.carrier }
+  let s := { u.2.2 with aliasCells := [(other, 2), ({ key with remainder := "other" }, 1), (key, 0)] }
+  match (valueViewCell? u.1.aliasPropertyView u.2.1).runState s with
+  | (.ok (some 0), _) => true
   | _ => false
+#guard sampleUses.all viewFindsCell
+#guard [none, some 0, some 2].all fun act => [inlineCarrier act, hostReference act, moduleRootAlias].all
+  fun a => viewFindsCell (a, accessCtx 1, twoCalls)
 
 -- The host and component marks are the key's own fields.
 def hostMarked : AliasBindingCellKey := aliasBindingCellKey (identifiedUnder (nestedUnder (hostLevel 2))) (accessCtx 1) {}

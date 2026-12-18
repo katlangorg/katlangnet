@@ -1091,7 +1091,9 @@ public static partial class Evaluator
     /// scope and OWNING INVOCATION when the alias's own property is exported (every actual call of
     /// its owner has a fresh cell; one run-scoped cell where no call owns the declaring chain —
     /// INNER-PROPERTY LIFETIME, November 2026), once per declaring binding identity when it is
-    /// local-only — never per activation index — first-wins, and retained (retry-stable, Guard B);
+    /// local-only, and for an INLINE CARRIER once per owning call or, where no actual call owns its
+    /// place, once per run (owner decision 2026-12-17; <see cref="AliasCellIsExported"/>) —
+    /// never per activation index — first-wins, and retained (retry-stable, Guard B);
     /// establishing it evaluates nothing. Its VALUE is the alias's bare read and its value view's
     /// zero-supply invocation (<see cref="ValueViewCell"/>), its CALLABLE the alias's runtime identity —
     /// so every observation shares its receiver work and the supplied computation never reruns. A need
@@ -1108,8 +1110,7 @@ public static partial class Evaluator
         var key = AliasBindingCellKey(wired, ctx);
         lock (cells)
             if (cells.TryGetValue(key, out var known)) return known;
-        var rowCtx = AliasCellContext(wired, ctx, out var rowValues);
-        var created = SupplyCell(wired.Target, EnterAlgorithmBody(wired, rowCtx, rowValues), rowValues, retained: true);
+        var created = SupplyCell(wired.Target, EnterAliasCellRow(wired, ctx, out var rowValues), rowValues, retained: true);
         lock (cells)
         {
             if (cells.TryGetValue(key, out var raced)) return raced;
@@ -1119,25 +1120,49 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>aliasBindingCell</c>): for an alias whose own
-    /// property is <see cref="PropertyExposure.Exported"/>, the entry of an exported calculation
-    /// (<see cref="EnterExportedCalculation"/>: no inherited need cell, no value and a fresh binding context; owner decision
-    /// 2026-12-12, option B with B1 (ii)); for a LOCAL-ONLY alias (one cell per declaring binding identity) and a
-    /// property-less one, the using context, with no values. The key decides reuse.
+    /// WHETHER THE BINDING CELL IS AN EXPORTED ONE (Lean <c>aliasCellIsExported</c>): keyed by the owning
+    /// invocation of its declaring chain, the run where there is none, and its row started as an exported
+    /// calculation (<see cref="EnterAliasCellRow"/>). An alias that is a property of its declaring scope is
+    /// judged by that property's exposure (<paramref name="binding"/>, <see cref="AliasOwnProperty"/>). An INLINE
+    /// CARRIER is no property and has no exposure, so the place it is written in decides (owner decision
+    /// 2026-12-17): its cell is an exported one exactly where no actual call owns that place
+    /// (<see cref="DeclaringInvocationIdentity"/>), so the run owns one cell per written occurrence, and the
+    /// owning call's otherwise. A property-less transparent reference and a loaded module's root keep
+    /// their declaring binding identity, the reader's on an unactivated chain.
     /// </summary>
-    private static EvalCtx AliasCellContext(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
-    {
-        if (AliasOwnProperty(wired, ctx.Budget) is { Exposure: PropertyExposure.Exported })
-            return EnterExportedCalculation(ctx, NoBindingCellValues, out values);
+    private static bool AliasCellIsExported(Algorithm wired, Property? binding)
+        => binding is not null
+            ? binding.Exposure == PropertyExposure.Exported
+            : wired is (Algorithm.Alias { IsReference: false } or Algorithm.User { ValueViewIsReference: false })
+                && !wired.IsModuleRoot && DeclaringInvocationIdentity(wired.Parent) is null;
 
-        values = NoBindingCellValues;
-        return ctx;
+    /// <summary>
+    /// THE CONTEXT A BINDING CELL'S ROW IS SUPPLIED IN (Lean <c>enterAliasCellRow</c>), the alias entered as
+    /// its head. The row of an exported cell (<see cref="AliasCellIsExported"/>) starts as an exported calculation
+    /// (<see cref="EnterExportedCalculation"/>: no inherited need cell, no value and a fresh binding context; owner decision
+    /// 2026-12-12, option B with B1 (ii)); every other row starts in the using context, with no values. An inline
+    /// carrier that the run owns is entered as a property-style read enters an exported property's body
+    /// (CACHE-OWNER-D1): an activation recorded for its own declarations keeps the binding identity of its declaring
+    /// chain, so the row and a later member read share one entry, whichever use comes first. The key decides reuse.
+    /// </summary>
+    private static EvalCtx EnterAliasCellRow(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
+    {
+        var binding = AliasOwnProperty(wired, ctx.Budget);
+        if (!AliasCellIsExported(wired, binding))
+        {
+            values = NoBindingCellValues;
+            return EnterAlgorithmBody(wired, ctx, values);
+        }
+
+        var rowCtx = EnterExportedCalculation(ctx, NoBindingCellValues, out values);
+        return EnterAlgorithmBody(
+            wired, rowCtx, values, inheritedBindingIdentity: binding is null ? DeclaringBindingIdentity(wired.Parent) : null);
     }
 
     /// <summary>
     /// THE VALUE VIEW'S CELL (L-RUN, M4★; Lean <c>valueViewCell?</c>): the recorded binding cell of the
     /// runtime-target alias whose value view <paramref name="algorithm"/> is (<see cref="TerminalAliasProperty"/>
-    /// keeps the alias's declaration and scope, so the binding-cell key finds it in the invoking context),
+    /// keeps the declaration, wiring and original kind, <see cref="Algorithm.User.ValueViewIsReference"/>),
     /// read AFTER the ordinary binder's cardinality gate — a zero-supply invocation of a value-only
     /// reference returns that cell's VALUE every time, so the supplied computation never reruns. Every
     /// other algorithm has no recorded cell. A parameter row records none: its view reads the parameter,
@@ -1145,7 +1170,7 @@ public static partial class Evaluator
     /// </summary>
     private static NeedCell? ValueViewCell(Algorithm algorithm, EvalCtx ctx)
     {
-        if (!ctx.Budget.MayReachRuntimeAliases || algorithm is not Algorithm.User { ParameterPatterns.Count: 0, Output.Count: 1 })
+        if (!ctx.Budget.MayReachRuntimeAliases || algorithm is not Algorithm.User { ValueViewIsReference: not null })
             return null;
         var cells = ctx.Budget.AliasBindingCells;
         var key = AliasBindingCellKey(algorithm, ctx);
@@ -1159,21 +1184,26 @@ public static partial class Evaluator
     /// <c>aliasBindingCellKey</c>): the property-style key
     /// <see cref="ZeroArgPropertyCacheKey.ForAliasBindingCell"/> — the ONE construction that also keys a
     /// property-style read (<see cref="ZeroArgPropertyCacheKey.EnvironmentIdentity"/>), so an alias and the
-    /// same row written as a property have one lifetime. The EXPOSURE is the alias's OWN property's
-    /// (<see cref="AliasOwnProperty"/>); an alias that is no property of its declaring scope (an inline
-    /// alias block, a loaded module's root) is keyed as a local-only one, by its declaring binding
+    /// same row written as a property have one lifetime. Whether it is an exported one is
+    /// <see cref="AliasCellIsExported"/>: the exposure of the alias's OWN property
+    /// (<see cref="AliasOwnProperty"/>), or the place an inline carrier is written in. A property-less
+    /// transparent reference or a module root is keyed as a local-only one, by its declaring binding
     /// identity. The access identity — used only on a declaring chain with no activated level — is the
     /// context's own (<see cref="BindingContextIdentity"/>): the cell's row is supplied with NO value
     /// environment, so below every binding boundary its context has one identity (Lean: the root's
     /// <c>ctx.bindingContext</c>).
     /// </summary>
     private static ZeroArgPropertyCacheKey AliasBindingCellKey(Algorithm wired, EvalCtx ctx)
-        => ZeroArgPropertyCacheKey.ForAliasBindingCell(
+    {
+        var binding = AliasOwnProperty(wired, ctx.Budget);
+        return ZeroArgPropertyCacheKey.ForAliasBindingCell(
             wired.Declaration!,
             wired.Parent,
-            binding: AliasOwnProperty(wired, ctx.Budget),
+            binding,
+            exported: AliasCellIsExported(wired, binding),
             accessIdentity: BindingContextIdentity(ctx, NoBindingCellValues),
             runIdentity: ctx.Budget);
+    }
 
     // The value environment a binding cell's row is supplied with: none (SupplyCell(row, ..., [], ...)).
     private static readonly ValEnv NoBindingCellValues = [];
@@ -1184,7 +1214,7 @@ public static partial class Evaluator
     /// order, by declaration identity, never by spelling — looked up run-locally by the property-list
     /// reference (<see cref="PropertyBindingIndexCache.LookupDeclaration"/>). It is where the alias's
     /// exposure is read: a wired <see cref="Algorithm.Alias"/> does not carry it. Null for an alias
-    /// that is no property of its declaring scope.
+    /// that is no property of its declaring scope, including a host's transparent reference.
     /// </summary>
     private static Property? AliasOwnProperty(Algorithm wired, EvaluationBudget budget)
         => wired.Parent is { Properties: { Count: > 0 } properties } && wired.Declaration is { } declaration

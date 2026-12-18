@@ -582,13 +582,21 @@ theorem SoundI.modify_tickCounter {P : Array NeedCell → Prop} :
 
 attribute [vt_spec] SoundI.modify_tickCounter
 
+/-- The entry of a binding cell's row gives a context valid in the heap it leaves. -/
+theorem enterAliasCellRow_spec {P : Array NeedCell → Prop} {wired : Algorithm} {ctx : EvalCtx} {state : EvalState}
+    (hreq : ∀ h, P h → ValidCtx h ctx) :
+    SoundI P (enterAliasCellRow wired ctx state) (fun c h => ValidCtx h c) := by
+  unfold enterAliasCellRow; vt_tac
+  -- The row of an exported cell enters its calculation (owner decision 2026-12-12): no inherited need cell.
+  exact fun h _ => show ValidNeedEnv h [] from fun _ hm => by cases hm
+
+attribute [vt_spec] enterAliasCellRow_spec
+
 /-- **The `aliasCells` write point.** -/
 theorem aliasBindingCellRecorded_spec {P : Array NeedCell → Prop} {wired : Algorithm} {target : Expr}
     {ctx : EvalCtx} (hreq : ∀ h, P h → ValidCtx h ctx) :
     SoundI P (aliasBindingCellRecorded wired target ctx) (fun a h => a < h.size) := by
   unfold aliasBindingCellRecorded; vt_tac
-  -- The row of an exported alias enters its calculation (owner decision 2026-12-12): no inherited need cell.
-  exact fun h _ => show ValidNeedEnv h [] from fun _ hm => by cases hm
 
 theorem aliasBindingCell_spec {P : Array NeedCell → Prop} {wired : Algorithm} {target : Expr}
     {ctx : EvalCtx} (hreq : ∀ h, P h → ValidCtx h ctx) :
@@ -615,11 +623,15 @@ theorem valueViewCell_spec {P : Array NeedCell → Prop} {a : Algorithm} {ctx : 
   split
   · rw [EvalM.bind_runState, get_run]
     dsimp only
-    cases hl : lookupAliasCell (aliasBindingCellKey _ ctx s) s.aliasCells with
+    cases hk : recordedCarrier? _ s.aliasCells with
     | none => exact ⟨vs, HeapExt.refl _, fun x hx => by cases hx; exact OptAddr.nil⟩
-    | some address =>
-      have ha : address < s.needs.size := GotV.aliasCell ⟨vs, HeapExt.refl _⟩ hl
-      exact ⟨vs, HeapExt.refl _, fun x hx => by cases hx; exact OptAddr.mk ha⟩
+    | some carrier =>
+      simp only [Option.bind_some]
+      cases hl : lookupAliasCell (aliasBindingCellKey _ ctx s) s.aliasCells with
+      | none => exact ⟨vs, HeapExt.refl _, fun x hx => by cases hx; exact OptAddr.nil⟩
+      | some address =>
+        have ha : address < s.needs.size := GotV.aliasCell ⟨vs, HeapExt.refl _⟩ hl
+        exact ⟨vs, HeapExt.refl _, fun x hx => by cases hx; exact OptAddr.mk ha⟩
   · exact ⟨vs, HeapExt.refl _, fun x hx => by cases hx; exact OptAddr.nil⟩
 
 attribute [vt_spec] valueViewCell_spec

@@ -478,83 +478,58 @@ theorem pres_supplyNeed (source : Expr) (caller : EvalCtx) (values : ValEnv) :
       · exact pres_allocate _)
   · exact pres_allocate _
 
-/-- `aliasBindingCellRecorded` with its row entry written as one computation. The definition's
-    do-notation puts the rest of a miss in both branches of the entry's `if` (owner decision
-    2026-12-12: an exported alias's row enters `EvalCtx.enterExportedCalculation`); here the entry is
-    a term, so a run passes through it once (`aliasBindingCellRecorded_eq`). -/
-def aliasBindingCellRecordedForm (wired : Algorithm) (target : Expr) (ctx : EvalCtx) : EvalM Nat := do
-  let state ← get
-  let key := aliasBindingCellKey wired ctx state
-  match lookupAliasCell key state.aliasCells with
-  | some address => pure address
-  | none =>
-    let rowCtx ← (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx)
-    let declaringCtx ← enterAlgorithmBody wired rowCtx []
-    let address ← supplyNeed target declaringCtx []
-    modify fun s => { s with aliasCells := (key, address) :: s.aliasCells }
-    pure address
-
-theorem aliasBindingCellRecorded_eq (wired : Algorithm) (target : Expr) (ctx : EvalCtx) :
-    aliasBindingCellRecorded wired target ctx = aliasBindingCellRecordedForm wired target ctx := by
-  unfold aliasBindingCellRecorded aliasBindingCellRecordedForm
-  cases aliasCellIsExported wired <;> rfl
+/-- The entry of a binding cell's row (`enterAliasCellRow`): the entry of an exported calculation mints a
+    binding context (owner decision 2026-12-12), and the body entry appends at most one activation. -/
+theorem pres_enterAliasCellRow (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) :
+    Preserves R (enterAliasCellRow wired ctx state) := by
+  unfold enterAliasCellRow
+  split
+  · refine pres_bind (by unfold EvalCtx.enterExportedCalculation; exact pres_bindParameters [] _) (fun rowCtx => ?_)
+    split
+    · exact pres_enterAlgorithmBody wired rowCtx []
+    · unfold enterPropertyOwnerBody
+      exact pres_bind (pres_enterAlgorithmBody wired _ []) (fun _ => pres_pure _)
+  · exact pres_enterAlgorithmBody wired ctx []
 
 /-- **The alias-cell table's ONE writer.** It records a binding cell only after its own lookup of
-    the key found nothing, and nothing between the lookup and the record touches the table — the
-    row's entry (an exported alias's row enters `EvalCtx.enterExportedCalculation`, which mints a
-    binding context; owner decision 2026-12-12) — so the record is a write `WriteFrame.aliasAfter`
-    accepts. A hit changes nothing. -/
+    the key found nothing, and nothing between the lookup and the record — the row's entry
+    (`enterAliasCellRow`) and its supply — touches the table, so the record is a write
+    `WriteFrame.aliasAfter` accepts. A hit changes nothing. -/
 theorem pres_aliasBindingCellRecorded (wired : Algorithm) (target : Expr) (ctx : EvalCtx) :
     Preserves R (aliasBindingCellRecorded wired target ctx) := by
-  rw [aliasBindingCellRecorded_eq]
   intro s
-  have hrow : Preserves R
-      (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) := by
-    split
-    · unfold EvalCtx.enterExportedCalculation
-      exact pres_bindParameters [] _
-    · exact pres_pure ctx
   have hpre : Preserves R
-      ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
-      enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
+      (enterAliasCellRow wired ctx s >>= fun declaringCtx =>
       supplyNeed target declaringCtx [] >>= fun address => pure address) :=
-    pres_bind hrow (fun rowCtx =>
-      pres_bind (pres_enterAlgorithmBody wired rowCtx []) (fun declaringCtx =>
-        pres_bind (pres_supplyNeed target _ []) (fun address => pres_pure address)))
+    pres_bind (pres_enterAliasCellRow wired ctx s) (fun declaringCtx =>
+      pres_bind (pres_supplyNeed target declaringCtx []) (fun address => pres_pure address))
   have k := hpre s
   have hget : (get : EvalM EvalState).runState s = (.ok s, s) := rfl
   cases hl : lookupAliasCell (aliasBindingCellKey wired ctx s) s.aliasCells with
   | some address =>
-    have hrun : (aliasBindingCellRecordedForm wired target ctx).runState s = (.ok address, s) := by
-      simp only [aliasBindingCellRecordedForm, EvalM.bind_runState, hget, hl]
+    have hrun : (aliasBindingCellRecorded wired target ctx).runState s = (.ok address, s) := by
+      simp only [aliasBindingCellRecorded, EvalM.bind_runState, hget, hl]
       rfl
     rw [hrun]
     exact StateRel.refl s
   | none =>
-    have hrun : ((aliasBindingCellRecordedForm wired target ctx).runState s).2 =
-        (match ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
-            enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
+    have hrun : ((aliasBindingCellRecorded wired target ctx).runState s).2 =
+        (match (enterAliasCellRow wired ctx s >>= fun declaringCtx =>
             supplyNeed target declaringCtx [] >>= fun address => pure address).runState s with
          | (.ok address, t) => { t with aliasCells := (aliasBindingCellKey wired ctx s, address) :: t.aliasCells }
          | (.error _, t) => t
          | (.incomplete, t) => t) := by
-      simp only [aliasBindingCellRecordedForm, EvalM.bind_runState, hget, hl]
-      rcases (if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx).runState s
-        with ⟨_ | rowCtx, t₀⟩
+      simp only [aliasBindingCellRecorded, EvalM.bind_runState, hget, hl]
+      rcases (enterAliasCellRow wired ctx s).runState s with ⟨_ | declaringCtx, t₁⟩
       · rfl
       · dsimp only
-        rcases (enterAlgorithmBody wired rowCtx []).runState t₀ with ⟨_ | declaringCtx, t₁⟩
+        rcases (supplyNeed target declaringCtx []).runState t₁ with ⟨_ | address, t₂⟩
         · rfl
-        · dsimp only
-          rcases (supplyNeed target declaringCtx []).runState t₁ with ⟨_ | address, t₂⟩
-          · rfl
-          · rfl
-          · rfl
+        · rfl
         · rfl
       · rfl
     rw [hrun]
-    rcases hr : ((if aliasCellIsExported wired then ctx.enterExportedCalculation else pure ctx : EvalM EvalCtx) >>= fun rowCtx =>
-        enterAlgorithmBody wired rowCtx [] >>= fun declaringCtx =>
+    rcases hr : (enterAliasCellRow wired ctx s >>= fun declaringCtx =>
         supplyNeed target declaringCtx [] >>= fun address => pure address).runState s
       with ⟨_ | address, t⟩
     · rw [hr] at k; exact k
