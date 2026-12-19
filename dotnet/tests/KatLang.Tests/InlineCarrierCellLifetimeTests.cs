@@ -280,6 +280,44 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         Assert.Equal(["trace(5)"], member.HostCalls);
     }
 
+    // A read of Coll binds xs without starting a call. H contributes one tick per binding
+    // and each explicit call of the selected Only contributes another.
+    private const string CollectingCarrier = "{ public H = count(xs) + tick()\nMk(H).Algorithm }";
+
+    [Theory]
+    [InlineData("f, f.H", "Coll", "S[S[200, 1], 3]")]
+    [InlineData("f.H, f", "Coll", "S[S[1, 200], 3]")]
+    [InlineData("f(), f.H", "Coll", "S[S[200, 1], 3]")]
+    [InlineData("f.H, f()", "Coll", "S[S[1, 200], 3]")]
+    [InlineData("f(), f.H, f(), f.H", "Coll", "S[S[200, 1, 300, 1], 4]")]
+    [InlineData("f(), f.H", "Coll, Coll", "S[S[200, 1], S[200, 1], 3]")]
+    [InlineData("f(), f.H", "Coll(), Coll()", "S[S[200, 1], S[400, 3], 5]")]
+    [InlineData("f.H, f()", "Coll(5), Coll(5)", "S[S[2, 200], S[4, 400], 5]")]
+    public async Task CollectingOwner_SharesOnlyWithinTheDeclaringBinding(string uses, string rows, string expected)
+    {
+        foreach (var named in new[] { true, false })
+        {
+            var source = QuietReceiver + $"Coll(*xs) = {{\nBoth(f) = {uses}\n"
+                + PassCarrier(named, CollectingCarrier) + $"\n}}\n{rows}, tick()";
+            var outcome = await OnEveryRouteAsync(source);
+            Assert.True(outcome.Kind == "ok", outcome.ToString());
+            Assert.Equal(expected, outcome.Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CollectingOwner_KeepsItsEmptyListAcrossShadowingReadersAndSeparateOuterCalls(bool named)
+    {
+        var source = QuietReceiver + "Take(g, xs) = g(), count(xs)\nOuter(xs) = {\nColl(*xs) = {\n"
+            + "Both(f) = Take(f, [7, 8]), f.H\n" + PassCarrier(named, CollectingCarrier)
+            + "\n}\nColl, count(xs)\n}\nOuter([5]), Outer([5]), tick()";
+        var outcome = await OnEveryRouteAsync(source);
+        Assert.True(outcome.Kind == "ok", outcome.ToString());
+        Assert.Equal("S[S[S[S[200, 2], 1], 1], S[S[S[400, 2], 3], 1], 5]", outcome.Value);
+    }
+
     // ── A receiver that fails ───────────────────────────────────────────────────────
 
     private const string Failing = "Capture(meta c) = c\nFail(n) = if(trace(n) > 0, 1 / 0, 0)\nCall(g) = g()\n";
@@ -316,9 +354,11 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.Module);
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CallOwnedInline);
         await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CallOwnedNamed);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CollectingInline);
+        await CheckFailureReuseAsync(asynchronous, uses, FailingSource.CollectingNamed);
     }
 
-    private enum FailingSource { Inline, Reference, Module, CallOwnedInline, CallOwnedNamed }
+    private enum FailingSource { Inline, Reference, Module, CallOwnedInline, CallOwnedNamed, CollectingInline, CollectingNamed }
 
     private static async Task CheckFailureReuseAsync(bool asynchronous, string uses, FailingSource source)
     {
@@ -342,6 +382,7 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         var module = source == FailingSource.Module;
         // Call(f) reaches a second holder of the same declaration, in a different activation.
         var owned = source is FailingSource.CallOwnedInline or FailingSource.CallOwnedNamed;
+        var collecting = source is FailingSource.CollectingInline or FailingSource.CollectingNamed;
         var caller = source switch
         {
             FailingSource.Module => $"A = load('{ModuleUrl}')\nB = load('{ModuleUrl}')\nCall(g) = B()\nUse(f) = Hold({uses})\nUse(A)",
@@ -349,6 +390,10 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
                 Failing + $"Both(f) = Hold({uses})\nUse(k) = {{\n"
                 + PassCarrier(source == FailingSource.CallOwnedNamed, "{ public Helper = k + 0\nFail(Helper).Algorithm }")
                 + "\n}\nUse(5)",
+            FailingSource.CollectingInline or FailingSource.CollectingNamed =>
+                Failing + $"Coll(*xs) = {{\nBoth(f) = Hold({uses})\n"
+                + PassCarrier(source == FailingSource.CollectingNamed, "{ public H = count(xs) + tick()\nFail(H).Algorithm }")
+                + "\n}\nColl",
             _ => Failing + $"Use(f) = Hold({uses})\nUse({{ Fail(5).Algorithm }})",
         };
         var options = module
@@ -356,7 +401,7 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
             : new RunOptions { HostOperations = operations };
         var parsed = await SourceProvenance.ParseValidAsync(caller, options);
         var reference = source == FailingSource.Reference;
-        var program = new Expr.AlgorithmExpr(module || owned ? parsed.Root : WithArgumentKind(parsed.Root, reference));
+        var program = new Expr.AlgorithmExpr(module || owned || collecting ? parsed.Root : WithArgumentKind(parsed.Root, reference));
 
         EvaluationBudget budget;
         using (InvocationPlanTestSeam.Activate(seam))
@@ -380,9 +425,10 @@ public sealed class InlineCarrierCellLifetimeTests(ITestOutputHelper output)
         }
         Assert.All(failures, failure => Assert.Same(failures[0], failure));
         Assert.IsType<EvalError.DivByZero>(failures[0]);
-        Assert.Equal(["5"], receivers);
+        Assert.Equal([collecting ? "1" : "5"], receivers);
+        if (collecting) Assert.Equal(1, budget.TickCount);
         Assert.Equal(1, budget.AliasBindingCells.AddedCount);
-        Assert.Equal(reference || owned ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+        Assert.Equal(reference || owned || source == FailingSource.CollectingNamed ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
     }
 
     private static EvalError Innermost(EvalError error)

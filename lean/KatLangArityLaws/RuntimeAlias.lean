@@ -85,9 +85,10 @@ Proved here, over the total definitions:
   A loaded module's root carrier at the prelude has one cell across all readers of the declaration
   (`aliasCellIsExported_module_root`, `aliasBindingCell_module_root_shared`);
 * A call-owned carrier's row enters with empty tiers and its declaring binding context, regardless of
-  exposure or reader (`call_owned_carrier_row`). Every exported cell also ignores its reader's tiers
-  (`exported_row_ignores_reader_tiers`). Outside that carrier case it mints a fresh context
-  (`exported_row_context`);
+  exposure or reader (`call_owned_carrier_row`). A local-only carrier with a declaring activation
+  uses that context for both key and row even without a call (`local_carrier_key_and_row`).
+  Every exported cell ignores its reader's tiers (`exported_row_ignores_reader_tiers`) and mints a
+  fresh context outside the call-owned carrier case (`exported_row_context`);
 * one runtime step keeps FAILURE apart from ABSENCE: a projection failure propagates with its error
   (`runtimeAliasStep_failure_propagates`), as does a failure to establish the cell
   (`runtimeAliasStep_cell_failure_propagates`), absence ends the chase as the value view
@@ -555,10 +556,29 @@ theorem call_owned_carrier_row (wired : Algorithm) (ctx : EvalCtx) (s : EvalStat
   obtain ⟨m, hm⟩ := Option.isSome_iff_exists.mp
     (KatLang.InnerPropertyLifetime.owner_context_of_invocation wired.parent s hcall)
   refine ⟨m, hm, fun needs context => ?_⟩
-  have ho : callOwnedCarrierContext? wired s = some m := by
-    simp [callOwnedCarrierContext?, hc, hcall, hm]
+  have ho : carrierRowContext? wired s = some m := by
+    simp [carrierRowContext?, hc, hcall, hm]
   unfold enterAliasCellRow
   rw [ho]
+
+/-- A local-only carrier with a declaring activation uses its identity twice. The cell key
+    selects that binding and a miss supplies the row there, even when only a property read
+    activated the chain. This needs no invocation premise and says nothing about a chain
+    without a binding context. -/
+theorem local_carrier_key_and_row (wired : Algorithm) (ctx : EvalCtx) (s : EvalState) {m : Nat}
+    (hc : wired.isForwardingCarrier = true) (hlocal : aliasCellIsExported wired s = false)
+    (hm : propertyOwnerBindingContext wired.parent s = some m) :
+    aliasBindingCellKey wired ctx s = (aliasBindingCellScopeKey wired).withContext (some m) ∧
+    enterAliasCellRow wired ctx s =
+      enterAlgorithmBody wired { ctx with needEnv := [], bindingContext := m, enteringInvocation := false } [] := by
+  constructor
+  · unfold aliasBindingCellKey
+    rw [KatLang.InnerPropertyLifetime.aliasCell_local_only_unchanged wired ctx s hlocal, hm]
+    rfl
+  · have ho : carrierRowContext? wired s = some m := by
+      simp [carrierRowContext?, hc, hlocal, hm]
+    unfold enterAliasCellRow
+    rw [ho]
 
 /-- **An exported cell's row inherits nothing from its first reader.** Uses that differ only in the need
     tier and the binding context they bring start THE SAME row: the same computation, from every state.
@@ -578,11 +598,11 @@ theorem exported_row_ignores_reader_tiers (wired : Algorithm) (ctx : EvalCtx) (n
 theorem enterAliasCellRow_runs (wired : Algorithm) (ctx : EvalCtx) (s : EvalState) :
     ∃ c t, (enterAliasCellRow wired ctx s).runState s = (.ok c, t)
       ∧ (aliasCellIsExported wired s = true → c.needEnv = [] ∧
-          c.bindingContext = (callOwnedCarrierContext? wired s).getD s.nextBindingContext)
+          c.bindingContext = (carrierRowContext? wired s).getD s.nextBindingContext)
       ∧ t.needs = s.needs ∧ t.aliasCells = s.aliasCells
       ∧ KatLang.OwnerContextStability.ActivationPrefix s t := by
   unfold enterAliasCellRow
-  cases ho : callOwnedCarrierContext? wired s
+  cases ho : carrierRowContext? wired s
   case some owner =>
     obtain ⟨c, t, he, hneeds, hcells, hprefix⟩ := enterAlgorithmBody_keeps_cells wired
       { ctx with needEnv := [], bindingContext := owner, enteringInvocation := false } [] s
@@ -611,9 +631,12 @@ theorem enterAliasCellRow_runs (wired : Algorithm) (ctx : EvalCtx) (s : EvalStat
 theorem exported_row_context (wired : Algorithm) (ctx : EvalCtx) (s : EvalState)
     (h : aliasCellIsExported wired s = true) :
     ∃ c t, (enterAliasCellRow wired ctx s).runState s = (.ok c, t)
-      ∧ c.needEnv = [] ∧ c.bindingContext = (callOwnedCarrierContext? wired s).getD s.nextBindingContext := by
+      ∧ c.needEnv = [] ∧ c.bindingContext =
+        (if wired.isForwardingCarrier && (propertyOwnerInvocation wired.parent s).isSome then
+          propertyOwnerBindingContext wired.parent s else none).getD s.nextBindingContext := by
   obtain ⟨c, t, he, htiers, _⟩ := enterAliasCellRow_runs wired ctx s
-  exact ⟨c, t, he, htiers h⟩
+  refine ⟨c, t, he, ?_⟩
+  simpa [carrierRowContext?, h] using htiers h
 
 /-- The first use of a non-parameter row's binding cell: the row entered (`enterAliasCellRow`), supplied
     in the entered context, and the cell recorded under the alias's key (read in the state the use

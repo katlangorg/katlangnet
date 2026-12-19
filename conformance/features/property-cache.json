@@ -790,5 +790,103 @@
     "expectedRaw": "S[S[1, 11], 2]",
     "expectedEmittedCount": 2,
     "explanation": "The output still adds ten to the value already read through `f.H`."
+  },
+  {
+    "id": "cache-collecting-carrier-call-member",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f(), f.H\n    B = {\n        public H = count(xs) + tick()\n        Choose(H).Algorithm\n    }\n    Both(B)\n}\nColl",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "explanation": "A bare `Coll` binds `xs` to an empty list. The first tick selects `One` and the member read reuses that same 1."
+  },
+  {
+    "id": "cache-collecting-carrier-member-call",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f.H, f()\n    B = {\n        public H = count(xs) + tick()\n        Choose(H).Algorithm\n    }\n    Both(B)\n}\nColl",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "explanation": "Reading `H` first establishes 1. The row then sees 1 and selects `One`."
+  },
+  {
+    "id": "cache-collecting-carrier-direct",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    B = {\n        public H = count(xs) + tick()\n        Choose(H).Algorithm\n    }\n    B(), B.H\n}\nColl",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1)"
+      }
+    ],
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "explanation": "Direct access in `Coll` shares the entry even though binding the empty supply introduced a new tier of argument cells."
+  },
+  {
+    "id": "cache-collecting-carrier-repeated",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f(), f.H, f(), f.H, tick()\n    B = {\n        public H = count(xs) + tick()\n        Choose(H).Algorithm\n    }\n    Both(B)\n}\nColl",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(1, 1, 1, 1, 2)"
+      }
+    ],
+    "expectedRaw": "S[1, 1, 1, 1, 2]",
+    "expectedEmittedCount": 1,
+    "explanation": "Both calls reach `One` and both member reads share the value that selected it. Only `H` ticks before the last row."
+  },
+  {
+    "id": "cache-collecting-carrier-effects",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nColl(*xs) = {\n    Both(f) = f(), f.H\n    B = {\n        public H = count(xs) + tick()\n        Mk(H).Algorithm\n    }\n    Both(B)\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "`H` takes tick 1 and `Only` takes tick 2. Reading `f.H` leaves tick 3 for the last row."
+  },
+  {
+    "id": "cache-collecting-carrier-inline",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nColl(*xs) = {\n    Both(f) = f(), f.H\n    Both({\n        public H = count(xs) + tick()\n        Mk(H).Algorithm\n    })\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1)\n3"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1], 3]",
+    "expectedEmittedCount": 2,
+    "explanation": "The inline block gives the same member value and effects as the named carrier."
+  },
+  {
+    "id": "cache-collecting-carrier-fresh-target",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOnly(*xs) = tick() * 100\nMk(n) = if(n > 0, Capture(Only(n)), 0)\nColl(*xs) = {\n    Both(f) = f(), f.H, f(), f.H\n    B = {\n        public H = count(xs) + tick()\n        Mk(H).Algorithm\n    }\n    Both(B)\n}\nColl, tick()",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "(200, 1, 300, 1)\n4"
+      }
+    ],
+    "expectedRaw": "S[S[200, 1, 300, 1], 4]",
+    "expectedEmittedCount": 2,
+    "explanation": "Calling the forwarded target twice takes ticks 2 and 3. Both member reads still return 1."
   }
 ]

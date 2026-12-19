@@ -8175,28 +8175,31 @@ def AliasBindingCellKey.withContext (scope : AliasBindingCellKey) (context : Opt
 def aliasBindingCellKey (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : AliasBindingCellKey :=
   (aliasBindingCellScopeKey wired).withContext (aliasCellBindingContext wired ctx state)
 
-/-- A call-owned carrier, named or inline, uses the declaring binding context that a structural
-    read of its members finds on the parent chain (FWD-04, Option B, 2026-12-18). A property-style
-    activation on that chain can inherit the identity without itself owning a call. -/
-def callOwnedCarrierContext? (wired : Algorithm) (state : EvalState) : Option Nat :=
-  if wired.isForwardingCarrier && (propertyOwnerInvocation wired.parent state).isSome then
+/-- Use the identity a structural member read finds on the declaring chain for every call-owned
+    carrier and every local-only carrier with a declaring activation (FWD-04). In particular,
+    a bare collecting-only owner records that identity while binding [] without owning a call.
+    A run-scoped exported row keeps its separate entry below. -/
+def carrierRowContext? (wired : Algorithm) (state : EvalState) : Option Nat :=
+  if wired.isForwardingCarrier &&
+      ((propertyOwnerInvocation wired.parent state).isSome || !aliasCellIsExported wired state) then
     propertyOwnerBindingContext wired.parent state
   else none
 
-/-- Supply a newly recorded row under the wired alias head. A call-owned carrier takes no reader
-    bindings. Its own activation, if needed, records the declaring identity without starting a call.
+/-- Supply a newly recorded row under the wired alias head. A carrier using its declaring context
+    takes no reader bindings. Its activation, if needed, records that identity without starting a call.
     Captures still resolve through the wired parent activations. Other exported cells start an
-    exported calculation. A run-owned inline or module root carrier inherits its declaring identity
-    for member reads as in CACHE-OWNER-D1. Remaining rows keep the using context.
+    exported calculation. Any run-owned forwarding carrier — named exported, inline or module root —
+    inherits its declaring identity for member reads as in CACHE-OWNER-D1. Remaining rows keep the
+    using context.
     C#: `Evaluator.EnterAliasCellRow`. -/
 def enterAliasCellRow (wired : Algorithm) (ctx : EvalCtx) (state : EvalState) : EvalM EvalCtx := do
-  if let some owner := callOwnedCarrierContext? wired state then
+  if let some owner := carrierRowContext? wired state then
     enterAlgorithmBody wired { ctx with needEnv := [], bindingContext := owner, enteringInvocation := false } []
   else if aliasCellIsExported wired state then
     let rowCtx ← ctx.enterExportedCalculation
-    match aliasOwnProperty? wired with
-    | some _ => enterAlgorithmBody wired rowCtx []
-    | none =>
+    if !wired.isForwardingCarrier then
+      enterAlgorithmBody wired rowCtx []
+    else
       enterPropertyOwnerBody wired rowCtx [] ((propertyOwnerBindingContext wired.parent state).getD rowCtx.bindingContext)
   else enterAlgorithmBody wired ctx []
 

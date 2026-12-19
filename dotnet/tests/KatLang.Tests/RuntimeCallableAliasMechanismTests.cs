@@ -205,22 +205,54 @@ public class RuntimeCallableAliasMechanismTests
 
     // Test the retained row separately from its key, including a named carrier with exported exposure.
     [Theory]
-    [InlineData(null)]
-    [InlineData(PropertyExposure.Exported)]
-    [InlineData(PropertyExposure.LocalOnlyCapturedAncestorParameters)]
-    public void CallOwnedCarrier_SuspendsInTheDeclaringContext(PropertyExposure? exposure)
+    [InlineData(null, true)]
+    [InlineData(PropertyExposure.Exported, true)]
+    [InlineData(PropertyExposure.LocalOnlyCapturedAncestorParameters, true)]
+    [InlineData(PropertyExposure.LocalOnlyCapturedAncestorParameters, false)]
+    public void Carrier_SuspendsInTheDeclaringContext(PropertyExposure? exposure, bool invoked)
     {
         var ctx = Evaluator.EvalCtx.Empty;
         var carrier = new Algorithm.Alias(null, [],
             [new Property("Helper", LevelOwner, Exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters)],
             Link("R")) { IsReference = false };
-        var owner = OwnedLevel(ctx, exposure is { } kind ? [new Property("B", carrier, Exposure: kind)] : [], invoked: true);
+        var owner = OwnedLevel(ctx, exposure is { } kind ? [new Property("B", carrier, Exposure: kind)] : [], invoked: invoked);
         var reader = AnotherReader(ctx);
         var cell = Evaluator.AliasBindingCell(Wired(carrier, owner), reader);
+        Assert.Same(cell, Evaluator.AliasBindingCell(Wired(carrier, owner), AnotherReader(ctx)));
         var row = Assert.IsType<Evaluator.LinkSuspension>(cell.Suspension);
         var identity = owner.Activation!.ValueEnvironmentIdentity;
         Assert.NotSame(reader.NeedEnv, identity);
         Assert.Same(identity, Evaluator.BindingContextIdentity(row.Caller, row.Values));
+        Assert.Same(identity, row.Caller.HeadScope!.Activation!.ValueEnvironmentIdentity);
+        Assert.False(row.Caller.HeadScope.Activation.OwnsInvocation);
+        Assert.Same(owner, row.Caller.HeadScope.Parent);
+        Assert.Empty(row.Caller.NeedEnv);
+        Assert.Empty(row.Values);
+        Assert.False(cell.HasCompletedValue);
+        Assert.Equal(0, cell.ProjectionComputations);
+    }
+
+    // A run-owned carrier (inline or named exported) under a non-invocation activation keeps its
+    // exported row entry while inheriting the declaring binding identity for its own member reads.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(PropertyExposure.Exported)]
+    public void RunOwnedCarrier_InheritsDeclaringIdentityForMemberReads(PropertyExposure? exposure)
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        var carrier = new Algorithm.Alias(null, [],
+            [new Property("Helper", LevelOwner, Exposure: PropertyExposure.LocalOnlyCapturedAncestorParameters)],
+            Link("R")) { IsReference = false };
+        var owner = OwnedLevel(ctx, exposure is { } kind ? [new Property("B", carrier, Exposure: kind)] : [], invoked: false);
+        var reader = AnotherReader(ctx);
+        var cell = Evaluator.AliasBindingCell(Wired(carrier, owner), reader);
+        Assert.Same(cell, Evaluator.AliasBindingCell(Wired(carrier, owner), AnotherReader(ctx)));
+        Assert.Same(cell, Assert.Single(ctx.Budget.AliasBindingCells.RunWideValues));
+        var row = Assert.IsType<Evaluator.LinkSuspension>(cell.Suspension);
+        var identity = owner.Activation!.ValueEnvironmentIdentity;
+        var rowIdentity = Evaluator.BindingContextIdentity(row.Caller, row.Values);
+        Assert.NotSame(reader.NeedEnv, rowIdentity);
+        Assert.NotSame(identity, rowIdentity);
         Assert.Same(identity, row.Caller.HeadScope!.Activation!.ValueEnvironmentIdentity);
         Assert.False(row.Caller.HeadScope.Activation.OwnsInvocation);
         Assert.Same(owner, row.Caller.HeadScope.Parent);

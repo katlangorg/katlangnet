@@ -746,4 +746,77 @@ def check (named : Bool) (body rows : List Expr) (expected : Result) (ticks cell
 
 end CallOwned
 
+/-! ## Carriers under a collecting-only owner (FWD-04, Option A, 2026-12-19)
+
+The read of Coll binds xs without owning an invocation. Check the exposure judgment on
+the elaborated shapes, then observe the result, effects, cells and member publications.
+The named cell is local to Coll's binding. The inline cell outside calls is run-scoped. -/
+
+namespace CollectingOwner
+
+def h : Expr := .dotCall (.param "f") "H" none
+def coll : Expr := .resolve "Coll"
+def pair (n m : Int) : Result := .sequenceValue [.atom n, .atom m]
+
+def worksheet (named : Bool) (body rows : List Expr) (receiver := "Choose") (outer := false) : Expr :=
+  let captures := PropExposure.localCapturedAncestorParams ["xs"]
+  let member := { (publicLocalProp "H" captures
+    (alg [] [] [] [add (callN "count" [.param "xs"]) tickCall])) with
+      requiredOwnerDepths := some [("xs", some 1)] }
+  let carrier := Algorithm.alias none [] [member] (algorithm (callN receiver [.resolve "H"])) none false
+  let b := { (privateLocalProp "B" captures carrier) with requiredOwnerDepths := some [("xs", some 0)] }
+  let both := privateProp "Both" (alg ["f"] [] [] body)
+  let props := (if body.isEmpty then [] else [both]) ++ (if named then [b] else [])
+  let output := if body.isEmpty then [callN "B" [], Expr.dotCall (.resolve "B") "H" none]
+    else [callN "Both" [if named then .resolve "B" else .algorithmExpr carrier]]
+  let owner := privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] props output)
+  let scope := if outer then privateProp "Outer" (alg ["xs"] [] [owner] [coll, callN "count" [.param "xs"]]) else owner
+  let positive := Expr.comparison (.param "n") [{ op := .gt, operand := .num 0 }]
+  .algorithmExpr (alg [] [] [
+    privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]),
+    privateProp "One" (alg [] [] [] [.num 1]),
+    privateProp "Two" (alg [] [] [] [.num 2]),
+    privateProp "Choose" (alg ["n"] [] [] [callN "if" [.comparison (.param "n") [{ op := .eq, operand := .num 1 }],
+      callN "Capture" [callN "One" []], callN "Capture" [callN "Two" []]]]),
+    privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [mul tickCall (.num 100)]),
+    privateProp "Mk" (alg ["n"] [] [] [callN "if" [positive, callN "Capture" [callN "Only" [.param "n"]], .num 0]]),
+    privateProp "Fail" (alg ["n"] [] [] [callN "if" [positive, .binary .div (.num 1) (.num 0), .num 0]]),
+    scope] rows)
+
+def check (program : Expr) (expected : Result) (ticks : Nat) (bindings := 1) : Bool :=
+  let (outcome, state) := (runResultM program).runState {}
+  let keys := (state.zeroArgPropertyCache.filter (·.fst.propertyName == "H")).map (·.fst.bindingContext)
+  valueIs outcome expected && state.tickCounter == ticks && state.aliasCells.length == bindings &&
+    keys.length == bindings && keys.all Option.isSome && keys.eraseDups.length == bindings &&
+    (entries4 state "B").isEmpty
+
+open CallOwned (invokeF)
+
+#guard [true, false].all fun named =>
+  exposureAgrees (worksheet named [invokeF, h] [coll]) &&
+  check (worksheet named [invokeF, h, invokeF, h, tickCall] [coll])
+    (.sequenceValue [.atom 1, .atom 1, .atom 1, .atom 1, .atom 2]) 2
+#guard check (worksheet true [] [coll]) (pair 1 1) 1
+#guard [true, false].all fun named => [Expr.param "f", invokeF].all fun read =>
+  check (worksheet named [read, h] [coll]) (pair 1 1) 1 &&
+  check (worksheet named [h, read] [coll]) (pair 1 1) 1 &&
+  check (worksheet named [read, h] [coll, tickCall] "Mk") (.sequenceValue [pair 200 1, .atom 3]) 3 &&
+  check (worksheet named [h, read] [coll, tickCall] "Mk") (.sequenceValue [pair 1 200, .atom 3]) 3
+#guard [true, false].all fun named =>
+  let empty := callN "Coll" []
+  let supplied := callN "Coll" [.num 5]
+  let outer := callN "Outer" [.listLiteral [.num 5]]
+  check (worksheet named [invokeF, h, invokeF, h] [coll, tickCall] "Mk")
+    (.sequenceValue [.sequenceValue [.atom 200, .atom 1, .atom 300, .atom 1], .atom 4]) 4 &&
+  check (worksheet named [invokeF, h] [coll, coll]) (.sequenceValue [pair 1 1, pair 1 1]) 1 &&
+  check (worksheet named [invokeF, h] [empty, empty]) (.sequenceValue [pair 1 1, pair 2 2]) 2 2 &&
+  check (worksheet named [h, invokeF] [supplied, supplied]) (.sequenceValue [pair 2 2, pair 3 2]) 2 2 &&
+  check (worksheet named [invokeF, h] [outer, outer] "Choose" true)
+    (.sequenceValue [.sequenceValue [pair 1 1, .atom 1], .sequenceValue [pair 2 2, .atom 1]]) 2 2
+#guard [true, false].all fun named => [Expr.param "f", invokeF].all fun read =>
+  let (outcome, state) := (runResultM (worksheet named [h, read] [coll] "Fail")).runState {}
+  retainedFailure outcome state && (entries4 state "H").length == 1
+
+end CollectingOwner
+
 end KatLang.RuntimeAliasGuards

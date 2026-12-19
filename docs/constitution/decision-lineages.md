@@ -17021,3 +17021,7 @@ The [compatibility record](constitution-review-log.md#call-owned-forwarding-carr
 ## Collecting-only owners and ordinary blocks — 2026-12-18 (Option A)
 
 The owner confirmed that a bare collecting-only read binds the empty list and preserves its declaring identity ([PROP-08](constitution.md#law-prop-08)). The [resolution](constitution-review-log.md#collecting-only-owners-and-ordinary-blocks--2026-12-18) applies [PROP-07](constitution.md#law-prop-07) to an ordinary block's output and a structural read of its member in either order. Explicit calls keep [PROP-06](constitution.md#law-prop-06). The forwarding, module and transparent-reference decisions stand. No numbered question changed.
+
+## Forwarding carriers under a bare collecting-only owner — 2026-12-19 (Option A)
+
+The owner extended [FWD-04](constitution.md#law-fwd-04) to the local-only carrier whose declaring activation comes from a read of `Coll(*xs)`. Its row and structural reads share the member's declaring binding in either order ([PROP-07](constitution.md#law-prop-07), [PROP-08](constitution.md#law-prop-08)). Naming the block preserves those observations. The [compatibility record](constitution-review-log.md#forwarding-carriers-under-a-bare-collecting-only-owner--2026-12-19) distinguishes member effects from fresh calls of the selected target ([PROP-06](constitution.md#law-prop-06)). No numbered question changed.

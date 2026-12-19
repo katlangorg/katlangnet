@@ -57,6 +57,10 @@ public class MaintainedDocumentationConsistencyTests
     public static TheoryData<string, string> StaleShapes() => new()
     {
         {
+            @"\blocal-only carrier(?:'s row| row) (?:keeps|inherits|uses) (?:the using context|(?:its|the) (?:first )?reader's (?:binding )?context)\b",
+            "a local-only carrier row inheriting the reader's context (FWD-04, Option A, 2026-12-19)"
+        },
+        {
             @"\bcall-owned carrier(?:'s row| row) (?:starts|runs) in (?:its (?:first )?reader's context|the context of its first reader)\b",
             "a call-owned carrier row inheriting the first reader's context (FWD-04, Option B, 2026-12-18)"
         },

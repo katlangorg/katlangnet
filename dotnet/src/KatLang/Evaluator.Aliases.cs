@@ -1146,23 +1146,25 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// Supply the row with the wired alias as its head (Lean <c>enterAliasCellRow</c>). For a call-owned
-    /// carrier, named or inline, use the binding identity a structural member read finds on the declaring
-    /// chain. A read activation there can inherit the identity without owning a call. Other exported cells
-    /// start an exported calculation. A run-owned inline or module root carrier inherits its declaring
-    /// identity for member reads as in CACHE-OWNER-D1. Remaining rows keep the using context.
+    /// Supply the row with the wired alias as its head (Lean <c>enterAliasCellRow</c>, <c>carrierRowContext?</c>).
+    /// Call-owned and local-only carriers use the identity a structural member read finds on the declaring
+    /// chain. A bare collecting-only owner records that identity without owning a call. Other exported cells
+    /// start an exported calculation. Any run-owned forwarding carrier — named exported, inline or module
+    /// root — inherits its declaring identity for member reads as in CACHE-OWNER-D1. Remaining rows keep
+    /// the using context.
     /// </summary>
     private static EvalCtx EnterAliasCellRow(Algorithm.Alias wired, EvalCtx ctx, out ValEnv values)
     {
-        if (!wired.IsReference && DeclaringInvocationIdentity(wired.Parent) is not null
+        var binding = AliasOwnProperty(wired, ctx.Budget);
+        var exported = AliasCellIsExported(wired, binding);
+        if (!wired.IsReference && (!exported || DeclaringInvocationIdentity(wired.Parent) is not null)
             && DeclaringBindingIdentity(wired.Parent) is { } owner)
         {
             values = NoBindingCellValues;
             return EnterAlgorithmBody(wired, ctx.WithNeedEnv(new CarrierRowNeeds(owner)), values);
         }
 
-        var binding = AliasOwnProperty(wired, ctx.Budget);
-        if (!AliasCellIsExported(wired, binding))
+        if (!exported)
         {
             values = NoBindingCellValues;
             return EnterAlgorithmBody(wired, ctx, values);
@@ -1170,7 +1172,7 @@ public static partial class Evaluator
 
         var rowCtx = EnterExportedCalculation(ctx, NoBindingCellValues, out values);
         return EnterAlgorithmBody(
-            wired, rowCtx, values, inheritedBindingIdentity: binding is null ? DeclaringBindingIdentity(wired.Parent) : null);
+            wired, rowCtx, values, inheritedBindingIdentity: !wired.IsReference ? DeclaringBindingIdentity(wired.Parent) : null);
     }
 
     /// <summary>

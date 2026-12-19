@@ -201,8 +201,8 @@ public static partial class Evaluator
     /// <c>EvalCtx.bindParameters</c> allocates a fresh context at every boundary). Only a context below
     /// no boundary — the root, a host entry, a planned loop's shadowed step context — falls back to its
     /// value environment's identity, which a planned loop advances per iteration. A layered tier is
-    /// recognized before its <c>Count</c> is read, which would build its flat list. A call-owned
-    /// carrier's empty tier carries the identity of its declaring binding (<see cref="EnterAliasCellRow"/>).
+    /// recognized before its <c>Count</c> is read, which would build its flat list. A carrier row
+    /// can retain its declaring binding's identity on an empty tier (<see cref="EnterAliasCellRow"/>).
     /// </summary>
     internal static object BindingContextIdentity(in EvalCtx ctx, ValEnv valEnv)
     {

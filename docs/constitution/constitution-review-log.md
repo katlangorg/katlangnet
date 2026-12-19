@@ -3515,3 +3515,23 @@ Audit A asked whether the Constitution alone predicts what programs do. This ent
 18. [PROP-06](constitution.md#law-prop-06) explains that [ExplicitCallPublicationTests](../../dotnet/tests/KatLang.Tests/ExplicitCallPublicationTests.cs) uses `tock()` where the printed programs use `tick()`.
 
 On 2026-12-19 the example programs behind items 1 to 7 and 9 to 16 were run on the C# engine, and each gave the outcome its law now states.
+
+## Forwarding carriers under a bare collecting-only owner — 2026-12-19
+
+The owner approved Option A for [FWD-04](constitution.md#law-fwd-04), [PROP-07](constitution.md#law-prop-07) and [PROP-08](constitution.md#law-prop-08). The [fresh-call boundary](constitution.md#law-prop-06) still applies to the target. This extends the two 18 December decisions above. The law identifiers, headings, status notes and index are unchanged.
+
+In the [portable examples](../../conformance/features/property-cache.json), a bare `Coll` declares a local carrier `B` whose public `H = count(xs) + tick()` selects a target through `Choose(H).Algorithm`. The table gives the reported C# CLI observations at `92cb47e9` and the required results, each in a fresh run. The last two examples instead forward through `Mk(H).Algorithm` to `Only(*xs) = tick() * 100`.
+
+| Uses in the named form | Reported CLI | Required for named and inline |
+| --- | --- | --- |
+| `f(), f.H` or `f.H, f()` | `(1, 2)` | `(1, 1)` |
+| Direct `B(), B.H` | `(1, 2)` | `(1, 1)` |
+| `f(), f.H, f(), f.H, tick()` | `(1, 2, 1, 2, 3)` | `(1, 1, 1, 1, 2)` |
+| `f(), f.H` then an outer `tick()` | `(200, 3)` then `4` | `(200, 1)` then `3` |
+| `f(), f.H, f(), f.H` then an outer `tick()` | No baseline supplied | `(200, 1, 300, 1)` then `4` |
+
+**Source trace at `aeb709fb`.** The [Lean model](../../lean/KatLang.lean) predicts the same split as C# for the named calls. This follows from the definitions, without running a Lean guard. In the elaborated shape, `H` requires `xs` one level up and `B` requires it directly. The collecting arm of `EvalBody.evalPropertyDemandCounted` binds `[]` in a new need tier. Its call to `enterPropertyOwnerBody` records the inherited identity on `Coll`, with no invocation mark. The named cell's key already used that identity. The inline cell had a different, run-wide key. Both keys gave one cell. The first incorrect choice came on a miss, when the evaluator supplied the row. The former `callOwnedCarrierContext?` found no owning invocation. The named cell took the local arm of `enterAliasCellRow`, and `bodyBindingContext` inherits automatically only for a parameterless ordinary user body. The alias activation therefore recorded the calling consumer's identity, or the empty-supply binder's identity for direct `B()`. Structural access reached `Coll`'s identity through the carrier's parent. Two keys for `H` let the second demand take tick 2. In member-first order that changed which target ran.
+
+The inline cell already used exported entry with property-style identity inheritance for its members. An actual `Coll()` already selected the call-owned arm. The baseline CLI reported `(1, 1)` for both inline orders and for the call-first named `Coll()` control. The [C# row entry](../../dotnet/src/KatLang/Evaluator.Aliases.cs) had the same split. Both engines now take the nearest declaring activation's identity for a local-only carrier even without an invocation, and inherit any declaring binding identity for member reads on every run-owned forwarding carrier's exported row entry (named exported, inline or module root), matching ordinary exported value blocks when a carrier's row reaches a local-only member indirectly (for example through a helper and inner block). Cell keys, lexical captures, accessibility, exported calculations and explicit invocation rules are unchanged. Programs that relied on two evaluations of an effectful member can see fewer effects, a different target and different later values. Use `f.H()` to request another calculation of the helper.
+
+[C# cache requests](../../dotnet/tests/KatLang.Tests/CollectingPropertyOwnerContextTests.cs) distinguish the two access paths and check the capture depths. [Carrier controls](../../dotnet/tests/KatLang.Tests/InlineCarrierCellLifetimeTests.cs) cover separate calls, shadowing and retained failures. [Lean guards](../../lean/KatLangArityLaws/RuntimeAliasGuards.lean) include the exposure judgment and observations on elaborated trees. The [row law](../../lean/KatLangArityLaws/RuntimeAlias.lean) needs a successful binding lookup. [Ledger E-20](../design/formal-correspondence-ledger.md) separates it from the public search-validity and later-reader results of `5383f474`.

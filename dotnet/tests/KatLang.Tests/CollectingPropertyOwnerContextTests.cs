@@ -218,6 +218,143 @@ public class CollectingPropertyOwnerContextTests
         }
     }
 
+    // FWD-04. Only the inline cell under bare Coll is run-wide. The H requests in
+    // both spellings use Coll's binding identity, even when no call owns that binding.
+    [Theory]
+    [InlineData("Coll", false, "S[1, 1]")]
+    [InlineData("Coll()", true, "S[1, 1]")]
+    [InlineData("Coll(5)", true, "S[2, 2]")]
+    public async Task CollectingOwner_CarrierRowAndStructuralReadUseTheSameKey(string owner, bool invoked, string expected)
+    {
+        const string block = "{ public H = count(xs) + tick()\nChoose(H).Algorithm }";
+        foreach (var reads in new[] { "f, f.H", "f.H, f", "f(), f.H", "f.H, f()" })
+        foreach (var named in new[] { true, false })
+        {
+            var source = "Capture(meta c) = c\nOne() = 1\nTwo() = 2\n"
+                + "Choose(n) = if(n == 1, Capture(One()), Capture(Two()))\n"
+                + $"Coll(*xs) = {{\nBoth(f) = {reads}\n"
+                + (named ? $"B = {block}\nBoth(B)" : $"Both({block})") + "\n}\n" + owner;
+            var root = SourceProvenance.ParseValid(source).Root;
+            var coll = Assert.IsType<Algorithm.User>(Assert.Single(root.Properties, p => p.Name == "Coll").Value);
+            var argument = Assert.Single(Assert.IsType<Expr.Call>(Assert.Single(coll.Output)).Args);
+            Algorithm.Alias carrier;
+            if (named)
+            {
+                var b = Assert.Single(coll.Properties, p => p.Name == "B");
+                Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, b.Exposure);
+                Assert.Equal([new CapturedParameterRequirement("xs", 0)], b.CaptureRequirements);
+                carrier = Assert.IsType<Algorithm.Alias>(b.Value);
+            }
+            else
+                carrier = Assert.IsType<Algorithm.Alias>(Assert.IsType<Expr.AlgorithmExpr>(argument).Algorithm);
+            Assert.False(carrier.IsReference);
+            Assert.True(carrier.HasRuntimeTarget);
+            var member = Assert.Single(carrier.Properties);
+            Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, member.Exposure);
+            Assert.Equal([new CapturedParameterRequirement("xs", 1)], member.CaptureRequirements);
+
+            var program = new Expr.AlgorithmExpr(root);
+            foreach (var asynchronous in new[] { false, true })
+            {
+                var cache = new RecordingCache();
+                var (result, budget) = asynchronous
+                    ? await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: cache)
+                    : Evaluator.RunCountedObserved(program, zeroArgPropertyResultCache: cache);
+                Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+                Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+                Assert.Equal(1, budget.TickCount);
+                Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+                Assert.Equal(named || invoked ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+                var requests = cache.Requests.Where(r => r.Binding.Name == "H").ToArray();
+                Assert.Equal(2, requests.Length);
+                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Lexical or ZeroArgPropertyAccessKind.CountedLexical);
+                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Structural or ZeroArgPropertyAccessKind.CountedStructural);
+                var key = Assert.Single(requests.Select(ZeroArgPropertyCacheKey.FromExecution).Distinct());
+                Assert.All(requests, request =>
+                {
+                    var parent = request.DeclaringScope!.Parent;
+                    Assert.Equal(invoked, Evaluator.DeclaringInvocationIdentity(parent) is not null);
+                    Assert.Same(Evaluator.DeclaringBindingIdentity(parent), key.ValueEnvironmentIdentity);
+                });
+                Assert.Equal(1, cache.Evaluations["H"]);
+                Assert.Equal(0, cache.ActiveOwnerCount);
+            }
+        }
+    }
+
+    // FWD-04. When a named carrier is classified Exported (for example, its row reaches local H through
+    // a helper and inner block) under a bare Coll, naming the block still preserves member sharing in
+    // either order: the run-owned carrier's exported row inherits Coll's declaring binding identity.
+    [Theory]
+    [InlineData("Coll", false, "S[1, 1]")]
+    [InlineData("Coll()", true, "S[1, 1]")]
+    [InlineData("Coll(5)", true, "S[2, 2]")]
+    public async Task CollectingOwner_NamedExportedCarrierSharesLocalMemberWithStructuralRead(string owner, bool invoked, string expected)
+    {
+        const string block = "{ public H = count(xs) + tick()\nChoose(Read({ public X = H\n0 })).Algorithm }";
+        foreach (var reads in new[] { "f, f.H", "f.H, f", "f(), f.H", "f.H, f()" })
+        foreach (var named in new[] { true, false })
+        {
+            var source = "Capture(meta c) = c\nOne() = 1\nTwo() = 2\n"
+                + "Choose(n) = if(n == 1, Capture(One()), Capture(Two()))\n"
+                + $"Coll(*xs) = {{\nBoth(f) = {reads}\nRead(g) = g.X\n"
+                + (named ? $"B = {block}\nBoth(B)" : $"Both({block})") + "\n}\n" + owner;
+            var root = SourceProvenance.ParseValid(source).Root;
+            var coll = Assert.IsType<Algorithm.User>(Assert.Single(root.Properties, p => p.Name == "Coll").Value);
+            var argument = Assert.Single(Assert.IsType<Expr.Call>(Assert.Single(coll.Output)).Args);
+            Algorithm.Alias carrier;
+            if (named)
+            {
+                var b = Assert.Single(coll.Properties, p => p.Name == "B");
+                Assert.Equal(PropertyExposure.Exported, b.Exposure);
+                Assert.NotNull(b.CaptureRequirements);
+                Assert.Empty(b.CaptureRequirements);
+                carrier = Assert.IsType<Algorithm.Alias>(b.Value);
+            }
+            else
+                carrier = Assert.IsType<Algorithm.Alias>(Assert.IsType<Expr.AlgorithmExpr>(argument).Algorithm);
+            Assert.False(carrier.IsReference);
+            Assert.True(carrier.HasRuntimeTarget);
+            var member = Assert.Single(carrier.Properties);
+            Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, member.Exposure);
+            Assert.Equal([new CapturedParameterRequirement("xs", 1)], member.CaptureRequirements);
+
+            var program = new Expr.AlgorithmExpr(root);
+            foreach (var asynchronous in new[] { false, true })
+            {
+                var cache = new RecordingCache();
+                var (result, budget) = asynchronous
+                    ? await Evaluator.RunCountedObservedAsync(program, zeroArgPropertyResultCache: cache)
+                    : Evaluator.RunCountedObserved(program, zeroArgPropertyResultCache: cache);
+                Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+                Assert.Equal(expected, SixRouteAgreement.Neutral(result.Value.Value));
+                Assert.Equal(1, budget.TickCount);
+                Assert.Equal(1, budget.AliasBindingCells.AddedCount);
+                Assert.Equal(invoked ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
+                var requests = cache.Requests.Where(r => r.Binding.Name == "H").ToArray();
+                Assert.Equal(2, requests.Length);
+                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Lexical or ZeroArgPropertyAccessKind.CountedLexical);
+                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Structural or ZeroArgPropertyAccessKind.CountedStructural);
+                var key = Assert.Single(requests.Select(ZeroArgPropertyCacheKey.FromExecution).Distinct());
+                Assert.All(requests, request =>
+                {
+                    var parent = request.DeclaringScope!.Parent;
+                    Assert.Equal(invoked, Evaluator.DeclaringInvocationIdentity(parent) is not null);
+                    Assert.Same(Evaluator.DeclaringBindingIdentity(parent), key.ValueEnvironmentIdentity);
+                });
+                Assert.Equal(1, cache.Evaluations["H"]);
+                Assert.Equal(0, cache.ActiveOwnerCount);
+            }
+
+            if (!invoked && reads is "f(), f.H" or "f.H, f()")
+            {
+                var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
+                Assert.Equal("ok", oracle.Kind);
+                Assert.Equal(expected, oracle.Value);
+            }
+        }
+    }
+
     [Fact]
     public async Task CollectingRead_RecursiveOwnersKeepTheirOwnBlockMembers()
     {

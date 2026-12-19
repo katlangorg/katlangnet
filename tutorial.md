@@ -3120,7 +3120,7 @@ With `T = tick()` and `Call0(f) = f()`, the program `Call0({T}), T` shows `1` tw
 
 If you pass a block as `f` and its output reads its own property `H`, then `f` and `f.H` share the value of `H` whichever you read first. This also holds inside a bare read of an algorithm with a collecting parameter. Use `f.H()` to calculate `H` again.
 
-Suppose a block inside `Use(k)` has a public property `Helper` that uses `k`, and its last row is `Mk(Helper).Algorithm`. If you pass the block as `f`, that row and `f.Helper` share one value of `Helper` in this call of `Use`, whichever reads it first. This works whether you name the block or pass it directly. Calling `Use` again gives it a new `Helper`. Each `f()` calls the selected algorithm afresh.
+The same sharing applies when the block forwards calls. Suppose its last row is `Mk(H).Algorithm` and it declares `public H = count(xs) + tick()` inside `Coll(*xs)`. A bare `Coll` binds `xs` to `[]`. Starting with a fresh counter, the row and `f.H` both see 1, whichever reads `H` first. Naming the block or passing it directly makes no difference. Each `Coll()` gets its own `H`, and each `f()` calls the selected algorithm afresh.
 
 ### Naming a Received Algorithm
 
