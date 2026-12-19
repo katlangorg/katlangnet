@@ -497,8 +497,8 @@ With `Data = [10, 20, 30]`, `Data[2, 0, 2]` is `(30, 10, 30)` and `Data[]` is `(
 
 ### SEQ-05 — Selection positions are the target's zero-based one-level positions, and a missing position is an error
 
-- **Evaluation order.** When `T[s1, …, sn]` is demanded: (1) the receiver `T` supplies its retained collector slice (NEED-07) or is demanded once through its ordinary value path (`Data` is the ordinary cached read; `Data()` is one fresh invocation that never reads or replaces the entry, though its owning success may establish an empty entry, PROP-05, PROP-06), and a receiver failure stops the selection before any selector runs, even for `T[]`; (2) the selector list forms its supply exactly like a call's argument list (CALL, NEED-07): explicit spread selectors run during formation in written order, ordinary selectors stay suspended; (3) the supplied indices are demanded, validated and selected left to right, and the first failure ends the selection; (4) only the result grouping is normalized ([SEQ-04](#law-seq-04)). Formation precedes validation.
-- **Positions.** The receiver's positions are those of its one-level view ([SEQ-03](#law-seq-03)), numbered from zero. A scalar is therefore position 0 of itself: `7[0]` is `7`, `'ab'[0]` is `'ab'`, the empty string too (`''[0]` is `''`), and a string is never its characters. An argument view `R.Arguments` offers the captured call's effective argument cells: each selector is validated before the view's supply is read, and only the selected cells are demanded (`R.Arguments[]` reads nothing).
+- **Evaluation order.** When `T[s1, …, sn]` is demanded: (1) the receiver `T` supplies its retained collector slice (NEED-07) or is demanded once through its ordinary value path (`Data` is the ordinary cached read; `Data()` is one fresh invocation that never reads or replaces the entry, though its owning success may establish an empty entry, PROP-05, PROP-06), and a receiver failure stops the selection before any selector runs, even for `T[]`; (2) the selector list forms its supply exactly like a call's argument list (CALL, NEED-07): explicit spread selectors run during formation in written order, ordinary selectors stay suspended; (3) the supplied indices are taken from left to right. Each is demanded and validated, and the position it names is read before the next is demanded. The first failure ends the selection. (4) Only the result grouping is normalized ([SEQ-04](#law-seq-04)). Formation precedes validation.
+- **Positions.** The receiver's positions are those of its one-level view ([SEQ-03](#law-seq-03)), numbered from zero. A scalar is therefore position 0 of itself: `7[0]` is `7`, `'ab'[0]` is `'ab'`, the empty string too (`''[0]` is `''`), and a string is never its characters. An argument view `R.Arguments` offers the captured call's effective argument cells: each selector is validated before it reads the view's supply, and only the selected cells are demanded (`R.Arguments[]` reads nothing).
 - **List positions are read on demand.** Over a list, a selection reads only the positions it names, in written order, each through its one VALUE demand (SEQ-02). A selector's bound is checked first, against the known cardinality or by discovering positions up to the one it names (a `filter` stage, COLL-04), and a repeated selector reads the position's completed value: `[10, 1 / 0][0]` is `10`, `[1, 1 / 0][5]` is `BadIndex`, and `[trace(1), trace(2), trace(3)][2, 0]` is `S[3, 1]` after `[trace(3), trace(1)]`.
 - `count`, `first`, `last` and selection read the same one-level view (COLL-03): `count('abc')` is `1` and `'abc'[1]` is `BadIndex`. The view is distinct from argument cardinality, emitted count and explicit-spread supply.
 - Positions are zero-based and counted from the front only. A numeric selector that names no position is `BadIndex`, never a default or empty value; in C# this covers negative, fractional, non-finite and beyond-int-range selectors. A selector whose value is not numeric (string, Boolean, `()`, sequence, list) is `TypeMismatch`.
@@ -785,7 +785,7 @@ The redundant group `(Inc)` / `(Obj)` is erased, so identity and members pass th
 - **Timing.** A marked call in an argument or selector slot runs while the supply is formed, as every explicit spread does (SUP-02, CALL-02): before the arity check, whether or not the callee uses it, META positions included.
 
 **Qualifications**
-- There is no opt-out syntax. Parentheses are transparent (`(A(1, 2))` spreads); a block `{ A(1, 2) }`, a list `[A(1, 2)]` or a stored property keeps one value.
+- There is no opt-out syntax. Parentheses are transparent (`(A(1, 2))` spreads). A block `{ A(1, 2) }`, a list `[A(1, 2)]` or a stored property supplies one enclosing value. The eligible call inside still spreads. The block or property captures the items by the ordinary output rules, and the list holds them as elements.
 - Item positions and value positions differ: with `A(x, y)* = x, y`, `A(1, 2)[0]` is `1`, while `first(A(1, 2))` and `count(A(1, 2))` are `ArityMismatch`.
 - A marked algorithm cannot be a loop step or a `meta` argument directly: `Fib(0, 1).repeat(10)` is `repeat(Fib(0, 1)*, 10)`. A marked loop step uses an unmarked wrapper.
 - The same algorithm behaves differently by route: a statically resolved call spreads, and the same algorithm called through a parameter does not. Marking a public declaration changes every caller, importing code included.
@@ -801,6 +801,15 @@ Add(A(1, 2)), [A(3, 4)], A(1, 2)[0]
 ⇒ `S[3, L[3, 4], 1]`
 
 The unmarked `A(x, y) = x, y` with `Add(A(1, 2)*), [A(3, 4)*], A(1, 2)[0]` is the same program.
+
+```katlang
+R(a, b)* = range(a, b)
+V = R(1, 3)
+V == [1, 2, 3], V == (1, 2, 3)
+```
+⇒ `S[false, true]`
+
+The call spreads the three elements of the range list into the output of `V`. Reading `V` gives one sequence value, `(1, 2, 3)`.
 
 ```katlang
 A(x, y)* = x, y
@@ -1719,7 +1728,7 @@ Swap(tick(), tick()), Ignore(tick()), tick()
 - After cardinality validation, patterns are traversed left to right, recursively in written order.
 - A non-repeated plain binder retains its complete cell: it neither projects CALLABLE nor demands VALUE.
 - A literal demands its position.
-- A structural pattern demands the supplied value and checks its kind and cardinality before binding its fields. Checking a `filter` result's cardinality can demand candidates. A sequence's elements are values. A list's positions stay deferred: binders and collecting binders bind the original positions, and a literal, a nested pattern, a repeated-name inspection or a later use can demand a field (SEQ-02): `P([a, b]) = b` / `P([1 / 0, 2])` is `2`. Every opened child has only a VALUE channel.
+- A structural pattern demands the supplied value and checks its kind and cardinality before binding its fields. It reads that cardinality as `count` does ([COLL-04](#law-coll-04)). For a `filter` result this discovers every match unless a failure intervenes, whatever the pattern's length, `[]` included. A sequence's elements are values. A list's positions stay deferred: binders and collecting binders bind the original positions, and a literal, a nested pattern, a repeated-name inspection or a later use can demand a field (SEQ-02): `P([a, b]) = b` / `P([1 / 0, 2])` is `2`. Every opened child has only a VALUE channel.
 - Collector positions establish exact slice boundaries without reading slice elements. The same traversal rule applies to their fixed prefix and suffix and to nested patterns.
 - Each clause attempt uses the same supply cells. A non-match may try the next clause and retains previous outcomes. A runtime failure during required inspection aborts dispatch and is never a non-match. A successful branch retains both channels of its bound cells.
 
@@ -2251,7 +2260,7 @@ The count's `tick()` is 1, so the step `K` runs once (`2`); the receiver's `tick
 ### CR-10 — Count and selection
 
 - `R.Arguments.count` and `count(R.Arguments)` are the number of effective supplied cells, explicit spreads and an extension's receiver included. They demand no cell.
-- Postfix selection over a view keeps ordinary selection order and validation. An empty selection reads nothing: no supply, no route. Each selector is demanded and validated before the supply is read: a non-number is `TypeMismatch`, and a negative or non-whole number is `BadIndex`. A valid index then reads the supply, `BadIndex` past its end, and demands only the selected cell, whose VALUE is selected whole.
+- Postfix selection over a view keeps ordinary selection order and validation. An empty selection reads nothing: no supply, no route. Each selector is demanded and validated before it reads the supply. A non-number is `TypeMismatch`, and a negative or non-whole number is `BadIndex`. A valid index then reads the supply (`BadIndex` past its end) and demands only the selected cell. Its whole VALUE is selected before the next selector is demanded ([SEQ-05](#law-seq-05)).
 - Repeated selection reuses the cell's memoized outcome, success or failure.
 - `first` and `last` select the first and last cell likewise. On an empty supply they are the ordinary empty-collection selection failure, `BadIndex`.
 - Every other collection builtin given a view as its whole collection, `atoms` included, is `TypeMismatch`. It never reads the view as a one-element collection or materializes it. A list containing a view is an ordinary collection.
@@ -2265,6 +2274,16 @@ R = Capture(F(tick(), 1 / 0, (2, 3)*))
 R.Arguments.count, R.Arguments[0], R.Arguments[0], first(R.Arguments), R.Arguments[], last(R.Arguments)
 ```
 ⇒ `S[4, 1, 1, 1, S[], 3]`
+
+```katlang
+Capture(meta op) = op
+Add(a, b) = a + b
+R = Capture(Add(tick(), tick()))
+R.Arguments[tick(), tick() - 2]
+```
+⇒ `S[2, 2]`
+
+The first tick selects index 1. Reading that cell gives 2. The next selector computes `3 - 2`, so it reads the same cached position.
 
 ```katlang
 Capture(meta op) = op
@@ -2691,7 +2710,7 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 - A single target `x = RHS` is an ordinary property: it captures and does not open.
 - Two collecting targets are `InvalidCollectingBinding`.
 - A count mismatch is an error only when a target is used. Where the written right-hand side already proves it, the C# front end also warns at the assignment ([VAR-06](#law-var-06)).
-- Unpacking a list checks kind and cardinality before binding targets. Checking a filtered list's cardinality can run predicates. Each fixed target then demands its bound position when read (SEQ-02): `a, b = [trace(1), 1 / 0]` / `a` is `1` after `[trace(1)]`. A right-hand side that reads a collecting binding demands that collector's VALUE first, which runs every collected computation (NEED-07).
+- Unpacking a list checks kind and cardinality before binding targets. As in [NEED-04](#law-need-04), checking the cardinality of a `filter` result discovers every match unless a failure intervenes. Each fixed target then demands its bound position when read (SEQ-02): `a, b = [trace(1), 1 / 0]` / `a` is `1` after `[trace(1)]`. A right-hand side that reads a collecting binding demands that collector's VALUE first, which runs every collected computation (NEED-07).
 - Unpacking a view is local to assignment deconstruction. An argument spread `Forward(V*)` still transports the original cells and their callability, and spreading the view on the right-hand side is still the value-position `TypeMismatch` (CR-11): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`. A plain `saved = V` retains the view, and `all = [V]` is a list containing the view itself: `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `V = R.Arguments` / `all = [V]` / `count(all), all[0][1]` is `S[1, 2]`.
 - A list's own collecting target is unchanged and still materializes its whole slice when it is read (NEED-07): `a, *r = [1, 1 / 0, 5]` / `r[1]` is `DivisionByZero`, while the collecting target of a view leaves a failing position that nobody selects suspended.
 - C#-only: unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
@@ -3698,7 +3717,7 @@ In `A`, the prelude `count` (3) beats the opened `count`, while `W` comes from t
 - A transparent reference is its target's provider. A forwarding carrier provides only its own public declarations, and a runtime reference stays a namespace of its own (FWD-03, FWD-04).
 - A written name occurrence that reaches a level with two or more providers is the front-end error `AmbiguousOpen` at the occurrence, whether or not evaluation demands it: a never-read property and an unselected `if` branch count alike. A must-selected dot-fallback name counts (DOT-05); a dot member that resolves structurally never does. The overlap itself is valid source: nothing is reported for a name nobody writes.
 - Only a lookup the front end cannot decide, a may-selected dot fallback or a host-built tree, raises the run-time `AmbiguousOpen`.
-- Exposure analysis follows the same rule per level: a sole provider charges its member's requirements, and an ambiguous level charges nothing. The verdict therefore never depends on the order of targets in the list.
+- For a sole provider, exposure counts the selected member's requirements and the walk of every `open` target at every level consulted, including the deciding level ([RES-08](#law-res-08)). An ambiguous lookup contributes nothing. Target order cannot change the verdict.
 
 **Qualifications**
 - An owned declaration of the name at any level wins before opens are consulted (RES-02).
@@ -3928,9 +3947,18 @@ Scope
 - **Selection.** Structural dot access `R.M` selects any declared member, private or public. An `open` provides only public members, and each written dotted step of its target requires a public member. This is the only effect of `public`.
   - Resolve selection and ambiguity independently of exposure, before checking access. An inaccessible selection gives `LocalOnlyProperty`. Even at an intermediate step, the error ends lookup. There is no retry with another candidate, outer declaration, promotion or extension fallback.
 - **Static exposure.** A member is local-only if it requires a parameter or clause binder of an enclosing owner. Otherwise it is exported. Count dependencies even in unevaluated code. The classification is independent of readers and declaration order.
-  - Follow the owner walk through capture rows, nested blocks and call arguments. Count direct captures and those reached through siblings, structural paths, opened names and possible dot fallbacks. A nearer declaration can shadow an input and keep a member self-contained. Transitive requirements keep their original owners through shadowing.
+  - A member merely declared has its own classification and adds nothing to its container. A nearer declaration can shadow an input and keep a member self-contained. Transitive requirements keep their original owners through shadowing.
+- **What a declaration is charged for.**
+  - Count what its own output rows and alias target read, including captures and blocks written in those rows. Each selected declaration contributes its own requirements.
+  - At each level its value enters, count the walk of every dotted `open` target written there that starts from a name, even if no lookup reaches it (Q-59). This extra charge excludes a lone name and a block head.
+  - For a name provided by an `open`, count the provided member and the walk of every target at every consulted level, including the deciding level. An ambiguous lookup contributes nothing. A name found by the owner walk or in the prelude consults no opens. The separate charge for the level's own dotted targets still applies.
+  - For a dot path that selects a member, count the members its steps select and the target walks of the transparent references it crosses. Navigation alone adds nothing for a head found by the owner walk or written as a block. A head provided by an `open` counts as a selected member.
+  - On a miss or possible fallback, count the receiver and fallback expressions. A call counts the callee and arguments. Following the runtime value adds no further static requirement.
   - If a required owner lies outside the check site's static ancestry, the check can never pass. Charge the error to the path. That check contributes no requirement to the surrounding declaration or to any reader, even one inside the owner. This holds however the reader reaches the declaration, including when a fallback needs its value.
 - **Access.** Check each uniquely selected member once. An exported member is accessible everywhere. A local-only member requires the declaration and matching activation of **every** required owner on the site's lexical chain. A same-named binding elsewhere cannot satisfy it.
+  - **Matching activation.** Start with the selected member's container. Keep its own activation if it has one. Otherwise use the nearest matching declaration on the reading site's lexical chain if it agrees with every activation the container already carries. In either case keep the entire chain above that level.
+  - If the container has no such match, keep it and walk outward through its parents. At an activated, anonymous or host level, stop and keep that level and everything above it. An activation's own context never changes, so a static owner above an activated level stays static even when the reader is inside a new call of that owner. For an identified static parent, take a compatible activation of that same declaration on the site's chain, with its enclosing levels, if one exists. Otherwise keep the parent static and continue outward.
+  - Every required owner must be active on the resulting chain, and the same activation must also occur on the site's chain. The member reads its captured inputs from the resulting chain.
   - Check a path or an opened name where it is written. A path in a member's body is checked in that body's scope, never at the reader. Check an `open` target at the level writing the `open`, including every step through a transparent reference.
   - Judge an alias row at its declaration, even if it is unused. Reading through the alias as a value follows that row in the same scope. An `open` through the alias must pass independently at the opening site. Neither check can rescue the other.
 - **Refusal before execution.** For a statically known receiver, report an impossible read as `LocalOnlyProperty` at the offending step before evaluation. This includes declarations reached directly, through transparent references or through a name an `open` provides.
@@ -3941,7 +3969,7 @@ Scope
 
 **Qualifications**
 - A self-contained sibling stays exported. A capturing member can still be provided to the opener's own body inside its owner. A transparent reference gives no wider access than its target.
-- **Values carry no requirements.** Count the names, member paths and opens a declaration statically selects, including the requirements of the declarations it reaches. For a call, count the callee expression and arguments. Following the result or a returned callable adds no requirement, refusal or declaration warning. Runtime routes through a parameter, computed head, `.Algorithm` link or runtime reference row contribute nothing further (Lean `collectExpr`, `Sel.runtime`). Ordinary lexical capture still counts. Revisit propagation only if a realistic worksheet demonstrates a need.
+- **Values carry no requirements.** Following a call result or a returned callable adds no requirement or refusal of its own. Runtime routes through a parameter, computed head, `.Algorithm` link or runtime reference row contribute nothing further (Lean `collectExpr`, `Sel.runtime`). Ordinary lexical capture still counts. Revisit propagation only if a realistic worksheet demonstrates a need.
 - **Exported calculations** use the same access check. They start with a fresh binding context and inherit no need cell or value from the reader. Following a value reads inputs through its own chain. A returned callable retains its captured activation. Even if classification misses a dependency, reading a captured parameter, calling through it or passing it as an argument uses its lexical owner's activation. Without it the operation gives `UnknownName`, even with a same-named caller binding.
 - **Cache scope.** Each actual call has its own inner bindings regardless of exposure. Exposure determines access and which context the cache key names. Only exported properties can use the separate run-scoped entry when no call owns the declaring chain. A loaded module's root carrier has a run-scoped binding cell. For an inline carrier the place it is written in decides ([FWD-04](#law-fwd-04)). A retained property entry or runtime-alias binding cell is reused by key without rechecking the reader ([PROP-08](#law-prop-08)).
 - **Lean judgment.** For elaborated source, `deriveExposure` computes the least requirements by name and owner depth, including each level's eager charge for its own dotted `open` targets. It ignores supplied exposure metadata. An incomplete derivation supplies no verdict ([FORMAL-02](#law-formal-02)). Lean also models access. C# must publish the same classification. Both evaluators enforce the metadata they receive. Host-built trees use the host's metadata.
@@ -3983,6 +4011,62 @@ F
 
 Both providers count despite the capture, so the result is neither `2` nor `LocalOnlyProperty`. With `Outer.A` as the sole provider, access fails with `LocalOnlyProperty` and `X` is never promoted.
 
+```katlang
+F(y) = {
+    B = { public Q = 1
+        y + 0 }
+    A = B.Q + 0
+    A
+}
+F(5), F.A
+```
+⇒ `S[1, 1]`
+
+`B.Q` selects `Q` without reading `B`'s output. In contrast, with `Lib = { public Sub = { public Q = 1 ⏎ y } ⏎ 0 }` and `A = Lib.Sub.Q + 0`, the path selects `Sub` too. Its requirement for `y` makes `F.A` a `LocalOnlyProperty` refusal before evaluation.
+
+```katlang
+F(y) = {
+    A = { open L
+        1 }
+    Lib = { public Sub = { public Q = 1
+            y }
+        0 }
+    L = Lib.Sub
+    A
+}
+F.A
+```
+⇒ `1`
+
+No name in `A` consults `open L`. Replacing it with `open Lib.Sub` charges `A` for `Sub` even here, so `F.A` gives `LocalOnlyProperty` before evaluation.
+
+```katlang
+F(b, y) = {
+    p = { Q = y
+        1 }
+    b.Q
+}
+F(F.p, 5), F(F.p, 9)
+```
+⇒ `S[5, 9]`
+
+Merely declaring `Q` leaves `p` exported. Each call reads `F.p` with a static parent `F` that can take the activation of the reading call.
+
+```katlang
+F(b, y) = {
+    p(k) = {
+        c = { Q = y
+            1 }
+        F(c, 5)
+    }
+    b.Q
+}
+F.p(0)
+```
+⇒ `LocalOnlyProperty`
+
+This time the call of `F` is active at the read. But `c` already has an active parent `p` from `F.p(0)`. That activation fixes the static `F` above it, so `Q` lacks an active owner on its container's chain and the read fails at runtime.
+
 - **Private members.** An `open` of `M` cannot provide `Hidden`. For the same reason, `P` in [RES-04](#law-res-04) infers the otherwise unbound `x`.
 - **Unevaluated capture.** In `Outer(p) = { public B = if(false, p, 5) ⏎ B }`, `B` requires `p`. Reading `Outer.B` outside gives `LocalOnlyProperty`.
 - **Untaken path.** With `F(y) = { A = y + 1 ⏎ A }` and `Box = { public R = if(false, F.A, 0) }`, `R` requires nothing. Even if `F` declares `public H(k) = Box.R + k` and returns `H(1)`, `H` requires nothing. Programs reading `Box.R` or calling `F.H(1)` fail before execution at `F.A`. So does `G(x) = { Box = { public R = if(x > 100, F.A, x) } ⏎ Box.R }` for every `x`.
@@ -4002,7 +4086,7 @@ Both providers count despite the capture, so the result is neither `2` nor `Loca
 ### RES-09 — One resolution for every layer, position and execution path
 
 - Every layer answers "what does this occurrence denote?" by the same six ordered rules: the owner walk (RES-01), opens after the whole walk (RES-02, RES-03), promotion after both (RES-04), structural-first dot edges (DOT-01, DOT-02), static `open` (MOD-02 to MOD-04), and identity over spelling (RES-06).
-- The front end, editor and evaluator select the same declaration for each occurrence. Exposure analysis charges exactly what the evaluator reads and nothing for an ambiguous open (RES-03, RES-08). See [The resolution model in one place](../design/language-rules/ownership-and-lookup.md#the-resolution-model-in-one-place) and [Scope visibility and module provenance](../design/language-rules/editor-semantics.md#scope-visibility-and-module-provenance).
+- The front end, editor and evaluator select the same declaration for each occurrence. Exposure follows static selections and their access checks. An ambiguous lookup contributes nothing (RES-03). A level's own dotted `open` targets headed by names also count when unused ([RES-08](#law-res-08)). See [The resolution model in one place](../design/language-rules/ownership-and-lookup.md#the-resolution-model-in-one-place) and [Scope visibility and module provenance](../design/language-rules/editor-semantics.md#scope-visibility-and-module-provenance).
 - The VALUE and CALLABLE views of one occurrence are one decision projected onto two channels, and the consumer never changes the decision (ALG-10). The program the front end elaborates is therefore the program the evaluator runs.
 - Module-loading configuration does not change the decision. Module elaboration replaces only `load` directives (MOD-07). For load-free source, with the same host-operation configuration, supported parses and runs select the same declarations with or without a downloader. In load-bearing source, written owner boundaries remain intact, and successfully imported declarations can legitimately change surrounding resolution and inference. The comparison assumes the same completed module environment.
 
@@ -4038,7 +4122,7 @@ In call position `v` selects the enclosing parameter, exactly as it would in val
 - The only ordered declarations are the branches of one clause family, which are tried first to last (PAT-02), and the `open` declaration, which must precede every property, a clause definition included, and every output row (MOD-01).
 
 **Qualifications**
-- Order can reach only the presentation of diagnostics: their order, and the order in which a report names a refused group, follow traversal. The refused bodies and the error kinds do not change.
+- Order can reach only the presentation of diagnostics: their order, and the order in which a report names a refused group, follow traversal. The refused bodies and the error kinds do not change, with one exception. When a required deferred unit fails with several errors, its single `EvalFailure` takes the kind of the first one reported ([MOD-11](#law-mod-11)), and that order can follow declaration order. Diagnostic order itself stays presentation, with no general guarantee (RUN-04).
 - A deconstruction's right-hand side is a row of its body (VAR-06). Moving it among that body's rows moves its first occurrences, and so can reorder the body's inferred parameters (PAR-05): `F = {` / `a, b = G` / `p + a` / `}` / `F((1, 2), 10)` gives `11`, and with the two rows swapped the same call is `ArityMismatch`.
 - Output rows are not declarations: their written order is the order of the program's output (VAL-07).
 - The order of implicit parameters follows first occurrence and written reference order within a body, not declaration order across siblings (PAR-05, PAR-08).
@@ -4402,7 +4486,7 @@ With loading available, a clause-family branch that owns an unresolved `load` fo
 - **Before selection.** Parser errors and fixed errors block entry. The parser checks for duplicate declarations or clause patterns, disagreement in clause arity, output arity or `public`, misplaced `meta` and a written parameter list without output. One criterion governs every further check and diagnostic kind. A verdict is **fixed** exactly when the check establishes that it reads only written facts no module of the unit can change.
 - **Fixed facts.** Modules enter only through `load`, as `open` targets or values. An `open` can supply only names no level declares (RES-02). Inference binds only otherwise unbound names (PAR-03). Automatic forwarding passes on existing bindings of written names and never an opened name (Q-04).
   - **Names.** Count names found by the owner walk without consulting an `open`, including written parameters and clause binders, and the reserved `load`, which no source declares (Q-62).
-  - **Lookups.** An undeclared name is fixed if no consulted level has a possible module `open`. Value loads and module opens confined to another block cannot supply it. Two written providers at one level settle ambiguity if no module `open` can intervene up to and including that level.
+  - **Lookups.** An undeclared name is fixed if no consulted level has a possible module `open`. The program's own `open` declarations outside the outermost loading branch are already resolved and do not count. Value loads and module opens confined to another block cannot supply it. Two written providers at one level settle ambiguity if no module `open` can intervene up to and including that level.
   - **Declarations.** Declarations outside the branch are fixed. Within it, count written members, their visibility and written parameter lists. An inferred list is fixed if, from its declaration up to and including the branch, no level opens a module and no level inferring a list reads a load or a name whose declaration may read one.
   - **Structure.** Follow fixed names and steps into receivers and `open` targets, including inline blocks. Written structure settles missing steps too. An undeclared `open` head resolves through no `open` ([MOD-03](#law-mod-03)). Its absence is fixed if no module can reach a list that could gain it as a parameter.
   - **Forwarding.** Even a path through references is fixed if every load is held directly by a property of the branch body and the unit reads none of those names. A module can enter that text only through its holder.
@@ -4482,10 +4566,11 @@ F(0), F(1)
 *C#-only by design.*
 
 - A directive is unavailable without a downloader or refused for its position, argument, target, a cycle, a limit, a failed fetch or invalid module source. With loading available, a valid directive in a deferred branch waits until the unit is required. Waiting is no error ([MOD-10](#law-mod-10)).
+- **Module parse.** A loaded module is parsed as its own document. A failed parse refuses the load at its import site. A structural budget refusal takes precedence (`ModuleNestingTooDeep`), then a reserved binding (`ReservedLoadBinding`). Other parse errors, including a repeated declaration, give `InvalidLoadedSource`. An error found after the module has parsed keeps its own kind.
 - An unavailable or refused directive stays as written. No stand-in value is ever substituted for the module.
 - An initial refusal prevents all evaluation effects, including host-operation calls and random draws.
 - A load cycle is `LoadCycle` in the phase that discovers it. A cycle through a deferred load can first be discovered at materialization (MOD-10).
-- **Failure phases.** Refusal during initial processing, including eager loads and fixed verdicts on written branch text, gives `ParseFailure`. An unrequired deferred unit acquires no modules and the program can succeed without it. If a required unit fails to materialize, the engine returns `EvalFailure` with the underlying error. The branch body never starts and earlier effects stand. A required source refusal ends the run even where a clause mismatch would allow another attempt (RUN-03).
+- **Failure phases.** Refusal during initial processing, including eager loads and fixed verdicts on written branch text, gives `ParseFailure`. An unrequired deferred unit acquires no modules and the program can succeed without it. If a required unit fails to materialize, the engine returns `EvalFailure` with the underlying error, the first reported when there are several ([RES-10](#law-res-10)). The branch body never starts and earlier effects stand. A required source refusal ends the run even where a clause mismatch would allow another attempt (RUN-03).
 
 **Qualifications**
 - [MOD-10](#law-mod-10) decides which errors precede selection. [Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) covers failure reports and import sites. See [Scope visibility and module provenance](../design/language-rules/editor-semantics.md#scope-visibility-and-module-provenance) for analysis of incomplete programs.
@@ -4506,6 +4591,8 @@ F(2)
 
 On an asynchronous run whose host admits the URL and whose downloader cannot serve it, the only error is `LoadFetchFailed`. Either way the `ParameterPropertyCollision` in `F` is withheld and `trace` is never called. Two modules that load each other fail with `LoadCycle`, and a module with a syntax error fails with `InvalidLoadedSource`.
 
+`public X = 1` / `public X = 2` gives `DuplicateProperty` in the root document. Importing the same text gives `InvalidLoadedSource` at the directive. With two directives, one whose fetch fails and one whose module has a syntax error, the root reports both errors. In a selected loading branch the run reports only the first, `LoadFetchFailed` or `InvalidLoadedSource` according to the order of the directives.
+
 ## PROP — Properties: declarations, demand, and one value per binding per owning invocation
 
 A property is a named algorithm that its owning algorithm declares: an immutable declaration, bound once, whose body runs only on demand. A **property-style read** is a bare value read (`A`, `Obj.A`, an opened `A`), and an **explicit call** is an invocation (`A()`, `F(args)`, a call a slot makes). A property that accepts zero supplied arguments has at most one **entry** per resolved binding in each **owning invocation** — the nearest actual call of the owner chain it is declared under, or the run where there is none (PROP-08): the result its owning evaluation published (PROP-09), an identity of evaluation that `tick()`, random draws and host operations make observable. An **exported** property depends on no input that an enclosing owner's call binds, and a **local-only** property depends on such an input (PROP-08). Transparent references and forwarding carriers are the aliases of FWD-03, and neither owns an entry.
@@ -4515,14 +4602,14 @@ A property is a named algorithm that its owning algorithm declares: an immutable
 ### PROP-01 — Each name is bound once per algorithm; a property is never redefined or reassigned
 
 - Within one algorithm's declarations, a name is declared by at most one definition. The forms are a simple property (`A = …`, `public A = …`), a callable definition or clause family (`A(…) = …`; the repeated heads of one family count as one definition, PAT-01), and an assignment-deconstruction target (`a, b = …`, VAR-05).
-- Any second definition is `DuplicateProperty`, whatever the mix of forms or visibilities, and blocks evaluation of its compilation unit (RUN-04).
+- Any second definition blocks evaluation of its compilation unit, whatever the mix of forms or visibilities (RUN-04). The root document reports `DuplicateProperty`. For the error at the import site of a module that fails to parse, see [MOD-11](#law-mod-11).
 - There is no reassignment: once published, the result for that binding never changes (PROP-08, PROP-09).
 - A property declared in a nested scope with the name of an outer property is legal. It is a new binding that shadows the outer one (RES-01).
 - A property may not share its name with a parameter of its own owner or of an enclosing one (RES-05).
 
 **Qualifications**
 - Duplicate branch patterns inside one clause family are a separate error, `DuplicateBranchPattern` (PAT-02). A repeated name inside one parameter pattern is not a duplicate declaration (NEED-04, PAT-09).
-- The C# front end rejects every source duplicate statically (`DuplicateProperty`), even in algorithms never evaluated. Both evaluators enforce the same rule on submitted trees before any of their rows run (owner decision of 2026-12-10, option A-1). Visibility and demand make no difference. The initial parse already checks the written declarations. The evaluator checks the materialized body when it joins a run ([FORMAL-08](#law-formal-08)). No lookup judges a duplicate or chooses between two declarations of a name.
+- The C# front end rejects every source duplicate statically, even in algorithms never evaluated. Both evaluators enforce the same rule on submitted trees before any of their rows run (owner decision of 2026-12-10, option A-1). Visibility and demand make no difference. The initial parse already checks the written declarations. The evaluator checks the materialized body when it joins a run ([FORMAL-08](#law-formal-08)). No lookup judges a duplicate or chooses between two declarations of a name.
 
 **Examples**
 
@@ -4801,7 +4888,7 @@ Read from outside every call, each declaration has its own run-scoped entry. (In
 - Eligibility is the binder's actual cardinality: `Fix(x, *xs)` and a grouped `Grp((*xs))` still refuse the empty supply.
 - An explicit call of the owner (`B()`, `Only()`, `Only(1, 2)`, a META `R.Algorithm()`, a qualifying invocation of PROP-06) binds a fresh activation whose locals are its own. Every call binding boundary is a fresh activation, however many cells it binds.
 - The classification is the front end's static dependency summary, which Lean specifies for elaborated source (`deriveExposure`, RES-08, Q-59), and both evaluators enforce the classification they receive. A syntactically present but dead read of an owner's parameter therefore makes the property local-only: inaccessible from outside its owner's call. It does not change how often a call evaluates it.
-- A calculation reads what it lexically reaches. Every calculation of a binding — a property-style read's miss, a re-entrant calculation (Q-37), a qualifying zero-supply invocation (PROP-06), the row of a runtime-alias binding cell — runs under the binding's key. It reads a captured parameter through its lexical owner's activation, a member through RES-08's one check, and a callable or value through the chain it carries. When the lexical owner of a captured parameter has no activation on that chain — it is static, reached by navigation from outside its call — every executed operation on the written parameter is refused with `UnknownName`: its value read, a call through it, and its direct transport as a supplied argument, which fails while the supply is formed even when the callee ignores the argument. It never falls back to a caller's bindings.
+- A calculation reads what it lexically reaches. Every calculation of a binding — a property-style read's miss, a re-entrant calculation (Q-37), a qualifying zero-supply invocation (PROP-06), the row of a runtime-alias binding cell — runs under the binding's key. It reads a captured parameter through its lexical owner's activation, a member through RES-08's one check, and a callable or value through the chain it carries. When the lexical owner of a captured parameter has no activation on the declaring chain determined by [RES-08](#law-res-08) at the reading site — it is static, reached by navigation from outside its call — every executed operation on the written parameter is refused with `UnknownName`: its value read, a call through it, and its direct transport as a supplied argument, which fails while the supply is formed even when the callee ignores the argument. It never falls back to a caller's bindings.
 - A structural carrier owned by a call uses the declaring binding context for its row, even when its own property is exported ([FWD-04](#law-fwd-04)). A local-only carrier also uses the nearest declaring activation's identity when no call owns it. In particular, a bare `Coll` with a collecting parameter activates that level. In both cases the row starts with empty inherited tiers. Its local member reads share entries with structural reads in either order. Separate owner calls have separate entries, including recursive calls and calls with equal arguments.
 - An exported calculation inherits nothing from its reader (owner decision of 2026-12-12, option B with B1 (ii)): it starts with no inherited need cell, no value and a fresh binding context, minted as at every binding boundary, here one that binds nothing. A name no level of its chain binds therefore finds nothing (`UnknownName`), and a key computed inside it on a declaring chain with no activated level names that fresh context, never the reader's. Its call stack, head scope and lexical activations are the reader's: a captured parameter is read through the activation its lexical owner has on the chain that reached the property, and is `UnknownName` where that chain has none. The row of a run-owned forwarding carrier — named exported, inline or loaded module root — starts in the same way and inherits any declaring binding identity for its own member reads ([FWD-04](#law-fwd-04)).
 - A retained binding — a property entry or a runtime-alias binding cell — is reused by its key, whoever reads it. There is no record of a calculation's reads and no reuse judgment: no reuse is refused, no refusal names a property whose calculation was in progress, and a `LocalOnlyProperty` refusal carries no reason, so its exposure explains it (owner sub-decision B2; owner decision of 2026-12-14, option (b)). The cell of a local-only alias is established at its declaring level, whichever reader reaches it first.
@@ -5694,12 +5781,12 @@ Algo{a + 1}, Algo {a + 1}, Algo({a + 1}), Algo{a + 1, 5}, [1, 2].map{x * 2}, [1,
 
 <a id="law-alg-07"></a>
 
-### ALG-07 — Callable identity is the written declaration plus its captured activation
+### ALG-07 — Callable identity includes the written declaration and every activation on its declaring chain
 
 - Each written user algorithm or clause family is one declaration identity. Copies of it keep that identity, and so does forwarding it through parameters.
 - Two declarations with identical bodies are distinct.
 - A transparent reference has no callable identity of its own: every observation of it, identity included, is its target's, at any target arity. It keeps only its own binding: declaration, exposure and written name. A carrier is a declaration with its own identity, never its target's (FWD-03).
-- The identity of a callable that captures ancestor parameters also includes the captured activation.
+- A callable's identity also includes every activation on its declaring chain, whether or not the callable reads that owner's parameters. A callable declared under no activated owner has none. This identity is independent of which inputs exposure requires (RES-08) and which reads can reuse a cached value (PROP-06).
 - Callable sameness is decided by this identity, never by body equality or spelling. Three places observe it: repeated-name binding (NEED-04, PAT-09), the owner part of the property-cache key (PROP-07), and open-provider identity, where two open targets resolving to one declaration in its declaring scope are one provider (RES-03).
 
 **Qualifications**
@@ -6191,7 +6278,8 @@ order(Numbers), Once, orderDesc(Once), first(orderDesc([2.0, 1, 2.00])).string
 
 **Qualifications**
 - Numeric equality ignores Decimal128 quantum and zero sign, so among equal but distinguishable numbers the kept representative is the first written: `distinct((1.0, 1))` is `[1.0]` and `distinct((1, 1.0))` is `[1]`.
-- Both read their collection's positions in order when they bind it, and compare whole values, every position of an element and of the item included (CMP-03): `contains([[trace(1)], 2], [1])` is `true` after `[trace(1)]`.
+- Both read the collection's top-level positions in order at binding. Only `contains` then demands an `item` argument ([CALL-03](#law-call-03), [COLL-02](#law-coll-02)).
+- After that demand, `contains` reads every element whole, in order, and then the item whole (CMP-03). Only then does it compare. It reads the item whole even for an empty collection and reads elements beyond a possible match. `distinct` likewise reads every element whole, in order, before it compares. For example, `contains([[trace(1)], 2], [1])` is `true` after `[trace(1)]`.
 - NaN equals NaN under `==`, so `distinct` collapses NaNs and `contains((1, N), (-3) ^ 0.5)` is `true` with `N = (-2) ^ 0.5` (C#-only, spec `nan-equality-vs-ordering`).
 
 **Examples**

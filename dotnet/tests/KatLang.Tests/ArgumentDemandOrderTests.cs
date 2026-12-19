@@ -33,6 +33,18 @@ public class ArgumentDemandOrderTests
         => AssertOutcome(await OnEveryRouteAsync(source), outcome, hostCalls);
 
     [Theory]
+    [InlineData("contains([[trace(1)], [trace(2)]], [trace(3)])", "ok false", "trace(1) | trace(2) | trace(3)")]
+    [InlineData("contains([[1], [1 / 0]], [1])", "err DivisionByZero", "")]
+    // The item expression runs before nested reads. A list item defers its contents until after them.
+    [InlineData("contains([[1 / 0]], 1 + 'a')", "err TypeMismatch", "")]
+    [InlineData("contains([1, [1 + 'a']], [1 / 0])", "err TypeMismatch", "")]
+    [InlineData("contains([[2], [tick()]], [tick()])", "ok true", "")]
+    [InlineData("contains([], [1 / 0])", "err DivisionByZero", "")]
+    [InlineData("distinct([[1 / 0]]).count", "err DivisionByZero", "")]
+    public async Task Comparison_ReadsWholeElementsInOrder_ThenTheSearchedItem(string source, string outcome, string hostCalls)
+        => AssertOutcome(await OnEveryRouteAsync(source), outcome, hostCalls);
+
+    [Theory]
     [InlineData("pow(trace('a'), trace(1))", "err TypeMismatch", "trace('a')")]
     [InlineData("pow(trace(2), trace('a'))", "err TypeMismatch", "trace(2) | trace('a')")]
     [InlineData("pow(trace(2), trace(3))", "ok 8", "trace(2) | trace(3)")]

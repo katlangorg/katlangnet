@@ -233,6 +233,47 @@ public sealed class FixedVerdictTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OnlyAnOpenInsideTheLoadingBranch_CanStillSupplyAMissingName(bool openAtRoot)
+    {
+        const string b = "https://katlang.org/lib/b.kat";
+        const string c = "https://katlang.org/lib/c.kat";
+        const string open = "open '" + b + "'\n";
+        var source = (openAtRoot ? open : "") + "H(0) = 42\nH(n) = {\n" + (openAtRoot ? "" : "    " + open)
+            + "    Tmp = load('" + c + "')\n    Tmp + Missing\n}\nH(0)";
+        var fetched = new List<string>();
+        var options = new RunOptions
+        {
+            AllowedHosts = ["katlang.org"],
+            DownloadCode = (url, _) =>
+            {
+                fetched.Add(url);
+                return ValueTask.FromResult(url switch
+                {
+                    b => "public B = 1",
+                    c => "public C = 2",
+                    _ => throw new InvalidOperationException(url),
+                });
+            },
+        };
+
+        var result = await KatLangEngine.RunAsync(source, options);
+        if (openAtRoot)
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(result).Errors);
+            Assert.Equal(KatLangErrorCode.UndeclaredIdentifier, error.Code);
+            Assert.Equal(new SourceSpan(5, 11, 5, 18), error.Span);
+            Assert.Equal([b], fetched);
+        }
+        else
+        {
+            Assert.Equal(new Result.Atom(42), Assert.IsType<RunResult.Success>(result).Value);
+            Assert.Empty(fetched);
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(ControlNames))]
     public async Task Control_AModuleCanChange_WaitsForSelection(string name)
     {

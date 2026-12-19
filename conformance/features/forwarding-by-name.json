@@ -174,5 +174,14 @@
     "expectedRaw": "20",
     "expectedEmittedCount": 1,
     "explanation": "The property `y = 4` is not a parameter binding, so it never supplies `A`; `G` gains `y` as a new forwarded parameter, and the carrier `F` forwards its argument to `G`: `F(2)` is `20`."
+  },
+  {
+    "id": "bare-forwarding-enclosing-collector-through-inner-call",
+    "category": "name-resolution",
+    "source": "Cnt(*xs) = xs.count\nF(*xs) = {\n    G(q) = Cnt\n    G(0)\n}\nF(1, 2, 3)",
+    "outcome": "Evaluates",
+    "expectedRaw": "3",
+    "expectedEmittedCount": 1,
+    "explanation": "The bare `Cnt` in `G` forwards the collecting binding `xs` of the enclosing `F` by name. Its three positions supply three arguments."
   }
 ]

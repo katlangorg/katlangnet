@@ -272,6 +272,15 @@ public class GroupAwareRepeatedNameTests
     }
 
     [Fact]
+    public async Task EvenWithoutCaptures_TheDeclaringActivationIsPartOfCallableIdentity()
+    {
+        const string prefix = "P(x, x) = 0\nF(k, h) = {\n    G(y) = y + 1\n    ";
+        const string suffix = "\n}\nF(1, 0)";
+        AssertIdentityConflict(await RunAsync(prefix + "if(k == 0, P(h, G), F(k - 1, G))" + suffix));
+        AssertValue(await RunAsync(prefix + "if(k == 0, P(G, G), F(k - 1, G))" + suffix), "0");
+    }
+
+    [Fact]
     public async Task DifferentIdentities_AreRejectedWithoutAnyValueDemand()
         => AssertIdentityConflict(
             await RunAsync("Bad = trace(1) / 0\nMissing = [trace(2)][5]\nSame(x, x) = 0\nSame(Bad, Missing)"));

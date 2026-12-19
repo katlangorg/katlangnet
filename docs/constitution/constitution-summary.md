@@ -203,7 +203,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[ALG-04](constitution.md#law-alg-04)** (retired: merged into SYN-06) *(C#-only)*
 - **[ALG-05](constitution.md#law-alg-05)** Trailing-brace call: `F{…}` is exactly `F({…})` *(C#-only)*
 - **[ALG-06](constitution.md#law-alg-06)** (retired: merged into DOT-09)
-- **[ALG-07](constitution.md#law-alg-07)** Callable identity is the written declaration plus its captured activation
+- **[ALG-07](constitution.md#law-alg-07)** Callable identity includes the written declaration and every activation on its declaring chain
 - **[ALG-08](constitution.md#law-alg-08)** (retired: merged into RES-07)
 - **[ALG-09](constitution.md#law-alg-09)** (retired: merged into VAL-05)
 - **[ALG-10](constitution.md#law-alg-10)** Consumer-directed observation: a name resolves to one binding, and its consumer decides what to observe

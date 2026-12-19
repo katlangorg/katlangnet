@@ -19,7 +19,7 @@
     "source": "F(b, y) = {\n  p(k) = {\n    c = {\n      Q = y\n      1\n    }\n    F(c, 5)\n  }\n  b.Q\n}\nF.p(0)",
     "outcome": "EvalError",
     "expectedErrorCategory": "localOnlyProperty",
-    "explanation": "Called as `F.p(0)`, the container `c` has a static `F` above the activated `p`; `F` is not activated on the reader's chain, so reading `Q` is `LocalOnlyProperty`."
+    "explanation": "The reader is inside a new call of `F`. The active `p` from `F.p(0)` keeps the static `F` above it on the container `c`'s chain, so `Q` has no activation of its required owner there and the read fails with `LocalOnlyProperty`."
   },
   {
     "id": "hunt-anchoring-container-written-in-other-call-refused",

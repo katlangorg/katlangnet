@@ -420,5 +420,13 @@
       }
     ],
     "explanation": "The singleton rule is unchanged by collecting bindings in clause families. The collector-only `(*xs)` is a valid sequence pattern there, as in an ordinary definition, and matches every sequence value, `()` included; a group written around it, `((*xs))`, is a sequence pattern with exactly one non-collecting item and stays invalid."
+  },
+  {
+    "id": "empty-list-pattern-counts-all-filter-matches",
+    "category": "lists",
+    "source": "P([]) = 10\nP(y) = 20\nP([1, 0].filter{1 / x > 0})",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "explanation": "The empty pattern checks the full cardinality of the filter result. The first match cannot end that check, so the second predicate fails before the next clause can run."
   }
 ]

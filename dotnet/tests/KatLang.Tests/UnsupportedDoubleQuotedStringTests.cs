@@ -368,6 +368,32 @@ public class UnsupportedDoubleQuotedStringTests
         }
     }
 
+    [Theory]
+    [InlineData("\r", true)]
+    [InlineData(" ", false)]
+    public async Task LoneCarriageReturn_EndsTheRejectedRunBeforeTheNextOpenTarget(string separator, bool reachesTarget)
+    {
+        const string good = "https://katlang.org/good.kat";
+        var source = $"open \"x{separator}, '{good}'\nV";
+        var requests = new List<string>();
+        var options = new RunOptions
+        {
+            AllowedHosts = ["katlang.org"],
+            DownloadCode = (url, _) =>
+            {
+                requests.Add(url);
+                return ValueTask.FromResult("public V = 1");
+            },
+        };
+
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
+        Assert.Contains(failure.Errors, error => error.Code == KatLangErrorCode.UnsupportedDoubleQuotedString);
+        if (reachesTarget)
+            Assert.Equal(good, Assert.Single(requests));
+        else
+            Assert.Empty(requests);
+    }
+
     [Fact]
     public async Task TheRefusal_SurvivesDiagnosticOverflow_AndKeepsTheValidImports()
     {

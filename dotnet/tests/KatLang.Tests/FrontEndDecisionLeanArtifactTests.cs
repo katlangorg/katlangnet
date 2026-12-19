@@ -761,7 +761,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // and the two `cache-inline-carrier-*-belongs-to-the-call` programs. The eight `cache-*-carrier-owner-*`
     // cases (FWD-04, Option B, 2026-12-18) and the seven `cache-collecting-carrier-*` cases
     // (FWD-04, Option A, 2026-12-19) each bind one more `Capture(meta c)` group.
-    private const int ExpectedCorpusMetaBinderGroups = 100;
+    // `argument-view-interleaves-selector-and-cell` adds one `Capture(meta op)` group.
+    private const int ExpectedCorpusMetaBinderGroups = 101;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

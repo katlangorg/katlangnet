@@ -24,8 +24,8 @@ namespace KatLang.Tests;
 /// </para>
 ///
 /// <para>
-/// Use <see cref="ParseValid"/> for ordinary source-language tests — it fails
-/// loudly if the front end produced any diagnostic. Use
+/// Use <see cref="ParseValid"/> for ordinary source-language tests. It
+/// requires no errors from the front end and accepts warnings. Use
 /// <see cref="ParseAllowingDiagnostics"/> only where malformed source is the
 /// point (recovery, fuzzing, editor tooling), which states that intent at the
 /// call site instead of hiding it in a shared helper.
@@ -40,8 +40,8 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
     public Algorithm.User Root => Parsed.Root;
 
     /// <summary>
-    /// Parses and REQUIRES a clean front end. Any parser or elaboration
-    /// diagnostic fails the test immediately, naming the diagnostics, so an
+    /// Parses and requires no errors from the front end. A parser or elaboration
+    /// error fails the test immediately, naming the diagnostics, so an
     /// evaluator assertion can never stand on a recovery tree.
     /// </summary>
     public static SourceProvenance ParseValid(string source)
@@ -55,8 +55,8 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
     /// Async analogue of <see cref="ParseValid"/> through the authoritative
     /// asynchronous front end (<see cref="Parser.ParseAsync"/>) — the only
     /// public entry that can elaborate <c>load</c>/<c>open 'url'</c> sources,
-    /// whose module downloads may genuinely suspend source processing. Same
-    /// contract: any parser or elaboration diagnostic fails the test
+    /// whose module downloads may genuinely suspend source processing. It also
+    /// requires no errors. Any parser or elaboration error fails the test
     /// immediately. A downloader-configured <paramref name="options"/> also
     /// guards the helper itself, because the synchronous entry points reject
     /// such an options object with <see cref="InvalidOperationException"/>
@@ -97,7 +97,7 @@ public sealed record SourceProvenance(string Source, ParseResult Parsed)
     /// which the front end refuses with <see cref="DiagnosticCode.LocalOnlyProperty"/> after every other pass. That pass
     /// reads the finished tree and changes nothing in it, so the tree carries the metadata a clean parse would publish.
     /// For tests whose subject is that metadata on a program the front end now refuses before it runs; any other
-    /// diagnostic fails the test, as in <see cref="ParseValid"/>.
+    /// diagnostic fails this stricter check.
     /// </summary>
     public static SourceProvenance ParseAllowingNeverPassingReads(string source)
     {

@@ -1753,5 +1753,38 @@
       }
     ],
     "explanation": "The initial accumulator expression occupies ONE written accumulator slot: its result is reified as one value before reduction begins, so an empty reduction returns the initial accumulator as ONE value (`(1, 2)`, count 1) — never as an unbounded multi-item supply — exactly like the non-empty case threads it."
+  },
+  {
+    "id": "contains-reads-nested-elements-before-item",
+    "category": "collection-builtins",
+    "source": "contains([[2], [tick()]], [tick()])",
+    "outcome": "Evaluates",
+    "expectedRaw": "true",
+    "expectedEmittedCount": 1,
+    "explanation": "The second element reads the first tick. The item reads the second tick and equals the first element, `[2]`."
+  },
+  {
+    "id": "contains-nested-element-error-before-item",
+    "category": "collection-builtins",
+    "source": "contains([1, [1 + 'a']], [1 / 0])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "explanation": "Demanding the item produces a list. Reading the second element whole fails before the division inside the item can run."
+  },
+  {
+    "id": "contains-empty-still-reads-item",
+    "category": "collection-builtins",
+    "source": "contains([], [1 / 0])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "explanation": "Even an empty collection requires the whole item before comparison."
+  },
+  {
+    "id": "distinct-count-reads-single-element-whole",
+    "category": "collection-builtins",
+    "source": "distinct([[1 / 0]]).count",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "explanation": "`distinct` reads its only element whole before returning a list whose positions can be counted."
   }
 ]

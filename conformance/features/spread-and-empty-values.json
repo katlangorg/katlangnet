@@ -338,5 +338,14 @@
     "expectedRaw": "S[S[], 99]",
     "expectedEmittedCount": 2,
     "explanation": "At root output, a non-spread `()` slot is one visible row."
+  },
+  {
+    "id": "spread-pair-collector-binder-and-pattern",
+    "category": "item-supply-vs-value",
+    "source": "Coll(*xs) = xs\nId(x) = x\nAddPair((x, y)) = x + y\nP = [(1, 2)]\nColl(P*)\nId(P*)\nAddPair(P*)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[L[S[1, 2]], S[1, 2], 3]",
+    "expectedEmittedCount": 3,
+    "explanation": "The spread supplies one pair. The collector stores it as one list element, the plain binder returns it whole, and only the sequence pattern opens it."
   }
 ]

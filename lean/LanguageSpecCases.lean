@@ -14,14 +14,14 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1036
-- excluded parse-level cases (Lean has no surface parser): 188
+- specification surface cases: 1047
+- excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 824
+- Lean-guarded cases: 834
 - probe observations (checked by surface runners): 1882
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 809 programs have no cache observation, which is not an empty cache;
+  the other 819 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1071,6 +1071,11 @@ def case_empty_visible_at_root : Expr :=
   .algorithmExpr (alg [] [] [] [.emptySequence, .num 99])
 #guard obs case_empty_visible_at_root == "ok raw=S[S[], 99] n=2"
 
+-- spread-pair-collector-binder-and-pattern [item-supply-vs-value]: Coll(*xs) = xs \n Id(x) = x \n AddPair((x, y)) = x + y \n P = [(1, 2)] \n Coll(P*) \n Id(P*) \n AddPair(P*)
+def case_spread_pair_collector_binder_and_pattern : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Id" (alg ["x"] [] [] [.param "x"]), privateProp "AddPair" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "P"))]), (.call (.resolve "Id") [(.sequenceSpread (.resolve "P"))]), (.call (.resolve "AddPair") [(.sequenceSpread (.resolve "P"))])])
+#guard obs case_spread_pair_collector_binder_and_pattern == "ok raw=S[L[S[1, 2]], S[1, 2], 3] n=3"
+
 -- decon-pair [deconstruction]: x, y = 1, 2 \n x \n y
 def case_decon_pair : Expr :=
   .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 1, .num 2]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"])
@@ -1263,6 +1268,11 @@ def case_repeated_name_is_a_constraint_not_a_merge : Expr :=
 def case_repeated_equal_values_require_one_callable_identity : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5]), privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f"] [] [] [(.call (.param "f") [.num 1])])] [(.call (.resolve "P") [.resolve "A", .resolve "B"])])
 #guard obs case_repeated_equal_values_require_one_callable_identity == "err type"
+
+-- empty-list-pattern-counts-all-filter-matches [lists]: P([]) = 10 \n P(y) = 20 \n P([1, 0].filter{1 / x > 0})
+def case_empty_list_pattern_counts_all_filter_matches : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 10])⟩, ⟨.bind "y", (alg [] [] [] [.num 20])⟩])] [(.call (.resolve "P") [(.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["x"] [] [] [(.comparison (.binary .div (.num 1) (.param "x")) [{ op := .gt, operand := (.num 0) }])]))]))])])
+#guard obs case_empty_list_pattern_counts_all_filter_matches == "err div0"
 
 -- forwarding-single-collector-by-shape [variadic-calls]: Get([*xs]) = xs.count \n Use(*items) = [Get][0] \n Use(3, 4)
 def case_forwarding_single_collector_by_shape : Expr :=
@@ -1795,6 +1805,11 @@ def case_zero_arg_access_of_parametrized : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [.resolve "Add", (.capture [.num 1, .num 2])])
 #guard obs case_zero_arg_access_of_parametrized == "err arity"
 
+-- unused-open-reference-keeps-member-exported [access-boundaries]: F(y) = { \n     A = { \n         open L \n         1 \n     } \n     Lib = { \n         public Sub = { \n             public Q = 1 \n             y \n         } \n         0 \n     } \n     L = Lib.Sub \n     A \n } \n F.A
+def case_unused_open_reference_keeps_member_exported : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [.resolve "L"] [] [.num 1]), privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.dotCall (.resolve "F") "A" none)])
+#guard obs case_unused_open_reference_keeps_member_exported == "ok raw=1 n=1"
+
 -- take-prefix [collection-builtins]: take((1, 2, 3, 4, 5), 3)
 def case_take_prefix : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3, .num 4, .num 5]), .num 3])])
@@ -2096,6 +2111,26 @@ def case_reduce_accumulates_value : Expr :=
 def case_reduce_empty_initial_is_one_value : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Init" (alg [] [] [] [.num 1, .num 2]), privateProp "R" (alg ["x", "acc"] [] [] [(.binary .add (.param "acc") (.param "x"))])] [(.call (.resolve "reduce") [.emptySequence, .resolve "R", .resolve "Init"])])
 #guard obs case_reduce_empty_initial_is_one_value == "ok raw=S[1, 2] n=1"
+
+-- contains-reads-nested-elements-before-item [collection-builtins]: contains([[2], [tick()]], [tick()])
+def case_contains_reads_nested_elements_before_item : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral [(.listLiteral [.num 2]), (.listLiteral [(.call (.resolve "tick") [])])]), (.listLiteral [(.call (.resolve "tick") [])])])])
+#guard obs case_contains_reads_nested_elements_before_item == "ok raw=true n=1"
+
+-- contains-nested-element-error-before-item [collection-builtins]: contains([1, [1 + 'a']], [1 / 0])
+def case_contains_nested_element_error_before_item : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral [.num 1, (.listLiteral [(.binary .add (.num 1) (.stringLiteral "a"))])]), (.listLiteral [(.binary .div (.num 1) (.num 0))])])])
+#guard obs case_contains_nested_element_error_before_item == "err type"
+
+-- contains-empty-still-reads-item [collection-builtins]: contains([], [1 / 0])
+def case_contains_empty_still_reads_item : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral []), (.listLiteral [(.binary .div (.num 1) (.num 0))])])])
+#guard obs case_contains_empty_still_reads_item == "err div0"
+
+-- distinct-count-reads-single-element-whole [collection-builtins]: distinct([[1 / 0]]).count
+def case_distinct_count_reads_single_element_whole : Expr :=
+  .algorithmExpr (alg [] [] [] [(.dotCall (.call (.resolve "distinct") [(.listLiteral [(.listLiteral [(.binary .div (.num 1) (.num 0))])])]) "count" none)])
+#guard obs case_distinct_count_reads_single_element_whole == "err div0"
 
 -- eq-structural-nested [equality-and-indexing]: A = 1, (2, 3) \n B = 1, (2, 3) \n A == B
 def case_eq_structural_nested : Expr :=
@@ -3148,6 +3183,11 @@ def case_output_spread_reference_certainly_read : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Q" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])]), privateProp "P" (alg [] [] [] [(.index (.resolve "Q") [.num 0])]), privateProp "H" (alg ["x"] [] [] [(.call (.resolve "reduce") [.resolve "P", .resolve "Add", (.call (.resolve "Inc") [.param "x"])])]), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "H") [(.unary .minus (.num 3))])])
 #guard obs case_output_spread_reference_certainly_read == "ok raw=1 n=1"
 
+-- output-spread-property-captures-range-items [item-supply-vs-value]: R(a, b)* = range(a, b) \n V = R(1, 3) \n V == [1, 2, 3], V == (1, 2, 3)
+def case_output_spread_property_captures_range_items : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "V" (alg [] [] [] [(.sequenceSpread (.call (.resolve "R") [.num 1, .num 3]))]), privateProp "R" (alg ["a", "b"] [] [] [(.call (.resolve "range") [.param "a", .param "b"])])] [(.comparison (.resolve "V") [{ op := .eq, operand := (.listLiteral [.num 1, .num 2, .num 3]) }]), (.comparison (.resolve "V") [{ op := .eq, operand := (.capture [.num 1, .num 2, .num 3]) }])])
+#guard obs case_output_spread_property_captures_range_items == "ok raw=S[false, true] n=2"
+
 -- exposure-shape-member-dot-path-row-capture-inside [access-boundaries]: F(y) = { \n   Lib = { \n     public Sub = { \n       public Q = 1 \n       y \n     } \n     0 \n   } \n   A = Lib.Sub.Q + 0 \n   A \n } \n F(5), F(7)
 def case_exposure_shape_member_dot_path_row_capture_inside : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])])
@@ -3905,6 +3945,11 @@ def case_exported_property_reads_through_callable_of_its_own_call : Expr :=
 
 #guard cacheEntries case_exported_property_reads_through_callable_of_its_own_call "P" == some 1
 #guard cacheTotal case_exported_property_reads_through_callable_of_its_own_call == some 1
+-- argument-view-interleaves-selector-and-cell [variadic-calls]: Capture(meta op) = op \n Add(a, b) = a + b \n R = Capture(Add(tick(), tick())) \n R.Arguments[tick(), tick() - 2]
+def case_argument_view_interleaves_selector_and_cell : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.index (.dotCall (.resolve "R") "Arguments" none) [(.call (.resolve "tick") []), (.binary .sub (.call (.resolve "tick") []) (.num 2))])])
+#guard obs case_argument_view_interleaves_selector_and_cell == "ok raw=S[2, 2] n=1"
+
 -- hunt-lifting-cycle-settles-as-one-signature [name-resolution]: C = B + z \n A = { \n   H = B + 0 \n   x + 1 \n } \n B = y + A \n C(1, 2, 3)
 def case_hunt_lifting_cycle_settles_as_one_signature : Expr :=
   .algorithmExpr (alg [] [] [privateProp "C" (alg ["z", "y", "x"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.param "z"))]), privateProp "A" (alg ["x"] [] [{ (privateLocalProp "H" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [] [(.binary .add (.call (.resolve "B") [.param "y", .param "x"]) (.num 0))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.param "x") (.num 1))]), privateProp "B" (alg ["y", "x"] [] [] [(.binary .add (.param "y") (.call (.resolve "A") [.param "x"]))])] [(.call (.resolve "C") [.num 1, .num 2, .num 3])])
@@ -4240,6 +4285,11 @@ def case_hunt_forwarding_property_is_never_a_source : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 10))]), privateProp "F" (.alias none [] [privateProp "y" (alg [] [] [] [.num 4]), privateProp "G" (alg ["y"] [] [] [(.binary .add (.call (.resolve "A") [.param "y"]) (.num 0))])] (.resolve "G") none false)] [(.call (.resolve "F") [.num 2])])
 #guard obs case_hunt_forwarding_property_is_never_a_source == "ok raw=20 n=1"
 
+-- bare-forwarding-enclosing-collector-through-inner-call [name-resolution]: Cnt(*xs) = xs.count \n F(*xs) = { \n     G(q) = Cnt \n     G(0) \n } \n F(1, 2, 3)
+def case_bare_forwarding_enclosing_collector_through_inner_call : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["xs"]) (alg ["q"] [] [] [(.call (.resolve "Cnt") [(.sequenceSpread (.param "xs"))])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "G") [.num 0])])] [(.call (.resolve "F") [.num 1, .num 2, .num 3])])
+#guard obs case_bare_forwarding_enclosing_collector_through_inner_call == "ok raw=3 n=1"
+
 -- selective-collector-take-zero-demands-no-element [variadic-calls]: Prefix(*xs) = xs.take(0) \n Prefix(1 / 0)
 def case_selective_collector_take_zero_demands_no_element : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Prefix" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "take" (some [.num 0]))])] [(.call (.resolve "Prefix") [(.binary .div (.num 1) (.num 0))])])
@@ -4480,7 +4530,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 824 canonical Lean-guarded specification cases.
+-- 834 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4641,6 +4691,7 @@ def specCaseIds : List String := [
   "spread-empty-in-sequence",
   "empty-visible-in-sequence",
   "empty-visible-at-root",
+  "spread-pair-collector-binder-and-pattern",
   "decon-pair",
   "decon-rhs-implicit-parameter",
   "decon-rhs-brace-scope",
@@ -4679,6 +4730,7 @@ def specCaseIds : List String := [
   "repeated-name-binding-is-order-independent",
   "repeated-name-is-a-constraint-not-a-merge",
   "repeated-equal-values-require-one-callable-identity",
+  "empty-list-pattern-counts-all-filter-matches",
   "forwarding-single-collector-by-shape",
   "forwarding-grouped-collector-by-the-same-name",
   "forwarding-grouped-collector-by-an-explicit-call",
@@ -4785,6 +4837,7 @@ def specCaseIds : List String := [
   "property-call-boundary",
   "builtin-result-reentry",
   "zero-arg-access-of-parametrized",
+  "unused-open-reference-keeps-member-exported",
   "take-prefix",
   "take-single-survivor",
   "take-zero-empty",
@@ -4845,6 +4898,10 @@ def specCaseIds : List String := [
   "builtin-fixed-collection-arity",
   "reduce-accumulates-value",
   "reduce-empty-initial-is-one-value",
+  "contains-reads-nested-elements-before-item",
+  "contains-nested-element-error-before-item",
+  "contains-empty-still-reads-item",
+  "distinct-count-reads-single-element-whole",
   "eq-structural-nested",
   "index-selects-atom",
   "index-selects-one-value",
@@ -5052,6 +5109,7 @@ def specCaseIds : List String := [
   "output-spread-receiver-edge-is-the-lowered-call",
   "output-spread-lifted-call-ends-known-positions",
   "output-spread-reference-certainly-read",
+  "output-spread-property-captures-range-items",
   "exposure-shape-member-dot-path-row-capture-inside",
   "exposure-shape-member-dot-path-member-capture-inside",
   "exposure-shape-member-dotted-open-row-capture-inside",
@@ -5200,6 +5258,7 @@ def specCaseIds : List String := [
   "algorithm-route-value-use-reuses-the-binding",
   "algorithm-route-dot-form-reuses-the-binding",
   "exported-property-reads-through-callable-of-its-own-call",
+  "argument-view-interleaves-selector-and-cell",
   "hunt-lifting-cycle-settles-as-one-signature",
   "hunt-lifting-cycle-declaration-order-unobservable",
   "hunt-lifting-mutual-recursion-settles",
@@ -5267,6 +5326,7 @@ def specCaseIds : List String := [
   "hunt-forwarding-enclosing-bindings-at-two-levels",
   "hunt-forwarding-nearest-parameter-binding-wins",
   "hunt-forwarding-property-is-never-a-source",
+  "bare-forwarding-enclosing-collector-through-inner-call",
   "selective-collector-take-zero-demands-no-element",
   "selective-collector-take-count-error-precedes-elements",
   "decon-target-calls-reuse-the-shared-source",
@@ -5313,7 +5373,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 824
+#guard specCaseIds.length == 834
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

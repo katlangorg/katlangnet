@@ -253,5 +253,14 @@
     "expectedRaw": "1",
     "expectedEmittedCount": 1,
     "explanation": "`Q` takes no argument and holds nothing that could lift one, so `P` can never gain a parameter: the bare `P` is certainly a read, one value, and its marker changes nothing here. `Inc` stays `reduce`'s initial value, so `H` is `H(x)` and `H(-3)` is `Inc(-3) + 1 + 2`."
+  },
+  {
+    "id": "output-spread-property-captures-range-items",
+    "category": "item-supply-vs-value",
+    "source": "R(a, b)* = range(a, b)\nV = R(1, 3)\nV == [1, 2, 3], V == (1, 2, 3)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[false, true]",
+    "expectedEmittedCount": 2,
+    "explanation": "The marked call spreads the range into the property's output. Reading `V` gives one sequence of the three items, distinct from the original list."
   }
 ]

@@ -556,6 +556,7 @@ public class LanguageSpecRunnerTests
             "dot-local-only-inline-block-head",
             "open-local-only-through-reference",
             "open-local-only-enclosing-level",
+            "unused-dotted-open-requires-owner",
             "open-block-headed-reference-read-outside-refused",
             "open-named-reference-read-outside-refused",
             "impossible-read-in-untaken-branch-charges-nothing",

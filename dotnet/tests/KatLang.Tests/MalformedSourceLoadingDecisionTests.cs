@@ -347,6 +347,34 @@ public sealed class MalformedSourceLoadingDecisionTests
     }
 
     [Theory]
+    [InlineData("A = " + LoadAbsent, "B = " + LoadTypo, "absent", "typo",
+        KatLangErrorCode.LoadFetchFailed, KatLangErrorCode.InvalidLoadedSource)]
+    [InlineData("B = " + LoadTypo, "A = " + LoadAbsent, "typo", "absent",
+        KatLangErrorCode.InvalidLoadedSource, KatLangErrorCode.LoadFetchFailed)]
+    public async Task TwoFailedLoads_ReportBothAtRoot_AndOnlyTheFirstOnSelection(
+        string first, string second, string firstModule, string secondModule, KatLangErrorCode firstError, KatLangErrorCode secondError)
+    {
+        // Pin these two traversals without assuming a general diagnostic order.
+        var declarations = first + "\n" + second + "\n";
+        var family = "F(0) = 42\nF(n) = {\n" + declarations + "7\n}\n";
+
+        using var root = new Library();
+        var initial = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(declarations + "7", root.Options()));
+        Assert.Equal([firstError, secondError], initial.Errors.Select(error => error.Code));
+        Assert.Equal([firstModule, secondModule], root.Fetched);
+
+        using var selected = new Library();
+        var deferred = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(family + "F(1)", selected.Options()));
+        Assert.Equal(firstError, Assert.Single(deferred.Errors).Code);
+        Assert.Equal([firstModule, secondModule], selected.Fetched);
+
+        using var skipped = new Library();
+        var success = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(family + "F(0)", skipped.Options()));
+        Assert.Equal(new Result.Atom(42), success.Value);
+        Assert.Empty(skipped.Fetched);
+    }
+
+    [Theory]
     // A branch that loads its module on demand: the parse fetches only the eager modules; selecting the
     // branch fetches its module during evaluation, and that evaluation fails at the branch's own directive.
     [InlineData(BranchPrefix + LoadTypo + BranchSuffix + "Probe() + F(1)", "", "typo", TypoUrl, "3:7-3:47")]

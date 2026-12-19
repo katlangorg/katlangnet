@@ -1076,5 +1076,23 @@
     "outcome": "EvalError",
     "expectedErrorCategory": "arity",
     "explanation": "A physical newline never continues a closed expression into a call: `Add` alone is a zero-argument access of a two-parameter callable (an arity error), and `(1, 2)` is a separate row."
+  },
+  {
+    "id": "unused-open-reference-keeps-member-exported",
+    "category": "access-boundaries",
+    "source": "F(y) = {\n    A = {\n        open L\n        1\n    }\n    Lib = {\n        public Sub = {\n            public Q = 1\n            y\n        }\n        0\n    }\n    L = Lib.Sub\n    A\n}\nF.A",
+    "outcome": "Evaluates",
+    "expectedRaw": "1",
+    "expectedEmittedCount": 1,
+    "explanation": "No lookup in `A` consults its `open`. The lone name `L` adds no eager requirement, even though its target `Lib.Sub` needs `y`."
+  },
+  {
+    "id": "unused-dotted-open-requires-owner",
+    "category": "access-boundaries",
+    "source": "F(y) = {\n    A = {\n        open Lib.Sub\n        1\n    }\n    Lib = {\n        public Sub = {\n            public Q = 1\n            y\n        }\n        0\n    }\n    L = Lib.Sub\n    A\n}\nF.A",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'A' on `F` is local-only because it depends on parameter 'y' of `F`, and no call of `F` can be active where this read is written.",
+    "explanation": "The dotted target `Lib.Sub` charges `A` for `Sub`'s read of `y` even without a lookup. Reading `F.A` outside its owner is refused before evaluation."
   }
 ]

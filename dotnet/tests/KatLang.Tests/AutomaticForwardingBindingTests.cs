@@ -898,7 +898,7 @@ public class AutomaticForwardingBindingTests
     [Fact]
     public void ClosedFormula_WithoutABindingOfTheName_ParsesClean_KeepsItsSignature_AndSynthesizesNoCall()
     {
-        // ParseValid requires an empty diagnostic list: the program is accepted, and fails only when `Use` runs.
+        // ParseValid requires no errors. The program is accepted and fails only when `Use` runs.
         var root = SourceProvenance.ParseValid(ListCallee + "Use(*items) = [Get][0]\nUse(3, 4)").Root;
         var use = Assert.IsType<Algorithm.User>(Property(root, "Use"));
         Assert.Equal(["items"], use.Params);
