@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Audit C, 2026-12-19.** Two unnumbered questions remain for the owner. [COLL-05](constitution.md#law-coll-05) asks which details must accompany a numeric item error. [OP-07](constitution.md#law-op-07) asks whether the named results for degenerate Math inputs bind other implementations. See the [evidence](constitution-review-log.md#audit-c--2026-12-19). No numbered status or total changed.
+
 > **Forwarding carriers under a bare collecting-only owner, 2026-12-19.** [Option A](decision-lineages.md#forwarding-carriers-under-a-bare-collecting-only-owner--2026-12-19-option-a) preserves member sharing when naming the block inside a bare read. The [review log](constitution-review-log.md#forwarding-carriers-under-a-bare-collecting-only-owner--2026-12-19) records the effects and the fresh-call boundary. No numbered question changed.
 
 > **Call-owned forwarding carriers, 2026-12-18.** [Option B](decision-lineages.md#call-owned-forwarding-carriers--2026-12-18-option-b) gives a named or inline carrier's row the declaring invocation's binding context ([FWD-04](constitution.md#law-fwd-04), [PROP-08](constitution.md#law-prop-08)). The [review log](constitution-review-log.md#call-owned-forwarding-carriers--2026-12-18) records the change in helper effects and the unchanged freshness of target calls. No numbered question changed.
