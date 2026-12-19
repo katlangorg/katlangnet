@@ -97,7 +97,8 @@ return draw % bound
 ## 5. The samplers (unchanged by seeding)
 
 Seeding changes where the raw words come from, not how the language values are
-formed; both samplers are exactly the pre-seeding algorithms.
+formed. The wrapper validates each bound before demanding the next, then checks
+the interval before sampling ([RAND-03](../constitution/constitution.md#law-rand-03)).
 
 `Math.Random(start, end)`:
 
@@ -205,7 +206,7 @@ in). A host decimal-places setting (`RunOptions.MinDecimalPlaces` /
 `RunOptions.MaxDecimalPlaces`, CLI `--min-decimal-places` /
 `--max-decimal-places`) is never evaluated and draws nothing, so configuring one
 never alters the stream; a declared root `MinDecimalPlaces` or `MaxDecimalPlaces`
-property keeps its stream position — it is read after successful output whatever
+property keeps its stream position — its automatic read follows whole-output export whatever
 the host settings are, each setting composing with its host counterpart by their
 minimum only afterwards (Q-10 D-F, extended to both settings on 2026-11-12).
 

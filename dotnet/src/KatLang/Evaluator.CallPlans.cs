@@ -2075,7 +2075,7 @@ public static partial class Evaluator
                 var inspected = next - segmentStart + probedSlots;
                 observations?.RecordRunExportScanSlots(inspected);
                 // A cancellation checkpoint per block of inspected slots, never a charge: the
-                // export scan runs once, after evaluation, over a value the run already paid for.
+                // export scan runs once over a materialized value the run already paid for.
                 uncheckedSlots += inspected;
                 if (uncheckedSlots >= Result.ValueSemanticComparer.UnitsPerCharge)
                 {
@@ -2204,7 +2204,7 @@ public static partial class Evaluator
     /// its result is exported as is, with no traversal. Every retaining run — META-capable programs,
     /// programs with a deferred module region, test seams — keeps the full scan.</para>
     ///
-    /// <para><b>Charging and cancellation.</b> The export scan runs ONCE, after evaluation, over a value the
+    /// <para><b>Charging and cancellation.</b> The export scan runs ONCE per materialized value the
     /// run already built and paid for (the memo bounds the walk by distinct nodes and their slots, plus at
     /// most <see cref="ShallowProbeMaxItems"/> re-inspected slots per reference to a probed shallow
     /// structure), so it charges no step or structural work: a successful run never fails merely because
@@ -2240,7 +2240,14 @@ public static partial class Evaluator
     {
         // The run's output is materialized first (lazy collections, issue #204): the synchronous
         // run is still active here; the asynchronous twin has done it inside its boundary.
-        result = MaterializeRunOutput(result, ctx);
+        return ExportMaterializedOutput(MaterializeRunOutput(result, ctx), exported, ctx);
+    }
+
+    // The engine also uses this boundary, immediately after whole-output materialization
+    // and before it requests any named property. Keep the one scan and its original site.
+    private static EvalResult<CountedResult> ExportMaterializedOutput(
+        EvalResult<CountedResult> result, Expr? exported, EvalCtx ctx)
+    {
         return result.IsOk && RunExportBoundaryError(result.Value.Value, ctx, out var exportedItemIndex) is { } refused
             ? refused with { Span = RunExportSite(exported, result.Value.Value, exportedItemIndex) }
             : result;
@@ -2260,21 +2267,18 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The run result boundary applied to a run's output AND its named top-level properties: all leave the
-    /// run, so all are checked (<see cref="RunExportBoundaryError"/>), the output first and then the
-    /// properties in request order. An output refusal is positioned like any run result
-    /// (<see cref="RunExportSite"/>); a property refusal at the root's written declaration of that name in
+    /// The output already passed export before these reads. Check the named properties in
+    /// request order only after all reads succeed, so a later read failure still wins.
+    /// A property refusal is positioned at the root's written declaration of that name in
     /// <paramref name="topLevelPropertyNames"/> (<see cref="Property.FirstDeclarationSpan"/>,
     /// the property's export site), falling back to the exported root's existing span when its imported
     /// or host-built declaration has none.
     /// </summary>
-    internal static EvalResult<CountedRootProgramResult> ExportRunValue(
+    internal static EvalResult<CountedRootProgramResult> ExportTopLevelProperties(
         EvalResult<CountedRootProgramResult> result, Expr? exported, IReadOnlyList<string>? topLevelPropertyNames, EvalCtx ctx)
     {
         if (!result.IsOk)
             return result;
-        if (RunExportBoundaryError(result.Value.Output.Value, ctx, out var exportedItemIndex) is { } refusedOutput)
-            return refusedOutput with { Span = RunExportSite(exported, result.Value.Output.Value, exportedItemIndex) };
 
         var properties = result.Value.TopLevelProperties;
         for (var i = 0; i < properties.Count; i++)
@@ -2347,7 +2351,7 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The export site of a refused named top-level property (<see cref="ExportRunValue(EvalResult{CountedRootProgramResult}, Expr?, IReadOnlyList{string}?, EvalCtx)"/>):
+    /// The export site of a refused named top-level property (<see cref="ExportTopLevelProperties"/>):
     /// the program root's written declaration of that property, read through the ONE optional-anchor
     /// reader <see cref="Property.FirstDeclarationSpan"/>; the root expression's existing span when
     /// its declaration has none (an import view); absent when neither location is carried.

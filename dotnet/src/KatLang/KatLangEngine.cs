@@ -933,9 +933,10 @@ public static class KatLangEngine
         // settings) are evaluated under the same run-scoped budget, so none can reset or
         // escape another's accounting — and they share the run's one random stream
         // (RunOptions.RandomSeed), its zero-argument property cache and its cancellation
-        // token, the output rows first, then MinDecimalPlaces, then MaxDecimalPlaces, in
-        // exactly that evaluation order (a failing read stops the run: the next is not
-        // attempted). The reads happen whatever the host settings are:
+        // token. The whole output must pass export before the automatic reads of
+        // MinDecimalPlaces and then MaxDecimalPlaces. Each read includes materialization
+        // and stops on failure. Both reads precede property export and numeric validation.
+        // The reads happen whatever the host settings are:
         // RunOptions.MinDecimalPlaces and RunOptions.MaxDecimalPlaces take no part in
         // evaluation and are consumed afterwards, each composed with the source setting of
         // the same name by their minimum (ProjectEvaluationOutcome → ResolveDisplayOptions

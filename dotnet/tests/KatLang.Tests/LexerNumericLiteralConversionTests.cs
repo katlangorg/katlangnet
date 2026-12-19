@@ -18,8 +18,7 @@ namespace KatLang.Tests;
 /// <item>the pre-optimization conversion (token text → strip <c>_</c> → string-based
 /// <c>Decimal128.TryParse</c>) for what the selected text is worth.</item>
 /// </list>
-/// Nothing here asserts that an input SHOULD lex as it does; it records what the lexer does
-/// today so that a deliberate change is a reviewed diff and a drift is a failure.
+/// The source boundary tests also pin the written expectations of OP-10 independently.
 /// </summary>
 public class LexerNumericLiteralConversionTests
 {
@@ -354,6 +353,26 @@ public class LexerNumericLiteralConversionTests
         Assert.Equal(KatLangErrorCode.InvalidNumberLiteral, error.Code);
         Assert.Equal(TooSmallMessage, error.Message);
         Assert.Equal(span, error.Span);
+    }
+
+    [Theory]
+    [InlineData("9.9999999999999999999999999999999994e6144", "9.999999999999999999999999999999999E+6144")]
+    [InlineData("0e-7000", "0E-6176")]
+    public void Literal_RoundedIntoRange_IsAccepted(string source, string expected)
+    {
+        var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
+        Assert.Equal(expected, Canonical(Assert.IsType<Result.Atom>(success.Value).Value));
+    }
+
+    [Theory]
+    [InlineData("9.9999999999999999999999999999999996e6144", KatLangErrorCode.NumberLiteralTooLarge)]
+    [InlineData("1e-7000", KatLangErrorCode.InvalidNumberLiteral)]
+    public void Literal_RoundedOutOfRange_StopsBeforeEvaluation(string literal, KatLangErrorCode expected)
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run("1 / 0\n" + literal));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(expected, error.Code);
+        Assert.Equal(new SourceSpan(2, 1, 2, literal.Length + 1), error.Span);
     }
 
     // ── Token boundaries: where the scan stops ───────────────────────────────

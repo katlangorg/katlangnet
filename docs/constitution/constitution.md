@@ -413,7 +413,7 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 - An output-less slot still occupies a position. `[1, {}]` has two positions, and reading its second position raises `MissingOutput`, including during a whole read.
 - Bracket content is a pure expression list: a declaration inside brackets is a parse error (`[X = 1]`), and whitespace never separates slots (`[1 2]` and `Data[0 1]` are `UnseparatedSameLineItem`, SYN-07). Inside an open `[`, a newline separates slots as it does inside `(`: `[1` / `2, 3` / `]` on three lines is `[1, 2, 3]`.
 - A capture or zero-parameter block used as an element has its ordinary value or failure.
-- A `[` that begins an expression or a slot, or stands on a later physical line, begins a new list literal. A `[` on the same physical line as a completed receiver expression (spaces and tabs allowed) opens that receiver's selector list instead (SEQ-05): `A[1]` and `A [1]` select from `A`, while `A, [1]` and `A` newline `[1]` are two slots. `[` is never a call delimiter.
+- A `[` that begins an expression or a slot, or stands on a later physical line, begins a new list literal. A `[` on the same physical line as a completed receiver expression (any whitespace except LF may intervene, SYN-03) opens that receiver's selector list instead (SEQ-05): `A[1]` and `A [1]` select from `A`, while `A, [1]` and `A` newline `[1]` are two slots. `[` is never a call delimiter.
 - A list can hold itself through a position: `L = [L]` builds `L` without reading it, and `L.count` is `1`. Reading such a value whole reaches a list it is already inside, which is `DemandCycle`, never an endless read; a position whose computation reads itself (`L = [L[0]]`) is its own cell's `DemandCycle` (NEED-09).
 
 **Qualifications**
@@ -503,7 +503,7 @@ With `Data = [10, 20, 30]`, `Data[2, 0, 2]` is `(30, 10, 30)` and `Data[]` is `(
 - `count`, `first`, `last` and selection read the same one-level view (COLL-03): `count('abc')` is `1` and `'abc'[1]` is `BadIndex`. The view is distinct from argument cardinality, emitted count and explicit-spread supply.
 - Positions are zero-based and counted from the front only. A numeric selector that names no position is `BadIndex`, never a default or empty value; in C# this covers negative, fractional, non-finite and beyond-int-range selectors. A selector whose value is not numeric (string, Boolean, `()`, sequence, list) is `TypeMismatch`.
 - A selector is a whole expression slot of the selector list: `A[i + 1]`, `A[B.I]` and `A[f(1)]` select the positions those expressions name, and `A[-1]` is `BadIndex`. There is no negative indexing, slicing, string-character indexing, mutation or user-defined indexing, and `[…]` never resolves a user-visible name.
-- Grammar: the `[` stands on the receiver's physical line (spaces and tabs allowed); once open, the list may span lines like a list literal. Commas select siblings and chained brackets descend: `Grid[0, 1]` is two elements of `Grid`, `Grid[0][1]` one element of one. The colon form `A:i` is retired and is the parse error `RetiredColonSelection`.
+- Grammar: the `[` stands on the receiver's physical line (any whitespace except LF may intervene, SYN-03); once open, the list may span lines like a list literal. Commas select siblings and chained brackets descend: `Grid[0, 1]` is two elements of `Grid`, `Grid[0][1]` one element of one. The colon form `A:i` is retired and is the parse error `RetiredColonSelection`.
 - A spread is a legal whole selector slot (`Data[Indexes*]` supplies the items of `Indexes` as selectors); a collection-valued selector that is not spread is one supplied value (`Data[(0, 1)]` is `TypeMismatch`). A star before `[` is multiplication (SYN-11): `A*[0]` is `A * [0]`; capture-then-select is `(A*)[0]`, select-then-spread `A[0]*`.
 
 **Qualifications**
@@ -916,7 +916,7 @@ A supplied computation runs in the caller's environment.
 ### CALL-03 — A builtin forms its supply like every call and decides which supplied cells it demands and in what order
 
 - A builtin uses the written supply of [CALL-02](#law-call-02), including cell transport and explicit spreads (NEED-01, NEED-07, CR-11). After the cardinality check ([NEED-05](#law-need-05)), its slot roles determine which cells it demands and in what order.
-- **Which callables are builtins.** Math functions, their lowercase aliases, `random`/`randomInt` and host operations are C#-only prelude bindings that follow user-call rules (CALL-02, [Math members and host operations](../design/language-rules/ownership-and-lookup.md#math-members-host-operations-and-the-prelude-in-every-layer-audit-8)). A Math or random function demands its arguments in parameter order and requires each to be a number before demanding the next (`pow(trace('a'), trace(1))` is `TypeMismatch` after `[trace('a')]`); a host operation demands all its arguments in parameter order before the host is invoked.
+- **Which callables are builtins.** Math functions, their lowercase aliases, `random`/`randomInt` and host operations are C#-only prelude bindings that follow user-call rules (CALL-02, [Math members and host operations](../design/language-rules/ownership-and-lookup.md#math-members-host-operations-and-the-prelude-in-every-layer-audit-8)). Math wrappers demand arguments in parameter order and require each to be a number before demanding the next (`pow(trace('a'), trace(1))` is `TypeMismatch` after `[trace('a')]`). Random wrappers also check each bound's domain at that demand ([RAND-03](#law-rand-03), compare [COLL-09](#law-coll-09)). A host wrapper demands arguments in parameter order, reads each whole, then rejects a call reference or argument view at any depth before demanding the next. Only after all pass does it invoke the host ([RUN-05](#law-run-05)).
 - **Non-sequence builtins** (`if`, `while`, `repeat`, `range`, `atoms`): the builtin demands its value slots (through CALL-05) or invokes its step slots in its own order, and makes no demand on a slot it does not select. Each value slot is demanded and validated before the next one is demanded: the `if` condition before any branch, and then only the selected branch (BOOL-05); `repeat`'s count only after the inert capture of its `meta step` and the preparation of the captured call's supply, whose explicit spreads open first, never demanding the non-spread initial cells (LOOP-01, LOOP-05); the `range` start before the stop.
 - **Collection builtins** (a collection plus controls), each slot by the role its position has in the builtin's metadata:
   - a value slot, which is the collection and every value or whole-number control (`contains`'s `item`, `take`/`skip`'s `count`), is demanded once, when the builtin executes, the collection first (or its retained slice for a selective observer, NEED-07; CALL-05 for a callable-shaped argument); its outcome, a value or a failure, is final and never retried (CALL-06). Demanding a list reads none of its positions: the builtin reads them by its own rule (COLL-04). `reduce`'s `initial` is a value slot whose demand is deferred: binding keeps it undemanded, and the fold demands it at most once, when it reaches its start (HO-02);
@@ -2164,7 +2164,7 @@ R.Invoke(), R.Invoke(), H(F(10))
 
 ### CR-6 — Run scope
 
-- A reference never leaves its run. A run result containing one at any depth and a host-operation argument are `TypeMismatch`, and `.string` rejects one as a non-number (DOT-08). Ordinary internal containers stay valid, and no reference display syntax exists.
+- A reference never leaves its run. A reference at any depth in the materialized output gives `TypeMismatch`. In C# this check precedes automatic display reads. C# also refuses a reference anywhere in a setting after both reads (RUN-06) or in a whole host argument before the next demand (RUN-05) with `TypeMismatch`. `.string` rejects one as a non-number (DOT-08). Ordinary internal containers stay valid, and no reference display syntax exists.
 - A host cannot construct a reference.
 
 **Qualifications**
@@ -5554,13 +5554,13 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 
 <a id="law-op-10"></a>
 
-### OP-10 — Numeric literals round to Decimal128. Overflow and rounding a written nonzero to zero are source errors
+### OP-10 — Numeric literals round to Decimal128 before the overflow and underflow checks
 
 *C#-only by design.*
 
 - A number literal (lexical form: SYN-02) parses directly to Decimal128. It keeps its written quantum when Decimal128 can hold the written digits at that exponent (`1.50` stays `1.50`).
 - Otherwise the literal is rounded once, half-even. Subject to the range and underflow errors below, this gives no diagnostic even for more than 34 significant digits or digits below the smallest subnormal (`6e-6177` is `1e-6176`). A written zero with an out-of-range exponent takes the nearest exponent Decimal128 has, so `0e-7000.string == 0e-6176.string` is `true`.
-- A literal whose magnitude exceeds the Decimal128 range is the front-end diagnostic `NumberLiteralTooLarge`, and the affected source unit never runs (RUN-04). Digit text that cannot be parsed (non-ASCII digits) is `InvalidNumberLiteral`.
+- The range check uses the rounded value. `9.9999999999999999999999999999999994e6144` rounds to the largest finite value `9.999999999999999999999999999999999e6144` and is valid. Rounding to infinity (`9.9999999999999999999999999999999996e6144`) gives the front-end diagnostic `NumberLiteralTooLarge` and the affected source unit never runs (RUN-04). Digit text that cannot be parsed (non-ASCII digits) is `InvalidNumberLiteral`.
 - Literals are unsigned (SYN-02); `-0` is the negated zero, and OP-01 holds uniformly (`-2 ^ 2` is `-(2 ^ 2)`).
 
 **Qualifications**
@@ -6332,7 +6332,7 @@ take(Xs, 2), skip(Xs, 2), take(Xs, -1), skip(Xs, -1), take(Xs, 10), skip(Xs, 10)
 
 - `range(start, stop)` is a fixed two-argument builtin; there is no step or transform argument. Both bounds must be whole numbers. It returns ONE exact list of every integer from `start` to `stop` inclusive, ascending when `start <= stop` and descending when `start > stop`. `range(a, a)` is `[a]`, so a range is never empty.
 - A bound that is not a number is `TypeMismatch` (`range(1, 'a')`, `range(true, 3)`, `range([1], 3)`), and a non-whole number is `IllegalInEval` (`range(1.5, 3)`).
-- For written (non-spread) bounds, `start` is demanded and validated before `stop` is demanded. So `range('a', 1 / 0)` is `TypeMismatch` and `stop` is never evaluated: `range(trace('a'), trace(1) / 0)` logs only `trace('a')`. A binary arithmetic operator evaluates both operands before it validates either (OP-03). A Math or random function validates its arguments the same way, one at a time (`pow('a', 1 / 0)` is `TypeMismatch`), while a collection builtin demands its collection first, then its controls (COLL-02). Ordinary spread operands run during supply formation. Bounds transferred as cells from a retained slice or argument view keep the same demand order as non-spread bounds (CALL-03, NEED-07).
+- For written (non-spread) bounds, `start` is demanded and validated before `stop` is demanded. So `range('a', 1 / 0)` is `TypeMismatch` and `stop` is never evaluated: `range(trace('a'), trace(1) / 0)` logs only `trace('a')`. A binary arithmetic operator evaluates both operands before it validates either (OP-03). Math wrappers check each numeric type on demand ([CALL-03](#law-call-03)). Random wrappers also check each bound individually, but require an increasing half-open interval ([RAND-03](#law-rand-03)). Collection builtins demand the collection first, then its controls (COLL-02). Ordinary spread operands run during supply formation. Bounds transferred as cells from a retained slice or argument view keep the same demand order as non-spread bounds (CALL-03, NEED-07).
 
 **Qualifications**
 - `range((1, 5))` is an arity error because it is one argument, while `B = 1, 3` / `range(B*)` is `[1, 2, 3]`, because the spread supplies two slots (SUP). `range(1, 5, 2)` is `ArityMismatch`.
@@ -7166,12 +7166,13 @@ True + self + empty + Open + when + π2, not false
 
 <a id="law-syn-03"></a>
 
-### SYN-03 — `#` comments are invisible to the grammar, and a physical line ends only at a line feed
+### SYN-03 — The lexer skips Unicode White_Space between tokens. The grammar ignores comments and only LF ends a line
 
 *C#-only by design.*
 
+- Between tokens the lexer skips precisely Unicode `White_Space` (U+0009–U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029, U+202F, U+205F and U+3000). U+200B is an unexpected character there. Whitespace can separate tokens or break direct attachment. It supplies no comma. The physical line and adjacency rules still govern selection, unary minus and stars.
 - A `#` outside a string literal starts a comment that runs to the next CR, LF or end of input; no whitespace is needed before it. `//` is not a comment: it is two division tokens, so `1 // 2` is `UnexpectedToken`. A `#` in the text of a string literal is text, and so is one inside a rejected double-quoted run, which the lexer never interprets (SYN-15).
-- Comments are invisible to every grammar decision: continuation, slot separation, declaration-head lookahead and star classification. Adding or removing a comment never changes the parse, and the newline that ends a comment keeps its full row and continuation meaning.
+- Comments are invisible to every grammar decision: continuation, slot separation, declaration-head lookahead and star classification. A CR can end a comment or a rejected double-quoted run without starting a row. A terminating LF keeps its row and continuation meaning.
 - A physical line break is LF alone. `\r\n` breaks the line through its `\n`; a lone `\r` is whitespace that separates no rows. Backslash is no continuation. Every line rule in this section (SYN-07, SYN-08, SYN-10, SYN-11) is stated over these physical lines.
 
 **Examples**
@@ -7618,7 +7619,7 @@ A **route** is one way the C# runtime evaluates a program. A **run** is one top-
 
 1. **Strategy use.** A count of how often an optimization ran may differ. The evaluation charges and peak depth for the same work must agree (RUN-03).
 2. **Resource limits.** Deterministic limits give the same verdict at the same point. Available host stack is environmental and can stop one route first. Runs that succeed must still agree (RUN-03).
-3. **Engine outcomes.** Only the engine reads and checks the root’s source display settings after successful output (RUN-06). It reports the root’s own `MissingOutput` as `NoProgramOutput` only when the root has zero output rows. This outcome is neither success nor failure. A `MissingOutput` demanded by a row remains an `EvalFailure`. A later request for flat numbers has its own outcome (RUN-06). See [Running a program](../dotnet.md#running-a-program) and [root evaluation](../design/language-rules/evaluator-and-hosting.md#missing-root-inputs-follow-output-row-order-q-42-2026-11-28).
+3. **Engine outcomes.** Only the engine automatically reads and checks the root’s source display settings after the whole output passes export (RUN-06). It reports the root’s own `MissingOutput` as `NoProgramOutput` only when the root has zero output rows. This outcome is neither success nor failure. A `MissingOutput` demanded by a row remains an `EvalFailure`. A later request for flat numbers has its own outcome (RUN-06). See [Running a program](../dotnet.md#running-a-program) and [root evaluation](../design/language-rules/evaluator-and-hosting.md#missing-root-inputs-follow-output-row-order-q-42-2026-11-28).
 4. **Entry restrictions.** Synchronous source entry refuses a configured downloader before parsing. Synchronous evaluation refuses a tree carrying a deferred unit (MOD-10) or a configuration containing an asynchronous host operation (RUN-05), even if neither would be used. See [Source loading and deferred modules](../design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules) and [Async evaluation and host operations](../design/language-rules/evaluator-and-hosting.md#async-evaluation-and-host-operations).
 
 **Qualifications**
@@ -7797,7 +7798,7 @@ Recovery is never evaluated either ([SYN-14](#law-syn-14)).
 
 <a id="law-run-05"></a>
 
-### RUN-05 — Host operations are ordinary prelude members; each executed call invokes the host exactly once
+### RUN-05 — Host operations are prelude members. Each call checks whole arguments in order before invoking the host once
 
 *C#-only by design.*
 
@@ -7807,8 +7808,8 @@ Recovery is never evaluated either ([SYN-14](#law-syn-14)).
   - use as a callback or loop step;
   - the zero-argument cache law: bare `op` is read once per run, while `op()` is fresh (PROP-04, PROP-06).
 - After its arguments succeed and pass the host boundary, each executed call invokes the host exactly once. Suspending an asynchronous operation never invokes it again. Its arguments are the ordinary bound parameter values: callback-bound values, never same-named ambient values.
-- An argument is read whole where the operation is called, in argument order: every position of a list evaluated on demand is read, depth first, before the host is invoked, so the host never receives such a list, and a failure, limit or cancellation reached there is the call's. `trace([trace(1)].map{x + 1})` is `L[2]` after `[trace(1), trace(L[2])]`.
-- An argument containing a call reference or argument view at any depth is refused with `TypeMismatch`, and the host is never invoked with it.
+- The wrapper demands arguments in parameter order ([CALL-03](#law-call-03)). It reads each one whole, including every list position depth first. A failure, limit or cancellation during that read precedes the check of that argument. `trace([trace(1)].map{x + 1})` is `L[2]` after `[trace(1), trace(L[2])]`.
+- The wrapper then checks that whole argument before demanding the next. A call reference or argument view at any depth gives `TypeMismatch`, skipping later demands and the host invocation.
 - A successful host return is normalized and admitted before any consumer or cache sees it. An oversized collection or string anywhere in the value ends the run. Returning it adds nothing to cumulative materialization, while subsequent KatLang constructions count as usual (Q-40, RUN-03). [Budgets and cancellation](../design/language-rules/evaluator-and-hosting.md#budgets-and-cancellation) defines admission and the work it charges.
 - A host exception ends the run and reaches the host as the original exception. A simultaneous resource refusal cannot replace it. At a full loop-nesting limit a pending host exception or cancellation wins and no limit failure is retained behind it (RUN-03).
 - Without a configuration, the same name is just an unresolved name and becomes an implicit parameter. A program references an operation whenever the operation's spelling occurs in it as a free name, even if the author meant an implicit parameter: the configuration then captures that name, and the program's meaning changes. Only a configuration whose names do not occur freely in the source is outcome-neutral.
@@ -7842,7 +7843,7 @@ F(10), G, tock
 
 <a id="law-run-06"></a>
 
-### RUN-06 — Rendering affects only presentation. Reading and checking source display settings can affect the run
+### RUN-06 — Rendering affects only presentation. Automatic display reads follow output export and can fail the run
 
 *C#-only by design.*
 
@@ -7856,9 +7857,9 @@ F(10), G, tock
   - A source pair inconsistent with itself is `IllegalInEval`, whatever the host settings are: a host setting never excuses an invalid source configuration.
   - An effective pair inconsistent only across origins is `IllegalInEval`.
 - **Source settings are evaluated.**
-  - Only after successful output, the engine reads the root’s own `MinDecimalPlaces` and then `MaxDecimalPlaces`, wherever declared and whatever the host settings. Each is an ordinary cached zero-supply VALUE read in the same run (RUN-02).
+  - The engine assembles the output, reads it whole and refuses a call reference or argument view at any depth with `TypeMismatch` at the output (RUN-07(g)). Only then does it automatically read the root’s own `MinDecimalPlaces` and then `MaxDecimalPlaces`, wherever declared and whatever the host settings. It materializes each as it reads it. Each automatic read is an ordinary cached zero-supply VALUE read in the same run (RUN-02). A setting demanded by an output expression follows the ordinary rules at that demand.
   - A read can consume steps and random draws, perform host effects, observe cancellation or fail. Its own failure stops the run immediately. A failed minimum read therefore prevents the maximum read.
-  - Only after both reads succeed does the engine validate the values, minimum first. A present value other than one integer from 0 through 99 gives `IllegalInEval`. A successfully read but invalid minimum cannot suppress the maximum read or mask its failure. The engine checks the source pair before composition and the effective pair afterwards.
+  - After both reads succeed the engine checks the settings in that order for escaping references and views at any depth (`TypeMismatch` at the offending setting). Only after both pass does it validate their numeric values, minimum first. A present value other than one integer from 0 through 99 gives `IllegalInEval`. A successfully read but invalid minimum cannot suppress the maximum read or mask its failure. The engine checks the source pair before composition and the effective pair afterwards.
   - The low-level evaluator skips these automatic reads and checks (RUN-01 exception 3).
 - **Display.** Rendering is inert. The program cannot observe the displayed text. `.string` reads neither setting (OP-14). See [Decimal places](../design/language-rules/evaluator-and-hosting.md#decimal-places-minimum-and-maximum-source-and-host) for validation reports and display rules, and [Plain-text output formatting](../dotnet.md#plain-text-output-formatting) for formatters.
 - The host settings are host configuration: never evaluated, never injected as source, no binding, no step, no draw, no effect.
@@ -7868,7 +7869,7 @@ F(10), G, tock
 **Qualifications**
 - `MinDecimalPlaces` and `MaxDecimalPlaces` are otherwise ordinary identifiers: reading one undeclared makes an implicit parameter. The engine's read of them is one of three spelling-selected behaviours (RES-06). No other spelling is a setting: a root `DisplayDecimals` is an ordinary property with no display effect.
 - Only the engine reads them automatically. `MaxDecimalPlaces = 1 / 0` / `5` is `DivisionByZero` on the engine, while the low-level evaluator returns 5. Likewise `MaxDecimalPlaces = 100` / `5`, `MinDecimalPlaces = 'a'` / `5` and `MinDecimalPlaces = 3` / `MaxDecimalPlaces = 1` / `5` are `IllegalInEval` on the engine only.
-- An output failure always precedes the settings reads. A setting failure leaves the output’s earlier effects intact.
+- An output failure always precedes the automatic settings reads. A setting failure leaves the output’s earlier effects intact.
 - Cache: each read reuses an entry established by an earlier read or by an owning successful zero-supply call such as `MaxDecimalPlaces()` (PROP-06). Explicit calls stay fresh and never replace an established entry.
 - Scope: only the root's own declaration is a setting. Nested, opened, inline-opened, member, module, module-root and parameter declarations are ordinary bindings. A root declaration that is an alias reads its target (FWD-03). A declaration that cannot accept zero supplied arguments fails the run with its ordinary rejection: `MaxDecimalPlaces(x) = x` / `5` is `ArityMismatch`.
 - `L = range(1, 60000)` / `[L, L]` succeeds as one output row holding a two-entry list. Asking for its 120,000 numbers under the default limit gives `CollectionSizeLimitExceeded`. An invalid setting fails the run itself, and display overflow refuses only the rendering. See [The structured value and its flat numbers](../dotnet.md#the-structured-value-and-its-flat-numbers).
@@ -7920,7 +7921,7 @@ A / 3, A
   - Demanding an output-less algorithm as a value gives `MissingOutput` (VAL-05). A spread operand's own missing output gives `SpreadMissingOutput` (SUP-02).
   - A cyclic active dependency is `DemandCycle` (NEED-09). Fresh recursion is not a cycle and obeys ordinary limits.
   - NEED-04's repeated-name categories are that binder rule's own.
-- **(g) A run hands out only concrete values.** A list evaluated on demand exists only inside its run (SEQ-02). The run assembles its output row by row (VAL-07) and then reads it whole, left to right and depth first, while the run is still active. A named top-level property that the engine reads after the output (the root's `MinDecimalPlaces` and `MaxDecimalPlaces`, RUN-06) is read whole as it is read, and a host-operation argument where the operation is called (RUN-05). A failure, a resource limit or a cancellation reached in such a read is the run's outcome: `[1, 1 / 0]` is `DivisionByZero`, and `L = [tick()]` / `L, tick()` is `S[L[2], 1]`. The run-result boundary then refuses a call reference or argument view anywhere in the materialized value (CR-6, CR-12). Formatting receives the finished result (RUN-06).
+- **(g) A run hands out only concrete values.** A list evaluated on demand exists only inside its run (SEQ-02). The run assembles its output row by row (VAL-07) and then reads it whole, left to right and depth first, while the run is still active. The run then rejects any call reference or argument view in that output (`TypeMismatch`, CR-6, CR-12). Only after this check does the engine automatically read the source settings, each whole, before checking either for escaping references or views (RUN-06). A host wrapper checks each argument after reading it whole and before demanding the next (RUN-05). A failure, a resource limit or a cancellation reached in such a read is the run's outcome: `[1, 1 / 0]` is `DivisionByZero`, and `L = [tick()]` / `L, tick()` is `S[L[2], 1]`. Formatting receives the finished result (RUN-06).
 
 **Qualifications**
 - Within a call, supply formation precedes cardinality, which precedes written-order pattern inspection and the callee's VALUE demands ([NEED-05](#law-need-05), CALL-02, CALL-03, PAT-10).
@@ -8065,7 +8066,7 @@ Forms: `tick` is `IllegalInEval`; `T = tick` / `T(), T()` is `S[1, 2]`; `tick(1 
   - the strictness law and its demand points (RUN-08), including lazy `if` branches (BOOL-05), the skipped right operand of `and` and `or` (BOOL-04), unread list positions (SEQ-02) and undemanded `reduce` steps (HO-02);
   - the zero-argument property cache: a cache hit draws nothing, while `R()` draws afresh (PROP-04, PROP-06);
   - the order in which list positions, `filter` candidates and `reduce` accumulators are demanded (COLL-04, HO-02), and loop iteration order;
-  - output rows before the read of `MinDecimalPlaces`, and that read before the read of `MaxDecimalPlaces` (RUN-06).
+  - whole output and its export check before the automatic read of `MinDecimalPlaces`, and that read before the automatic read of `MaxDecimalPlaces` (RUN-06).
 - Every execution route that completes without a resource-limit failure (RUN-01) must therefore consume the same draws in the same order. A route stopped by a limit may have executed only an initial part of that draw sequence. Optimizers are never disabled because a seed is present.
 - A resource limit can end a run before later draws occur, but it never changes which draws a successful run makes: a limit the run reaches is terminal, so it is never absorbed into a success that consumed a different part of the stream (RUN-03). Where a limit fires may still depend on the route (RUN-01 exception 2).
 
@@ -8123,21 +8124,22 @@ Pair(randomInt(0, 1000)), Pair({ randomInt(0, 1000) })
 
 <a id="law-rand-03"></a>
 
-### RAND-03 — `random`/`randomInt` draw uniformly from a half-open interval, and validation precedes every draw
+### RAND-03 — `random` and `randomInt` check each bound in turn before checking the half-open interval and drawing
 
 *C#-only by design.*
 
-- The two random operations are two-argument calls. There is no zero-argument random member.
-- `random(start, end)` / `Math.Random` draws a unit fraction `u` uniformly from the lattice `{k·10^-34 | 0 ≤ k < 10^34}` and returns `start + u·(end − start)` in Decimal128 arithmetic. A result that rounds up to `end` folds back to `start`, so every result lies in `[start, end)`. Both bounds must be finite, `start < end`, and the range must be finite.
-- `randomInt(start, end)` / `Math.RandomInt` returns a uniform whole number in `[start, end)`. The bounds must be whole numbers with `start < end`.
-- A call with invalid bounds fails with `IllegalInEval` before consuming any word of the stream. Every valid call consumes at least one word, even when its interval has one member.
+- The two random operations are two-argument calls. There is no zero-argument random member. After supply formation and arity checking ([CALL-03](#law-call-03)), demand `start` and check its type and domain before demanding and checking `end`. A non-number gives `TypeMismatch`. Both operations require finite bounds. Only `randomInt` requires whole numbers with absolute value at most `1e34`, inclusive.
+- Once both pass, require `start < end` and, for `random` only, finite width `end − start`. Each numeric domain or interval failure gives `IllegalInEval`. Unlike these calls, [COLL-09](#law-coll-09)'s `range` includes both endpoints in either direction.
+- `random(start, end)` / `Math.Random` draws a unit fraction `u` uniformly from the lattice `{k·10^-34 | 0 ≤ k < 10^34}` and returns `start + u·(end − start)` in Decimal128 arithmetic. A result that rounds up to `end` folds back to `start`, so every result lies in `[start, end)`.
+- `randomInt(start, end)` / `Math.RandomInt` returns a uniform whole number in `[start, end)`.
+- An invalid call draws no word from the stream. Every valid call consumes at least one word, even when its interval has one member.
 - The lowercase alias and the canonical `Math.` member are the same operation on the same stream (OP-11).
 
 **Qualifications**
 - `Math.Rand`, a zero-argument spelling, is just an unresolved member (`Math.Rand` is `UnresolvedImplicitParams`). A random value that is read repeatedly is spelled as a user property `R = random(0, 1)`, whose reads share the first published draw in the owning invocation or, at the root, in the run (RAND-01, [PROP-08](#law-prop-08)).
-- The `|bound| ≤ 1e34` restriction for `randomInt` (`randomInt(0, 1e35)` is `IllegalInEval`) is a representability limit of Decimal128 integers. It is policy, not a law of the interval.
+- The `|bound| ≤ 1e34` restriction for `randomInt` (`randomInt(0, 1e35)` is `IllegalInEval`) comes from the representability limit of consecutive Decimal128 integers.
 - The sampling algorithms are internal.
-- Random functions are C#-only prelude callables. Each demands its arguments in parameter order and checks each before demanding the next ([CALL-03](#law-call-03)): `randomInt(trace('a'), trace(1))` is `TypeMismatch` with host log `[trace('a')]`.
+- `randomInt(trace('a'), trace(1))` is `TypeMismatch` with host log `[trace('a')]`. Both `randomInt(1.5, 1 / 0)` and `random(ln(0), trace(3))` give `IllegalInEval` with no host calls.
 
 **Examples**
 

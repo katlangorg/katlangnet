@@ -793,7 +793,7 @@ public static partial class Evaluator
     /// <summary>
     /// Async twin of the internal <see cref="RunCountedWithTopLevelProperties"/> — the funnel
     /// <see cref="KatLangEngine.RunAsync"/> evaluates through, with the same ordered reads of
-    /// <paramref name="topLevelPropertyNames"/> after a successful output and the same
+    /// <paramref name="topLevelPropertyNames"/> after the whole output passes export and the same
     /// first-failure stop. <paramref name="treeRequiresAsyncEvaluation"/>
     /// is the caller's once-per-call tree fact (<see cref="DecideTreeRequiresAsyncEvaluation"/>);
     /// <c>null</c> lets the route rule decide it, still once.
@@ -832,9 +832,9 @@ public static partial class Evaluator
         ctx.Budget.OpenHostTerminationBoundary();
         try
         {
-            if (expr is Expr.AlgorithmExpr(var alg))
+            if (expr is Expr.AlgorithmExpr root)
             {
-                result = await EvalRootProgramCountedWithTopLevelPropertiesAsync(alg, expr.Span, ctx, topLevelPropertyNames)
+                result = await EvalRootProgramCountedWithTopLevelPropertiesAsync(root, ctx, topLevelPropertyNames)
                     .ConfigureAwait(false);
             }
             else
@@ -842,6 +842,7 @@ public static partial class Evaluator
                 var outputR = await EvalCountedAsync(expr, ctx, []).ConfigureAwait(false);
                 // THE RUN RESULT IS MATERIALIZED while the run is active (issue #204).
                 outputR = await MaterializeRunOutputAsync(outputR, ctx).ConfigureAwait(false);
+                outputR = ExportMaterializedOutput(outputR, expr, ctx);
                 result = outputR.IsError
                     ? outputR.Error
                     : EvalResult<CountedRootProgramResult>.Ok(
@@ -854,7 +855,7 @@ public static partial class Evaluator
         }
 
         ctx.Budget.RethrowHostTermination();
-        result = ExportRunValue(result, expr, topLevelPropertyNames, ctx);
+        result = ExportTopLevelProperties(result, expr, topLevelPropertyNames, ctx);
         ctx.Budget.ObserveCancellation();
         return result;
     }
@@ -991,20 +992,19 @@ public static partial class Evaluator
 
     /// <summary>MIRROR OF <see cref="EvalRootProgramCountedWithTopLevelProperties"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedRootProgramResult>> EvalRootProgramCountedWithTopLevelPropertiesAsync(
-        Algorithm alg,
-        SourceSpan? span,
+        Expr.AlgorithmExpr root,
         EvalCtx ctx,
         IReadOnlyList<string> topLevelPropertyNames)
     {
         // ONE wired instance feeds the output and every property read (the property cache's owner identity).
-        var wired = WireToCaller(ctx, alg);
+        var wired = WireToCaller(ctx, root.Algorithm);
         // The root claims the recorder on row-loop entry. Clear an unclaimed offer on every exit.
         var rootOutputRows = new RootOutputRowRecorder(wired.Output);
         EvalResult<CountedResult> outputR;
         ctx.Budget.RootOutputRows = rootOutputRows;
         try
         {
-            outputR = await EvalWiredRootProgramCountedAsync(wired, span, ctx).ConfigureAwait(false);
+            outputR = await EvalWiredRootProgramCountedAsync(wired, root.Span, ctx).ConfigureAwait(false);
         }
         finally
         {
@@ -1016,8 +1016,9 @@ public static partial class Evaluator
         // Read only now that the root output succeeded: counts never accompany a failure.
         var rootRowSlotCounts = rootOutputRows.TakeSlotCounts();
 
-        // THE RUN RESULT IS MATERIALIZED (issue #204) — see the synchronous twin.
+        // Read the whole output and check export before automatic property reads.
         outputR = await MaterializeRunOutputAsync(outputR, ctx).ConfigureAwait(false);
+        outputR = ExportMaterializedOutput(outputR, root, ctx);
         if (outputR.IsError)
             return outputR.Error;
 
@@ -1125,6 +1126,7 @@ public static partial class Evaluator
             // MIRROR of ApplyMathNativeCall: the ONE numeric coercion.
             var numR = ExpectInt(valR.Value);
             if (numR.IsError) return numR.Error;
+            if (count == 2 && RandomBoundError(fnName, numR.Value) is { } invalid) return invalid;
             if (wide is not null) wide[i] = numR.Value;
             else ((Span<Decimal128>)held)[..count][i] = numR.Value;
         }

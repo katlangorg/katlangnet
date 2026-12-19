@@ -1,5 +1,6 @@
 using KatLang.Evaluation;
 using KatLang.Evaluation.Caching;
+using static KatLang.Tests.SixRouteAgreement;
 
 namespace KatLang.Tests;
 
@@ -114,6 +115,96 @@ public class CallReferenceRunExportSpanTests
     public void AnEscapingOutput_WinsOverAnEscapingMaxDecimalPlaces()
         => Assert.Equal(Expected("[7:1, 7:2)"),
             Render(KatLangEngine.Run(Prelude + "\nR = Capture(Square(5))\nMaxDecimalPlaces = [R]\nR")));
+
+    private const string CaptureDefinitions = "F(x) = x\nCapture(meta op) = op\n";
+
+    [Theory]
+    [InlineData("Capture(F(5))")]
+    [InlineData("[[Capture(F(5))]]")]
+    [InlineData("Capture(F(5)).Arguments")]
+    public async Task RejectedOutput_PrecedesAFailingOrEffectfulSetting(string output)
+    {
+        var source = CaptureDefinitions + "MaxDecimalPlaces = 1 / 0\n" + output;
+        var span = $"[4:1, 4:{output.Length + 1})";
+        Assert.Equal(Expected(span), Render(KatLangEngine.Run(source)));
+        Assert.Equal(Expected(span), Render(await KatLangEngine.RunAsync(source)));
+
+        var traced = CaptureDefinitions + "MaxDecimalPlaces = trace(2)\n" + output;
+        var observation = await OnEveryRouteAsync(traced);
+        AssertExportFailure(observation, span);
+        Assert.Empty(observation.HostCalls);
+    }
+
+    [Theory]
+    [InlineData("R")]
+    [InlineData("[[R]]")]
+    [InlineData("R.Arguments")]
+    public async Task RejectedOutput_KeepsEarlierEffectsAndSkipsBothSettings(string output)
+    {
+        var source = CaptureDefinitions + "R = Capture(F(5))\nMaxDecimalPlaces = trace(3)\nMinDecimalPlaces = trace(2)\ntrace(1)\n" + output;
+        // The first row suspends on the engine twin and forced twin. Both must
+        // preserve its effect and report the second row, just like a low-level run.
+        var observation = await OnEveryRouteAsync(source);
+        AssertExportFailure(observation, $"[7:1, 7:{output.Length + 1})");
+        Assert.Equal(["trace(1)"], observation.HostCalls);
+    }
+
+    private static void AssertExportFailure(Observation observation, string span)
+    {
+        Assert.Equal("err", observation.Kind);
+        Assert.Equal($"TypeMismatch: Type mismatch: {Evaluator.CallReferenceLeavesRunMessage} @ {span}",
+            Assert.Single(observation.Errors));
+    }
+
+    [Theory]
+    [InlineData("trace(2)", "trace(3)", "trace(1)", "ok", "trace(1) | trace(2) | trace(3)")]
+    [InlineData("trace(2)", "trace(3)", "[R, trace(1), 1 / 0]", "DivisionByZero", "trace(1)")]
+    [InlineData("trace(2)", "trace(3)", "[R, MaxDecimalPlaces]", "TypeMismatch", "trace(3)", "[6:1, 6:22)")]
+    [InlineData("[1 / 0]", "trace(3)", "trace(1)", "DivisionByZero", "trace(1)")]
+    [InlineData("-1", "trace(3)", "trace(1)", "IllegalInEval", "trace(1) | trace(3)")]
+    [InlineData("-1", "1 / 0", "trace(1)", "DivisionByZero", "trace(1)")]
+    [InlineData("[R]", "[trace(3), 1 / 0]", "trace(1)", "DivisionByZero", "trace(1) | trace(3)")]
+    [InlineData("[R.Arguments]", "trace(3)", "trace(1)", "TypeMismatch", "trace(1) | trace(3)", "[5:1, 5:17)")]
+    [InlineData("-1", "[R]", "trace(1)", "TypeMismatch", "trace(1)", "[4:1, 4:17)")]
+    [InlineData("trace(2)", "[R]", "trace(1)", "TypeMismatch", "trace(1) | trace(2)", "[4:1, 4:17)")]
+    public async Task Engine_ReadsWholeValuesThenChecksSettingsBeforeNumbers(
+        string min, string max, string output, string outcome, string calls, string? exportSpan = null)
+    {
+        var source = CaptureDefinitions + $"R = Capture(F(5))\nMaxDecimalPlaces = {max}\nMinDecimalPlaces = {min}\n{output}";
+        foreach (var route in new[] { Route.EngineSync, Route.EngineAsync, Route.EngineAsyncTwin })
+        {
+            var observed = await ObserveAsync(route, source);
+            Assert.Equal(calls.Split(" | "), observed.HostCalls);
+            if (outcome == "ok")
+            {
+                Assert.Equal("ok", observed.Kind);
+                Assert.Equal("1", observed.Value);
+            }
+            else if (outcome == "TypeMismatch")
+            {
+                Assert.NotNull(exportSpan);
+                AssertExportFailure(observed, exportSpan);
+            }
+            else
+            {
+                Assert.Equal("err", observed.Kind);
+                Assert.StartsWith(outcome + ":", Assert.Single(observed.Errors), StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task LowLevelRuns_DoNotRequestSettingsAfterValidOutput()
+    {
+        const string source = "MinDecimalPlaces = trace(2)\nMaxDecimalPlaces = 1 / 0\ntrace(1)";
+        foreach (var route in new[] { Route.Generic, Route.Optimized, Route.ForcedTwin })
+        {
+            var observed = await ObserveAsync(route, source);
+            Assert.Equal("ok", observed.Kind);
+            Assert.Equal("1", observed.Value);
+            Assert.Equal(["trace(1)"], observed.HostCalls);
+        }
+    }
 
     [Fact]
     public async Task ADeferredModulesReference_IsPositionedAtItsRow()

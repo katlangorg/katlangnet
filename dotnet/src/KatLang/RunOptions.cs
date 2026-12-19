@@ -345,8 +345,8 @@ public sealed class RunOptions
     /// bit pattern is used as-is, never folded, hashed, or truncated).
     /// <para><b>Reproducibility contract.</b> For a given KatLang version: the same program
     /// (loaded module contents and the root's own <c>MinDecimalPlaces</c> and
-    /// <c>MaxDecimalPlaces</c> properties, which <see cref="KatLangEngine"/> evaluates after the
-    /// output in that order, whatever the host settings are, included), the same seed, and the
+    /// <c>MaxDecimalPlaces</c> properties, which <see cref="KatLangEngine"/> automatically reads in
+    /// that order after the whole output passes export, whatever the host settings are, included), the same seed, and the
     /// same semantically executed KatLang
     /// path produce the same random values on every supported platform. A
     /// <see cref="MinDecimalPlaces"/> or <see cref="MaxDecimalPlaces"/> host setting is never
@@ -440,8 +440,8 @@ public sealed class RunOptions
     /// it), and it is never evaluated: it consumes no evaluation budget, draws no random
     /// value, invokes no host operation, adds no cancellation checkpoint, and creates no
     /// zero-argument property cache entry. A declared root <c>MinDecimalPlaces</c> or
-    /// <c>MaxDecimalPlaces</c> property keeps its ordinary evaluation — after the program output,
-    /// the minimum first, under the same run budget, random stream, cancellation token, and
+    /// <c>MaxDecimalPlaces</c> property is read automatically after the whole output passes
+    /// export, the minimum first, under the same run budget, random stream, cancellation token, and
     /// property cache — whether or not a host setting is configured.</para>
     /// <para>This is immutable configuration, safe to share across concurrent and sequential
     /// runs; no run's own property ever changes it.</para>

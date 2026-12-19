@@ -17030,3 +17030,11 @@ The owner extended [FWD-04](constitution.md#law-fwd-04) to the local-only carrie
 
 1. **RES-05 and MOD-10, Audit A F08 (A).** Clarifies option (c) of 2026-12-14. The outermost pending branch bounds the initial check. Parameters its enclosing owners have completed are fixed, including inferred and forwarded ones. An owner inside that boundary can still depend on a pending import. [Collision cases](../../dotnet/tests/KatLang.Tests/BranchLazyModuleLoadingTests.cs)
 2. **MOD-11, Audit A F09 (B).** Supersedes the 2026-11-15 inclusion of all written deferred loads in the cycle check. Count eager imports and the imports of required branches. Refuse the closing selection before execution. Successful publication keeps the edges with the body for the lifetime of the parse. [Cycle cases](../../dotnet/tests/KatLang.Tests/DeferredLoadCycleTests.cs)
+
+## Audit A, part 4 — 2026-12-19 (Option A)
+
+The [five decisions and evidence](constitution-review-log.md#audit-a-part-4--2026-12-19) distinguish two C# changes from three clarifications.
+
+- **F14 and F15.** [CALL-03](constitution.md#law-call-03) retains supply formation and arity before wrapper demands. [RUN-05](constitution.md#law-run-05) confirms whole-argument checks. [RAND-03](constitution.md#law-rand-03) moves each bound's domain check to its demand, preserving the stream and the inclusive [COLL-09](constitution.md#law-coll-09) rule.
+- **F19.** [RUN-06](constitution.md#law-run-06) refines Q-10 and X-35. Output must pass [CR-6](constitution.md#law-cr-6) before the engine's automatic reads. The minimum and maximum are still read whole before checking either setting for export, then validated numerically.
+- **F27 and F36.** [SYN-03](constitution.md#law-syn-03) specifies the skipped set under the existing LF rule. [OP-10](constitution.md#law-op-10) applies the range check after rounding and keeps Q-56's distinction between written zero and a nonzero rounded to zero.

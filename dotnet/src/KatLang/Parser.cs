@@ -1052,7 +1052,7 @@ public sealed class Parser
         TokenKind.Dot or TokenKind.Comma => new(CanContinueSameLine: true, CanContinueAcrossLine: true),
         TokenKind.LParen or TokenKind.LBrace => new(true, false),
         // A same-line '[' after a completed expression opens its postfix selector list
-        // (spaces and tabs allowed; a '[' on a later line begins a new list literal).
+        // (any whitespace except LF may intervene). A '[' on a later line starts a list literal.
         TokenKind.LBracket => new(true, false),
         // ':' is not KatLang syntax; the row only lets ParsePostfix report a same-line
         // retired colon selection with its migration diagnostic.

@@ -4335,7 +4335,7 @@ public static partial class Evaluator
 
     /// <summary>
     /// The counted run plus the root's named top-level properties — the funnel
-    /// <see cref="KatLangEngine.Run"/> evaluates through. After the output SUCCEEDS, each name in
+    /// <see cref="KatLangEngine.Run"/> evaluates through. After the whole output passes export, each name in
     /// <paramref name="topLevelPropertyNames"/> is read in the given order by the ordinary cached
     /// zero-argument VALUE read of the same run (same budget, property cache, random stream, host
     /// operations and cancellation token); a name the root does not declare reads as <c>null</c>
@@ -4372,20 +4372,20 @@ public static partial class Evaluator
 
         var ctx = preparation.Ctx;
         EvalResult<CountedRootProgramResult> result;
-        if (expr is Expr.AlgorithmExpr(var alg))
+        if (expr is Expr.AlgorithmExpr root)
         {
-            result = EvalRootProgramCountedWithTopLevelProperties(alg, expr.Span, ctx, topLevelPropertyNames);
+            result = EvalRootProgramCountedWithTopLevelProperties(root, ctx, topLevelPropertyNames);
         }
         else
         {
-            var outputR = MaterializeRunOutput(EvalCounted(expr, ctx, []), ctx);
+            var outputR = ExportRunValue(EvalCounted(expr, ctx, []), expr, ctx);
             result = outputR.IsError
                 ? outputR.Error
                 : EvalResult<CountedRootProgramResult>.Ok(
                     new CountedRootProgramResult(outputR.Value, new CountedResult?[topLevelPropertyNames.Count]));
         }
 
-        result = ExportRunValue(result, expr, topLevelPropertyNames, ctx);
+        result = ExportTopLevelProperties(result, expr, topLevelPropertyNames, ctx);
         ctx.Budget.ObserveCancellation();
         return result;
     }
@@ -4571,20 +4571,19 @@ public static partial class Evaluator
     }
 
     private static EvalResult<CountedRootProgramResult> EvalRootProgramCountedWithTopLevelProperties(
-        Algorithm alg,
-        SourceSpan? span,
+        Expr.AlgorithmExpr root,
         EvalCtx ctx,
         IReadOnlyList<string> topLevelPropertyNames)
     {
         // ONE wired instance feeds the output and every property read (the property cache's owner identity).
-        var wired = WireToCaller(ctx, alg);
+        var wired = WireToCaller(ctx, root.Algorithm);
         // The root claims the recorder on row-loop entry. Clear an unclaimed offer on every exit.
         var rootOutputRows = new RootOutputRowRecorder(wired.Output);
         EvalResult<CountedResult> outputR;
         ctx.Budget.RootOutputRows = rootOutputRows;
         try
         {
-            outputR = EvalWiredRootProgramCounted(wired, span, ctx);
+            outputR = EvalWiredRootProgramCounted(wired, root.Span, ctx);
         }
         finally
         {
@@ -4596,10 +4595,10 @@ public static partial class Evaluator
         // Read only now that the root output succeeded: counts never accompany a failure.
         var rootRowSlotCounts = rootOutputRows.TakeSlotCounts();
 
-        // THE RUN RESULT IS MATERIALIZED (issue #204): the assembled output first — before any
-        // named property is read, so the run's value is what every other entry point returns —
-        // and then each named property's value as it is read.
+        // A whole-output read failure precedes export. Only an exportable output
+        // permits automatic property reads, each materialized in turn.
         outputR = MaterializeRunOutput(outputR, ctx);
+        outputR = ExportMaterializedOutput(outputR, root, ctx);
         if (outputR.IsError)
             return outputR.Error;
 

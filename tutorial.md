@@ -263,6 +263,8 @@ random(0, 1)
 
 [Open in Playground](https://katlang.org/#1/8YY-vQ0Cy)
 
+Use finite bounds with `start` less than `end`. For `randomInt`, each bound must be a whole number between `-1e34` and `1e34`, inclusive. For `random`, the difference must also be finite. Both functions check the first bound before asking for the second. An invalid call draws nothing.
+
 Every run draws new values, so this example has no fixed result. To repeat a run exactly, fix the random seed: with the command-line tool, `katlang eval "randomInt(1, 7)" --random-seed 42` prints the same number every time.
 
 ---
@@ -406,6 +408,8 @@ pi
 [Open in Playground](https://katlang.org/#1/-EYnXWoaQyy)
 
 A number with more decimal places than the maximum is rounded to it, and one with fewer than the minimum is filled up with zeros, a whole number too. A digit exactly in the middle rounds away from zero, so `0.125` shown with two places is `0.13`. Only the display changes: calculations and comparisons always use the full value.
+
+The engine reads these properties automatically only after it has a complete result it can return. A call reference or argument view anywhere in the result stops the run before these reads. With a valid result, the engine reads the minimum and then the maximum, even if you wrote them in the other order. It checks the numbers after reading both.
 
 The two settings are independent, and either one can be used alone: with only a maximum nothing is filled up, and with only a minimum nothing is rounded. For a fixed number of decimal places, as for money, set both to the same value:
 

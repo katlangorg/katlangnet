@@ -57,6 +57,22 @@ public class MaintainedDocumentationConsistencyTests
     public static TheoryData<string, string> StaleShapes() => new()
     {
         {
+            @"\bliteral whose magnitude exceeds the\s+Decimal128 range\b",
+            "testing the written magnitude for overflow before rounding the literal (OP-10)"
+        },
+        {
+            @"\b(?:same-line )?spaces and\s+tabs allowed\b",
+            "the incomplete set of whitespace allowed before a selector (SYN-03)"
+        },
+        {
+            @"\bboth random bounds (?:are|must be) (?:read|demanded) before (?:either|any) (?:domain check|bound is checked)\b",
+            "deferring the first random bound's domain check until the second read (RAND-03)"
+        },
+        {
+            @"\b(?:output export|the output export check) (?:follows|comes after) (?:both |the )?(?:automatic |source |display )?setting reads\b",
+            "checking output export after automatic setting reads (RUN-06)"
+        },
+        {
             @"\b(?:deferred (?:loads agree|materialization agrees) with eager loading on load cycles|why deferred edges count|counting (?:the )?loads (?:written )?inside other (?:modules' )?branches)\b",
             "unselected branch imports counted for load cycles (MOD-11)"
         },

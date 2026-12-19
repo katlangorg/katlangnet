@@ -4,11 +4,11 @@ using KatLang.Evaluation.Caching;
 namespace KatLang.Tests;
 
 /// <summary>
-/// THE RUN-RESULT EXPORT (SEC-01-FU2, October 2026): the final call-reference scan of a run's output and
-/// named top-level property (<c>Evaluator.ExportRunValue</c>). A reference is built only from an invocation
+/// THE RUN-RESULT EXPORT (SEC-01-FU2, October 2026): check the whole output before the automatic reads,
+/// then the properties after both reads (<c>Evaluator.ExportTopLevelProperties</c>). A reference is built only from an invocation
 /// plan, and only a run that RETAINS plans (the J7 gate or a test seam) allocates one, so a run that retains
 /// none exports its result with no traversal; every retaining run keeps the full scan. The scan charges no
-/// step or structural work (it runs once, after evaluation) and observes cancellation every block of
+/// step or structural work (it runs once per export) and observes cancellation every block of
 /// inspected slots. Pinned here: the skip and its conservative fallback, deep/view/property refusals, test
 /// seams, deferred regions, deterministic cancellation, shared DAGs, depth-sized continuation storage, the
 /// unchanged accounting, sync/async/strategy/public-entry parity, and the bounded shallow probe (SEC-01-FU3). The scan counters are passive
@@ -282,7 +282,8 @@ public class CallReferenceRunExportTests
         var ctx = Evaluator.EvalCtx.Empty with { Budget = budget, Services = Evaluator.RunServices.Unconfigured with { Observations = new EvaluationObservations { StructuralTraversal = scan } } };
         var value = new Evaluator.CountedResult(new Result.ListValue([Num(1)]), 1);
 
-        var exported = Evaluator.ExportRunValue(
+        Assert.True(Evaluator.ExportRunValue(EvalResult<Evaluator.CountedResult>.Ok(value), exported: null, ctx).IsOk);
+        var exported = Evaluator.ExportTopLevelProperties(
             EvalResult<Evaluator.CountedRootProgramResult>.Ok(new Evaluator.CountedRootProgramResult(value, [value])), exported: null, topLevelPropertyNames: null, ctx);
 
         Assert.True(exported.IsOk);
@@ -301,7 +302,8 @@ public class CallReferenceRunExportTests
         var output = new Evaluator.CountedResult(Num(1), 1);
         var property = new Evaluator.CountedResult(new Result.ListValue([Num(2), new Result.ListValue([reference])]), 1);
 
-        var exported = Evaluator.ExportRunValue(
+        Assert.True(Evaluator.ExportRunValue(EvalResult<Evaluator.CountedResult>.Ok(output), exported: null, ctx).IsOk);
+        var exported = Evaluator.ExportTopLevelProperties(
             EvalResult<Evaluator.CountedRootProgramResult>.Ok(new Evaluator.CountedRootProgramResult(output, [property])), exported: null, topLevelPropertyNames: null, ctx);
 
         Assert.Equal(Evaluator.CallReferenceLeavesRunMessage, Assert.IsType<EvalError.TypeMismatch>(exported.Error).Message);

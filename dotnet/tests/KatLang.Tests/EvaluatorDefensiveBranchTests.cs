@@ -525,6 +525,17 @@ public class EvaluatorDefensiveBranchTests
         Assert.Equal(0, cache.SyncAccesses);
     }
 
+    [Fact]
+    public void MalformedRandomSignature_KeepsBindingAndArityErrorsBeforeBoundChecks()
+    {
+        var invalid = new Expr.Num(Decimal128.NaN);
+        var tooShort = NativeWrapperProgram("RandomInt", ["x"], ["x"], [invalid]);
+        Assert.Equal(ExpectedArityReason("RandomInt", 2, 1), IllegalReason(Evaluator.Run(tooShort)));
+
+        var unbound = NativeWrapperProgram("Random", ["x"], ["x", "missing", "x"], [invalid]);
+        Assert.IsType<EvalError.UnknownName>(FailsWith(unbound));
+    }
+
     /// <summary>Positive control: a wrapper of the registry's exact shape still computes.</summary>
     [Fact]
     public void MathNativeCall_WithExactArity_StillComputes()

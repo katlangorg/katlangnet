@@ -60,6 +60,17 @@ public class SeededRandomnessTests
     }
 
     [Fact]
+    public void SeededBounds_IncludeBothExactIntegerEndpoints_AndAllowLargerDecimalBounds()
+    {
+        var words = Words(Seed);
+        var limit = BigInteger.Pow(10, 34);
+        AssertSameAtoms(
+            [ReferenceRandomOracle.RandomInt(words, -limit, limit),
+             ReferenceRandomOracle.Random(words, D("1e40"), D("2e40"))],
+            Atoms("randomInt(-1e34, 1e34), Math.Random(1e40, 2e40)", Seed));
+    }
+
+    [Fact]
     public void SeededUnitFraction_RendersTheFull34DigitLattice()
     {
         // The unit fraction's display carries the exact 34-digit lattice text: the
@@ -230,8 +241,12 @@ public class SeededRandomnessTests
         { "Random", "1", "0" },                       // start >= end
         { "Random", "1", "1" },
         { "Random", "Infinity", "1" },                // non-finite bound
+        { "Random", "1", "NaN" },
         { "Random", "-9e6144", "9e6144" },            // range too large (the difference overflows to infinity)
         { "RandomInt", "0.5", "10" },                 // non-integer bound
+        { "RandomInt", "0", "1.5" },
+        { "RandomInt", "-1e40", "0" },
+        { "RandomInt", "0", "Infinity" },
         { "RandomInt", "0", "2e34" },                 // beyond the exact-integer domain
         { "RandomInt", "5", "5" },                    // start >= end
         { "RandomInt", "NaN", "1" },

@@ -34,7 +34,7 @@ public enum DiagnosticCode
     /// <summary>A string literal is missing its closing quote before the end of the line.</summary>
     UnterminatedStringLiteral = 2,
 
-    /// <summary>A number literal does not fit the finite Decimal128 numeric domain.</summary>
+    /// <summary>A number literal rounds to infinity in Decimal128.</summary>
     NumberLiteralTooLarge = 3,
 
     // ── General syntax ──────────────────────────────────────────────────────
@@ -328,7 +328,7 @@ public enum DiagnosticCode
     /// reaches Decimal128 parsing and is rejected there. A nonzero significand
     /// that rounds to zero also gets this code, with an underflow message. Distinct from
     /// <see cref="NumberLiteralTooLarge"/>, which is reserved for a well-formed
-    /// literal whose magnitude exceeds the Decimal128 finite range. A placeholder
+    /// literal that rounds to infinity in Decimal128. A placeholder
     /// zero token covering the literal keeps the parser going.
     /// </summary>
     InvalidNumberLiteral = 43,

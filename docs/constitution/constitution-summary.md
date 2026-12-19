@@ -189,7 +189,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[OP-07](constitution.md#law-op-07)** IEEE special values are ordinary numbers. KatLang specifies exceptions to IEEE domain results *(C#-only)*
 - **[OP-08](constitution.md#law-op-08)** `div` truncates the exact quotient toward zero, and `mod` is the matching remainder
 - **[OP-09](constitution.md#law-op-09)** `^`, `pow` and `Math.Pow` are one operation; a zero base with any negative exponent is an error
-- **[OP-10](constitution.md#law-op-10)** Numeric literals round to Decimal128. Overflow and rounding a written nonzero to zero are source errors *(C#-only)*
+- **[OP-10](constitution.md#law-op-10)** Numeric literals round to Decimal128 before the overflow and underflow checks *(C#-only)*
 - **[OP-11](constitution.md#law-op-11)** Every spelling of a Math member is the same function; the spellings are nevertheless distinct bindings *(C#-only)*
 - **[OP-12](constitution.md#law-op-12)** `avg` is the correctly rounded exact mean, independent of element order *(C#-only)*
 - **[OP-13](constitution.md#law-op-13)** `min`/`max` are IEEE minimum/maximum: they return an input element, propagate NaN, and order the two zeros by sign *(C#-only)*
@@ -255,7 +255,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[SYN-01](constitution.md#law-syn-01)** Exactly ten words are keywords. Names are exact and source cannot declare `load` *(C#-only)*
 - **[SYN-02](constitution.md#law-syn-02)** Literal forms: unsigned decimal numbers, raw single-quoted strings, and the two Boolean keywords *(C#-only)*
-- **[SYN-03](constitution.md#law-syn-03)** `#` comments are invisible to the grammar, and a physical line ends only at a line feed *(C#-only)*
+- **[SYN-03](constitution.md#law-syn-03)** The lexer skips Unicode White_Space between tokens. The grammar ignores comments and only LF ends a line *(C#-only)*
 - **[SYN-04](constitution.md#law-syn-04)** An algorithm body is a set of declarations plus an ordered list of output rows; there is no output keyword
 - **[SYN-05](constitution.md#law-syn-05)** Only a brace block (and the root) creates a scope; parentheses group and capture, brackets build lists, and indentation means nothing
 - **[SYN-06](constitution.md#law-syn-06)** Parentheses group syntax: a one-slot, non-spread group IS its content, so `E ≡ (E) ≡ ((E))` everywhere *(C#-only)*
@@ -275,14 +275,14 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[RUN-02](constitution.md#law-run-02)** The run is the unit of evaluation state
 - **[RUN-03](constitution.md#law-run-03)** Runtime protection is host policy: it may stop a run, never redefine it
 - **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)* *(Open)*
-- **[RUN-05](constitution.md#law-run-05)** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
-- **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Reading and checking source display settings can affect the run *(C#-only)*
+- **[RUN-05](constitution.md#law-run-05)** Host operations are prelude members. Each call checks whole arguments in order before invoking the host once *(C#-only)*
+- **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Automatic display reads follow output export and can fail the run *(C#-only)*
 - **[RUN-07](constitution.md#law-run-07)** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix
 - **[RUN-08](constitution.md#law-run-08)** Evaluation is strict except at a closed set of demand points, and "exactly once" has enumerated exceptions
 - **[RUN-09](constitution.md#law-run-09)** `tick()` counts actual executions: one counter per run, advanced only when the primitive executes
 - **[RAND-01](constitution.md#law-rand-01)** One run-scoped random stream, consumed exactly where evaluation executes a random call *(C#-only)*
 - **[RAND-02](constitution.md#law-rand-02)** A seed is host configuration: it reproduces the stream, never memoizes, and has no source syntax *(C#-only)*
-- **[RAND-03](constitution.md#law-rand-03)** `random`/`randomInt` draw uniformly from a half-open interval, and validation precedes every draw *(C#-only)*
+- **[RAND-03](constitution.md#law-rand-03)** `random` and `randomInt` check each bound in turn before checking the half-open interval and drawing *(C#-only)*
 
 ## FORMAL — Lean/C# correspondence: authority, model coverage, and what is proved
 

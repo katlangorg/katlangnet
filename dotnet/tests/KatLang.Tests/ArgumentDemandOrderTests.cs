@@ -11,9 +11,9 @@ namespace KatLang.Tests;
 /// <list type="bullet">
 /// <item>a collection builtin demands its collection first, then its value controls in parameter
 /// order, and a failure ends the run before any later slot is demanded;</item>
-/// <item>a Math or random wrapper demands its arguments in parameter order and requires each to be
-/// a number before it demands the next (<c>ApplyMathNativeCall</c>);</item>
-/// <item>a host operation demands every argument in parameter order before the host runs
+/// <item>a Math wrapper checks each argument's numeric type and each random bound's domain
+/// in parameter order before the next demand (<c>ApplyMathNativeCall</c>);</item>
+/// <item>a host operation reads and checks each whole argument in parameter order before the host runs
 /// (<c>CollectHostOperationArguments</c>).</item>
 /// </list>
 /// Each program runs on the six routes, which must agree exactly (value, every error's code,
@@ -54,13 +54,49 @@ public class ArgumentDemandOrderTests
         => AssertOutcome(await OnEveryRouteAsync(source), outcome, hostCalls);
 
     [Theory]
+    [InlineData("randomInt(1.5, 1 / 0)", "IllegalInEval", "")]
+    [InlineData("randomInt(1.5, trace(3))", "IllegalInEval", "")]
+    [InlineData("randomInt(1e40, trace(3))", "IllegalInEval", "")]
+    [InlineData("Math.RandomInt(-1e40, trace(3))", "IllegalInEval", "")]
+    [InlineData("random(ln(0), trace(3))", "IllegalInEval", "")]
+    [InlineData("Math.Random(sqrt(-1), trace(3))", "IllegalInEval", "")]
+    [InlineData("Math.RandomInt(ln(0), trace(3))", "IllegalInEval", "")]
+    [InlineData("Math.RandomInt(trace(1.5), trace(3))", "IllegalInEval", "trace(1.5)")]
+    [InlineData("random(trace('a'), trace(3))", "TypeMismatch", "trace('a')")]
+    [InlineData("randomInt(trace(1), 1 / 0)", "DivisionByZero", "trace(1)")]
+    [InlineData("randomInt(trace(1), trace(2.5))", "IllegalInEval", "trace(1) | trace(2.5)")]
+    [InlineData("random(trace(1), ln(0))", "IllegalInEval", "trace(1)")]
+    [InlineData("Math.Random(trace(3), trace(1))", "IllegalInEval", "trace(3) | trace(1)")]
+    [InlineData("randomInt(trace(3), trace(1))", "IllegalInEval", "trace(3) | trace(1)")]
+    // Formation and cardinality still precede wrapper demands.
+    [InlineData("randomInt(1.5, trace(3)*)", "IllegalInEval", "trace(3)")]
+    [InlineData("randomInt(trace(1.5), trace(3), 4)", "ArityMismatch", "")]
+    [InlineData("range(1.5, 1 / 0)", "IllegalInEval", "")]
+    public async Task RandomBounds_RejectEachBoundBeforeTheInterval(string source, string code, string hostCalls)
+        => AssertOutcome(await OnEveryRouteAsync(source), "err " + code, hostCalls);
+
+    [Theory]
     [InlineData("pair(trace(1), trace(2))", "ok 1", "trace(1) | trace(2) | pair(1, 2)")]
+    [InlineData("pair([trace(1), trace(2)], trace(3))", "ok L[1, 2]", "trace(1) | trace(2) | trace(3) | pair(L[1, 2], 3)")]
     [InlineData("pair(trace(1), 1 / 0)", "err DivisionByZero", "trace(1)")]
     [InlineData("pair(1 / 0, trace(2))", "err DivisionByZero", "")]
     // The parameters are the caller's transported cells: pair demands F's b, then F's a.
     [InlineData("F(a, b) = pair(b, a)\nF(trace(1), trace(2))", "ok 2", "trace(2) | trace(1) | pair(2, 1)")]
     public async Task HostOperation_DemandsEveryArgumentInParameterOrder_BeforeItRuns(string source, string outcome, string hostCalls)
         => AssertOutcome(await OnEveryRouteAsync(source), outcome, hostCalls);
+
+    [Theory]
+    [InlineData("pair(Capture(Inc(1)), 1 / 0)", "TypeMismatch", "")]
+    [InlineData("pair(Capture(Inc(1)), trace(2))", "TypeMismatch", "")]
+    [InlineData("pair([[Capture(Inc(1)).Arguments]], trace(2))", "TypeMismatch", "")]
+    [InlineData("pair([Capture(Inc(1)), trace(1)], trace(2))", "TypeMismatch", "trace(1)")]
+    [InlineData("pair([Capture(Inc(1)), 1 / 0], trace(2))", "DivisionByZero", "")]
+    [InlineData("pair(Capture(Inc(1)), trace(2)*)", "TypeMismatch", "trace(2)")]
+    public async Task HostOperation_ChecksEachArgumentAfterReadingItWhole(string call, string code, string hostCalls)
+    {
+        const string definitions = "Capture(meta op) = op\nInc(x) = x + 1\n";
+        AssertOutcome(await OnEveryRouteAsync(definitions + call), "err " + code, hostCalls);
+    }
 
     /// <summary>
     /// Each value slot is demanded AND validated before the next is demanded, so the second

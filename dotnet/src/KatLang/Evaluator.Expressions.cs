@@ -1217,8 +1217,9 @@ public static partial class Evaluator
 
     /// <summary>
     /// Reads one Math native's declared arguments from the wrapper's bound
-    /// parameter environments, in declaration order, coerces each to its
-    /// numeric domain, then applies the native to them (<see cref="ApplyMathNative"/>).
+    /// parameter environments in declaration order. Each must be numeric and a
+    /// random bound must also pass its domain check before the next read.
+    /// <see cref="ApplyMathNative"/> then applies the native.
     /// Lookup is the shared native-argument read
     /// (<see cref="LookupNativeArgument"/>), which is the ordinary
     /// <see cref="Expr.Param"/> value read; the numeric constraint applies to
@@ -1245,6 +1246,9 @@ public static partial class Evaluator
             // errors, and so is every other non-numeric shape, Q-27), shared with the twin.
             var numR = ExpectInt(valR.Value);
             if (numR.IsError) return numR.Error;
+            // Only a bound pair has this domain. Malformed host signatures keep the
+            // ordinary argument reads and the registry arity gate in ApplyMathNative.
+            if (count == 2 && RandomBoundError(fnName, numR.Value) is { } invalid) return invalid;
             if (wide is not null) wide[i] = numR.Value;
             else ((Span<Decimal128>)held)[..count][i] = numR.Value;
         }
@@ -1266,6 +1270,19 @@ public static partial class Evaluator
     private static EvalResult<Result> ApplyHeldMathNative(
         string fnName, in MathNativeArgumentPair held, Decimal128[]? wide, int count, RandomSource randomSource)
         => ApplyMathNative(fnName, wide ?? ((ReadOnlySpan<Decimal128>)held)[..count], randomSource);
+
+    // RAND-03 checks each numeric bound before demanding the next. IsInteger also
+    // rejects infinities and NaN, keeping RandomInt's whole-number diagnostic.
+    private static EvalError? RandomBoundError(string fnName, Decimal128 bound) => fnName switch
+    {
+        "Random" when !Decimal128.IsFinite(bound) =>
+            new EvalError.IllegalInEval("Math.Random bounds must be finite numbers"),
+        "RandomInt" when !Decimal128.IsInteger(bound) =>
+            new EvalError.IllegalInEval("Math.RandomInt bounds must be whole numbers"),
+        "RandomInt" when Decimal128.Abs(bound) > MaxExactRangeBound =>
+            new EvalError.IllegalInEval("Math.RandomInt bounds must not exceed 1e34 in magnitude"),
+        _ => null,
+    };
 
     /// <summary>
     /// Applies one Math native to its already-read numeric arguments. It evaluates
@@ -1355,18 +1372,22 @@ public static partial class Evaluator
                 return EvalPow(span: null, args[0], args[1]);
             case "Log": result = CanonicalizeMathResult(Decimal128.Log(args[0], args[1])); break;
             case "Random":
-                // Validation precedes every draw: an invalid call consumes no word of
-                // the run's stream, so the next valid draw is exactly what it would
-                // have been had the invalid call never appeared.
-                if (!Decimal128.IsFinite(args[0]) || !Decimal128.IsFinite(args[1]))
-                    return new EvalError.IllegalInEval("Math.Random bounds must be finite numbers");
-                if (args[0] >= args[1])
-                    return new EvalError.IllegalInEval("Math.Random start must be less than end");
-                if (!Decimal128.IsFinite(args[1] - args[0]))
-                    return new EvalError.IllegalInEval("Math.Random range is too large");
-                result = RandomInHalfOpenRange(args[0], args[1], randomSource);
-                break;
             case "RandomInt":
+                // Direct callers also get the individual checks, then the interval
+                // checks. No invalid call consumes a word of the run's stream.
+                if ((RandomBoundError(fnName, args[0]) ?? RandomBoundError(fnName, args[1])) is { } invalid)
+                    return invalid;
+                if (args[0] >= args[1])
+                    return new EvalError.IllegalInEval(fnName == "Random"
+                        ? "Math.Random start must be less than end"
+                        : "Math.RandomInt start must be less than end");
+                if (fnName == "Random")
+                {
+                    if (!Decimal128.IsFinite(args[1] - args[0]))
+                        return new EvalError.IllegalInEval("Math.Random range is too large");
+                    result = RandomInHalfOpenRange(args[0], args[1], randomSource);
+                    break;
+                }
                 // Uniform INTEGER-domain generation, never a scaled fraction: flooring a
                 // scaled Math.Random draw biases every span that does not divide its
                 // 10^34-point lattice. Bounds are confined to the exact consecutive-integer
@@ -1374,12 +1395,6 @@ public static partial class Evaluator
                 // representable and the span is exactly countable — beyond it, uniformity
                 // over "the integers in the interval" is not even well-defined in
                 // Decimal128, so such bounds are rejected rather than silently biased.
-                if (!Decimal128.IsInteger(args[0]) || !Decimal128.IsInteger(args[1]))
-                    return new EvalError.IllegalInEval("Math.RandomInt bounds must be whole numbers");
-                if (Decimal128.Abs(args[0]) > MaxExactRangeBound || Decimal128.Abs(args[1]) > MaxExactRangeBound)
-                    return new EvalError.IllegalInEval("Math.RandomInt bounds must not exceed 1e34 in magnitude");
-                if (args[0] >= args[1])
-                    return new EvalError.IllegalInEval("Math.RandomInt start must be less than end");
                 result = SampleUniformInteger(args[0], args[1], randomSource);
                 break;
             default:
@@ -1546,8 +1561,8 @@ public static partial class Evaluator
     /// to host code. Lookup is the shared counted-first native-argument rule
     /// (<see cref="LookupNativeArgument"/>), so a callback invocation hands the
     /// host its callback-bound arguments — never a same-named ambient value. Unlike
-    /// Math natives there is no numeric coercion: host operations receive the full
-    /// KatLang values.
+    /// Math natives there is no numeric coercion. Each whole KatLang value must
+    /// pass the host boundary before the wrapper demands the next parameter.
     /// </summary>
     private static EvalResult<IReadOnlyList<Result>> CollectHostOperationArguments(
         IReadOnlyList<string> argNames,

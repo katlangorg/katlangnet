@@ -13,6 +13,49 @@ public class LexerTests
     }
 
     [Fact]
+    public void Tokenize_SkipsExactlyUnicodeWhiteSpaceBetweenTokens()
+    {
+        // Two separate '+' tokens at their original offsets and no diagnostic
+        // distinguish skipping from a third token, a comment or error recovery.
+        for (var code = 0; code <= char.MaxValue; code++)
+        {
+            var expected = code is >= 0x0009 and <= 0x000D or 0x0020 or 0x0085 or 0x00A0 or 0x1680
+                or >= 0x2000 and <= 0x200A or 0x2028 or 0x2029 or 0x202F or 0x205F or 0x3000;
+            var (tokens, diagnostics) = Lexer.Tokenize($"+{(char)code}+");
+            var skipped = diagnostics.Count == 0 && tokens is
+                [{ Kind: TokenKind.Plus, Position: 0, Length: 1 },
+                 { Kind: TokenKind.Plus, Position: 2, Length: 1 },
+                 { Kind: TokenKind.EndOfFile, Position: 3 }];
+            if (skipped != expected)
+                Assert.Fail($"U+{code:X4} expected skipped={expected}, observed {skipped}.");
+            if (skipped)
+                Assert.Equal(code == '\n' ? 2 : 1, tokens[1].Line);
+        }
+    }
+
+    [Theory]
+    [InlineData("1\u00A0+ 2", "3")]
+    [InlineData("1\u3000+ 2", "3")]
+    [InlineData("1\v+ 2", "3")]
+    [InlineData("1\f+ 2", "3")]
+    [InlineData("[7]\u2028[0]", "7")]
+    [InlineData("[7]\n[0]", "S[L[7], L[0]]")]
+    public void WhitespaceBetweenTokens_OnlyLfStartsANewRow(string source, string expected)
+    {
+        var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(source));
+        Assert.Equal(expected, SixRouteAgreement.Neutral(success.Value));
+    }
+
+    [Fact]
+    public void ZeroWidthSpaceBetweenTokens_IsASourceError()
+    {
+        var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run("1\u200B+ 2"));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.UnexpectedCharacter, error.Code);
+        Assert.Equal(new SourceSpan(1, 2, 1, 3), error.Span);
+    }
+
+    [Fact]
     public void Tokenize_WhitespaceOnly_ReturnsOnlyEof()
     {
         var (tokens, diagnostics) = Lexer.Tokenize("   \t\n  ");

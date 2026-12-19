@@ -561,8 +561,8 @@ PostfixOp       = "[" [ ExpressionList ] "]"
                                 (* VARIADIC POSTFIX SELECTION (October 2026):
                                    Data[], Data[0], Data[0, 1], Data[Indexes*].
                                    The "[" must be on the same physical line as
-                                   the receiver's final token (same-line spaces and
-                                   tabs allowed: Data [0]); a "["-led line never
+                                   the receiver's final token (any whitespace except
+                                   LF may intervene, as in Data [0]); a "["-led line never
                                    continues the previous expression — it begins a
                                    new list literal (Data newline [0, 1] is two
                                    rows). Once open, the selector list is an
@@ -851,9 +851,11 @@ Number          = /[0-9](_*[0-9])*(\.[0-9](_*[0-9])*)?(e[+-]?[0-9](_*[0-9])*)?/ 
                      significant digits or digits below the smallest subnormal
                      require one rounding to nearest (round-half-even). A written
                      zero whose exponent is out of range takes the nearest exponent
-                     Decimal128 has. A literal whose magnitude exceeds the
-                     Decimal128 range (beyond about 9.999e6144) is rejected with
-                     the number-too-large diagnostic. A nonzero significand that rounds
+                     Decimal128 has. Check the rounded value for overflow.
+                     9.9999999999999999999999999999999994e6144 rounds to the largest
+                     finite value and is valid. Rounding to infinity, as for
+                     9.9999999999999999999999999999999996e6144, gives
+                     NumberLiteralTooLarge. A nonzero significand that rounds
                      to zero is rejected with InvalidNumberLiteral. This production describes
                      VALID numeric syntax and is deliberately ASCII-only. During
                      recovery from invalid input, the lexer also enters its
@@ -862,7 +864,7 @@ Number          = /[0-9](_*[0-9])*(\.[0-9](_*[0-9])*)?(e[+-]?[0-9](_*[0-9])*)?/ 
                      Decimal128 parsing with the invalid-number-literal
                      diagnostic (DiagnosticCode.InvalidNumberLiteral), which is
                      distinct from the number-too-large diagnostic reserved for
-                     magnitudes above the finite range. That recovery behavior is not
+                     rounded overflow. That recovery behavior is not
                      admitted by this production and is pinned separately by
                      Utf16LexerContractTests. *)
 BindingIdentifier = Identifier - "load" ;
@@ -947,16 +949,21 @@ StringLiteral   = /'([^'\r\n])*'/ ;
                      return or line feed, whichever comes first, or at end of source.
                      Nothing inside the run is interpreted. The run is recovered as
                      one string token that can never be an open target or a load URL. *)
+                  (* Between tokens the lexer skips Unicode White_Space, exactly
+                     U+0009 through U+000D, U+0020, U+0085, U+00A0, U+1680,
+                     U+2000 through U+200A, U+2028, U+2029, U+202F, U+205F and
+                     U+3000. Whitespace breaks direct attachment and cannot
+                     replace a required comma. Only LF changes the physical line. *)
 Comment         = /#[^\r\n]*/ ;
                   (* a "#" outside a string literal starts a comment that runs
-                     to the next physical newline or end of source; whitespace
+                     to the next CR, LF or end of source. Whitespace
                      before "#" is not required. Comments are semantically
                      invisible: they never extend or break a physical-line
                      continuation decision. A PHYSICAL LINE BREAK is the
                      line feed alone: "\r\n" breaks the line through its
                      "\n", while a lone "\r" is ordinary whitespace that
-                     advances no line and no column — it ends a comment or
-                     string literal (the character classes above) but never
+                     advances no line and no column — it ends a comment, a
+                     string literal or a rejected double-quoted run but never
                      separates rows or expression-list slots, so "A = 1\rB = 2"
                      is ONE physical line and the same-line separator rule
                      applies to it. Pinned by LexerTests.
