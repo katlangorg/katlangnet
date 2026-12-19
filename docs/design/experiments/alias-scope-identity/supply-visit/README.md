@@ -96,13 +96,33 @@ The [ledger](../../../formal-correspondence-ledger.md#evaluator-and-heap) rows E
 
 ## Reproduce
 
-From the repository root, with bash (Git Bash on Windows), git, tar, perl, the project's .NET SDK and `lake` from `lean/lean-toolchain` on `PATH`, after `cd lean && lake build KatLang`:
+**Do not pass a checkout of `main` to `reproduce.sh`.** The script exports the supplied Git checkout's `HEAD` and uses its Lean build. The probe cannot compile on `main` because `EvaluationBudget.ActivationWatermark` was removed. The authors did not run the kit on `96fdabb3`, the last revision with that field.
 
-```
-bash docs/design/experiments/alias-scope-identity/supply-visit/reproduce.sh . [empty scratch directory]
+**Historical reconstruction (unverified).** The study used `d016854f`. Its child `f709eb04` added the kit without changing the engine inputs. The script reads the probes and patches beside itself, so extract the whole kit separately and give it a detached source checkout and a fresh, empty scratch directory.
+
+Start at the repository root in Bash (Git Bash on Windows) with both commits available locally. Put Git, tar, Perl, the .NET SDK specified by `d016854f`'s `global.json` and `lake` from its `lean/lean-toolchain` on `PATH`. The script expects an English `dotnet test` summary.
+
+```bash
+(
+  set -euo pipefail
+  work=$(mktemp -d "${TMPDIR:-/tmp}/supply-visit.XXXXXX")
+  git clone --no-checkout . "$work/source"
+  git -C "$work/source" checkout --detach d016854f
+  mkdir "$work/kit" "$work/scratch"
+  git archive f709eb04:docs/design/experiments/alias-scope-identity/supply-visit |
+    tar -x -C "$work/kit"
+  cd "$work/source"
+  (cd lean && lake build KatLang)
+  bash ../kit/reproduce.sh "$PWD" ../scratch
+)
 ```
 
-The script exports `HEAD`'s tracked .NET sources and `lean/KatLang.lean`, then instruments and builds them in the scratch directory. It runs `SupplyVisitProbeTests` and runs the generated Lean driver against the repository build and the instrumented build. It checks the Lean decisions and compares the two outputs byte for byte. It prints `PASSED` and leaves `out/trace.txt` with the C# decisions and visit stacks, `summary.tsv`, `family.tsv`, `lean-out.tsv`, `lean-trace.log` and `lean-decisions.tsv`.
+The script prints the scratch path. Check that `scratch/BASE_COMMIT.txt` starts with `d016854f`.
+
+The script runs `SupplyVisitProbeTests` on the instrumented export, checks the Lean decisions and compares the generated driver's output byte for byte across the two Lean builds. A successful run would print `PASSED` and leave the following results under `scratch/out/`.
+
+- C# decisions and visit stacks in `trace.txt`, with `summary.tsv` and `family.tsv`.
+- Lean outputs in `lean-out-repository.tsv` and `lean-out.tsv`, with `lean-trace.log` and `lean-decisions.tsv`.
 
 The 20 programs are the six, the two controls, the two `cf-runtime-alias` and six `cf-no-runtime-alias` counterfactuals, the two `cf-demanded` cases (`Apply(f) = f` in the first two of the six) and two alias-call controls.
 
