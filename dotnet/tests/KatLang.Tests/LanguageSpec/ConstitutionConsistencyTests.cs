@@ -137,8 +137,8 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
     /// A small Constitution in the live format. It holds what the checks must accept: a short law that only
     /// delegates, a table, an ordered clause, a named subpart, a program that contains headings, links, an anchor
     /// and an arrow line, inline KatLang that looks like a link, a fence that is no program, a merger chain, a
-    /// removal that is no merger, prose that merely mentions a question, a dated fragment in a link, and the three
-    /// kinds of marker exception.
+    /// removal that is no merger, prose that merely mentions a question, a dated fragment in a link, and each
+    /// kind of marker exception.
     /// <para>
     /// Scope and Open status in all four combinations: neither (VAL-01), a scope note alone (CALL-01, SUP-04), an
     /// Open note alone (CR-1, CR-2) and both (FWD-02, OP-05). The Open notes cover both identifier families
@@ -333,7 +333,7 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
 
         - **[SUP-04](constitution.md#law-sup-04)** Stacked spread is composition: `E**` means `(E*)*` *(C#-only)*
         - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding is by name *(C#-only)* *(Open FD-F2)*
-        - **[OP-05](constitution.md#law-op-05)** Arithmetic is exact *(C#-only)* *(Open Q-71)*
+        - **[OP-05](constitution.md#law-op-05)** Arithmetic is exact *(C#-only: Decimal128)* *(Open Q-71)*
         - **[SYN-01](constitution.md#law-syn-01)** An index suffix follows the title, as in `*(Open Q-7)*`
 
         ## REF — Call references: `meta`
@@ -364,16 +364,15 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
     private const string ReviewLog = "# Review log\n\n<a id=\"history-moved-2026-12-15\"></a>\n\n## Former opening notes\n";
 
     /// <summary>
-    /// The fixture's marker exceptions, one of each kind the live table has: a retired law whose label is
-    /// index-only (LOOP-04), a partial scope with the plain marker (VAL-11, and OP-05 beside an Open note), and a
-    /// partial scope whose qualification both documents keep (LOOP-05).
+    /// LOOP-04 keeps a retired label. VAL-11 and OP-05 have partial notes with a plain and a qualified index
+    /// marker respectively. LOOP-05 also requires a specific phrase in its note.
     /// </summary>
     private static readonly ConstitutionMarkerExceptions FixtureExceptions = new(
         new Dictionary<string, string>(StringComparer.Ordinal) { ["LOOP-04"] = "C#-only" },
         new Dictionary<string, ConstitutionPartialScope>(StringComparer.Ordinal)
         {
             ["VAL-11"] = new ConstitutionPartialScope("C#-only", null),
-            ["OP-05"] = new ConstitutionPartialScope("C#-only", null),
+            ["OP-05"] = new ConstitutionPartialScope("C#-only: Decimal128", null),
             ["LOOP-05"] = new ConstitutionPartialScope("C#-only: non-integral count rejection", "non-integral count"),
         });
 
@@ -591,7 +590,7 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
                 ("VAL-11", "PartialCSharpOnly", "none", "C#-only", "none"),
                 ("SUP-04", "WholeLawCSharpOnly", "none", "C#-only", "none"),
                 ("FWD-02", "WholeLawCSharpOnly", "FD-F2", "C#-only", "Open FD-F2"),
-                ("OP-05", "PartialCSharpOnly", "Q-71", "C#-only", "Open Q-71"),
+                ("OP-05", "PartialCSharpOnly", "Q-71", "C#-only: Decimal128", "Open Q-71"),
                 ("SYN-01", "none", "none", "none", "none"),
                 ("CR-1", "none", "Q-82", "none", "Open Q-82"),
                 ("CR-2", "none", "unnumbered", "none", "Open"),
@@ -651,8 +650,7 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
     }
 
     /// <summary>
-    /// A qualified scope keeps both of its pins when the law also carries an Open note: the index qualification and
-    /// the phrase its note must keep.
+    /// LOOP-05 must keep its index qualification and the required phrase in its note even beside an Open note.
     /// </summary>
     [Fact]
     public void AQualifiedScope_IsCheckedTheSameWay_BesideAnOpenNote()
@@ -1086,10 +1084,16 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
             "a C#-only note that names the part of the law", "no C#-only note"
         },
         {
-            "a scope marker that drifts beside a matching Open identifier", "index",
-            "Arithmetic is exact *(C#-only)* *(Open Q-71)*", "Arithmetic is exact *(C#-only: Decimal128)* *(Open Q-71)*",
-            "constitution-summary.md", "OP-05", ConstitutionProblem.MarkerMismatch,
+            "a qualification added to a plain partial scope marker", "index",
+            "Representation *(C#-only)*", "Representation *(C#-only: Decimal128)*",
+            "constitution-summary.md", "VAL-11", ConstitutionProblem.MarkerMismatch,
             "*(C#-only)*", "*(C#-only: Decimal128)*"
+        },
+        {
+            "a scope qualification lost beside a matching Open identifier", "index",
+            "Arithmetic is exact *(C#-only: Decimal128)* *(Open Q-71)*", "Arithmetic is exact *(C#-only)* *(Open Q-71)*",
+            "constitution-summary.md", "OP-05", ConstitutionProblem.MarkerMismatch,
+            "*(C#-only: Decimal128)*", "*(C#-only)*"
         },
         {
             "the index-only label dropped from a retired entry", "index",

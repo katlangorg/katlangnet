@@ -1187,6 +1187,8 @@ internal sealed record ConstitutionMarkerExceptions(
     ///   counterpart (<c>*C#-only in its representation clauses: …*</c>, <c>*C#-only for …*</c>). The index keeps the
     ///   plain <c>*(C#-only)*</c>; the note must go on naming a part, because <c>*C#-only by design.*</c> would claim
     ///   the whole law.</item>
+    ///   <item><b>PAR-03, PAR-07, MOD-09.</b> The note names the C#-only part and the index summarizes it.
+    ///   Each law must keep a partial note and its exact qualified index marker.</item>
     ///   <item><b>LOOP-05.</b> Only the rejection of a non-integral count is C#-only. Its note reads like a whole-law
     ///   note with a reason, so the scope is pinned on both sides: the index marker carries the qualification, and
     ///   the note keeps the words <c>non-integral count</c>.</item>
@@ -1202,6 +1204,10 @@ internal sealed record ConstitutionMarkerExceptions(
         new Dictionary<string, ConstitutionPartialScope>(StringComparer.Ordinal)
         {
             ["VAL-11"] = new ConstitutionPartialScope("C#-only", null),
+            ["PAR-03"] = new ConstitutionPartialScope("C#-only: source inference and row analysis", null),
+            ["PAR-07"] = new ConstitutionPartialScope("C#-only: source elaboration and rewriting", null),
+            ["MOD-09"] = new ConstitutionPartialScope(
+                "C#-only: acquisition, URL handling, identity assignment and splice charges", null),
             ["OP-05"] = new ConstitutionPartialScope("C#-only", null),
             ["OP-12"] = new ConstitutionPartialScope("C#-only", null),
             ["OP-13"] = new ConstitutionPartialScope("C#-only", null),
