@@ -333,11 +333,11 @@ public class CollectingPropertyOwnerContextTests
                 Assert.Equal(invoked ? 0 : 1, budget.AliasBindingCells.RunWideValues.Count);
                 var requests = cache.Requests.Where(r => r.Binding.Name == "H").ToArray();
                 Assert.Equal(2, requests.Length);
-                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Lexical or ZeroArgPropertyAccessKind.CountedLexical);
-                Assert.Contains(requests, r => r.AccessKind is ZeroArgPropertyAccessKind.Structural or ZeroArgPropertyAccessKind.CountedStructural);
                 var key = Assert.Single(requests.Select(ZeroArgPropertyCacheKey.FromExecution).Distinct());
                 Assert.All(requests, request =>
                 {
+                    // X = H is a transparent reference, so g.X and f.H both read H structurally.
+                    Assert.Equal(ZeroArgPropertyAccessKind.CountedStructural, request.AccessKind);
                     var parent = request.DeclaringScope!.Parent;
                     Assert.Equal(invoked, Evaluator.DeclaringInvocationIdentity(parent) is not null);
                     Assert.Same(Evaluator.DeclaringBindingIdentity(parent), key.ValueEnvironmentIdentity);
