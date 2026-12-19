@@ -100,11 +100,13 @@ internal sealed class ParameterPropertyCollisionValidator(
         private ParameterBindings(
             ImmutableDictionary<string, (SourceSpan? Span, BindingSource Source)> entries,
             ParameterBindings? below,
-            ImplicitSignatureTemplate? template)
+            ImplicitSignatureTemplate? template,
+            BindingSource templateSource = BindingSource.Inferred)
         {
             Entries = entries;
             Below = below;
             Template = template;
+            TemplateSource = templateSource;
         }
 
         /// <summary>The entries written since the nearest template layer beneath (empty for a layer).</summary>
@@ -115,6 +117,7 @@ internal sealed class ParameterPropertyCollisionValidator(
 
         /// <summary>The template this layer adds (FE-3), or null for an entry segment.</summary>
         internal ImplicitSignatureTemplate? Template { get; }
+        private BindingSource TemplateSource { get; }
 
         internal bool IsEmpty => Template is null && Entries.Count == 0 && Below is null;
 
@@ -158,6 +161,7 @@ internal sealed class ParameterPropertyCollisionValidator(
                     if (template.Facts.TryGetFirstCapture(name, out var capture))
                     {
                         span = capture.Span;
+                        source = node.TemplateSource;
                         return true;
                     }
                 }
@@ -199,8 +203,8 @@ internal sealed class ParameterPropertyCollisionValidator(
             => Template is null ? Entries.ToBuilder() : Empty.Entries.ToBuilder();
 
         /// <summary>These bindings with every name of <paramref name="template"/> added as one layer.</summary>
-        internal ParameterBindings WithTemplateLayer(ImplicitSignatureTemplate template)
-            => new(Empty.Entries, this, template);
+        internal ParameterBindings WithTemplateLayer(ImplicitSignatureTemplate template, BindingSource source)
+            => new(Empty.Entries, this, template, source);
     }
 
     protected override bool VisitsExplicitParameterDeclarations => false;
@@ -350,6 +354,12 @@ internal sealed class ParameterPropertyCollisionValidator(
             if (source == BindingSource.Inferred && _fixedVerdicts!.FixesChain(_chain))
                 source = BindingSource.FixedInferred;
         }
+        else if (completedSignatures && source == BindingSource.Inferred)
+        {
+            // These are the completed owners RecordValidation carries into the next pending unit.
+            // Inside that unit only FixesChain can establish the same fact, even under a nested clause.
+            source = BindingSource.FixedInferred;
+        }
 
         _parameters = Extend(algorithm.ParameterPatterns, source);
         try
@@ -445,12 +455,11 @@ internal sealed class ParameterPropertyCollisionValidator(
         // layer — once per enclosing context, however many owners share it — and a composed
         // signature's owner-local head by entries above that layer (disjoint names, so the order of
         // the two writes cannot change a first-declaration span).
-        // A layer answers for an inferred list (a fixed one is written entry by entry, with its source).
-        if (source != BindingSource.FixedInferred
-            && parameterPatterns is ImplicitSignatureTemplate template
+        // A shared layer carries its owner's source just like the entries above it.
+        if (parameterPatterns is ImplicitSignatureTemplate template
             && (template.Tail ?? template).Facts.CaptureCount >= ParameterBindings.TemplateLayerMinimum)
         {
-            var layered = ExtendByLayer(_parameters, template.Tail ?? template);
+            var layered = ExtendByLayer(_parameters, template.Tail ?? template, source);
             return template.IsComposed
                 ? Extend(layered, template, source, static composed => ParameterPattern.CapturesExpandingSharedNodesOnce(composed.Head))
                 : layered;
@@ -504,13 +513,14 @@ internal sealed class ParameterPropertyCollisionValidator(
 
     // One layer per (template, enclosing context): the template's names are canonicalized once per
     // validator and combined with the enclosing context's set by the interner's memoized union.
-    private ParameterBindings ExtendByLayer(ParameterBindings context, ImplicitSignatureTemplate template)
+    private ParameterBindings ExtendByLayer(ParameterBindings context, ImplicitSignatureTemplate template, BindingSource source)
     {
-        if (!_extensions.TryGetValue(template, out var contexts))
-            _extensions.Add(template, contexts = new(ReferenceEqualityComparer.Instance));
+        var extensions = source == BindingSource.FixedInferred ? _fixedExtensions : _extensions;
+        if (!extensions.TryGetValue(template, out var contexts))
+            extensions.Add(template, contexts = new(ReferenceEqualityComparer.Instance));
         if (contexts.TryGetValue(context, out var extended))
             return extended;
-        extended = context.WithTemplateLayer(template);
+        extended = context.WithTemplateLayer(template, source);
         TraversalObservations?.RecordContextTemplateLayer();
         TraversalObservations?.RecordCollisionContextIntern();
         if (!_templateNames.TryGetValue(template, out var templateNames))

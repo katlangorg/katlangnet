@@ -1059,59 +1059,93 @@ public class BranchLazyModuleLoadingTests
     // ── Diagnostics timing ─────────────────────────────────────────────────
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DeclarationCollisionInDeferredBody_IsCheckedAfterCompletionBeforeBodyEvaluation(bool lifted)
+    [InlineData(false, 0)]
+    [InlineData(false, 7)]
+    [InlineData(true, 0)]
+    [InlineData(true, 7)]
+    public async Task DeclarationCollisionInDeferredBody_IsCheckedAfterCompletionBeforeBodyEvaluation(bool lifted, int select)
     {
+        var body = lifted
+            ? "Need(v) = v\nOuter = { v = 5\nNeed + Touch() }\nOuter(7)"
+            : "v = 5\nTouch()";
+        var source = $"F(0) = 42\nF(v) = {{ open '{ModuleB}'\n{body}\n}}\nF({select})";
+        if (!lifted)
+        {
+            await AssertFixedCollision(source);
+            return;
+        }
+
+        // The nearer inferred binding inside the pending open still wins over F's written binder.
         var modules = Modules();
         var calls = 0;
         var options = new RunOptions
         {
+            AllowedHosts = ["katlang.org"],
             DownloadCode = modules.Download,
-            HostOperations = HostOperations.Create(HostOperation.Create("Touch", (_, _) =>
-            {
-                calls++;
-                return new Result.Atom(1);
-            })),
+            HostOperations = HostOperations.Create(HostOperation.Create("Touch", (_, _) => new Result.Atom(++calls))),
         };
-        var body = lifted
-            ? "Need(v) = v\nOuter = { v = 5\nNeed + Touch() }\nOuter(7)"
-            : "v = 5\nTouch()";
-        var prefix = $"F(0) = 42\nF(v) = {{ open '{ModuleB}'\n{body}\n}}\n";
-        if (!lifted)
+        var result = await KatLangEngine.RunAsync(source, options);
+        if (select == 0)
         {
-            // A written property beside the clause's binder is a verdict no module of the clause can change (MOD-10): it is
-            // reported before the clause is selected, whichever clause runs, with nothing fetched or evaluated.
-            foreach (var call in new[] { "F(0)", "F(7)" })
-            {
-                var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(prefix + call, options));
-                Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(refused.Errors).Code);
-            }
-
-            Assert.Equal(0, modules[ModuleB]);
-            Assert.Equal(0, calls);
-            return;
+            Assert.Equal("42", Assert.IsType<RunResult.Success>(result).ToDisplayString());
+            Assert.Empty(modules.Fetches);
         }
-
-        // Lifted: Outer's parameter v is one its inference adds, and the collision waits for the selection with the
-        // clause's inference.
-        Assert.Equal("42", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(prefix + "F(0)", options)).ToDisplayString());
-        Assert.Equal(0, modules[ModuleB]);
-        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(prefix + "F(7)", options));
-        Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(failure.Errors).Code);
-        Assert.Equal(1, modules[ModuleB]);
+        else
+        {
+            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
+            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, error.Code);
+            Assert.Equal(new SourceSpan(4, 11, 4, 12), error.Span);
+            Assert.Equal(1, modules[ModuleB]);
+        }
         Assert.Equal(0, calls);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task EnclosingParameterCollisionInDeferredBody_UsesCompletedAncestorSignature(bool lifted)
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)]
+    public async Task EnclosingParameterCollisionInDeferredBody_UsesCompletedAncestorSignature(bool lifted, int select)
+    {
+        var outer = lifted ? "Need(v) = v\nOuter" : "Outer(v)";
+        var source = outer + $" = {{\nF(0) = 42\nF(n) = {{ open '{ModuleB}'\nv = 5\nTouch()\n}}\nF({select})"
+            + (lifted ? " + Need" : "") + "\n}\nOuter(7)";
+        await AssertFixedCollision(source);
+    }
+
+    [Theory]
+    [InlineData("Outer", true, "v + 1")]
+    [InlineData("Outer(v)", true, "v + 1")]
+    [InlineData("Outer", false, "v + 1")]
+    [InlineData("Need(v) = v\nOuter", true, "F(0) + Need")]
+    [InlineData("Need(v) = v\nOuter", true, "F(1) + Need")]
+    public async Task BranchProperty_ConflictsWithCompletedOuterInput(string outer, bool loading, string output)
+    {
+        var open = loading ? $"  open '{ModuleB}'\n" : "";
+        await AssertFixedCollision($"{outer} = {{\n  F(0) = 42\n  F(n) = {{\n{open}  v = 5\n  n + 1\n  }}\n  {output}\n}}\nOuter(7)");
+    }
+
+    [Fact]
+    public async Task CompletedOuterInput_InASharedSignatureTemplate_IsFixed()
+    {
+        var source = $"Need(a,b,c,d,e,f,g,h,v) = v\nOuter = {{\nF(0) = 42\nF(n) = {{ open '{ModuleB}'\nv = 5\nn + 1\n}}\nF(0) + Need\n}}\nOuter(1,2,3,4,5,6,7,8,9)";
+        await AssertFixedCollision(source);
+        var modules = Modules();
+        var parsed = await Parser.ParseAsync(source, new RunOptions { AllowedHosts = ["katlang.org"], DownloadCode = modules.Download });
+        Assert.Equal(DiagnosticCode.ParameterPropertyCollision, Assert.Single(parsed.Diagnostics).Code);
+        Assert.Empty(modules.Fetches);
+        var outer = Assert.IsType<Algorithm.User>(Assert.Single(parsed.Root.Properties, property => property.Name == "Outer").Value);
+        var template = Assert.IsType<ImplicitSignatureTemplate>(outer.ParameterPatterns);
+        Assert.True((template.Tail ?? template).Facts.CaptureCount >= ParameterPropertyCollisionValidator.ParameterBindings.TemplateLayerMinimum);
+    }
+
+    private static async Task AssertFixedCollision(string source)
     {
         var modules = Modules();
         var calls = 0;
         var options = new RunOptions
         {
+            AllowedHosts = ["katlang.org"],
             DownloadCode = modules.Download,
             HostOperations = HostOperations.Create(HostOperation.Create("Touch", (_, _) =>
             {
@@ -1119,28 +1153,58 @@ public class BranchLazyModuleLoadingTests
                 return new Result.Atom(1);
             })),
         };
-        var outer = lifted ? "Need(v) = v\nOuter" : "Outer(v)";
-        var source = outer + $" = {{\nF(0) = 42\nF(n) = {{ open '{ModuleB}'\nv = 5\nTouch()\n}}\nF(SELECT)"
-            + (lifted ? " + Need" : "") + "\n}\nOuter(7)";
-        // Only a written binding is evidence for a collision before selection (MOD-10).
-        if (lifted)
+        var rows = source.Split('\n');
+        var line = Array.FindIndex(rows, row => row.Trim() == "v = 5") + 1;
+        var column = rows[line - 1].IndexOf('v') + 1;
+        var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
+        var error = Assert.Single(refused.Errors);
+        Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, error.Code);
+        Assert.Equal(new SourceSpan(line, column, line, column + 1), error.Span);
+        Assert.Empty(modules.Fetches);
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    [InlineData(false, 1)]
+    public async Task NestedCollision_UsesTheOutermostPendingBranch(bool completed, int select)
+    {
+        // Mid is outside G's branch but inside F's pending open. Only Outer has a completed list.
+        var source = $"Outer = {{\nF(0) = 42\nF(n) = {{ open '{ModuleB}'\nMid = {{\nG(0) = 42\nG(k) = {{ open '{ModuleC}'\nv = 5\nTouch()\n}}\nG({select})"
+            + (completed ? "\n}\nMid\n}\nv + 1\n}\nOuter(7)" : " + v\n}\nMid(7)\n}\nF(1)\n}\nOuter");
+        if (completed)
         {
-            Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source.Replace("SELECT", "0"), options));
-            Assert.Empty(modules.Fetches);
-            var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source.Replace("SELECT", "1"), options));
-            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(failure.Errors).Code);
-            Assert.Equal(1, modules[ModuleB]);
-            Assert.Equal(0, calls);
+            await AssertFixedCollision(source);
             return;
         }
 
-        foreach (var select in new[] { "0", "1" })
+        var modules = Modules();
+        var calls = 0;
+        var options = new RunOptions
         {
-            var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source.Replace("SELECT", select), options));
-            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, Assert.Single(refused.Errors).Code);
+            AllowedHosts = ["katlang.org"],
+            DownloadCode = modules.Download,
+            HostOperations = HostOperations.Create(HostOperation.Create("Touch", (_, _) => new Result.Atom(++calls))),
+        };
+        await SourceProvenance.ParseValidAsync(source, new RunOptions
+        {
+            AllowedHosts = ["katlang.org"],
+            DownloadCode = Modules().Download,
+            HostOperations = options.HostOperations,
+        });
+        var result = await KatLangEngine.RunAsync(source, options);
+        if (select == 0)
+            Assert.Equal("49", Assert.IsType<RunResult.Success>(result).ToDisplayString());
+        else
+        {
+            var failure = Assert.IsType<RunResult.EvalFailure>(result);
+            var error = Assert.Single(failure.Errors);
+            Assert.Equal(KatLangErrorCode.ParameterPropertyCollision, error.Code);
+            Assert.Equal(new SourceSpan(7, 1, 7, 2), error.Span);
         }
-
-        Assert.Empty(modules.Fetches);
+        Assert.Equal(1, modules[ModuleB]);
+        Assert.Equal(select, modules[ModuleC]);
         Assert.Equal(0, calls);
     }
 

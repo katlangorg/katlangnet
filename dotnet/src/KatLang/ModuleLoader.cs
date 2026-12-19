@@ -95,14 +95,11 @@ internal sealed partial class ModuleLoader
     /// materialization of the view may visit each of those distinct units again, so a cache hit
     /// charges that sum (see <see cref="ProcessLoadAsync"/>): once per splice, and never once per
     /// import path to a module inside it.</para>
-    /// <para><see cref="LoadTargets"/> are the canonical URLs of every load WRITTEN in the
-    /// module's text, each once: its eager loads and the loads inside its deferred branches,
-    /// whatever their outcome. They are the module's edges in the static import graph that a
-    /// deferred materialization's load-cycle check walks (<see cref="RefusesCycleClosingSplice"/>);
-    /// see <see cref="MarkLoadBearingModule"/>. They are NOT the closure: a target written only in
-    /// a deferred branch is an edge of the cycle check and no member of the closure.</para>
+    /// <para><see cref="LoadTargets"/> holds the direct canonical imports installed for cycle checks.
+    /// The module's walk supplies its eager edges. A deferred branch adds its own edges only at
+    /// publication, under the loader gate. Its splices never change the cached closure.</para>
     /// </summary>
-    private readonly record struct CachedModule(Algorithm View, ResolvedModuleClosure Closure, ImmutableArray<string> LoadTargets);
+    private readonly record struct CachedModule(Algorithm View, ResolvedModuleClosure Closure, HashSet<string> LoadTargets);
 
     /// <summary>
     /// The modules IN PROGRESS on the loader's import chain: the canonical URLs of the modules
@@ -115,10 +112,9 @@ internal sealed partial class ModuleLoader
     /// <para>The initial elaboration's instance starts empty. A deferred materialization's
     /// instance starts as its region's recorded chain (<see cref="Installed"/>), installed by the
     /// materialization's walk-context scope for the duration of its walk and replaced by the
-    /// displaced instance on every exit path. So a materialized body that loads a module on its
-    /// chain is refused as <see cref="DiagnosticCode.LoadCycle"/> exactly as eager loading refuses
-    /// a cycle, and a region the materialization defers records the installed chain plus the
-    /// modules entered since.</para>
+    /// displaced instance on every exit path. The whole recorded path sets the depth. Only its
+    /// last module owns the branch. A cached module may have been fetched by an attempt that
+    /// never published, so earlier frames count for cycles only via installed edges.</para>
     /// </summary>
     private sealed class InProgressModules
     {
@@ -129,26 +125,26 @@ internal sealed partial class ModuleLoader
         // chain next changes; default when stale.
         private ImmutableArray<string> _snapshot;
 
-        private InProgressModules(ImmutableArray<string> installed, bool isMaterialization)
+        private InProgressModules(ImmutableArray<string> installed)
         {
-            _set = new HashSet<string>(installed, StringComparer.Ordinal);
+            _set = new HashSet<string>(StringComparer.Ordinal);
+            if (!installed.IsEmpty)
+                _set.Add(installed[^1]);
             _order = new List<string>(installed);
             _snapshot = installed;
             Installed = installed;
-            IsMaterialization = isMaterialization;
         }
 
         /// <summary>The empty chain of an initial elaboration walk.</summary>
-        internal static InProgressModules ForElaboration() => new([], isMaterialization: false);
+        internal static InProgressModules ForElaboration() => new([]);
 
         /// <summary>The chain of a materialization walk: the region's recorded chain.</summary>
-        internal static InProgressModules ForMaterialization(ImmutableArray<string> chain) => new(chain, isMaterialization: true);
+        internal static InProgressModules ForMaterialization(ImmutableArray<string> chain) => new(chain);
 
         /// <summary>The chain this instance started with: empty for an elaboration, the region's chain for a materialization.</summary>
         internal ImmutableArray<string> Installed { get; }
 
-        /// <summary>True for a deferred materialization's walk: its splices are checked for load cycles.</summary>
-        internal bool IsMaterialization { get; }
+        internal string? Owner => Installed.IsEmpty ? null : Installed[^1];
 
         internal int Count => _order.Count;
 
@@ -156,9 +152,6 @@ internal sealed partial class ModuleLoader
         internal bool IsBalanced => _order.Count == Installed.Length;
 
         internal bool Contains(string moduleUrl) => _set.Contains(moduleUrl);
-
-        /// <summary>True when <paramref name="moduleUrl"/> is on the installed chain (not a module entered since).</summary>
-        internal bool InstalledContains(string moduleUrl) => _set.Contains(moduleUrl) && Installed.Contains(moduleUrl);
 
         internal void Enter(string moduleUrl)
         {
@@ -185,28 +178,13 @@ internal sealed partial class ModuleLoader
             return _snapshot;
         }
 
-        // The load-cycle check's verdicts for this materialization's installed chain
-        // (RefusesCycleClosingSplice). A URL that reaches the chain keeps reaching it: during one
-        // walk the loader's known modules only grow, and their recorded targets never change. A
-        // URL that does not reach it is known only while the loader knows the same modules: a
-        // newly cached module can add a path, so those verdicts are dropped at the next cache write.
-        private HashSet<string>? _reachesChain;
-        private HashSet<string>? _avoidsChain;
-        private int _avoidsChainKnownModules;
-
-        internal HashSet<string> ReachesChain => _reachesChain ??= new(StringComparer.Ordinal);
-
-        /// <summary>The URLs known not to reach the chain while the loader knows <paramref name="knownModules"/> modules.</summary>
-        internal HashSet<string> AvoidsChain(int knownModules)
-        {
-            if (_avoidsChain is null || _avoidsChainKnownModules != knownModules)
-            {
-                _avoidsChain = new(StringComparer.Ordinal);
-                _avoidsChainKnownModules = knownModules;
-            }
-
-            return _avoidsChain;
-        }
+        // A memo belongs to one gate turn. Every installed edge targets an already cached
+        // module. Caching a new module cannot extend an old path, and branch edges are
+        // published only after this walk ends. The next selection gets fresh answers.
+        private HashSet<string>? _reachesOwner;
+        private HashSet<string>? _avoidsOwner;
+        internal HashSet<string> ReachesOwner => _reachesOwner ??= new(StringComparer.Ordinal);
+        internal HashSet<string> AvoidsOwner => _avoidsOwner ??= new(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -231,6 +209,16 @@ internal sealed partial class ModuleLoader
 
         /// <summary>The closure a fetched module's frame gathers; null for a frame that caches no view.</summary>
         internal ResolvedModuleClosure.Builder? Closure { get; init; }
+
+        // Direct edges belong to this frame alone. A nested module keeps its own edges even
+        // if its caller subsequently fails and drops the incoming edge.
+        internal HashSet<string> LoadTargets { get; } = new(StringComparer.Ordinal);
+
+        internal void RecordSplice(string moduleUrl, ResolvedModuleClosure closure)
+        {
+            LoadTargets.Add(moduleUrl);
+            Closure?.Add(closure);
+        }
     }
 
     /// <summary>
@@ -239,6 +227,14 @@ internal sealed partial class ModuleLoader
     /// releases it through <see cref="ReleaseUnpublishedSplices"/> unless the attempt publishes.
     /// </summary>
     internal SpliceLedger CreateMaterializationLedger() => new() { IsMaterialization = true };
+
+    // Called with the gate and the publishing region's run lock held, after the last
+    // abandonment check. A branch of the document has no importing module.
+    internal void PublishBranchImports(DeferredModuleRegion region, SpliceLedger ledger)
+    {
+        if (!region.ImportChain.IsEmpty)
+            _cache[region.ImportChain[^1]].LoadTargets.UnionWith(ledger.LoadTargets);
+    }
 
     /// <summary>
     /// Releases the cache-hit splices a deferred materialization attempt's own walk charged, for
@@ -526,9 +522,8 @@ internal sealed partial class ModuleLoader
     /// PROGRESS. A materialization scope resumes the import CHAIN its region recorded at deferral
     /// (<see cref="DeferredModuleRegion.ImportChain"/>, the module frames that enclosed the
     /// family): the budget's depth resumes at the chain's length, so the body's loads are judged,
-    /// and reported, at the depth eager elaboration would use, and the chain is installed as the
-    /// loader's in-progress modules (<see cref="InProgressModules"/>), so a load of a module on it
-    /// is a <see cref="DiagnosticCode.LoadCycle"/> exactly as eagerly. Every other scope leaves
+    /// and reported, at the depth eager elaboration would use. The branch owner resumes as
+    /// in progress (<see cref="InProgressModules"/>). Every other scope leaves
     /// both as they are. The walk's own module frames enter and exit inside the scope as usual,
     /// so at exit the depth must again equal the value the scope installed and the installed
     /// modules must again be exactly the chain: <see cref="Dispose"/> restores the displaced
@@ -621,7 +616,7 @@ internal sealed partial class ModuleLoader
     /// bag, traversal depth is judged from the base the eager walk recorded for the
     /// region, loads inside the body are positioned at the import site the eager walk
     /// recorded for it, the import chain the eager walk recorded for it is resumed — the
-    /// import depth at its length, and the chain as the modules in progress (the displaced
+    /// import depth at its length and its owner in progress (the displaced
     /// depth and modules are restored when the scope ends) — every walk check and the
     /// downloader observe the linked token, and the body's cache-hit splices charge the
     /// materialization attempt's own ledger.
@@ -941,52 +936,15 @@ internal sealed partial class ModuleLoader
     /// </summary>
     private void MarkLoadBearing(Algorithm root)
     {
-        var marker = new LoadBearingMarker(_loadBearing, TraversalObservations, loads: null);
+        var marker = new LoadBearingMarker(_loadBearing, TraversalObservations);
         marker.VisitAlgorithm(root);
         _placeholderBlocks = marker.HasSharedChildren && _loadBearing.Contains(root)
             ? PlaceholderOpenBlocks.Find(root, _loadBearing, _cancellationToken) : null;
     }
 
-    /// <summary>
-    /// <see cref="MarkLoadBearing"/> for a fetched module's import view, which also returns the
-    /// module's STATIC LOAD TARGETS (<see cref="CachedModule.LoadTargets"/>): the canonical URL of
-    /// every load written in the module's text — each load call the scan meets, eager or inside a
-    /// deferred branch, at any position — once each. The scan already reaches every load (it
-    /// descends the branch bodies the walks defer), so this costs no second traversal. The
-    /// canonicalization is side-effect free: the written target (<see cref="WrittenLoadUrl"/>)
-    /// passes the ONE admission check (<see cref="ModuleLoadTarget.TryAdmit"/>) without a
-    /// diagnostic, a downloader call, or a budget charge, and a target that has no literal URL or
-    /// fails admission contributes no edge (no load of it can ever be made).
-    /// </summary>
-    private ImmutableArray<string> MarkLoadBearingModule(Algorithm moduleRoot)
-    {
-        var loads = new List<Expr>();
-        new LoadBearingMarker(_loadBearing, TraversalObservations, loads).VisitAlgorithm(moduleRoot);
-        if (loads.Count == 0)
-            return [];
-
-        var targets = ImmutableArray.CreateBuilder<string>();
-        var written = new HashSet<string>(StringComparer.Ordinal);
-        var canonical = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var load in loads)
-        {
-            if (load.TryGetUnresolvedLoadArguments(out var args)
-                && WrittenLoadUrl(args) is { } url
-                && written.Add(url)
-                && ModuleLoadTarget.TryAdmit(url, _allowedHosts, out var moduleUrl, out _)
-                && canonical.Add(moduleUrl))
-            {
-                targets.Add(moduleUrl);
-            }
-        }
-
-        return targets.ToImmutable();
-    }
-
     private sealed class LoadBearingMarker(
         HashSet<object> marked,
-        FrontEndTraversalObservations? observations,
-        List<Expr>? loads) : AstWalker
+        FrontEndTraversalObservations? observations) : AstWalker
     {
         private readonly List<object> _path = [];
         internal bool HasSharedChildren { get; private set; }
@@ -1052,7 +1010,6 @@ internal sealed partial class ModuleLoader
                 marked.Add(expr);
                 MarkCurrentPath();
                 _visited.Add(expr);
-                loads?.Add(expr);
                 return;
             }
 
@@ -1363,7 +1320,7 @@ internal sealed partial class ModuleLoader
     /// module frames enclosing the family, outermost first, whose length is the live import
     /// depth (asserted, <see cref="CurrentImportChain"/>), so the branch's loads are later
     /// judged, and reported, at the depth eager elaboration would use, and refused as a
-    /// <see cref="DiagnosticCode.LoadCycle"/> when they close a cycle through those modules. A
+    /// <see cref="DiagnosticCode.LoadCycle"/> when they close a path to the owner. A
     /// deferral made during a materialization records the resumed chain plus the module frames
     /// entered since, so nested deferrals accumulate. A fresh placeholder per branch OCCURRENCE
     /// keeps regions distinct even when host branches share one raw body object (the clones
@@ -1493,9 +1450,7 @@ internal sealed partial class ModuleLoader
     /// <summary>
     /// The import chain a region deferred at the walk's current position records: the modules in
     /// progress, outermost first (<see cref="InProgressModules.Snapshot"/>; one shared array until
-    /// the chain next changes). The CHAIN IS EXACT: each module on it was in progress while the
-    /// next one was spliced into it, so the view of each contains the region, and a body that
-    /// reaches any of them reaches the region itself. Its length is the live import depth by
+    /// the chain next changes). Its length is the live import depth by
     /// construction — every module frame enters the budget's depth and the chain together, and a
     /// materialization resumes both from one chain — which is why the region derives
     /// <see cref="DeferredModuleRegion.ImportDepth"/> from it; this asserts the agreement.
@@ -1516,9 +1471,8 @@ internal sealed partial class ModuleLoader
     /// subtree of the initial elaboration — its own pre-scan, the routed sync/async walks,
     /// the same per-URL cache, cycle detection, policy checks, and budgets, judged at the
     /// depth, live traversal base, and import chain the eager walk recorded (the
-    /// materialization's walk-context scope resumes that chain as the import depth and the
-    /// modules in progress, and restores the displaced ones on every exit path) — with
-    /// diagnostics reported into
+    /// materialization's walk-context scope resumes that depth and the owner in progress,
+    /// and restores the displaced ones on every exit path) — with diagnostics reported into
     /// <paramref name="diagnostics"/> rather than the published parse result. Nested clause
     /// families inside the body are deferred again by the same rule. The composed body is
     /// then re-gated at both structural ceilings the eager pipeline applies (the raw-syntax
@@ -1530,17 +1484,11 @@ internal sealed partial class ModuleLoader
     /// The walk memos and the load-bearing set are cleared afterwards, as at the
     /// elaboration boundary.
     ///
-    /// <para><b>Load cycles (owner decision 2026-11-15).</b> Deferred materialization agrees with
-    /// eager loading on load cycles. With the region's chain installed as the modules in
-    /// progress, a load of a module on it is refused at step 4 of <see cref="ProcessLoadAsync"/>,
-    /// exactly as eagerly. And every module this walk splices — a cache hit, or a miss once it
-    /// is fetched, elaborated and cached — is checked first for a path in the static import
-    /// graph back to the chain (<see cref="RefusesCycleClosingSplice"/>), counting the loads
-    /// written inside other modules' deferred branches, so the verdict does not depend on load
-    /// order or cache state. Either refusal is a <see cref="DiagnosticCode.LoadCycle"/> at the
-    /// load site, and the attempt publishes nothing, so the region's materialized body never
-    /// contains its own placeholder: the composed program graph stays acyclic, as
-    /// <see cref="Evaluation.DeferredBodyAdmission"/> assumes.</para>
+    /// <para>MOD-11: a direct load of the owner or a live fetch frame is a cycle. Every other
+    /// splice, hit or miss, is checked for a path back to the owner through eager and published
+    /// branch imports (<see cref="RefusesCycleClosingSplice"/>). Nested pending branches add
+    /// nothing. A refused attempt publishes no body or edges, keeping the composed program
+    /// acyclic as <see cref="Evaluation.DeferredBodyAdmission"/> assumes.</para>
     ///
     /// <para><paramref name="materializationCancellationToken"/> is the requesting
     /// materialization's own token (cancelled once no evaluation needs the region any more —
@@ -1594,8 +1542,7 @@ internal sealed partial class ModuleLoader
         {
             // Restore the walk context before clearing the walk memos, and before disposing
             // the linked source, preserving the original unwind order. The scope also resumes
-            // the import chain the region recorded (the import depth and the modules in
-            // progress) and restores the displaced ones.
+            // the region's recorded depth and owner and restores the displaced ones.
             using var materialization = EnterMaterializationContext(
                 diagnostics, region.NestedTraversalBase, region.ImportSite, region.ImportChain,
                 materializationLedger, linkedCancellation.Token);
@@ -2061,7 +2008,7 @@ internal sealed partial class ModuleLoader
             return RefuseLoad(load);
 
         // 4. Cycle detection: the modules in progress — during a deferred materialization, its
-        // region's recorded import chain plus the modules entered since (InProgressModules).
+        // region's own module plus the modules entered since (InProgressModules).
         if (_inProgress.Contains(moduleUrl))
         {
             ReportError(DiagnosticCode.LoadCycle, $"load cycle detected: {moduleUrl}", site);
@@ -2082,7 +2029,7 @@ internal sealed partial class ModuleLoader
         if (_cache.TryGetValue(moduleUrl, out var cached))
         {
             // During a deferred materialization, a splice that closes a load cycle through the
-            // region's import chain is refused before it is charged (RefusesCycleClosingSplice).
+            // region's owner is refused before it is charged (RefusesCycleClosingSplice).
             if (RefusesCycleClosingSplice(moduleUrl, load))
                 return RefuseLoad(load);
 
@@ -2101,7 +2048,7 @@ internal sealed partial class ModuleLoader
             _spliceLedger.Charged += cached.Closure.SourceLength;
             // The frame spliced this view: a module frame's own closure now holds everything the
             // view resolved (the root walk and a materialization attempt gather no closure).
-            _spliceLedger.Closure?.Add(cached.Closure);
+            _spliceLedger.RecordSplice(moduleUrl, cached.Closure);
             return new Expr.AlgorithmExpr(cached.View) { Span = load.Span };
         }
 
@@ -2126,43 +2073,24 @@ internal sealed partial class ModuleLoader
     }
 
     /// <summary>
-    /// DEFERRED LOAD CYCLES (owner decision 2026-11-15): during a deferred materialization, whether
-    /// splicing <paramref name="moduleUrl"/> — a cache hit, or a miss once it is fetched, elaborated
-    /// and cached — would close a module load cycle through the region's import chain (the
-    /// installed <see cref="InProgressModules"/>). It does when the module reaches a URL on that
-    /// chain in the STATIC IMPORT GRAPH: the recorded load targets
-    /// (<see cref="CachedModule.LoadTargets"/>) of every module this loader knows, which include
-    /// the loads written inside deferred branches, so the verdict is the cycle eager loading would
-    /// report if every branch were loaded eagerly, independent of load order and cache state. The
-    /// splice is then reported as <see cref="DiagnosticCode.LoadCycle"/> at the site of
-    /// <paramref name="load"/> — its own span, or the import site of the module content it lies
-    /// in, exactly as <see cref="ProcessLoadAsync"/> positions every load diagnostic — naming the
-    /// module whose load closes the cycle, and the caller refuses the load (a refused miss stays
-    /// cached: the module is valid, only this splice is refused). Outside a materialization, or
-    /// for a region deferred outside every module (an empty chain), nothing is checked, so eager
-    /// elaboration is unchanged.
-    ///
-    /// <para>An iterative walk with a visited set, called from the load frames and never
-    /// recursing on the loader's spine: each URL is visited once, so one walk is bounded by the
-    /// known modules and their recorded targets (<see cref="LoadCycleReachVisits"/> counts it).
-    /// The verdicts are kept for the rest of the materialization (<see cref="InProgressModules"/>):
-    /// a URL that reaches the chain is answered at once, and every URL a walk visited without
-    /// reaching it is a known non-reaching leaf of later walks until the next module is cached.
-    /// So a body that splices the same modules at many load sites walks their graph once per
-    /// cache write, not once per site. The site is derived here from the load node, so those
-    /// async frames gain no span copy.</para>
+    /// Each direct candidate edge starts at the same owner. A new cycle must come back
+    /// to that owner, so checking each target against the installed graph suffices even
+    /// for a branch with several imports. A fresh module's own eager loads are checked as
+    /// they are spliced. Check the completed module too, just as on a hit. Report the URL
+    /// of the closing load at its written or import site, before charging a cached splice.
+    /// The iterative walk shares answers only within this materialization.
     /// </summary>
     private bool RefusesCycleClosingSplice(string moduleUrl, Expr load)
     {
         var inProgress = _inProgress;
-        if (!inProgress.IsMaterialization || inProgress.Installed.IsEmpty)
+        if (inProgress.Owner is not { } owner)
             return false;
 
-        var reachesChain = inProgress.ReachesChain;
-        var avoidsChain = inProgress.AvoidsChain(_cache.Count);
-        if (!reachesChain.Contains(moduleUrl))
+        var reachesOwner = inProgress.ReachesOwner;
+        var avoidsOwner = inProgress.AvoidsOwner;
+        if (!reachesOwner.Contains(moduleUrl))
         {
-            if (avoidsChain.Contains(moduleUrl))
+            if (avoidsOwner.Contains(moduleUrl))
                 return false;
 
             var visited = new HashSet<string>(StringComparer.Ordinal);
@@ -2171,11 +2099,11 @@ internal sealed partial class ModuleLoader
             var reaches = false;
             while (pending.TryPop(out var url))
             {
-                if (avoidsChain.Contains(url) || !visited.Add(url))
+                if (avoidsOwner.Contains(url) || !visited.Add(url))
                     continue;
 
                 LoadCycleReachVisits++;
-                if (reachesChain.Contains(url) || inProgress.InstalledContains(url))
+                if (reachesOwner.Contains(url) || url == owner)
                 {
                     reaches = true;
                     break;
@@ -2194,12 +2122,12 @@ internal sealed partial class ModuleLoader
             if (!reaches)
             {
                 // Every URL the walk visited reaches only visited URLs and known non-reaching
-                // ones, and none of them is on the chain.
-                avoidsChain.UnionWith(visited);
+                // ones, and none is the owner.
+                avoidsOwner.UnionWith(visited);
                 return false;
             }
 
-            reachesChain.Add(moduleUrl);
+            reachesOwner.Add(moduleUrl);
         }
 
         ReportError(DiagnosticCode.LoadCycle, $"load cycle detected: {moduleUrl}", load.Span ?? _importSite);
@@ -2209,8 +2137,7 @@ internal sealed partial class ModuleLoader
     /// <summary>
     /// The written target of a load directive's arguments: exactly one string literal that is
     /// not lexer recovery text, or null. The ONE shape rule behind <see cref="ExtractLoadUrl"/>
-    /// (which reports the other shapes) and the static load targets
-    /// (<see cref="MarkLoadBearingModule"/>, which only reads it).
+    /// (which reports the other shapes).
     /// </summary>
     private static string? WrittenLoadUrl(OutputBundle args)
         => args.Count == 1 && args[0] is Expr.StringLiteral { IsRecoveryLiteral: false } literal
@@ -2502,9 +2429,9 @@ internal sealed partial class ModuleLoader
             // Recursively elaborate any load calls in the fetched module. The fetched
             // tree gets its own load-bearing pre-scan so its load-free subtrees take
             // the synchronous walk too. Loads written inside the module have no span of
-            // their own: their diagnostics are positioned at THIS load's site. The scan also
-            // yields the module's static load targets, recorded with its cache entry.
-            var loadTargets = MarkLoadBearingModule(importView);
+            // their own: their diagnostics are positioned at THIS load's site. Discovery
+            // must still descend into branches whose imports are not yet required.
+            new LoadBearingMarker(_loadBearing, TraversalObservations).VisitAlgorithm(importView);
             Algorithm elaborated;
             // The module's frame: its cache-hit splices charge this ledger, and every module it
             // splices — fetched or cached — joins the closure the ledger gathers.
@@ -2534,7 +2461,7 @@ internal sealed partial class ModuleLoader
                 // module itself and cache it with the view. A module whose walk failed or was
                 // abandoned never gets here, and its builder is dropped with its ledger.
                 var closure = CompleteResolvedClosure(moduleUrl, moduleLedger.Closure!, reservedSourceLength);
-                _cache[moduleUrl] = new CachedModule(elaborated, closure, loadTargets);
+                _cache[moduleUrl] = new CachedModule(elaborated, closure, moduleLedger.LoadTargets);
                 moduleLedger = null; // A completed frame keeps the splices its own walk charged.
 
                 // During a deferred materialization, a fetched module's splice is checked like a
@@ -2547,7 +2474,7 @@ internal sealed partial class ModuleLoader
 
                 // The enclosing frame spliced this module (its ledger is current again): the
                 // enclosing module's closure holds everything this one resolved.
-                _spliceLedger.Closure?.Add(closure);
+                _spliceLedger.RecordSplice(moduleUrl, closure);
             }
 
             return new Expr.AlgorithmExpr(elaborated) { Span = load.Span };

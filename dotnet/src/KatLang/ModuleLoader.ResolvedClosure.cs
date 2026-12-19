@@ -85,7 +85,7 @@ internal sealed partial class ModuleLoader
     /// URL, and whether or not the branch is materialized later (a materialization charges its own
     /// loads to its own ledger and never changes a cached closure). That is why the closure is
     /// gathered from the splices and not read from <see cref="CachedModule.LoadTargets"/>, which
-    /// lists every WRITTEN target for the load-cycle check.</para>
+    /// can grow when a branch publishes its imports for the load-cycle check.</para>
     ///
     /// <para><b>Representation and cost.</b> Members are closure ordinals (cache-commit positions),
     /// kept as a bit set of one 64-bit word per 64 ordinals up to the module's own. A module's

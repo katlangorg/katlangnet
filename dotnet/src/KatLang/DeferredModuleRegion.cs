@@ -172,14 +172,9 @@ internal sealed class DeferredModuleRegion
     /// deferred the family, outermost first — empty for a family the current document wrote; for
     /// a family inside a materialized branch, the chain that materialization resumed plus the
     /// modules entered since. The family's own module, when it has one, is always the last
-    /// entry. The chain is EXACT: each module on it was in progress while the next was spliced
-    /// into it, so every one of their views contains this region, and a body that reaches any of
-    /// them reaches the region. The materialization's walk installs the chain as the loader's
-    /// modules in progress and restores the displaced ones when it ends, so a selected body whose
-    /// loads would close a module load cycle through it is refused with
-    /// <see cref="DiagnosticCode.LoadCycle"/> at its first selection, exactly as eager loading
-    /// refuses a cycle (see <see cref="ModuleLoader.LoadDeferredRegionAsync"/>). Immutable; forks
-    /// copy it.
+    /// entry. The whole chain fixes the import depth. Only installed imports establish
+    /// whether a preceding module reaches the owner, since a cached module can survive
+    /// an unpublished attempt. Forks keep the same immutable chain.
     /// </summary>
     internal ImmutableArray<string> ImportChain { get; }
 
@@ -350,7 +345,7 @@ internal sealed class DeferredModuleRegion
     ///
     /// <para><b>Accounting of an attempt.</b> The body's loads are judged at the import depth
     /// recorded at deferral (<see cref="ImportDepth"/>), as eager elaboration would judge them,
-    /// and against the import chain recorded with it (<see cref="ImportChain"/>): an attempt whose
+    /// and against the imports already installed for this program. An attempt whose
     /// loads would close a module load cycle fails with <see cref="DiagnosticCode.LoadCycle"/>
     /// before its body is compiled, publishing nothing, so every selection of such a region
     /// refuses again (a different mechanism from the B16 reentrant-selection refusal below,
@@ -775,6 +770,7 @@ internal sealed class DeferredModuleRegion
                                 if (run.AbandonRequested)
                                     throw new OperationCanceledException(cancellationToken);
 
+                                Loader.PublishBranchImports(this, attemptLedger);
                                 Volatile.Write(ref _materialized, exposed);
                                 published = true;
                                 run.IsFinished = true;

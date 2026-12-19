@@ -57,6 +57,14 @@ public class MaintainedDocumentationConsistencyTests
     public static TheoryData<string, string> StaleShapes() => new()
     {
         {
+            @"\b(?:deferred (?:loads agree|materialization agrees) with eager loading on load cycles|why deferred edges count|counting (?:the )?loads (?:written )?inside other (?:modules' )?branches)\b",
+            "unselected branch imports counted for load cycles (MOD-11)"
+        },
+        {
+            @"\bonly a written binding is evidence for a collision before selection\b",
+            "completed inferred enclosing parameters excluded from fixed collisions (RES-05)"
+        },
+        {
             @"\blocal-only carrier(?:'s row| row) (?:keeps|inherits|uses) (?:the using context|(?:its|the) (?:first )?reader's (?:binding )?context)\b",
             "a local-only carrier row inheriting the reader's context (FWD-04, Option A, 2026-12-19)"
         },

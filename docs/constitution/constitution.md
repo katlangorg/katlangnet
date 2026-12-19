@@ -3823,7 +3823,7 @@ Ambiguity is not promotion. A lookup that only evaluation decides keeps the arit
 - A name the root cannot resolve is the root's input, not a collision inside a nested owner: `Lib = { public Q = 1 }` / `Q + 1` is `UnresolvedImplicitParams`.
 - An inline open target and a loaded module meet none of the enclosing parameters (MOD-06, MOD-08): `F(x) = {` / `open { public x = 5 }` / `x` / `}` / `F(1)` is `1`.
 - Two definitions of one property name in one algorithm are PROP-01's error.
-- Inside a load-bearing clause branch a collision a module may change (one with a parameter that a body of the branch infers, where that body's text may reach a module or a level up to the clause opens one) surfaces only when the branch is selected, as an evaluation error; a collision with a written parameter, a clause binder, or an inferred parameter whose list no module can change is fixed and is refused before selection (MOD-10).
+- In a loading branch, check a property against the completed parameters outside the outermost pending branch before selection. This includes parameters inferred from free names and parameters added by forwarding. Report `ParameterPropertyCollision` at the property even if the branch never runs. Inside that boundary, a written parameter, a clause binder or an inferred list no module can change also fixes the collision. A list that may change under a pending import follows [MOD-10](#law-mod-10), even if its owner encloses another loading branch.
 
 **Examples**
 
@@ -4487,7 +4487,7 @@ With loading available, a clause-family branch that owns an unresolved `load` fo
 - **Fixed facts.** Modules enter only through `load`, as `open` targets or values. An `open` can supply only names no level declares (RES-02). Inference binds only otherwise unbound names (PAR-03). Automatic forwarding passes on existing bindings of written names and never an opened name (Q-04).
   - **Names.** Count names found by the owner walk without consulting an `open`, including written parameters and clause binders, and the reserved `load`, which no source declares (Q-62).
   - **Lookups.** An undeclared name is fixed if no consulted level has a possible module `open`. The program's own `open` declarations outside the outermost loading branch are already resolved and do not count. Value loads and module opens confined to another block cannot supply it. Two written providers at one level settle ambiguity if no module `open` can intervene up to and including that level.
-  - **Declarations.** Declarations outside the branch are fixed. Within it, count written members, their visibility and written parameter lists. An inferred list is fixed if, from its declaration up to and including the branch, no level opens a module and no level inferring a list reads a load or a name whose declaration may read one.
+  - **Declarations.** Declarations outside the outermost pending branch are fixed, including completed inferred and forwarded parameters ([RES-05](#law-res-05)). Within it, count written members, their visibility and written parameter lists. An inferred list is fixed if, from its declaration up to and including the branch, no level opens a module and no level inferring a list reads a load or a name whose declaration may read one.
   - **Structure.** Follow fixed names and steps into receivers and `open` targets, including inline blocks. Written structure settles missing steps too. An undeclared `open` head resolves through no `open` ([MOD-03](#law-mod-03)). Its absence is fixed if no module can reach a list that could gain it as a parameter.
   - **Forwarding.** Even a path through references is fixed if every load is held directly by a property of the branch body and the unit reads none of those names. A module can enter that text only through its holder.
   - **Directive form.** Check position, argument count and whether the argument is a string literal (MOD-07). Invalid form gives `InvalidLoadDirective`. Host admission of the URL waits.
@@ -4526,7 +4526,7 @@ With loading available, a clause-family branch that owns an unresolved `load` fo
 **Qualifications**
 - **Exceptions.** A family-owned `open` list (host trees only) loads eagerly. So does a single literal-free binder, sequence-pattern or list-pattern clause that elaborates to an ordinary algorithm (PAT-01). A literal anywhere in a single clause's head makes a one-branch family with the usual deferral.
 - A synchronous evaluator refuses a tree carrying a deferred unit (RUN-01 exception 4). Without a downloader every directive is unavailable up front (MOD-11).
-- `ParameterPropertyCollision` waits when it depends on an inferred parameter that a module could supply.
+- For `ParameterPropertyCollision`, an inference inside the pending unit can depend on an outer module `open` even when the owner lies outside a nested clause. Apply the same boundary to the entire initial check. For example, if `Outer` infers `v` from its own row `v + 1`, a property `v = 5` in a loading clause inside `Outer` already conflicts before selection.
 
 **Examples**
 
@@ -4569,7 +4569,9 @@ F(0), F(1)
 - **Module parse.** A loaded module is parsed as its own document. A failed parse refuses the load at its import site. A structural budget refusal takes precedence (`ModuleNestingTooDeep`), then a reserved binding (`ReservedLoadBinding`). Other parse errors, including a repeated declaration, give `InvalidLoadedSource`. An error found after the module has parsed keeps its own kind.
 - An unavailable or refused directive stays as written. No stand-in value is ever substituted for the module.
 - An initial refusal prevents all evaluation effects, including host-operation calls and random draws.
-- A load cycle is `LoadCycle` in the phase that discovers it. A cycle through a deferred load can first be discovered at materialization (MOD-10).
+- **Load cycles.** Count eager imports and the static imports of required branches, including unused imports. Each nested branch waits for its own selection. Knowing a module's URL or having its source in the cache does not require a branch that mentions it.
+  - An eager cycle gives `ParseFailure` with `LoadCycle`. When a selection would close a cycle, refuse that selection with `EvalFailure` and `LoadCycle` before its body starts. Keep earlier effects. Report the closing load's canonical URL at the written directive or its import site.
+  - Successfully installed bodies and their imports belong to the parsed program across runs. A failed, cancelled or abandoned attempt installs no branch imports. A module it successfully loaded keeps its own eager imports. A fresh parse starts independently.
 - **Failure phases.** Refusal during initial processing, including eager loads and fixed verdicts on written branch text, gives `ParseFailure`. An unrequired deferred unit acquires no modules and the program can succeed without it. If a required unit fails to materialize, the engine returns `EvalFailure` with the underlying error, the first reported when there are several ([RES-10](#law-res-10)). The branch body never starts and earlier effects stand. A required source refusal ends the run even where a clause mismatch would allow another attempt (RUN-03).
 
 **Qualifications**
@@ -4589,7 +4591,12 @@ F(2)
 ```
 ⇒ `LoadElaborationUnavailable`
 
-On an asynchronous run whose host admits the URL and whose downloader cannot serve it, the only error is `LoadFetchFailed`. Either way the `ParameterPropertyCollision` in `F` is withheld and `trace` is never called. Two modules that load each other fail with `LoadCycle`, and a module with a syntax error fails with `InvalidLoadedSource`.
+On an asynchronous run whose host admits the URL and whose downloader cannot serve it, the only error is `LoadFetchFailed`. Either way the `ParameterPropertyCollision` in `F` is withheld and `trace` is never called. Two modules that eagerly load each other fail with `LoadCycle`, and a module with a syntax error fails with `InvalidLoadedSource`.
+
+Suppose the root opens `b.kat` and `c.kat` and calls `G(0)`. Module `c` eagerly opens `b` and exports `Z = 1`. In `b`, `G(0)` opens `a` and calls `H(5)`. In `a`, `H(0)` opens `c` and reads `Z`, while `H(n) = n`.
+
+- `H(5)` returns `5`. Only `c → b` and `b → a` are required. If the root opens only `b`, only `b` and `a` are fetched.
+- Change the call to `H(0)`. Selecting it fails with `LoadCycle` before reading `Z`. With `c` already loaded, the import of `c` closes `a → c → b → a`. If the root opened only `b`, fetching `c` encounters its eager import of `b` as the closing load. In both cases the report points to the root's import of `b`.
 
 `public X = 1` / `public X = 2` gives `DuplicateProperty` in the root document. Importing the same text gives `InvalidLoadedSource` at the directive. With two directives, one whose fetch fails and one whose module has a syntax error, the root reports both errors. In a selected loading branch the run reports only the first, `LoadFetchFailed` or `InvalidLoadedSource` according to the order of the directives.
 

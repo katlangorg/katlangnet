@@ -439,6 +439,8 @@ If ANY checklist item fails, fix the output before emitting it.
       Lib = load(Url)                                # invalid: URL must be a literal, not a variable
       load('https://katlang.org/lib.kat')            # invalid: load is not allowed as runtime output
 
+  Keep module imports acyclic. A selected clause requires all its own static imports, even unused ones. Nested clauses wait for their own selection. A clause that closes a cycle fails before its body runs. Avoid property names that collide with enclosing parameters, including inferred or forwarded ones. A loading clause can be rejected for that conflict before selection.
+
   RESERVED NAME: `load` is reserved for module imports. Never declare anything named `load`: not a property or alias (`load = 5`), an algorithm or clause (`load(x) = x + 1`), a public or nested member, a parameter (`Apply(load) = ...`, `Read([load]) = ...`, `Read(*load) = ...`, `Capture(meta load) = ...`), or a deconstruction target (`first, *load = ...`). Each is an error at the declared name, even when nothing uses the declaration, in the program and in every module it loads. Choose another name such as `Loader`, `loadValue`, or `reading`; names are case-sensitive, so `Load` is an ordinary name. Only the call form `load('url')` is the directive. A bare `load` is not a value: `X = load` or `F(load)` is rejected before the program runs. `receiver.load` is a member use, not a declaration, and the word inside a string or a comment is ordinary text.
 
 ## Naming

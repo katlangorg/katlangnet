@@ -17025,3 +17025,8 @@ The owner confirmed that a bare collecting-only read binds the empty list and pr
 ## Forwarding carriers under a bare collecting-only owner — 2026-12-19 (Option A)
 
 The owner extended [FWD-04](constitution.md#law-fwd-04) to the local-only carrier whose declaring activation comes from a read of `Coll(*xs)`. Its row and structural reads share the member's declaring binding in either order ([PROP-07](constitution.md#law-prop-07), [PROP-08](constitution.md#law-prop-08)). Naming the block preserves those observations. The [compatibility record](constitution-review-log.md#forwarding-carriers-under-a-bare-collecting-only-owner--2026-12-19) distinguishes member effects from fresh calls of the selected target ([PROP-06](constitution.md#law-prop-06)). No numbered question changed.
+
+## Deferred module decisions — 2026-12-19
+
+1. **RES-05 and MOD-10, Audit A F08 (A).** Clarifies option (c) of 2026-12-14. The outermost pending branch bounds the initial check. Parameters its enclosing owners have completed are fixed, including inferred and forwarded ones. An owner inside that boundary can still depend on a pending import. [Collision cases](../../dotnet/tests/KatLang.Tests/BranchLazyModuleLoadingTests.cs)
+2. **MOD-11, Audit A F09 (B).** Supersedes the 2026-11-15 inclusion of all written deferred loads in the cycle check. Count eager imports and the imports of required branches. Refuse the closing selection before execution. Successful publication keeps the edges with the body for the lifetime of the parse. [Cycle cases](../../dotnet/tests/KatLang.Tests/DeferredLoadCycleTests.cs)

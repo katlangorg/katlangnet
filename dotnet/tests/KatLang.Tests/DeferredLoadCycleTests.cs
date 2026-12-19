@@ -4,26 +4,10 @@ using System.Numerics;
 namespace KatLang.Tests;
 
 /// <summary>
-/// DEFERRED LOAD CYCLES (owner decision 2026-11-15; audit of 2026-11-14 §1.6, "self-reaching
-/// deferred regions"). Deferred materialization agrees with eager loading on load cycles: a
-/// selected branch whose loads would close a module load cycle — counting the loads written inside
-/// other modules' branches — is refused with the existing <see cref="DiagnosticCode.LoadCycle"/>
-/// at its FIRST selection, positioned at the import site, never cached, and never a clause
-/// non-match. Before, the region's materialized body spliced a module view that contained the
-/// region's own placeholder, the composed program graph was cyclic, and the evaluator's
-/// deferred-body admission misread each repetition as nesting until
-/// <c>AstDepthLimitExceeded</c> (<c>rep.kat</c>: OK at <c>repeat(72)</c>, refused at 73).
-///
-/// <para>The rule (<c>ModuleLoader.LoadDeferredRegionAsync</c>): a region records the modules in
-/// progress at deferral (<see cref="DeferredModuleRegion.ImportChain"/>); its materialization
-/// installs that chain as the loader's modules in progress (so a load of a chain module is the
-/// ordinary step-4 cycle) and checks every module it splices, hit or miss, for a path in the
-/// static import graph back to the chain (<c>ModuleLoader.RefusesCycleClosingSplice</c>). Eager
-/// elaboration is unchanged, so a cycle only through branches that are never selected stays
-/// accepted. Every program runs through <see cref="KatLangEngine.RunAsync"/> with an in-memory
-/// downloader that counts its calls; a test that observes the loader's own state parses the same
-/// source with <see cref="Parser.ParseAsync"/> and evaluates that tree. Every source is checked
-/// for a clean parse first.</para>
+/// MOD-11. A branch needs all its own static imports before execution. Check them against
+/// eager imports and the branches already published on this parse. In-memory hosts pin
+/// timing and import sites on the public engine. Evaluator runs over one parse also check
+/// publication, retries and cancellation under the loader gate.
 /// </summary>
 public class DeferredLoadCycleTests
 {
@@ -95,6 +79,7 @@ public class DeferredLoadCycleTests
             => _sources = sources;
 
         public Dictionary<string, int> Fetches { get; } = new(StringComparer.Ordinal);
+        public List<string> Requests { get; } = [];
 
         public int this[string name] => Fetches.GetValueOrDefault(Url(name));
 
@@ -107,7 +92,10 @@ public class DeferredLoadCycleTests
         public async ValueTask<string> Download(string url, CancellationToken cancellationToken)
         {
             lock (Fetches)
+            {
+                Requests.Add(url);
                 Fetches[url] = Fetches.GetValueOrDefault(url) + 1;
+            }
             var name = url[$"https://{Host}/".Length..^".kat".Length];
             if (name == "fail")
                 throw new InvalidOperationException("transport down");
@@ -308,7 +296,7 @@ public class DeferredLoadCycleTests
                 data.Add(["ma"], "ma", "ma", repetitions);
                 // ma, then mb: mb is a cache hit whose recorded target ma is on the chain.
                 data.Add(["ma", "mb"], "ma", "mb", repetitions);
-                // mb, then ma: ma is fetched inside mb, so H(0)'s chain is [mb, ma] and mb is on it.
+                // mb, then ma: mb is the root import site and its eager edge reaches ma.
                 data.Add(["mb", "ma"], "mb", "mb", repetitions);
             }
 
@@ -333,20 +321,19 @@ public class DeferredLoadCycleTests
 
     // ── 3. The two-region cycle, in every order ────────────────────────────
 
-    public static TheoryData<string[], string, string, string, int> TwoRegionCycles
+    public static TheoryData<string[], string, int> TwoRegionCycles
     {
         get
         {
-            var data = new TheoryData<string[], string, string, string, int>();
+            var data = new TheoryData<string[], string, int>();
             foreach (var repetitions in new[] { 1, 37 })
             {
-                data.Add(["ma2"], "H(0)", "ma2", "mb2", repetitions);
-                data.Add(["ma2", "mb2"], "H(0)", "ma2", "mb2", repetitions);
-                data.Add(["ma2", "mb2"], "G(0)", "mb2", "ma2", repetitions);
-                data.Add(["mb2", "ma2"], "H(0)", "ma2", "mb2", repetitions);
-                data.Add(["mb2", "ma2"], "G(0)", "mb2", "ma2", repetitions);
-                // ma2 is a cache MISS here: only the check of a fetched module refuses it.
-                data.Add(["mb2"], "G(0)", "mb2", "ma2", repetitions);
+                data.Add(["ma2"], "H(0)", repetitions);
+                data.Add(["ma2", "mb2"], "H(0)", repetitions);
+                data.Add(["ma2", "mb2"], "G(0)", repetitions);
+                data.Add(["mb2", "ma2"], "H(0)", repetitions);
+                data.Add(["mb2", "ma2"], "G(0)", repetitions);
+                data.Add(["mb2"], "G(0)", repetitions);
             }
 
             return data;
@@ -355,51 +342,192 @@ public class DeferredLoadCycleTests
 
     [Theory]
     [MemberData(nameof(TwoRegionCycles))]
-    public async Task TwoRegionCycle_IsRefused_AtTheFirstSelectionOfEitherBranch_WhateverTheLoadOrder(
-        string[] opens, string call, string importSite, string closing, int repetitions)
+    public async Task TwoRegionCycle_OnlyHSelectingGClosesTheCycle(string[] opens, string call, int repetitions)
     {
         var root = Root(opens, call, repetitions);
         await AssertCleanSources(root);
         var modules = Modules();
 
-        AssertLoadCycle(await KatLangEngine.RunAsync(root, modules.Options), root, importSite, closing);
-        Assert.Equal(1, modules["ma2"]);
-        Assert.Equal(1, modules["mb2"]);
+        var result = await KatLangEngine.RunAsync(root, modules.Options);
+        if (call == "G(0)")
+            AssertValue(result, 5 * repetitions); // H(5) needs no import.
+        else
+            AssertLoadCycle(result, root, opens.Contains("mb2") ? "mb2" : "ma2", closing: "ma2");
+        Assert.Equal(opens[0] == "ma2" ? new[] { Url("ma2"), Url("mb2") } : [Url("mb2"), Url("ma2")], modules.Requests);
     }
 
     [Fact]
-    public async Task RefusedCacheMiss_StaysCached_AndItsReselectionIsRefusedAsAHit_WithoutAnotherDownload()
+    public async Task PublishedMiss_ReverseHitIsRefusedBeforeCharging_EvenOnRetry()
     {
         var modules = Modules();
-        var source = Root(["mb2"], "G(0)", 1);
-        var acceptedLength = source.Length + Library["mb2"].Length + Library["ma2"].Length;
+        var source = Root(["ma2"], "H(0)", 1);
+        var acceptedLength = source.Length + Library["ma2"].Length + Library["mb2"].Length;
         var parsed = await SourceProvenance.ParseValidAsync(source, new RunOptions
         {
             AllowedHosts = [Host],
             DownloadCode = modules.Download,
             SourceProcessingLimits = new() { MaxAggregateSourceLength = acceptedLength },
         });
-        var region = Assert.Single(Regions(parsed.Root));
-        Assert.Equal<string>([Url("mb2")], region.ImportChain);
-        Assert.Equal(0, region.Loader.LoadCycleReachVisits);
+        var first = Assert.Single(Regions(parsed.Root));
+        var loader = first.Loader;
+        Assert.Equal(0, loader.LoadCycleReachVisits);
 
-        AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root)), closing: "ma2");
-        // ma2 is valid, so it stays cached: only the splice that closes the cycle was refused,
-        // and its download stays charged.
-        Assert.Equal(2, region.Loader.CachedModuleCount);
-        Assert.Equal(1, modules["ma2"]);
-        Assert.Equal(2, region.Loader.SourceBudget.ModuleCount);
+        // H's miss publishes mb2. Its call of G now requires ma2, whose cached splice
+        // cannot fit the exact aggregate. The cycle must take precedence every time.
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root)), closing: "ma2");
+            Assert.True(first.TryGetMaterialized(out var body));
+            var second = RegionNamed(body, "ma2");
+            Assert.False(second.IsMaterialized);
+            Assert.Equal(attempt, second.MaterializationAttempts);
+            Assert.Equal(1, first.MaterializationAttempts);
+            Assert.Equal(2, loader.CachedModuleCount);
+            Assert.Equal([Url("ma2"), Url("mb2")], modules.Requests);
+            Assert.Equal(2, loader.SourceBudget.ModuleCount);
+            Assert.Equal(acceptedLength, loader.SourceBudget.AggregateSource);
+            AssertLoaderAtRest(loader);
+        }
+    }
 
-        // The two downloaded texts exactly fill the aggregate. On reselection, the cycle check
-        // must still report LoadCycle before an attempt to reserve ma2's cached closure.
-        Assert.Equal(acceptedLength, region.Loader.SourceBudget.AggregateSource);
-        AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root)), closing: "ma2");
-        Assert.Equal(2, region.MaterializationAttempts);
-        Assert.Equal(1, modules["ma2"]);
-        Assert.Equal(2, modules.Total);
-        Assert.Equal(2, region.Loader.SourceBudget.ModuleCount);
-        Assert.Equal(acceptedLength, region.Loader.SourceBudget.AggregateSource);
-        AssertLoaderAtRest(region.Loader);
+    [Theory]
+    [InlineData(true, 5)]
+    [InlineData(false, 5)]
+    [InlineData(true, 0)]
+    [InlineData(false, 0)]
+    public async Task ThreeModuleCycle_OnlyTheClosingSelectionFails(bool eagerC, int argument)
+    {
+        const string A = "https://katlang.org/lib/a.kat";
+        const string B = "https://katlang.org/lib/b.kat";
+        const string C = "https://katlang.org/lib/c.kat";
+        var root = $"open '{B}'" + (eagerC ? $", '{C}'" : "") + "\nG(0)";
+        foreach (var trace in new[] { false, true })
+        {
+            var sources = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [B] = $"public G(0) = {{\n  open '{A}'\n  {(trace ? "Before() + " : "")}H({argument})\n}}\npublic G(n) = n",
+                [A] = $"public H(0) = {{\n  open '{C}'\n  {(trace ? "During() + " : "")}Z\n}}\npublic H(n) = n",
+                [C] = $"open '{B}'\npublic Z = 1",
+            };
+            var events = new List<string>();
+            Result Mark(string name)
+            {
+                events.Add(name);
+                return new Result.Atom(0);
+            }
+            var options = new RunOptions
+            {
+                AllowedHosts = ["katlang.org"],
+                DownloadCode = (url, _) =>
+                {
+                    events.Add(url);
+                    return ValueTask.FromResult(sources[url]);
+                },
+                HostOperations = HostOperations.Create(
+                    HostOperation.Create("Before", (_, _) => Mark("G")),
+                    HostOperation.Create("During", (_, _) => Mark("H"))),
+            };
+            await SourceProvenance.ParseValidAsync(root, new RunOptions
+            {
+                AllowedHosts = ["katlang.org"],
+                DownloadCode = (url, _) => ValueTask.FromResult(sources[url]),
+                HostOperations = options.HostOperations,
+            });
+            var result = await KatLangEngine.RunAsync(root, options);
+            if (argument == 5)
+                AssertValue(result, 5);
+            else
+            {
+                var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
+                Assert.Equal(KatLangErrorCode.LoadCycle, error.Code);
+                Assert.Contains($"load cycle detected: {(eagerC ? C : B)}", error.Message, StringComparison.Ordinal);
+                Assert.Equal(new SourcePosition(1, 6), Assert.NotNull(error.Span).Start);
+                Assert.False(error.IsResourceLimit);
+            }
+            var expected = new List<string> { B };
+            if (eagerC) expected.Add(C);
+            expected.Add(A);
+            if (trace) expected.Add("G");
+            if (!eagerC && argument == 0) expected.Add(C);
+            Assert.Equal(expected, events);
+        }
+    }
+
+    [Fact]
+    public async Task EagerCycle_BlocksEntry()
+    {
+        var sources = new Dictionary<string, string>
+        {
+            ["a"] = Open("b") + "\npublic X = 1",
+            ["b"] = Open("a") + "\npublic Y = 2",
+        };
+        var calls = 0;
+        var modules = Modules(sources, HostOperations.Create(HostOperation.Create("Touch", (_, _) => new Result.Atom(++calls))));
+        var root = Open("a") + "\nTouch()";
+        var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(root, modules.Options));
+        var error = Assert.Single(refused.Errors);
+        Assert.Equal(KatLangErrorCode.LoadCycle, error.Code);
+        Assert.Contains($"load cycle detected: {Url("a")}", error.Message, StringComparison.Ordinal);
+        Assert.Equal(ImportSite(root, "a"), Assert.NotNull(error.Span).Start);
+        Assert.Equal([Url("a"), Url("b")], modules.Requests);
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task CachedUnusedImports_TheFirstSelectionWinsAcrossRunsOnOneParse(int first)
+    {
+        var sources = new Dictionary<string, string>
+        {
+            ["a"] = "public " + Branch("A(0)", "b", "1") + "public A(n) = n",
+            ["b"] = "public " + Branch("B(0)", "a", "2") + "public B(n) = n",
+        };
+        var pick = first;
+        var operations = HostOperations.Create(HostOperation.Create("Pick", (_, _) => new Result.Atom(pick)));
+        var root = Open("a", "b") + "\nif(Pick() == 1, A(0), B(0))";
+        var modules = Modules(sources, operations);
+        var parsed = await SourceProvenance.ParseValidAsync(root, modules.Options);
+        var program = new Expr.AlgorithmExpr(parsed.Root);
+        var closing = first == 1 ? "a" : "b";
+        var reverse = RegionNamed(parsed.Root, closing);
+
+        await AssertFlat(program, operations, first);
+        Assert.False(reverse.IsMaterialized);
+        pick = 3 - first;
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(program, operations, null, null, CancellationToken.None), closing);
+            Assert.False(reverse.IsMaterialized);
+            Assert.Equal(attempt, reverse.MaterializationAttempts);
+            AssertLoaderAtRest(reverse.Loader);
+        }
+        pick = first;
+        await AssertFlat(program, operations, first);
+        Assert.Equal([Url("a"), Url("b")], modules.Requests);
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(0)]
+    public async Task NestedImport_WaitsForItsOwnSelection(int argument)
+    {
+        var sources = new Dictionary<string, string>
+        {
+            ["a"] = $"public A(0) = {{\n  {Open("leaf")}\n" + Branch("Inner(0)", "b", "7")
+                + $"Inner(n) = n\nInner({argument})\n}}\npublic A(n) = n",
+            ["b"] = Open("a") + "\npublic Y = 2",
+            ["leaf"] = "public Z = 1",
+        };
+        var root = Open("a", "b") + "\nA(0)";
+        await AssertCleanSources(root, sources);
+        var modules = Modules(sources);
+        var result = await KatLangEngine.RunAsync(root, modules.Options);
+        if (argument == 0)
+            AssertLoadCycle(result, root, "a", "b");
+        else
+            AssertValue(result, 5);
+        Assert.Equal([Url("a"), Url("b"), Url("leaf")], modules.Requests);
     }
 
     // ── 4. A cycle only through an unselected branch stays accepted ─────────
@@ -644,42 +772,104 @@ public class DeferredLoadCycleTests
     }
 
     [Fact]
-    public async Task CycleVerdicts_FollowTheKnownModules_ACachedModuleCanAddAPathAnEarlierSpliceDidNotHave()
+    public async Task FetchingAnotherModule_DoesNotActivateItsPendingImports()
     {
-        // X's branch splices u, then fetches w, then splices u again at a second site. u's only
-        // target, w (in u's own branch), is unknown at the first splice, so u does not reach X
-        // then. w's branch loads X, so w's splice closes a cycle; once w is cached, u reaches X
-        // through it, and the second splice of u is refused as well.
+        // X splices u, fetches w and splices u again. Neither u's branch loading w
+        // nor w's branch loading X is required, even once all three URLs are cached.
         var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["x"] = "public R(0) = {\n  " + Open("u", "w") + $"\n  U2 = load('{Url("u")}')\n  1\n}}\npublic R(n) = n\n",
             ["u"] = "public " + Branch("UB(0)", "w", "1") + "public UB(n) = n\npublic UV = 1\n",
             ["w"] = "public " + Branch("WB(0)", "x", "1") + "public WB(n) = n\npublic WV = 2\n",
         };
-        foreach (var module in sources.Values)
-            SourceProvenance.ParseSyntaxValidRoot(module);
         var root = $"{Open("x", "u")}\nR(0)";
+        await AssertCleanSources(root, sources);
         var modules = Modules(sources);
+        AssertValue(await KatLangEngine.RunAsync(root, modules.Options), 1);
+        Assert.Equal([Url("x"), Url("u"), Url("w")], modules.Requests);
+    }
+
+    [Fact]
+    public async Task PublishedEdgesChangeReachability_EvenWithNoNewUrls()
+    {
+        var sources = new Dictionary<string, string>
+        {
+            ["x"] = "public " + Branch("X(0)", "u", "1") + "public X(n) = n",
+            ["u"] = "public " + Branch("U(0)", "w", "2") + "public U(n) = n",
+            ["w"] = "public " + Branch("W(0)", "x", "3") + "public W(n) = n",
+        };
+        var root = Open("x", "u", "w") + "\nX(0) + U(0) + W(0)";
+        await AssertCleanSources(root, sources);
+        var modules = Modules(sources);
+        var result = await KatLangEngine.RunAsync(root, modules.Options);
+        AssertLoadCycle(result, root, "w", "x");
+        var tree = Assert.IsType<RunResult.EvalFailure>(result).Root;
+        Assert.True(RegionNamed(tree, "u").IsMaterialized);
+        Assert.True(RegionNamed(tree, "w").IsMaterialized);
+        Assert.False(RegionNamed(tree, "x").IsMaterialized);
+        Assert.Equal([Url("x"), Url("u"), Url("w")], modules.Requests);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnpublishedImport_DropsTheCallerEdge_ButKeepsTheModulesEagerEdges(bool cancel)
+    {
+        // A fetches B, which eagerly imports D. A fails after that splice. On an independent
+        // path to B, B may now import A despite the original recorded depth path [A,B].
+        // But D still cannot import B, because the cached B really does contain D.
+        var sources = new Dictionary<string, string>
+        {
+            ["a"] = "public A(0) = {\n" + (cancel ? Open("b", "slow") : Open("b"))
+                + "\nMissing\n}\npublic A(n) = n",
+            ["b"] = Open("d") + "\npublic " + Branch("B(0)", "a", "2") + "public B(n) = n",
+            ["d"] = "public " + Branch("D(0)", "b", "3") + "public D(n) = n",
+        };
+        var root = Open("a") + "\n" + Branch("PickBranch(1)", "b", "B(0)")
+            + Branch("PickBranch(2)", "d", "D(0)") + "PickBranch(n) = A(0)\nPickBranch(Pick())";
+        var pick = 0;
+        var operations = HostOperations.Create(HostOperation.Create("Pick", (_, _) => new Result.Atom(pick)));
+        var modules = Modules(sources, operations);
         var parsed = await SourceProvenance.ParseValidAsync(root, modules.Options);
-        var region = RegionNamed(parsed.Root, "u");
-        Assert.Equal<string>([Url("x")], region.ImportChain);
+        var program = new Expr.AlgorithmExpr(parsed.Root);
+        var first = Assert.Single(Regions(parsed.Root), region => region.ImportChain.SequenceEqual([Url("a")]));
+        var loader = first.Loader;
+        if (cancel)
+        {
+            using var cancellation = new CancellationTokenSource();
+            var pending = Evaluator.RunFlatAsync(program, operations, null, null, cancellation.Token);
+            await modules.SlowEntered.Task.WaitAsync(WaitLimit);
+            cancellation.Cancel();
+            var error = await Assert.ThrowsAsync<OperationCanceledException>(async () => await pending.WaitAsync(WaitLimit));
+            Assert.Equal(cancellation.Token, error.CancellationToken);
+            await loader.MaterializationGate.WaitAsync().WaitAsync(WaitLimit);
+            loader.MaterializationGate.Release();
+        }
+        else
+        {
+            var result = await Evaluator.RunFlatAsync(program, operations, null, null, CancellationToken.None);
+            Assert.True(result.IsError);
+            Assert.Equal(KatLangErrorCode.UndeclaredIdentifier, KatLangError.FromEvalError(result.Error).Code);
+        }
+        Assert.False(first.IsMaterialized);
+        Assert.Equal(3, loader.CachedModuleCount);
+        AssertLoaderAtRest(loader);
 
-        var result = await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root));
-
-        Assert.True(result.IsError);
-        var error = result.Error;
-        while (error is EvalError.WithContext context)
-            error = context.Inner;
-        var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(error);
-        Assert.Equal(
-            [$"load cycle detected: {Url("w")}", $"load cycle detected: {Url("u")}"],
-            failure.Diagnostics.Select(diagnostic => diagnostic.Message));
-        Assert.All(failure.Diagnostics, diagnostic => Assert.Equal(DiagnosticCode.LoadCycle, diagnostic.Code));
-        Assert.Equal(1, modules["w"]);
-        AssertLoaderAtRest(region.Loader);
-
-        var publicModules = Modules(sources);
-        AssertLoadCycle(await KatLangEngine.RunAsync(root, publicModules.Options), root, importSite: "x", closing: "w");
+        pick = 1;
+        await AssertFlat(program, operations, 2);
+        AssertLoaderAtRest(loader);
+        pick = 2;
+        AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(program, operations, null, null, CancellationToken.None), "b");
+        if (!cancel)
+        {
+            pick = 0; // A's retry now encounters B's installed reverse edge.
+            AssertMaterializationLoadCycle(await Evaluator.RunFlatAsync(program, operations, null, null, CancellationToken.None), "b");
+            Assert.Equal(2, first.MaterializationAttempts);
+        }
+        var expected = new List<string> { Url("a"), Url("b"), Url("d") };
+        if (cancel) expected.Add(Url("slow"));
+        Assert.Equal(expected, modules.Requests);
+        AssertLoaderAtRest(loader);
     }
 
     // ── 7. The reachability walk is linear in the known modules ─────────────
@@ -691,14 +881,10 @@ public class DeferredLoadCycleTests
     [InlineData(250, 20)]
     public async Task CacheHitReachabilityWalk_VisitsEachKnownModuleOnce(int length, int sites)
     {
-        // `all` opens m1..mN eagerly, and each m_i's branch loads m_{i+1}: N cached modules
-        // chained through deferred edges. m0's branch opens `entry` (a miss), which loads m1 (a
-        // hit) at `sites` load sites. The first m1 check walks the whole chain once, and the later
-        // sites reuse its verdict; entry's own check, after entry is cached, walks entry plus the
-        // chain. Nothing reaches m0, so every splice is accepted: 2N + 1 visits whatever the
-        // number of sites (a walk per site would be about (sites + 1) * N). 1,000 modules cannot
-        // be cached in one run: every download takes one of at most
-        // SourceProcessingLimits.MaxSupportedModuleCount (256) slots, so N + 3 modules stay within it.
+        // m1 eagerly imports m2..mN. All N modules are already cached when entry
+        // loads m1 at each of its sites. The first check visits the N actual dependencies,
+        // the others reuse it. Caching entry adds one visit and cannot change m1's paths.
+        // N + 3 modules stay within the supported 256 downloads.
         Assert.True(length + 3 <= SourceProcessingLimits.MaxSupportedModuleCount);
         var sources = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -708,10 +894,9 @@ public class DeferredLoadCycleTests
                 + string.Concat(Enumerable.Range(1, sites - 1).Select(index => $"A{index} = load('{Url("m1")}')\n"))
                 + "public E = 1\n",
         };
-        for (var index = 1; index <= length; index++)
-            sources[$"m{index}"] = index < length
-                ? "public " + Branch($"P{index}(0)", $"m{index + 1}", "1") + $"public P{index}(n) = n\n"
-                : $"public P{index} = 1\n";
+        sources["m1"] = Open([.. Enumerable.Range(2, length - 1).Select(index => $"m{index}")]) + "\npublic P1 = 1\n";
+        for (var index = 2; index <= length; index++)
+            sources[$"m{index}"] = $"public P{index} = 1\n";
         var root = $"{Open("all", "m0")}\nF(0)";
         foreach (var module in sources.Values)
             SourceProvenance.ParseSyntaxValidRoot(module);
@@ -733,7 +918,7 @@ public class DeferredLoadCycleTests
         clock.Stop();
 
         Assert.Equal([(Decimal128)1], result.Value);
-        Assert.Equal(2L * length + 1, loader.LoadCycleReachVisits);
+        Assert.Equal(length + 1L, loader.LoadCycleReachVisits);
         Assert.True(clock.Elapsed < WaitLimit, $"materialization took {clock.Elapsed}");
         AssertLoaderAtRest(loader);
     }
