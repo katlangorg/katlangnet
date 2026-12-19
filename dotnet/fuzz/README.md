@@ -3261,9 +3261,10 @@ argument LIST (`semantic-worker DESCRIPTOR RESULT`), redirected output capped at
 stream, and an external wall-clock deadline (default 60 s) on top of the engine's own limits. A
 command, single-case or batch, may name a readiness file the worker writes just before its workload;
 the deadline then counts from readiness and a separate startup bound (default 5 min) limits the time
-before it, so a slow start under load cannot consume the workload deadline. The fuzz consumer's
-own workers name none; every worker of the test suite names one. `SemanticProbeWorker` launches them
-all: each is a fresh `SubprocessProbe` process that runs one named method of the test assembly, without
+before it, so a slow start under load cannot consume the workload deadline. The fuzz consumer's own
+workers keep their deadlines from launch. Only its exhaustive campaign batches signal readiness
+with `--ready FILE`, for timing alone (`DeadlineFromReady` is false). Every worker of the test suite names a readiness file.
+`SemanticProbeWorker` launches them all: each is a fresh `SubprocessProbe` process that runs one named method of the test assembly, without
 a test runner or test discovery. On either expiry it kills the whole process tree and awaits its exit.
 The supervisor also accepts an external cancellation token and
 terminates a running worker on cancellation, reporting `SupervisorCancellation` separately from
@@ -3442,7 +3443,8 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   manifest in recipe mode, writing each member's result atomically before the next starts; each
   result is judged exactly as a single worker's (`SemanticSupervisor.JudgeResult`), and
   `--deadline-seconds` is a progress deadline that restarts with every result (for a batch command
-  that names a readiness file, it starts at readiness, under the startup bound of § Supervision). Every failing member,
+  whose deadline counts from its readiness file, it starts at readiness, under the startup bound of
+  § Supervision). Every failing member,
   and a member without a result — in flight when the child crashed or timed out, or one it could not
   replay — also runs alone under the single-case supervisor; the members after one without a result
   go to the next batch. The original batch failure remains a failure whatever that standalone rerun
@@ -3483,8 +3485,9 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   passes or produces a different signature is reported as not reproduced; no reduction is written
   for a different failure. A batch-only failure is reduced as a SEQUENCE first (§ Batch-only failures).
 * **Determinism.** No randomness or unordered iteration takes part. For a fixed recipe, range and
-  bounds, a campaign that completes or stops at its case budget writes byte-identical summaries and
-  the same files; only a time-budget stop depends on the machine.
+  bounds, a campaign that completes or stops at its case budget writes the same files. Seeded summaries
+  are byte-identical. An exhaustive summary is byte-identical up to `timings`, its last field and its
+  only clock readings. A time-budget stop depends on the machine.
 * **Output.** `--out` must be a new or empty directory. In a checkout, Git's index is checked too:
   tracked paths are refused even when absent from disk (Git must be available for that check).
   Refused or unwritable output returns exit 2. The default is
@@ -3493,7 +3496,7 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   (`seed-nested-<FIRST>-…`), and an exhaustive campaign's is `<recipe>-exhaustive-<UTC stamp>`. Layout:
 
   ```text
-  campaign.json                         kl-sem2c-campaign v1 summary (no clock, no absolute path)
+  campaign.json                         kl-sem2c-campaign v1 summary (no absolute path; a clock only in `timings`)
   failures/<id>.json                    the failing kl-sem2b-case v1 descriptor with its result
   failures/<id>.signature.json          its recipe, signature, first finding and classification
   failures/<id>.batch/manifest.txt      a batch-only failure's COMPLETE batch reproducer: every member
@@ -3509,7 +3512,8 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   work/batch-<n>/<id>.json(...)         all descriptors/results of a failing exhaustive batch
   work/batch-<n>/rerun/                 its standalone rerun evidence (passing reruns are removed)
   work/batch-<n>.txt(.supervision.txt)  an exhaustive batch's manifest and child record, kept when a
-                                        member failed or the child did not exit cleanly
+                                        member failed or the child did not exit cleanly (with the
+                                        worker's empty readiness file, .ready)
   ```
 
   `campaign.json` names the plan (`recipe`, `mode`, `firstSeed`, `lastSeed`, `casesPerSeed`) and
@@ -3533,6 +3537,30 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   same counts (`distinct-sources=… distinct-source-profiles=…`, `batch-only=N` and `unclassified=N` when any, and
   `complete=yes|no` for an exhaustive run). The failing `kl-sem2b-case` descriptor is unchanged;
   its `caseId` already carries the recipe segment.
+* **Phase times.** An exhaustive campaign reports where its time went, so that a `time-budget` stop can be
+  explained. `timings` is an additive v1 field, the last one of an exhaustive summary (a seeded summary has
+  none). Its values are seconds on the campaign clock, exact to 100 ns, so the parts add up to their totals:
+
+  | Field of `timings` | Time |
+  | --- | --- |
+  | `checksSeconds` | the output-directory checks (in a checkout, one `git` process). They run before the campaign clock starts, so they are not part of `elapsedSeconds` and spend none of `--max-seconds` |
+  | `elapsedSeconds` | the whole campaign, `elapsed=` of the console line: `enumerationSeconds` + `otherSeconds` + the `elapsedSeconds` of every batch |
+  | `enumerationSeconds` | enumerating every program of the recipe, before the first budget check |
+  | `otherSeconds` | setup and the steps between phases (and every case of an in-process campaign, which has no batches) |
+  | `batches[]` | one entry per batch: its number `batch`, how many `members` it was given and how many it `recorded` (the rest go to the next batch), and the times below |
+
+  | Field of a batch | Time |
+  | --- | --- |
+  | `elapsedSeconds` | the whole batch: `prepareSeconds` + `workerSeconds` + every rerun + `recordingSeconds` |
+  | `prepareSeconds` | building the members and writing their descriptors and the manifest |
+  | `workerSeconds` | the batch child, from its launch to its judged results |
+  | `workerReadySeconds` | the part of `workerSeconds` before the supervisor saw the readiness file. The supervisor checks on its usual polls (50 ms while waiting for readiness, 100 ms while monitoring progress) and at exit. The value is `null` when it never saw the file |
+  | `reruns[]` | each standalone rerun: `caseId` and `elapsedSeconds` |
+  | `recordingSeconds` | recording the results, reducing the failures and removing passing evidence |
+
+  The log prints the checks, enumeration, each completed batch (including its reruns) and the campaign
+  total on lines that start with `  time:`. Each time rounds independently to two decimal places.
+  `SemanticCampaignResult.Timings` holds the full values in process. No budget or deadline reads them.
 * **Seams.** `SemanticCampaignOptions.InProcessRunner`, `WorkerCommand`, `BatchWorkerCommand` and
   `Clock` are internal test seams; the command never sets them. `SemanticCampaignTests` covers
   determinism and both budgets on a two-seed range, a planted failure found, persisted and reduced
@@ -3545,7 +3573,9 @@ semantic-campaign --exhaustive --recipe seed-nested|seed-nested-wide|seed-nested
   the outer-list pattern (`[(`) found twice in seed `5EED2B000001` (a wrong value and a wrong
   outcome), persisted with its recipe and reduced to a single-context nested case (97 → 82 and
   95 → 66 characters).
-  `SemanticExhaustiveCampaignTests` covers `--exhaustive` and `seed-nested-wide` (§ Exhaustive mode),
+  `SemanticExhaustiveCampaignTests` covers `--exhaustive` and `seed-nested-wide` (§ Exhaustive mode)
+  and, with a controlled clock, the phase times of a campaign with two batches and two reruns
+  and of a campaign that spends its budget on enumeration,
   `SemanticNestedWiderTests` the wider recipe, and `SemanticBatchOnlyCampaignTests` batch-only
   failures end to end with the planted-fault seam (§ Batch-only failures).
 
@@ -3636,7 +3666,9 @@ left reports `time-budget` and is incomplete. Any failure or incomplete recipe f
 The script records each finished recipe in `artifacts/validation/semantic-sweeps-*/semantic-sweeps.log`.
 After the last recipe it writes the exit code, completeness, planned and failed counts, batch-only,
 batch-dependent and unclassified counts, and elapsed seconds to the job summary. An unclassified
-failure is a batch failure recorded after the standalone reruns were spent. On failure or cancellation,
+failure is a batch failure recorded after the standalone reruns were spent. The end of each recipe's
+log that it prints leaves out the per-batch time lines (§ Campaigns, Phase times); the saved log has
+them. On failure or cancellation,
 the upload step attempts to preserve the output directory as `semantic-sweep-reproducers`. If the
 hard job timeout interrupts the script or the upload, the summary or artifact can be missing.
 

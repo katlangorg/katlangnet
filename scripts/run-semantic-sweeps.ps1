@@ -50,7 +50,8 @@ function Write-LogTail {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     if (Test-Path -LiteralPath $Path) {
-        Get-Content -LiteralPath $Path -Tail 40 | Out-Host
+        # A sweep logs one time line per batch; left in, they would push its failures out of the tail.
+        Get-Content -LiteralPath $Path | Where-Object { $_ -notmatch '^  time: batch ' } | Select-Object -Last 40 | Out-Host
     }
 }
 

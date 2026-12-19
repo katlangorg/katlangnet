@@ -104,11 +104,14 @@ internal sealed record SemanticCampaignOptions
 
     /// <summary>
     /// Test seam over the batch child launch of an exhaustive campaign (the manifest path); default
-    /// <see cref="SemanticSupervisor.SelfBatchWorker"/>. The batch supervisor itself is unchanged.
+    /// <see cref="SemanticSupervisor.SelfCampaignBatchWorker"/>. Reduction uses <see cref="SemanticSupervisor.SelfBatchWorker"/>.
     /// </summary>
     public Func<string, SemanticBatchWorkerCommand>? BatchWorkerCommand { get; init; }
 
-    /// <summary>Test seam: the campaign clock (elapsed time since start); default a stopwatch.</summary>
+    /// <summary>
+    /// Test seam for the elapsed clock. An exhaustive campaign samples it around the output-directory
+    /// checks and uses the second reading as the origin of the campaign clock, matching the stopwatch.
+    /// </summary>
     public Func<TimeSpan>? Clock { get; init; }
 
     /// <summary>Test observer for single children, before cleanup. The attempt is null for search, 0 for recheck, then one-based.</summary>
@@ -194,6 +197,49 @@ internal sealed record SemanticCampaignFailure(
     public string? ReductionContext { get; init; }
 }
 
+/// <summary>One standalone rerun of a failing batch member, and how long it took.</summary>
+internal sealed record SemanticRerunTiming(string CaseId, TimeSpan Elapsed);
+
+/// <summary>
+/// Where the time of one supervised batch went: <see cref="Prepare"/> builds its members and writes their
+/// descriptors and the manifest; <see cref="Worker"/> is the whole child, from its launch to its judged
+/// results, and <see cref="WorkerReady"/> the part of it before the supervisor saw the worker's readiness
+/// file (<c>null</c>: it never saw one); then every standalone rerun; <see cref="Recording"/> is the rest.
+/// <see cref="Recorded"/> of the <see cref="Members"/> were recorded; the others went to the next batch.
+/// </summary>
+internal sealed record SemanticBatchTiming(
+    int Number, int Members, int Recorded, TimeSpan Prepare, TimeSpan? WorkerReady, TimeSpan Worker,
+    ImmutableArray<SemanticRerunTiming> Reruns, TimeSpan Elapsed)
+{
+    /// <summary>The rest of the batch: recording its results, reducing its failures and removing passing evidence.</summary>
+    public TimeSpan Recording => Reruns.Aggregate(Elapsed - Prepare - Worker, static (rest, rerun) => rest - rerun.Elapsed);
+
+    public string Describe() => string.Create(CultureInfo.InvariantCulture,
+        $"  time: batch {Number}, {Recorded} of {Members} members recorded: {Seconds(Elapsed)} = prepare {Seconds(Prepare)} + worker {Seconds(Worker)} ({(WorkerReady is { } ready ? "ready after " + Seconds(ready) : "never seen ready")}){string.Concat(Reruns.Select(static r => $" + rerun {r.CaseId} {Seconds(r.Elapsed)}"))} + recording {Seconds(Recording)}");
+
+    internal static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + "s";
+}
+
+/// <summary>
+/// Where the time of an exhaustive campaign went, read from the campaign clock. The output-directory
+/// <see cref="Checks"/> run before that clock starts, so they are no part of <see cref="Elapsed"/> (or of
+/// the time budget); <see cref="Enumeration"/>, the <see cref="Batches"/> and <see cref="Other"/> add up to it.
+/// </summary>
+internal sealed record SemanticCampaignTimings(
+    TimeSpan Checks, TimeSpan Enumeration, ImmutableArray<SemanticBatchTiming> Batches, TimeSpan Elapsed)
+{
+    /// <summary>
+    /// The rest of the campaign: its setup and the steps between phases. An in-process campaign
+    /// (<see cref="SemanticCampaignOptions.InProcessRunner"/>) has no batches, so its cases are here too.
+    /// </summary>
+    public TimeSpan Other => Elapsed - Enumeration - InBatches;
+
+    private TimeSpan InBatches => Batches.Aggregate(TimeSpan.Zero, static (sum, batch) => sum + batch.Elapsed);
+
+    public string Describe() => string.Create(CultureInfo.InvariantCulture,
+        $"  time: campaign {SemanticBatchTiming.Seconds(Elapsed)} = enumeration {SemanticBatchTiming.Seconds(Enumeration)} + {Batches.Length} batch(es) {SemanticBatchTiming.Seconds(InBatches)} + other {SemanticBatchTiming.Seconds(Other)}; checks before it {SemanticBatchTiming.Seconds(Checks)}");
+}
+
 /// <summary>The outcome of one campaign: what was planned, what was covered, and every failure.</summary>
 internal sealed record SemanticCampaignResult(
     SemanticCampaignOptions Options,
@@ -215,6 +261,9 @@ internal sealed record SemanticCampaignResult(
 
     /// <summary>An exhaustive campaign's choice sequences (its <see cref="Planned"/> counts the distinct programs); otherwise <c>null</c>.</summary>
     public int? Sequences { get; init; }
+
+    /// <summary>Where an exhaustive campaign's time went; <c>null</c> for a seeded one.</summary>
+    public SemanticCampaignTimings? Timings { get; init; }
 
     /// <summary>An exhaustive campaign that executed every enumerated program.</summary>
     public bool Complete => Options.Exhaustive && Stop == SemanticCampaignStop.Completed && Executed == Planned;
@@ -314,13 +363,21 @@ internal static class SemanticCampaign
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(log);
         if (options.Problem() is { } problem) throw new ArgumentException(problem, nameof(options));
+
+        // These checks (the second can start git) run before the campaign clock does, so they spend none of
+        // the time budget; an exhaustive campaign times them separately.
+        var checking = Stopwatch.StartNew();
+        var checksClock = options.Clock ?? (() => checking.Elapsed);
+        var checksStarted = options.Exhaustive ? checksClock() : TimeSpan.Zero;
         if (!IsFreshDirectory(options.OutputDirectory))
             throw new IOException($"refusing to write into the non-empty directory '{options.OutputDirectory}'");
         if (ContainsTrackedPaths(options.OutputDirectory))
             throw new IOException($"refusing to write into '{options.OutputDirectory}': it contains Git-tracked paths, including any absent from disk");
+        var checksEnded = options.Exhaustive ? checksClock() : TimeSpan.Zero;
+        var checks = checksEnded - checksStarted;
 
         var stopwatch = Stopwatch.StartNew();
-        var clock = options.Clock ?? (() => stopwatch.Elapsed);
+        Func<TimeSpan> clock = options.Clock is { } read ? () => read() - checksEnded : () => stopwatch.Elapsed;
         var outDir = Directory.CreateDirectory(options.OutputDirectory).FullName;
         var workDir = Path.Combine(outDir, "work");
         var failuresDir = Path.Combine(outDir, "failures");
@@ -428,13 +485,19 @@ internal static class SemanticCampaign
 
         long planned;
         int? sequences = null;
+        var enumerationTime = TimeSpan.Zero;
+        var batches = ImmutableArray.CreateBuilder<SemanticBatchTiming>();
         if (options.Exhaustive)
         {
+            log.WriteLine("  time: checks before the campaign " + SemanticBatchTiming.Seconds(checks));
+            var enumerationStarted = clock();
             var enumeration = SemanticExhaustive.Enumerate(options.Recipe);
+            enumerationTime = clock() - enumerationStarted;
             planned = enumeration.Programs.Length;
             sequences = enumeration.Sequences;
             log.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"semantic-campaign: {options.Recipe} enumerates {enumeration.Programs.Length} distinct programs from {enumeration.Sequences} choice sequences"));
+            log.WriteLine("  time: enumeration " + SemanticBatchTiming.Seconds(enumerationTime));
             var programs = enumeration.Programs;
             var next = 0;
             var batchNumber = 0;
@@ -451,7 +514,10 @@ internal static class SemanticCampaign
                 }
 
                 var size = Math.Min(options.BatchSize, Math.Min(programs.Length - next, options.MaxCases - executed));
-                next += SuperviseBatch(programs.AsSpan(next, size).ToArray(), ++batchNumber, workDir, options, ref rerunsLeft, Record, log);
+                var batch = SuperviseBatch(programs.AsSpan(next, size).ToArray(), ++batchNumber, workDir, options, clock, ref rerunsLeft, Record, log);
+                batches.Add(batch);
+                log.WriteLine(batch.Describe());
+                next += batch.Recorded;
             }
         }
         else
@@ -466,12 +532,18 @@ internal static class SemanticCampaign
             }
         }
 
+        var finalVerdicts = verdicts.ToImmutableSortedDictionary();
+        ImmutableArray<SemanticCampaignFailure> finalFailures = [.. failures];
+        var elapsed = clock();
+        var timings = options.Exhaustive ? new SemanticCampaignTimings(checks, enumerationTime, batches.ToImmutable(), elapsed) : null;
+        if (timings is not null) log.WriteLine(timings.Describe());
         var outcome = new SemanticCampaignResult(options, planned, executed, passed, stop, firstUncovered, lastCovered,
-            verdicts.ToImmutableSortedDictionary(), [.. failures], clock())
+            finalVerdicts, finalFailures, elapsed)
         {
             DistinctSources = sources.Count,
             DistinctSourceProfiles = sourceProfiles.Count,
             Sequences = sequences,
+            Timings = timings,
         };
         File.WriteAllText(Path.Combine(outDir, SummaryFile), WriteSummary(outcome));
         if (Directory.Exists(workDir) && !Directory.EnumerateFileSystemEntries(workDir).Any()) Directory.Delete(workDir);
@@ -491,12 +563,14 @@ internal static class SemanticCampaign
     /// rerun (<see cref="SemanticFailureClass.Unclassified"/>). The members
     /// after a member without a result are left for the next batch. A failing batch's
     /// entire manifest, descriptors, results and supervision record are kept together; a clean,
-    /// passing batch's evidence is removed. Returns how many members were recorded.
+    /// passing batch's evidence is removed. Returns how many members were recorded and where the batch's
+    /// time went, read from the campaign's <paramref name="clock"/>; no deadline or budget uses those times.
     /// </summary>
-    private static int SuperviseBatch(
-        SemanticExhaustive.EnumeratedProgram[] programs, int batchNumber, string workDir, SemanticCampaignOptions options,
+    private static SemanticBatchTiming SuperviseBatch(
+        SemanticExhaustive.EnumeratedProgram[] programs, int batchNumber, string workDir, SemanticCampaignOptions options, Func<TimeSpan> clock,
         ref int rerunsLeft, Action<SemanticCaseBuilder, SemanticCase, SemanticCaseResult, SemanticBatchContext?> record, TextWriter log)
     {
+        var started = clock();
         Directory.CreateDirectory(workDir);
         var stem = "batch-" + batchNumber.ToString("D5", CultureInfo.InvariantCulture);
         var batchDir = Directory.CreateDirectory(Path.Combine(workDir, stem)).FullName;
@@ -512,8 +586,12 @@ internal static class SemanticCampaign
 
         var manifest = Path.Combine(workDir, stem + ".txt");
         SemanticSupervisor.WriteManifest(manifest, members.Select(static m => (m.DescriptorPath, m.ResultPath)));
-        var command = (options.BatchWorkerCommand ?? SemanticSupervisor.SelfBatchWorker)(manifest);
-        var run = SemanticSupervisor.RunBatch(command, members, options.Deadline);
+        var command = (options.BatchWorkerCommand ?? SemanticSupervisor.SelfCampaignBatchWorker)(manifest);
+        var launched = clock();
+        TimeSpan? workerReady = null;
+        var run = SemanticSupervisor.RunBatch(command, members, options.Deadline, onReady: () => workerReady = clock() - launched);
+        var worker = clock() - launched;
+        var reruns = ImmutableArray.CreateBuilder<SemanticRerunTiming>();
         if (run.ChildFailure is { } childFailure)
             log.WriteLine($"  batch {batchNumber.ToString(CultureInfo.InvariantCulture)}: {childFailure} ({run.Detail}); manifest={manifest}");
 
@@ -535,7 +613,9 @@ internal static class SemanticCampaign
                 // member is classified batch-only instead of falling through as "not reproduced".
                 rerunsLeft--;
                 var rerunDir = Path.Combine(batchDir, "rerun");
+                var rerunStarted = clock();
                 var alone = Supervise(member.Case, rerunDir, options);
+                reruns.Add(new SemanticRerunTiming(member.Case.CaseId, clock() - rerunStarted));
                 if (Directory.Exists(rerunDir) && !Directory.EnumerateFileSystemEntries(rerunDir).Any()) Directory.Delete(rerunDir);
                 log.WriteLine($"  batch member {member.Case.CaseId}: standalone rerun {alone.Verdict}{(member.Verdict is null ? "; original batch failure retained" : "")}; manifest={manifest}");
                 context = new SemanticBatchContext(manifest, cases[..recorded], alone);
@@ -566,7 +646,7 @@ internal static class SemanticCampaign
             if (command.ReadyPath is { } ready) TryDelete(ready);
         }
 
-        return recorded;
+        return new SemanticBatchTiming(batchNumber, members.Count, recorded, launched - started, workerReady, worker, reruns.ToImmutable(), clock() - started);
     }
 
     /// <summary>One case in a bounded child (recipe mode); passing evidence is removed, failing evidence retained.</summary>
@@ -771,9 +851,10 @@ internal static class SemanticCampaign
     /// <summary>
     /// The <c>kl-sem2c-campaign</c> v1 summary. It names the plan (recipe, seed range, cases per seed),
     /// the bounds, what was covered and every failure with its recipe and artifacts (paths relative to
-    /// the output directory, <c>/</c>-separated). It carries no clock reading and no absolute path, so
-    /// for a fixed recipe, seed range and bounds a campaign stopped by its case budget (or completed)
-    /// writes the same bytes on every run. <c>recipe</c> (on the summary, on each failure and in the
+    /// the output directory, <c>/</c>-separated). It carries no absolute path, and no clock reading outside
+    /// an exhaustive summary's last field, <c>timings</c>; so for a fixed recipe, seed range and bounds a
+    /// campaign stopped by its case budget (or completed) writes the same bytes on every run, up to that
+    /// field. <c>recipe</c> (on the summary, on each failure and in the
     /// signature sidecar) is an ADDITIVE v1 field: a document without it was written before
     /// <c>--recipe</c> existed and describes a <c>seed</c> campaign. <c>mode</c>
     /// (<c>seeded</c>/<c>exhaustive</c>), <c>distinctSources</c> and <c>distinctSourceProfiles</c> are
@@ -788,7 +869,9 @@ internal static class SemanticCampaign
     /// observed in a batch adds its <c>standalone</c> rerun when it had one, and a batch-only or batch-dependent one its
     /// complete <c>batchReproducer</c> manifest and its <c>sequenceReduction</c> (status, prefix lengths,
     /// executions, the reduced sequence's manifest and record), with the reduced program's
-    /// <c>reduction.context</c> manifest.
+    /// <c>reduction.context</c> manifest. <c>timings</c>, an additive v1 field of an exhaustive summary, is
+    /// <see cref="SemanticCampaignTimings"/> in seconds, exact to the clock's 100 ns tick, so its parts add up
+    /// to their totals.
     /// </summary>
     internal static string WriteSummary(SemanticCampaignResult result)
     {
@@ -895,10 +978,50 @@ internal static class SemanticCampaign
             }
 
             w.WriteEndArray();
+            if (result.Timings is { } timings) WriteTimings(w, timings);
             w.WriteEndObject();
         }
 
         return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
+    }
+
+    private static void WriteTimings(Utf8JsonWriter w, SemanticCampaignTimings timings)
+    {
+        void Seconds(string name, TimeSpan time) => w.WriteNumber(name, time.Ticks / (decimal)TimeSpan.TicksPerSecond);
+
+        w.WriteStartObject("timings");
+        Seconds("checksSeconds", timings.Checks);
+        Seconds("elapsedSeconds", timings.Elapsed);
+        Seconds("enumerationSeconds", timings.Enumeration);
+        Seconds("otherSeconds", timings.Other);
+        w.WriteStartArray("batches");
+        foreach (var batch in timings.Batches)
+        {
+            w.WriteStartObject();
+            w.WriteNumber("batch", batch.Number);
+            w.WriteNumber("members", batch.Members);
+            w.WriteNumber("recorded", batch.Recorded);
+            Seconds("elapsedSeconds", batch.Elapsed);
+            Seconds("prepareSeconds", batch.Prepare);
+            Seconds("workerSeconds", batch.Worker);
+            if (batch.WorkerReady is { } ready) Seconds("workerReadySeconds", ready);
+            else w.WriteNull("workerReadySeconds");
+            Seconds("recordingSeconds", batch.Recording);
+            w.WriteStartArray("reruns");
+            foreach (var rerun in batch.Reruns)
+            {
+                w.WriteStartObject();
+                w.WriteString("caseId", rerun.CaseId);
+                Seconds("elapsedSeconds", rerun.Elapsed);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
+        w.WriteEndArray();
+        w.WriteEndObject();
     }
 
     /// <summary>The per-failure signature sidecar: the case id, its recipe, the signature, the first finding and (additive) the failure's class.</summary>

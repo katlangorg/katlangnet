@@ -244,6 +244,54 @@ public class SemanticSupervisionTests
     }
 
     /// <summary>
+    /// A readiness file that is only timed moves no deadline: for the same worker, which never becomes ready,
+    /// the startup bound does not apply, the progress deadline counts from the launch, and no readiness is reported.
+    /// </summary>
+    [Fact]
+    public void BatchReadiness_ThatIsOnlyTimed_MovesNoDeadline()
+    {
+        using var workspace = new Workspace(Case);
+        var never = Path.Combine(workspace.Directory.FullName, "never-written");
+        var command = workspace.BatchCommand("hang") with { ReadyPath = never, StartupDeadline = TimeSpan.FromSeconds(1), DeadlineFromReady = false };
+        var reported = 0;
+        var run = SemanticSupervisor.RunBatch(command, [workspace.Member], TimeSpan.FromSeconds(2), onReady: () => reported++);
+        workspace.AssertRecordedProcessesExited();
+        Assert.True(run.ChildFailure == SemanticVerdict.Timeout, run.Detail);
+        Assert.Contains("no member completed within 2s", run.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, reported);
+    }
+
+    /// <summary>
+    /// The fuzz consumer's own batch worker signals its readiness, only to be timed, on the command line its
+    /// supervisor launches; a readiness file it cannot create costs the batch nothing.
+    /// </summary>
+    [Fact]
+    public void TheOwnBatchWorker_SignalsAReadinessThatIsOnlyTimed()
+    {
+        using var workspace = new Workspace(Case);
+        SemanticSupervisor.WriteManifest(workspace.ManifestPath, [(workspace.DescriptorPath, workspace.ResultPath)]);
+        var replay = SemanticSupervisor.SelfBatchWorker(workspace.ManifestPath);
+        Assert.Null(replay.ReadyPath);
+        Assert.DoesNotContain("--ready", replay.Arguments);
+        var command = SemanticSupervisor.SelfCampaignBatchWorker(workspace.ManifestPath);
+        Assert.False(command.DeadlineFromReady);
+
+        Assert.Equal(0, SemanticReplay.RunBatchWorker([.. command.Arguments.TakeLast(4)]));
+        Assert.True(File.Exists(command.ReadyPath));
+        Assert.True(File.Exists(workspace.ResultPath));
+
+        File.Delete(workspace.ResultPath);
+        Assert.Equal(0, SemanticReplay.RunBatchWorker(["semantic-batch-worker", workspace.ManifestPath, "--ready", workspace.Directory.FullName]));
+        Assert.True(File.Exists(workspace.ResultPath));
+        File.Delete(workspace.ResultPath);
+        var manifest = File.ReadAllText(workspace.ManifestPath);
+        Assert.Equal(0, SemanticReplay.RunBatchWorker(["semantic-batch-worker", workspace.ManifestPath, "--ready", workspace.ManifestPath]));
+        Assert.Equal(manifest, File.ReadAllText(workspace.ManifestPath));
+        Assert.True(File.Exists(workspace.ResultPath));
+        Assert.Equal(2, SemanticReplay.RunBatchWorker(["semantic-batch-worker", workspace.ManifestPath, "--ready"]));
+    }
+
+    /// <summary>
     /// A batch worker's progress deadline counts from READINESS, not from its launch: a child whose
     /// start takes longer than the deadline is not terminated before it is ready, and the deadline then
     /// bounds its first member as usual. Before the batch startup bound existed, this child was killed

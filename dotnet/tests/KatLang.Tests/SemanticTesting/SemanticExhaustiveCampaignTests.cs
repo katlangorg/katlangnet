@@ -189,7 +189,8 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     /// <summary>
     /// An exhaustive campaign over the first programs of <c>seed-nested</c>: it plans the whole
     /// enumeration, executes exactly its prefix in order, runs each program under all six profiles,
-    /// reports the distinct sources and pairs, is not complete, and writes the same summary twice.
+    /// reports the distinct sources and pairs, is not complete, and writes the same summary twice
+    /// given the same clock increments, including the final <c>timings</c> field.
     /// Through the command, <c>--exhaustive</c> runs the wide recipe the same way.
     /// </summary>
     [Fact]
@@ -199,8 +200,10 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
         try
         {
             var executed = new List<string>();
+            long ticks = 0;
             SemanticCampaignOptions Options(string name) => Exhaustive(SemanticCorpus.NestedSeedRecipe, Path.Combine(root.FullName, name), 24) with
             {
+                Clock = () => TimeSpan.FromTicks(ticks++),
                 InProcessRunner = c =>
                 {
                     executed.Add(c.CaseId);
@@ -226,6 +229,11 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             using (var document = JsonDocument.Parse(a))
             {
                 var json = document.RootElement;
+                var timings = json.EnumerateObject().Last();
+                Assert.Equal("timings", timings.Name);
+                Assert.Empty(timings.Value.GetProperty("batches").EnumerateArray()); // in process: no batch was supervised
+                Assert.Equal(first.Elapsed.Ticks / (decimal)TimeSpan.TicksPerSecond, Seconds(timings.Value, "elapsedSeconds"));
+                Assert.Equal(Seconds(timings.Value, "elapsedSeconds"), Seconds(timings.Value, "enumerationSeconds") + Seconds(timings.Value, "otherSeconds"));
                 Assert.Equal("exhaustive", json.GetProperty("mode").GetString());
                 Assert.Equal("seed-nested", json.GetProperty("recipe").GetString());
                 Assert.Equal(JsonValueKind.Null, json.GetProperty("firstSeed").ValueKind);
@@ -262,6 +270,41 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             Assert.False(SemanticCampaign.TryParse(["semantic-campaign", "--seeds", "1", "--max-reruns", "3"], out _, out problem));
             Assert.Equal("--max-reruns applies only to --exhaustive", problem);
             Assert.Contains("[--batch-size N] [--max-reruns N]", SemanticCampaign.Usage, StringComparison.Ordinal);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private static decimal Seconds(JsonElement timing, string name) => timing.GetProperty(name).GetDecimal();
+
+    /// <summary>A stop before the first batch still reports the completed phases and the first uncovered case.</summary>
+    [Fact]
+    public void AnExhaustiveCampaign_ReportsAnEnumerationThatSpentTheBudget()
+    {
+        var root = Directory.CreateTempSubdirectory("katlang-sem2c-exhaustive-stop-");
+        try
+        {
+            // Checks take 100 s before the budget starts. Enumeration takes 600 s on that budget.
+            var readings = new Queue<int>([0, 100, 101, 701, 702, 703]);
+            var log = new StringWriter();
+            var result = SemanticCampaign.Run(Exhaustive(SemanticCorpus.NestedSeedRecipe, root.FullName, 1) with
+            {
+                Clock = () => TimeSpan.FromSeconds(readings.Dequeue()),
+            }, log);
+
+            Assert.Equal((SemanticCampaignStop.TimeBudget, 0, Nested.Value.Programs[0].CaseId),
+                (result.Stop, result.Executed, result.FirstUncovered));
+            Assert.Equal(TimeSpan.FromSeconds(603), result.Elapsed);
+            Assert.Empty(result.Timings!.Batches);
+            Assert.Contains("  time: enumeration 600.00s", log.ToString(), StringComparison.Ordinal);
+            Assert.Contains("  time: campaign 603.00s", log.ToString(), StringComparison.Ordinal);
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root.FullName, SemanticCampaign.SummaryFile)));
+            var json = document.RootElement.GetProperty("timings");
+            Assert.Equal((100m, 603m, 600m, 3m),
+                (Seconds(json, "checksSeconds"), Seconds(json, "elapsedSeconds"), Seconds(json, "enumerationSeconds"), Seconds(json, "otherSeconds")));
+            Assert.Empty(json.GetProperty("batches").EnumerateArray());
         }
         finally
         {
@@ -465,19 +508,30 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     public void SupervisedBatches_IsolateACrash_AndKeepEveryFailingReproducer()
     {
         var root = Directory.CreateTempSubdirectory("katlang-sem2c-exhaustive-batches-");
+        var log = new StringWriter();
         try
         {
-            var result = SemanticCampaign.Run(new SemanticCampaignOptions
+            SemanticCampaignResult result;
+            try
             {
-                Recipe = SemanticCorpus.NestedWideSeedRecipe,
-                Exhaustive = true,
-                MaxCases = 6,
-                BatchSize = 6,
-                Reduce = false,
-                OutputDirectory = root.FullName,
-                BatchWorkerCommand = BatchChild,
-                WorkerCommand = SingleChild,
-            }, TextWriter.Null);
+                result = SemanticCampaign.Run(new SemanticCampaignOptions
+                {
+                    Recipe = SemanticCorpus.NestedWideSeedRecipe,
+                    Exhaustive = true,
+                    MaxCases = 6,
+                    BatchSize = 6,
+                    Reduce = false,
+                    OutputDirectory = root.FullName,
+                    BatchWorkerCommand = BatchChild,
+                    WorkerCommand = SingleChild,
+                }, log);
+            }
+            finally
+            {
+                // The time of every phase that ended, whatever fails next: an early stop must show where the time went.
+                output.WriteLine(log.ToString());
+            }
+
             output.WriteLine(result.Describe());
             var supervision = Path.Combine(root.FullName, "work", "batch-00001.txt.supervision.txt");
             if (File.Exists(supervision)) output.WriteLine(File.ReadAllText(supervision));
@@ -509,6 +563,96 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             Assert.True(SemanticDescriptor.TryParse(File.ReadAllText(Path.Combine(root.FullName, "failures", Safe(3) + ".json")), out var crashed, out var problem), problem);
             Assert.Equal(programs[3], crashed.Case.CaseId);
             Assert.Contains(CrashTrigger, crashed.Case.Source, StringComparison.Ordinal);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// An exhaustive campaign reports where its time went, on its own clock: in its result, its log and
+    /// <c>campaign.json</c>. Here reading k of the clock comes k seconds after the one before it, and reading 1
+    /// is the campaign's start, so every time below names the readings around its phase, and one reading taken
+    /// elsewhere changes it. Of four <c>seed-nested</c> programs the second fails in its batch and the third
+    /// ends the child; both rerun alone, and the fourth goes to a second batch. The readiness of a worker is
+    /// timed the same whether the progress deadline counts from it or not, as for the command's own worker.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnExhaustiveCampaign_ReportsWhereItsTimeWent(bool deadlineFromReady)
+    {
+        var root = Directory.CreateTempSubdirectory("katlang-sem2c-exhaustive-timings-");
+        try
+        {
+            static TimeSpan S(int seconds) => TimeSpan.FromSeconds(seconds);
+            var readings = 0;
+            var log = new StringWriter();
+            var result = SemanticCampaign.Run(new SemanticCampaignOptions
+            {
+                Recipe = SemanticCorpus.NestedSeedRecipe,
+                Exhaustive = true,
+                MaxCases = 4,
+                BatchSize = 4,
+                Reduce = false,
+                OutputDirectory = root.FullName,
+                BatchWorkerCommand = manifest => BatchChild(manifest) with { DeadlineFromReady = deadlineFromReady },
+                WorkerCommand = SingleChild,
+                Clock = () =>
+                {
+                    var reading = readings++;
+                    return S(reading * (reading + 1) / 2);
+                },
+            }, log);
+            output.WriteLine(log.ToString());
+            output.WriteLine(result.Describe());
+
+            var ids = Nested.Value.Programs.Take(4).Select(static p => p.CaseId).ToArray();
+            Assert.Equal((4, 2, SemanticCampaignStop.CaseBudget), (result.Executed, result.Passed, result.Stop));
+            Assert.Equal([ids[1], ids[2]], result.Failures.Select(static f => f.CaseId).ToArray());
+
+            // The readings: the checks 0-1, the enumeration 2-3, a budget check 4, batch one 5-13, a budget
+            // check 14, batch two 15-19, a last budget check 20 and the end 21.
+            Assert.Equal(22, readings);
+            var timings = result.Timings!;
+            Assert.Equal((S(1), S(3), S(230), S(230)), (timings.Checks, timings.Enumeration, timings.Elapsed, result.Elapsed));
+            Assert.Equal(2, timings.Batches.Length);
+            var (one, two) = (timings.Batches[0], timings.Batches[1]);
+            Assert.Equal((1, 4, 3), (one.Number, one.Members, one.Recorded));
+            Assert.Equal((S(76), S(6), S(7), S(7 + 8)), (one.Elapsed, one.Prepare, one.WorkerReady!.Value, one.Worker));
+            Assert.Equal([new SemanticRerunTiming(ids[1], S(10)), new SemanticRerunTiming(ids[2], S(12))], one.Reruns.ToArray());
+            Assert.Equal((2, 1, 1), (two.Number, two.Members, two.Recorded));
+            Assert.Equal((S(70), S(16), S(17), S(17 + 18)), (two.Elapsed, two.Prepare, two.WorkerReady!.Value, two.Worker));
+            Assert.Empty(two.Reruns);
+
+            // What is left of each total: the readings 9, 11 and 13 of batch one, 19 of batch two, and between the phases.
+            Assert.Equal((S(9 + 11 + 13), S(19), S(2 + 4 + 5 + 14 + 15 + 20 + 21)), (one.Recording, two.Recording, timings.Other));
+            Assert.Equal(timings.Elapsed, timings.Enumeration + one.Elapsed + two.Elapsed + timings.Other);
+
+            string[] lines =
+            [
+                "  time: checks before the campaign 1.00s",
+                "  time: enumeration 3.00s",
+                $"  time: batch 1, 3 of 4 members recorded: 76.00s = prepare 6.00s + worker 15.00s (ready after 7.00s) + rerun {ids[1]} 10.00s + rerun {ids[2]} 12.00s + recording 33.00s",
+                "  time: batch 2, 1 of 1 members recorded: 70.00s = prepare 16.00s + worker 35.00s (ready after 17.00s) + recording 19.00s",
+                "  time: campaign 230.00s = enumeration 3.00s + 2 batch(es) 146.00s + other 81.00s; checks before it 1.00s",
+            ];
+            Assert.Equal(lines, log.ToString().Split(Environment.NewLine).Where(static line => line.StartsWith("  time: ", StringComparison.Ordinal)).ToArray());
+
+            using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root.FullName, SemanticCampaign.SummaryFile)));
+            var json = document.RootElement.GetProperty("timings");
+            Assert.Equal((1m, 230m, 3m, 81m),
+                (Seconds(json, "checksSeconds"), Seconds(json, "elapsedSeconds"), Seconds(json, "enumerationSeconds"), Seconds(json, "otherSeconds")));
+            var batches = json.GetProperty("batches").EnumerateArray().ToArray();
+            Assert.Equal([(1, 4, 3), (2, 1, 1)],
+                batches.Select(static b => (b.GetProperty("batch").GetInt32(), b.GetProperty("members").GetInt32(), b.GetProperty("recorded").GetInt32())).ToArray());
+            Assert.Equal([(76m, 6m, 15m, 7m, 33m), (70m, 16m, 35m, 17m, 19m)],
+                batches.Select(static b => (Seconds(b, "elapsedSeconds"), Seconds(b, "prepareSeconds"), Seconds(b, "workerSeconds"),
+                    Seconds(b, "workerReadySeconds"), Seconds(b, "recordingSeconds"))).ToArray());
+            Assert.Equal([(ids[1], 10m), (ids[2], 12m)],
+                batches[0].GetProperty("reruns").EnumerateArray().Select(static r => (r.GetProperty("caseId").GetString()!, Seconds(r, "elapsedSeconds"))).ToArray());
+            Assert.Empty(batches[1].GetProperty("reruns").EnumerateArray());
         }
         finally
         {

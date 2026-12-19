@@ -42,12 +42,19 @@ internal sealed record SemanticBatchWorkerCommand(
 {
     /// <summary>
     /// Optional readiness file the batch worker writes just before it replays its first member, as for
-    /// a single worker (<see cref="SemanticWorkerCommand.ReadyPath"/>). When set, the progress deadline
-    /// starts at readiness, so a slow start under load cannot consume the first member's deadline;
+    /// a single worker (<see cref="SemanticWorkerCommand.ReadyPath"/>). When set and
+    /// <see cref="DeadlineFromReady"/> is true, the progress deadline starts at readiness, so a slow
+    /// start under load cannot consume the first member's deadline;
     /// <see cref="StartupDeadline"/> bounds the time before readiness separately, and its expiry is
     /// also a <see cref="SemanticVerdict.Timeout"/>.
     /// </summary>
     public string? ReadyPath { get; init; }
+
+    /// <summary>
+    /// <c>false</c>: the readiness file only tells when the worker was ready. The progress deadline then
+    /// counts from the launch and no startup bound applies, as for a command that names no readiness file.
+    /// </summary>
+    public bool DeadlineFromReady { get; init; } = true;
 
     public TimeSpan StartupDeadline { get; init; } = TimeSpan.FromMinutes(5);
 }
@@ -305,6 +312,14 @@ internal static class SemanticSupervisor
         return new SemanticBatchWorkerCommand(host, arguments, new Dictionary<string, string>(), manifestPath);
     }
 
+    /// <summary>Only a campaign batch needs a readiness signal. Replay and reduction use <see cref="SelfBatchWorker"/>.</summary>
+    internal static SemanticBatchWorkerCommand SelfCampaignBatchWorker(string manifestPath)
+    {
+        var command = SelfBatchWorker(manifestPath);
+        var ready = manifestPath + ".ready";
+        return command with { Arguments = [.. command.Arguments, "--ready", ready], ReadyPath = ready, DeadlineFromReady = false };
+    }
+
     /// <summary>
     /// The manifest's directive line that replays every member in exact-source mode (a reduced or
     /// candidate member is not a recipe case); without it a batch runs in recipe mode.
@@ -329,13 +344,19 @@ internal static class SemanticSupervisor
     /// bounds one case. When the command names a readiness file
     /// (<see cref="SemanticBatchWorkerCommand.ReadyPath"/>), the progress deadline starts at readiness
     /// and <see cref="SemanticBatchWorkerCommand.StartupDeadline"/> bounds the time before it, exactly
-    /// as <see cref="Run"/> does. Every member with a result is judged by <see cref="JudgeResult"/>; a member
-    /// without one (in flight when the child crashed or timed out, or never reached) is returned
-    /// unjudged, for the caller to rerun on its own. The child's supervision record is written next
-    /// to the manifest.
+    /// as <see cref="Run"/> does, unless the command only times it
+    /// (<see cref="SemanticBatchWorkerCommand.DeadlineFromReady"/>). Every member with a result is judged
+    /// by <see cref="JudgeResult"/>; a member without one (in flight when the child crashed or timed out,
+    /// or never reached) is returned unjudged, for the caller to rerun on its own. The child's supervision
+    /// record is written next to the manifest.
     /// </summary>
+    /// <param name="onReady">
+    /// Called once when the supervisor sees the readiness file during a poll or at worker exit.
+    /// Never called when the command names none or the worker wrote none.
+    /// </param>
     internal static SemanticBatchRun RunBatch(
-        SemanticBatchWorkerCommand command, IReadOnlyList<SemanticBatchMember> members, TimeSpan deadline, CancellationToken cancellationToken = default)
+        SemanticBatchWorkerCommand command, IReadOnlyList<SemanticBatchMember> members, TimeSpan deadline,
+        Action? onReady = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(members);
@@ -363,12 +384,20 @@ internal static class SemanticSupervisor
         var notReady = false;
         int? exitCode = null;
         string detail;
+        var reportReady = onReady;
+        void ObserveReady()
+        {
+            if (reportReady is null || command.ReadyPath is not { } path || !File.Exists(path)) return;
+            reportReady();
+            reportReady = null;
+        }
+
         try
         {
             process.Start();
             process.StandardInput.Close();
             var output = Task.WhenAll(ReadOutput(process.StandardOutput, stdout), ReadOutput(process.StandardError, stderr));
-            if (command.ReadyPath is { } ready)
+            if (command.ReadyPath is { } ready && command.DeadlineFromReady)
             {
                 // The startup bound, as for a single worker: wait for readiness, the child's exit, or the
                 // bound, whichever comes first. The progress deadline below starts only at readiness.
@@ -380,12 +409,14 @@ internal static class SemanticSupervisor
                 }
 
                 if (childFailure is not null) Terminate(process);
+                ObserveReady();
             }
 
             var progress = Stopwatch.StartNew();
             var completed = 0;
             while (childFailure is null && !process.WaitForExit(TimeSpan.FromMilliseconds(100)))
             {
+                ObserveReady();
                 var now = members.Count(static m => File.Exists(m.ResultPath));
                 if (now != completed)
                 {
@@ -401,6 +432,7 @@ internal static class SemanticSupervisor
                 }
             }
 
+            ObserveReady(); // a worker can be ready and gone within one poll
             if (childFailure is null)
             {
                 // Bounded like the single worker: the readers must finish within the deadline too.

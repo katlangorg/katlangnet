@@ -12,7 +12,7 @@ namespace KatLang.ParserFuzz;
 /// semantic-replay [--exact-source] [--supervised] DESCRIPTOR...
 /// semantic-corpus [--supervised] [--out DIR] [--only PREFIX] [--deadline-seconds N]
 /// semantic-worker DESCRIPTOR RESULT [--exact-source]     (child process of a supervised run)
-/// semantic-batch-worker MANIFEST     (child process of an exhaustive campaign batch)
+/// semantic-batch-worker MANIFEST [--ready FILE]     (child process of an exhaustive campaign batch)
 /// semantic-batch-replay MANIFEST [--deadline-seconds N]     (a persisted batch reproducer, one supervised child; SemanticBatchSequence)
 /// semantic-reduce DESCRIPTOR|CASE-ID OUT [--max-attempts N] [--supervised]   (SemanticReduction.RunReduce)
 /// semantic-campaign --seeds FIRST[..LAST] [--recipe seed|seed-nested|seed-nested-wide|seed-nested-wider] [--cases-per-seed N] [--max-cases N] [--max-seconds N] [--no-reduce] [--out DIR]   (SemanticCampaign)
@@ -290,20 +290,33 @@ internal static class SemanticReplay
     }
 
     /// <summary>
-    /// <c>semantic-batch-worker MANIFEST</c>: the supervised child of one exhaustive-campaign batch
+    /// <c>semantic-batch-worker MANIFEST [--ready FILE]</c>: the supervised child of one exhaustive-campaign batch
     /// (<see cref="SemanticSupervisor.RunBatch"/>). It replays every <c>descriptor TAB result</c> line of
     /// the manifest in order, exactly as <c>semantic-worker</c> replays one (recipe mode, or exact-source
     /// after the manifest's <see cref="SemanticSupervisor.ExactSourceDirective"/>), writing each result
     /// document atomically before the next member starts; relative paths are relative to the manifest's
     /// directory, and other <c>#</c> lines are comments. A member it cannot replay gets no result and the
-    /// worker continues; it then exits 2.
+    /// worker continues; it then exits 2. With <c>--ready</c> it creates that file just before the first member,
+    /// so the supervisor can time the start; a file it cannot create costs only that time, never the batch.
     /// </summary>
     public static int RunBatchWorker(string[] args)
     {
-        if (args.Length != 2)
+        if (args.Length != 2 && !(args.Length == 4 && args[2] == "--ready"))
         {
-            Console.Error.WriteLine("usage: semantic-batch-worker MANIFEST");
+            Console.Error.WriteLine("usage: semantic-batch-worker MANIFEST [--ready FILE]");
             return 2;
+        }
+
+        if (args.Length == 4)
+        {
+            try
+            {
+                using var ready = File.Open(args[3], FileMode.CreateNew, FileAccess.Write);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                Console.Error.WriteLine("semantic-batch-worker: cannot signal readiness: " + exception.Message);
+            }
         }
 
         return WorkBatch(args[1], Mode.Recipe);
