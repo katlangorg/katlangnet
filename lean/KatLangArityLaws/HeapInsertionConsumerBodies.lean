@@ -594,8 +594,10 @@ theorem sim_needWrittenSource (address : Nat) :
 include hans
 
 /-- **One slot of a supply**: a parameter's known collector slice (its cells, with their written sources), a computed
-    spread (Ready cells for its items, or the cells it transports), or the written argument's cell. -/
-theorem sim_slot (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx : EvalCtx) (env : ValEnv) (e : Expr) :
+    spread (Ready cells for its items, or the cells it transports), or the written argument's cell.
+    Only a written spread needs a recursive answer, at this caller and environment. -/
+theorem sim_slot_at (ctx : EvalCtx) (env : ValEnv) (e : Expr)
+    (hspread : ∀ operand, e = .sequenceSpread operand → Q (.evalSupplySpread e ctx env)) :
     Sim P ι (shiftSourced ι.site)
       (NeedSupply.slot recp.evalSupplySpread (shiftCtx ι.site ctx) (shiftValEnv ι.site env) e)
       (NeedSupply.slot reco.evalSupplySpread ctx env e) := by
@@ -614,7 +616,7 @@ theorem sim_slot (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx
       refine (show Sim P ι (shiftSupply ι.site)
           (recp.evalSupplySpread (.sequenceSpread operand) (shiftCtx ι.site ctx) (shiftValEnv ι.site env))
           (reco.evalSupplySpread (.sequenceSpread operand) ctx env)
-        from hans _ (hspread _ ctx env)).bind (fun sup => ?_)
+        from hans _ (hspread operand rfl)).bind (fun sup => ?_)
       cases sup with
       | items values =>
         show Sim P ι (shiftSourced ι.site) (List.mapM _ (values.map (shiftResult ι.site))) _
@@ -625,17 +627,31 @@ theorem sim_slot (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx
       | cells cells => exact sim_pure ι (shiftSourced ι.site) cells
   · exact (sim_supplyNeed ι hw hb hplan e ctx env).bind (fun c => sim_pure ι (shiftSourced ι.site) [(c, some e)])
 
-/-- **A supply's formation** (`NeedSupply.form`): its slots in order. -/
+theorem sim_slot (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx : EvalCtx) (env : ValEnv) (e : Expr) :
+    Sim P ι (shiftSourced ι.site)
+      (NeedSupply.slot recp.evalSupplySpread (shiftCtx ι.site ctx) (shiftValEnv ι.site env) e)
+      (NeedSupply.slot reco.evalSupplySpread ctx env e) :=
+  sim_slot_at ι hans hw hb hplan ctx env e (fun _ _ => hspread e ctx env)
+
+/-- **A supply's formation** (`NeedSupply.form`): its slots in order, requiring only its written spreads in `Q`. -/
+theorem sim_form_at (ctx : EvalCtx) (env : ValEnv) :
+    ∀ args : OutputBundle, (∀ e, Expr.sequenceSpread e ∈ args → Q (.evalSupplySpread (.sequenceSpread e) ctx env)) →
+    Sim P ι (shiftSourced ι.site)
+      (NeedSupply.form recp.evalSupplySpread (shiftCtx ι.site ctx) (shiftValEnv ι.site env) args)
+      (NeedSupply.form reco.evalSupplySpread ctx env args)
+  | [], _ => sim_pure ι _ []
+  | e :: rest, hspread => by
+    unfold NeedSupply.form
+    refine (sim_slot_at ι hans hw hb hplan ctx env e (fun op he => by
+      subst e; exact hspread op List.mem_cons_self)).bind (fun head => ?_)
+    refine (sim_form_at ctx env rest (fun op h => hspread op (List.mem_cons_of_mem _ h))).bind (fun tail => ?_)
+    exact sim_pure_eq ι (shiftSourced_append ι.site head tail).symm
+
 theorem sim_form (hspread : ∀ e ctx env, Q (.evalSupplySpread e ctx env)) (ctx : EvalCtx) (env : ValEnv) :
     ∀ args : OutputBundle, Sim P ι (shiftSourced ι.site)
       (NeedSupply.form recp.evalSupplySpread (shiftCtx ι.site ctx) (shiftValEnv ι.site env) args)
-      (NeedSupply.form reco.evalSupplySpread ctx env args)
-  | [] => sim_pure ι _ []
-  | e :: rest => by
-    unfold NeedSupply.form
-    refine (sim_slot ι hans hw hb hplan hspread ctx env e).bind (fun head => ?_)
-    refine (sim_form hspread ctx env rest).bind (fun tail => ?_)
-    exact sim_pure_eq ι (shiftSourced_append ι.site head tail).symm
+      (NeedSupply.form reco.evalSupplySpread ctx env args) :=
+  fun args => sim_form_at ι hans hw hb hplan ctx env args (fun _ _ => hspread _ ctx env)
 
 /-- **THE PLAN'S ONE PREPARATION** (`NeedPlan.prepare`): a recorded outcome read back shifted, a preparation in flight
     refused, and otherwise the supply formed once at the shifted addresses and recorded. -/
