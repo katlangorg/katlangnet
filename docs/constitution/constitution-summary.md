@@ -61,7 +61,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[CALL-06](constitution.md#law-call-06)** Each suspended argument computation runs at most once, on first VALUE demand, and its cell keeps the outcome
 - **[PAR-01](constitution.md#law-par-01)** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
 - **[PAR-02](constitution.md#law-par-02)** (retired: merged into RES-07)
-- **[PAR-03](constitution.md#law-par-03)** A free name that nothing binds becomes an inferred parameter of the outermost inferring level whose own rows use it *(C#-only)*
+- **[PAR-03](constitution.md#law-par-03)** A free name that nothing binds becomes an inferred parameter of the outermost inferring level whose own rows use it *(C#-only)* *(Open)*
 - **[PAR-04](constitution.md#law-par-04)** An explicit parameter list is closed for its own level: nothing is inferred there, and forwarding never adds a parameter to it *(C#-only)*
 - **[PAR-05](constitution.md#law-par-05)** An inferred signature lists the level's own names by first semantic occurrence, followed by the names it forwards *(C#-only)*
 - **[PAR-06](constitution.md#law-par-06)** Grace `~` moves the OWN inferred parameters of the owner whose rows contain it; saturation is never an error *(C#-only)*
@@ -105,9 +105,9 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[VAR-01](constitution.md#law-var-01)** A collecting binding collects exactly its allocated items as one exact list
 - **[VAR-02](constitution.md#law-var-02)** One collector per pattern level; fixed positions bind from both ends first and the collector takes the exact middle
-- **[VAR-03](constitution.md#law-var-03)** A retained collector slice preserves cells for re-spread and selective reads. A whole read demands every cell
+- **[VAR-03](constitution.md#law-var-03)** A retained collector slice preserves cells for re-spread and selective reads. A whole read demands every cell *(Open)*
 - **[VAR-04](constitution.md#law-var-04)** No binder carries supply provenance: binding sees only the supplied items
-- **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver
+- **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver *(Open)*
 - **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation
 - **[FWD-01](constitution.md#law-fwd-01)** Forwarding collected arguments re-spreads the collector's own cells: spread(collect(S)) = S
 - **[FWD-02](constitution.md#law-fwd-02)** Bare forwarding reuses existing compatible bindings by name, and a written call means what it writes; every synthesized call forwards bindings unchanged and rebuilds each structural pattern as its own kind *(C#-only)*
@@ -274,7 +274,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[RUN-01](constitution.md#law-run-01)** The meaning of a program is independent of the execution route *(C#-only)*
 - **[RUN-02](constitution.md#law-run-02)** The run is the unit of evaluation state
 - **[RUN-03](constitution.md#law-run-03)** Runtime protection is host policy: it may stop a run, never redefine it
-- **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)*
+- **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)* *(Open)*
 - **[RUN-05](constitution.md#law-run-05)** Host operations are ordinary prelude members; each executed call invokes the host exactly once *(C#-only)*
 - **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Reading and checking source display settings can affect the run *(C#-only)*
 - **[RUN-07](constitution.md#law-run-07)** A run yields its output or exactly one error: errors are not values, cannot be caught, and end the run; the outcome is the first RAISED failure in the evaluation order the rules fix

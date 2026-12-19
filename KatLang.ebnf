@@ -846,9 +846,12 @@ ListLiteral     = "[" [ ExpressionList ] "]" ;
 NumberLiteral   = Number ;
 Number          = /[0-9](_*[0-9])*(\.[0-9](_*[0-9])*)?(e[+-]?[0-9](_*[0-9])*)?/ ;
                   (* Values are IEEE 754 Decimal128: source text parses directly
-                     into the 34-significant-digit representation. A finite
-                     literal with more significant digits rounds to nearest
-                     (round-half-even); a literal whose magnitude exceeds the
+                     into the 34-significant-digit representation and keeps its written
+                     quantum when the digits fit at that exponent. More than 34
+                     significant digits or digits below the smallest subnormal
+                     require one rounding to nearest (round-half-even). A written
+                     zero whose exponent is out of range takes the nearest exponent
+                     Decimal128 has. A literal whose magnitude exceeds the
                      Decimal128 range (beyond about 9.999e6144) is rejected with
                      the number-too-large diagnostic. A nonzero significand that rounds
                      to zero is rejected with InvalidNumberLiteral. This production describes
@@ -940,11 +943,10 @@ StringLiteral   = /'([^'\r\n])*'/ ;
                      only, never accepted syntax: a double quote outside a
                      comment or a single-quoted string is the
                      UnsupportedDoubleQuotedString error, reported ONCE over the
-                     run from that quote to the next double quote on the same
-                     physical line (or to the end of that line), with nothing
-                     inside the run interpreted; the run is recovered as one
-                     string token that can never be an open target or a load
-                     URL. *)
+                     run ending at the next double quote or just before a carriage
+                     return or line feed, whichever comes first, or at end of source.
+                     Nothing inside the run is interpreted. The run is recovered as
+                     one string token that can never be an open target or a load URL. *)
 Comment         = /#[^\r\n]*/ ;
                   (* a "#" outside a string literal starts a comment that runs
                      to the next physical newline or end of source; whitespace
