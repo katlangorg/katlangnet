@@ -65,7 +65,7 @@ partial def errCategory : Error -> String
   | .branchArityMismatch _ _ _ => "arity"
   | .branchOutputArityMismatch _ _ _ => "arity"
   | .badIndex => "index"
-  | .typeMismatch _ => "type"
+  | .typeMismatch _ _ => "type"
   | .missingOutput _ => "missingOutput"
   | .spreadMissingOutput => "spreadMissingOutput"
   | .unknownName _ => "unknownName"
@@ -105,6 +105,14 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+def valueKindName : ValueKind -> String
+  | .number => "Number"
+  | .string => "String"
+  | .boolean => "Boolean"
+  | .sequence => "Sequence"
+  | .list => "List"
+  | .callReference => "CallReference"
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -125,7 +133,11 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .explicitParamsRequireOutput => some { kind := "explicitParamsRequireOutput" }
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
-  | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
+  | .typeMismatch _ (some item) =>
+      some { kind := "numericItem",
+             names := [builtinDisplayName item.builtin, valueKindName item.expectedKind, valueKindName item.actualKind],
+             counts := [item.itemIndex] }
+  | .typeMismatch _ none | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
@@ -196,7 +208,7 @@ def obs (c : ProgramCase) : String :=
 def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
   match counted, plain with
   | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      if errCategory e1 == errCategory e2 && sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
   | .incomplete, _ | _, .incomplete => .incomplete
   | _, _ => .mismatch
@@ -215,6 +227,11 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
 #guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
 #guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a")) (.error (.typeMismatch "b")) == .matched none
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a")) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 2, .string⟩))) == .mismatch
 #guard errorObsOf .incomplete .incomplete == .incomplete
 #guard errorObsOf .incomplete (.error .divByZero) == .incomplete
 #guard errorObsOf (.error .divByZero) .incomplete == .incomplete
@@ -383,14 +400,17 @@ def case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F0_reorder : Expr :=
 def case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v7" (alg [] [] [] [(.call (.resolve "v3") [(.call (.resolve "v5") [(.call (.resolve "trace") [.num 1])])])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameters [{ name := "v2", kind := .metaRef }] [] [] [.param "v2"]), privateProp "v3" (alg ["v4"] [] [] [(.call (.resolve "v1") [.param "v4"])]), privateProp "v5" (alg ["v6"] [] [] [.param "v6"])] [(.listLiteral [.resolve "v7"]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1 == .matched none
 -- sem2b/v3/sys/meta-fail/1 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "w7" (alg [] [] [] [(.call (.resolve "w3") [(.call (.resolve "w5") [(.call (.resolve "trace") [.num 1])])])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameters [{ name := "w2", kind := .metaRef }] [] [] [.param "w2"]), privateProp "w3" (alg ["w4"] [] [] [(.call (.resolve "w1") [.param "w4"])]), privateProp "w5" (alg ["w6"] [] [] [.param "w6"])] [(.listLiteral [.resolve "w7"]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_alpha == .matched none
 -- sem2b/v3/sys/meta-fail/1 [declaration-reorder]
 def case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_reorder : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v7" (alg [] [] [] [(.call (.resolve "v3") [(.call (.resolve "v5") [(.call (.resolve "trace") [.num 1])])])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v5" (alg ["v6"] [] [] [.param "v6"]), privateProp "v3" (alg ["v4"] [] [] [(.call (.resolve "v1") [.param "v4"])]), privateProp "v1" (algWithParameters [{ name := "v2", kind := .metaRef }] [] [] [.param "v2"])] [(.listLiteral [.resolve "v7"]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_reorder == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F1_reorder == .matched none
 
 -- sem2b/v3/sys/meta-fail/2: v1(meta v2) = v2 \n v3(meta v4) = v1(v4) \n v5(v6, v7) = trace((v6 * 10) + v7) \n v8 = v3(v5(trace(1), trace(2))) \n [v8.Invoke()] \n 997
 def case_sem2b_2Fv3_2Fsys_2Fmeta_2Dfail_2F2 : Expr :=
@@ -540,10 +560,12 @@ def case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F1_alpha : Expr :=
 def case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameterPatterns [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "v3"]) (.num 10)) (.param "v2"))])] [(.call (.resolve "v1") [.num 11]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2 == .matched none
 -- sem2b/v3/sys/collect-fail/2 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameterPatterns [.sequenceValue [.capture { name := "w2" }, .capture { name := "w3", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "w3"]) (.num 10)) (.param "w2"))])] [(.call (.resolve "w1") [.num 11]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F2_alpha == .matched none
 
 -- sem2b/v3/sys/collect-fail/3: v1(v2, *v3, v4) = v2 \n v1(trace(1)) \n 997
 def case_sem2b_2Fv3_2Fsys_2Fcollect_2Dfail_2F3 : Expr :=
@@ -1043,10 +1065,12 @@ def case_sem2b_2Fv3_2Fsys_2Floop_2F7_alpha : Expr :=
 def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (alg ["v2"] [] [] [(.binary .add (.param "v2") (.num 1)), (.binary .add (.param "v2") (.num 2))])] [(.dotCall (.call (.resolve "v1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0 == .matched none
 -- sem2b/v3/sys/loop-fail/0 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (alg ["w2"] [] [] [(.binary .add (.param "w2") (.num 1)), (.binary .add (.param "w2") (.num 2))])] [(.dotCall (.call (.resolve "w1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F0_alpha == .matched none
 
 -- sem2b/v3/sys/loop-fail/1: v1(meta v2) = v2.repeat(2) \n v3(v4) = v4 + 1 \n v1(v3(1)) \n 997
 def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F1 : Expr :=
@@ -1078,10 +1102,12 @@ def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F2_reorder : Expr :=
 def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (alg ["v2"] [] [] [(.binary .add (.param "v2") (.num 1)), (.binary .add (.param "v2") (.num 2))])] [(.dotCall (.call (.resolve "v1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3 == .matched none
 -- sem2b/v3/sys/loop-fail/3 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (alg ["w2"] [] [] [(.binary .add (.param "w2") (.num 1)), (.binary .add (.param "w2") (.num 2))])] [(.dotCall (.call (.resolve "w1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Floop_2Dfail_2F3_alpha == .matched none
 
 -- sem2b/v3/sys/failure/0: if(true, 1, trace(666) / 0) \n 997
 def case_sem2b_2Fv3_2Fsys_2Ffailure_2F0 : Expr :=
@@ -1722,19 +1748,23 @@ def case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F1_alpha : Expr :=
 def case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (alg ["v2"] [] [] [(.binary .div (.call (.resolve "trace") [.num 666]) (.num 0)), .num 42])] [(.dotCall (.call (.resolve "v1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2 == .matched none
 -- sem2b/v3/sys/guard/while-condition-first/2 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (alg ["w2"] [] [] [(.binary .div (.call (.resolve "trace") [.num 666]) (.num 0)), .num 42])] [(.dotCall (.call (.resolve "w1") [.num 0]) "while" none), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fguard_2Fwhile_2Dcondition_2Dfirst_2F2_alpha == .matched none
 
 -- sem2b/v3/sys/guard/nested-pattern/2: v1(([v2, *v3], v4)) = [v2, count(v3), v4] \n v1((99, trace(4))) \n 997
 def case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }], .capture { name := "v4" }]] [] [] [(.listLiteral [.param "v2", (.call (.resolve "count") [.param "v3"]), .param "v4"])])] [(.call (.resolve "v1") [(.capture [.num 99, (.call (.resolve "trace") [.num 4])])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2 == .matched none
 -- sem2b/v3/sys/guard/nested-pattern/2 [alpha-rename]
 def case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "w2" }, .capture { name := "w3", kind := .collecting }], .capture { name := "w4" }]] [] [] [(.listLiteral [.param "w2", (.call (.resolve "count") [.param "w3"]), .param "w4"])])] [(.call (.resolve "w1") [(.capture [.num 99, (.call (.resolve "trace") [.num 4])])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fsys_2Fguard_2Fnested_2Dpattern_2F2_alpha == .matched none
 
 -- sem2b/v3/sys/path/LoopShortCircuit/dot-bare: v1(v2) = v2 + 1 \n v1(1).repeat(0) \n 997
 def case_sem2b_2Fv3_2Fsys_2Fpath_2FLoopShortCircuit_2Fdot_2Dbare : Expr :=
@@ -2448,14 +2478,17 @@ def case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F5_reorder : Expr :=
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameters [{ name := "v2", kind := .collecting }] [] [] [(.index (.param "v2") [.num 0])]), privateProp "v3" (algWithParameterPatterns [.sequenceValue [.capture { name := "v4" }, .capture { name := "v5", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "v5"]) (.num 10)) (.param "v4"))]), privateProp "v6" (alg ["v7"] [] [{ (privateLocalProp "v8" (.localCapturedAncestorParams ["v7"]) (alg [] [] [] [(.call (.resolve "trace") [.param "v7"])])) with requiredOwnerDepths := some [("v7", some 0)] }] [(.binary .add (.resolve "v8") (.resolve "v8"))])] [(.call (.resolve "v1") [(.call (.resolve "trace") [.num 1]), (.call (.resolve "trace") [.num 2]), (.call (.resolve "trace") [.num 3])]), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "v3") [.num 11])]), (.listLiteral [(.call (.resolve "v6") [.num 4]), (.call (.resolve "v6") [.num 4])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6 == .matched none
 -- sem2b/v3/seed/5EED2B000001/6 [alpha-rename]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameters [{ name := "w2", kind := .collecting }] [] [] [(.index (.param "w2") [.num 0])]), privateProp "w3" (algWithParameterPatterns [.sequenceValue [.capture { name := "w4" }, .capture { name := "w5", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "w5"]) (.num 10)) (.param "w4"))]), privateProp "w6" (alg ["w7"] [] [{ (privateLocalProp "w8" (.localCapturedAncestorParams ["w7"]) (alg [] [] [] [(.call (.resolve "trace") [.param "w7"])])) with requiredOwnerDepths := some [("w7", some 0)] }] [(.binary .add (.resolve "w8") (.resolve "w8"))])] [(.call (.resolve "w1") [(.call (.resolve "trace") [.num 1]), (.call (.resolve "trace") [.num 2]), (.call (.resolve "trace") [.num 3])]), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "w3") [.num 11])]), (.listLiteral [(.call (.resolve "w6") [.num 4]), (.call (.resolve "w6") [.num 4])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_alpha == .matched none
 -- sem2b/v3/seed/5EED2B000001/6 [declaration-reorder]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_reorder : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v6" (alg ["v7"] [] [{ (privateLocalProp "v8" (.localCapturedAncestorParams ["v7"]) (alg [] [] [] [(.call (.resolve "trace") [.param "v7"])])) with requiredOwnerDepths := some [("v7", some 0)] }] [(.binary .add (.resolve "v8") (.resolve "v8"))]), privateProp "v3" (algWithParameterPatterns [.sequenceValue [.capture { name := "v4" }, .capture { name := "v5", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "v5"]) (.num 10)) (.param "v4"))]), privateProp "v1" (algWithParameters [{ name := "v2", kind := .collecting }] [] [] [(.index (.param "v2") [.num 0])])] [(.call (.resolve "v1") [(.call (.resolve "trace") [.num 1]), (.call (.resolve "trace") [.num 2]), (.call (.resolve "trace") [.num 3])]), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "v3") [.num 11])]), (.listLiteral [(.call (.resolve "v6") [.num 4]), (.call (.resolve "v6") [.num 4])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_reorder == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F6_reorder == .matched none
 
 -- sem2b/v3/seed/5EED2B000001/7: v1(v2) = { \n   v2 + 1 \n   v2 < 0 \n } \n if(false, trace(666), v1(0).while) \n 997
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000001_2F7 : Expr :=
@@ -3105,14 +3138,17 @@ def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F11_reorder : Expr :=
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v3" (alg [] [] [] [(.call (.resolve "wait") [.num 1])]), privateProp "v5" (alg [] [] [] [(.call (.resolve "wait") [.num 2])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (alg ["v2"] [] [] [(.binary .add (.param "v2") (.num 1)), (.binary .add (.param "v2") (.num 2))])] [(.dotCall (.call (.resolve "v1") [.num 0]) "while" none), (.algorithmExpr (alg [] [] [privateProp "v4" (alg [] [] [] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.listLiteral [.resolve "v3", .resolve "v3"])])])), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "if") [.boolLiteral true, (.listLiteral [.resolve "v5", .resolve "v5"]), (.call (.resolve "trace") [.num 666])])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12 == .matched none
 -- sem2b/v3/seed/5EED2B000004/12 [alpha-rename]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "w3" (alg [] [] [] [(.call (.resolve "wait") [.num 1])]), privateProp "w5" (alg [] [] [] [(.call (.resolve "wait") [.num 2])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (alg ["w2"] [] [] [(.binary .add (.param "w2") (.num 1)), (.binary .add (.param "w2") (.num 2))])] [(.dotCall (.call (.resolve "w1") [.num 0]) "while" none), (.algorithmExpr (alg [] [] [privateProp "w4" (alg [] [] [] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.listLiteral [.resolve "w3", .resolve "w3"])])])), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "if") [.boolLiteral true, (.listLiteral [.resolve "w5", .resolve "w5"]), (.call (.resolve "trace") [.num 666])])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_alpha == .matched none
 -- sem2b/v3/seed/5EED2B000004/12 [declaration-reorder]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_reorder : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v5" (alg [] [] [] [(.call (.resolve "wait") [.num 2])]), privateProp "v3" (alg [] [] [] [(.call (.resolve "wait") [.num 1])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (alg ["v2"] [] [] [(.binary .add (.param "v2") (.num 1)), (.binary .add (.param "v2") (.num 2))])] [(.dotCall (.call (.resolve "v1") [.num 0]) "while" none), (.algorithmExpr (alg [] [] [privateProp "v4" (alg [] [] [] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.listLiteral [.resolve "v3", .resolve "v3"])])])), (.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "if") [.boolLiteral true, (.listLiteral [.resolve "v5", .resolve "v5"]), (.call (.resolve "trace") [.num 666])])]), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_reorder == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F12_reorder == .matched none
 
 -- sem2b/v3/seed/5EED2B000004/13: v1(meta v2) = v2 \n v3(*v4) = count(v4) \n v5 = v1(v3(trace(1), trace(2), trace(3))) \n v6(v7, v8, v9) = v7 \n v10(v11, *v12, v13) = v11 \n [v6(v5.Arguments*)] \n [wait(4), wait(5)] \n v10(trace(6)) \n 997
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F13 : Expr :=
@@ -3147,14 +3183,17 @@ def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F14_reorder : Expr :=
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v4" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 1, (.binary .div (.call (.resolve "trace") [.num 666]) (.num 0))])]), privateProp "v9" (alg [] [] [] [(.call (.resolve "v5") [(.call (.resolve "v7") [.num 0])])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameterPatterns [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "v3"]) (.num 10)) (.param "v2"))]), privateProp "v5" (algWithParameters [{ name := "v6", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "v6") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "v6") "Arguments" none))])) "while" none)]), privateProp "v7" (alg ["v8"] [] [] [(.binary .add (.param "v8") (.num 1)), (.comparison (.param "v8") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "v1") [.num 11]), .resolve "v4", .resolve "v9", .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15 == .matched none
 -- sem2b/v3/seed/5EED2B000004/15 [alpha-rename]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "w4" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 1, (.binary .div (.call (.resolve "trace") [.num 666]) (.num 0))])]), privateProp "w9" (alg [] [] [] [(.call (.resolve "w5") [(.call (.resolve "w7") [.num 0])])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameterPatterns [.sequenceValue [.capture { name := "w2" }, .capture { name := "w3", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "w3"]) (.num 10)) (.param "w2"))]), privateProp "w5" (algWithParameters [{ name := "w6", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "w6") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "w6") "Arguments" none))])) "while" none)]), privateProp "w7" (alg ["w8"] [] [] [(.binary .add (.param "w8") (.num 1)), (.comparison (.param "w8") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "w1") [.num 11]), .resolve "w4", .resolve "w9", .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_alpha == .matched none
 -- sem2b/v3/seed/5EED2B000004/15 [declaration-reorder]
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_reorder : Expr :=
   .algorithmExpr (alg [] [] [privateProp "v9" (alg [] [] [] [(.call (.resolve "v5") [(.call (.resolve "v7") [.num 0])])]), privateProp "v4" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 1, (.binary .div (.call (.resolve "trace") [.num 666]) (.num 0))])]), privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v7" (alg ["v8"] [] [] [(.binary .add (.param "v8") (.num 1)), (.comparison (.param "v8") [{ op := .lt, operand := (.num 3) }])]), privateProp "v5" (algWithParameters [{ name := "v6", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "v6") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "v6") "Arguments" none))])) "while" none)]), privateProp "v1" (algWithParameterPatterns [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }]] [] [] [(.binary .add (.binary .mul (.call (.resolve "count") [.param "v3"]) (.num 10)) (.param "v2"))])] [(.call (.resolve "v1") [.num 11]), .resolve "v4", .resolve "v9", .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_reorder == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2F5EED2B000004_2F15_reorder == .matched none
 
 -- sem2b/v3/seed/5EED2B000005/0: v1(meta v2) = v2 \n v3(v4) = v4 \n v5 = v1(v3(1)) \n v6 = v5.Algorithm \n v7 = v6 \n [v7, v7] \n 997
 def case_sem2b_2Fv3_2Fseed_2F5EED2B000005_2F0 : Expr :=
@@ -3600,14 +3639,17 @@ def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F2_reorder : Expr :=
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }], .capture { name := "v4" }]] [] [] [(.listLiteral [.param "v2", (.call (.resolve "count") [.param "v3"]), .param "v4"])]), privateProp "v5" (alg ["v6"] [] [] [.param "v6"])] [(.algorithmExpr (alg [] [] [privateProp "v7" (alg [] [] [] [.num 0])] [(.call (.resolve "v5") [(.call (.resolve "v1") [(.listLiteral [.num 99, (.call (.resolve "trace") [.num 5])])])])])), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3 == .matched none
 -- sem2b/v3/seed-nested/5EED2B000001/3 [alpha-rename]
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "w2" }, .capture { name := "w3", kind := .collecting }], .capture { name := "w4" }]] [] [] [(.listLiteral [.param "w2", (.call (.resolve "count") [.param "w3"]), .param "w4"])]), privateProp "w5" (alg ["w6"] [] [] [.param "w6"])] [(.algorithmExpr (alg [] [] [privateProp "w7" (alg [] [] [] [.num 0])] [(.call (.resolve "w5") [(.call (.resolve "w1") [(.listLiteral [.num 99, (.call (.resolve "trace") [.num 5])])])])])), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_alpha == .matched none
 -- sem2b/v3/seed-nested/5EED2B000001/3 [declaration-reorder]
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_reorder : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v5" (alg ["v6"] [] [] [.param "v6"]), privateProp "v1" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }], .capture { name := "v4" }]] [] [] [(.listLiteral [.param "v2", (.call (.resolve "count") [.param "v3"]), .param "v4"])])] [(.algorithmExpr (alg [] [] [privateProp "v7" (alg [] [] [] [.num 0])] [(.call (.resolve "v5") [(.call (.resolve "v1") [(.listLiteral [.num 99, (.call (.resolve "trace") [.num 5])])])])])), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_reorder == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000001_2F3_reorder == .matched none
 
 -- sem2b/v3/seed-nested/5EED2B000002/0: v1([(v2, *v3), v4]) = [v2, count(v3), v4] \n v5(v6) = v6 \n v5(if(true, v1([(wait(1), wait(2), trace(3), trace(4)), trace(5)]), trace(666))) \n 997
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F0 : Expr :=
@@ -3635,10 +3677,12 @@ def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F1_alpha : Expr :=
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "v1" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "v2" }, .capture { name := "v3", kind := .collecting }], .capture { name := "v4" }]] [] [] [(.listLiteral [.param "v2", (.call (.resolve "count") [.param "v3"]), .param "v4"])])] [(.algorithmExpr (alg [] [] [privateProp "v5" (alg [] [] [] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "v1") [(.listLiteral [.num 99, (.call (.resolve "trace") [.num 4])])])])])), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2 == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2 == .matched none
 -- sem2b/v3/seed-nested/5EED2B000002/2 [alpha-rename]
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2_alpha : Expr :=
   .algorithmExpr (alg [] [] [privateProp "trace" (alg ["x"] [] [] [.param "x"]), privateProp "wait" (alg ["x"] [] [] [.param "x"]), privateProp "w1" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "w2" }, .capture { name := "w3", kind := .collecting }], .capture { name := "w4" }]] [] [] [(.listLiteral [.param "w2", (.call (.resolve "count") [.param "w3"]), .param "w4"])])] [(.algorithmExpr (alg [] [] [privateProp "w5" (alg [] [] [] [.num 0])] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "trace") [.num 666]), (.call (.resolve "w1") [(.listLiteral [.num 99, (.call (.resolve "trace") [.num 4])])])])])), .num 997])
 #guard obs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2_alpha == "err type"
+#guard errorObs case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F2_alpha == .matched none
 
 -- sem2b/v3/seed-nested/5EED2B000002/3: v1(([v2, *v3], v4)) = [v2, count(v3), v4] \n v5(v6) = v6 \n v5(if(true, v1(([wait(1), trace(2)], trace(3))), trace(666))) \n 997
 def case_sem2b_2Fv3_2Fseed_2Dnested_2F5EED2B000002_2F3 : Expr :=

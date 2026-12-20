@@ -417,6 +417,11 @@
     "source": "order((1, 'hello'))",
     "outcome": "EvalError",
     "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": ["order", "Number", "String"],
+      "counts": [1]
+    },
     "probes": [
       {
         "source": "order(((1, 2), (3, 4)))",

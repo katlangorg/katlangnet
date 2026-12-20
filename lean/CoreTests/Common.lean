@@ -28,7 +28,7 @@ def innermostIsArityMismatch (expected actual : Nat) : Error -> Bool
 
 def innermostIsTypeMismatch (expected : String) : Error -> Bool
   | .withContext _ inner => innermostIsTypeMismatch expected inner
-  | .typeMismatch actual => actual = expected
+  | .typeMismatch actual _ => actual = expected
   | _ => false
 
 def innermostIsMissingOutput : Error -> Bool
@@ -73,7 +73,7 @@ def innermostIsNotAnAlgorithm (desc : String) : Error -> Bool
 
 def innermostIsAnyTypeMismatch : Error -> Bool
   | .withContext _ inner => innermostIsAnyTypeMismatch inner
-  | .typeMismatch _ => true
+  | .typeMismatch _ _ => true
   | _ => false
 
 def innermostIsAnyArityMismatch : Error -> Bool

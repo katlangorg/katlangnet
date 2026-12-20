@@ -32,7 +32,7 @@ partial def errCategory : Error -> String
   | .branchArityMismatch _ _ _ => "arity"
   | .branchOutputArityMismatch _ _ _ => "arity"
   | .badIndex => "index"
-  | .typeMismatch _ => "type"
+  | .typeMismatch _ _ => "type"
   | .missingOutput _ => "missingOutput"
   | .spreadMissingOutput => "spreadMissingOutput"
   | .unknownName _ => "unknownName"
@@ -72,6 +72,14 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+def valueKindName : ValueKind -> String
+  | .number => "Number"
+  | .string => "String"
+  | .boolean => "Boolean"
+  | .sequence => "Sequence"
+  | .list => "List"
+  | .callReference => "CallReference"
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -92,7 +100,11 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .explicitParamsRequireOutput => some { kind := "explicitParamsRequireOutput" }
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
-  | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
+  | .typeMismatch _ (some item) =>
+      some { kind := "numericItem",
+             names := [builtinDisplayName item.builtin, valueKindName item.expectedKind, valueKindName item.actualKind],
+             counts := [item.itemIndex] }
+  | .typeMismatch _ none | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
@@ -163,7 +175,7 @@ def obs (c : ProgramCase) : String :=
 def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
   match counted, plain with
   | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      if errCategory e1 == errCategory e2 && sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
   | .incomplete, _ | _, .incomplete => .incomplete
   | _, _ => .mismatch
@@ -182,6 +194,11 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
 #guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
 #guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a")) (.error (.typeMismatch "b")) == .matched none
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a")) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 2, .string⟩))) == .mismatch
 #guard errorObsOf .incomplete .incomplete == .incomplete
 #guard errorObsOf .incomplete (.error .divByZero) == .incomplete
 #guard errorObsOf (.error .divByZero) .incomplete == .incomplete

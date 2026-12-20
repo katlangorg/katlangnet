@@ -219,7 +219,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[COLL-02](constitution.md#law-coll-02)** A collection builtin binds exactly one `collection` argument plus fixed controls; argument boundaries are never altered before binding
 - **[COLL-03](constitution.md#law-coll-03)** The bound collection is read through ONE post-binding level; `count` counts exactly those items
 - **[COLL-04](constitution.md#law-coll-04)** Collection stages finish their ordinary results in order
-- **[COLL-05](constitution.md#law-coll-05)** Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin *(Open)*
+- **[COLL-05](constitution.md#law-coll-05)** Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin
 - **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` sorts ascending, `orderDesc` sorts descending, and both keep equal numbers in input order
 - **[COLL-07](constitution.md#law-coll-07)** `contains` tests membership and `distinct` keeps first representatives at the top level
 - **[COLL-08](constitution.md#law-coll-08)** `take`/`skip` split the view at a whole-number count and saturate at both ends

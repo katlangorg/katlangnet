@@ -443,7 +443,9 @@ marker lines. Review the diff, rerun the class, and build `CoreTests`.
 
 Q-67 adds a separate structured-error projection (`DifferentialErrors` /
 `sharedError`, guarded by `errorObs`), while preserving the FORMAL-06 neutral
-contract. Public-engine failures are checked too, including the distinction
+contract. COLL-05 uses the supplementary payload for the first invalid numeric
+item. An ordinary `type` case without a payload requires its absence on both
+sides. Public-engine failures are checked too, including the distinction
 between root output absence, dynamic evaluation failure and front-end rejection.
 See [Differential observations](differential-observations.md) for the complete
 constructor policy, route matrix and model boundaries.

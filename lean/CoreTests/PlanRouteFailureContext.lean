@@ -51,7 +51,7 @@ def prfNeutralFrame (message : String) : String :=
 def prfNeutralLeaf : Error -> String
   | .demandCycle => "demandCycle"
   | .arityMismatch expected actual => s!"arityMismatch {expected} {actual}"
-  | .typeMismatch message => s!"typeMismatch {message}"
+  | .typeMismatch message _ => s!"typeMismatch {message}"
   | .notAnAlgorithm description => s!"notAnAlgorithm {description}"
   | other => s!"other {reprStr other}"
 

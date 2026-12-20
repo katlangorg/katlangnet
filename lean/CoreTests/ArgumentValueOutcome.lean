@@ -290,7 +290,7 @@ def dsrNeutralLeaf : Error -> String
   | .arityMismatch expected actual => s!"arityMismatch {expected} {actual}"
   | .unresolvedImplicitParams names => s!"unresolvedImplicitParams {names}"
   | .noMatchingBranch name => s!"noMatchingBranch {name}"
-  | .typeMismatch message => s!"typeMismatch {message}"
+  | .typeMismatch message _ => s!"typeMismatch {message}"
   | .notAnAlgorithm description => s!"notAnAlgorithm {description}"
   | .divByZero => "divByZero"
   | .badArity => "badArity"

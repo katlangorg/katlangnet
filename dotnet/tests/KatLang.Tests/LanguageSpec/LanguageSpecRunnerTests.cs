@@ -72,8 +72,8 @@ public class LanguageSpecRunnerTests
             Assert.True(observation.Outcome == "err",
                 $"{caseId}: expected evaluation error ({specCase.ExpectedErrorCategory}), observed {observation.Neutral}.");
             Assert.Equal(specCase.ExpectedErrorCategory, observation.ErrorCategory);
-            if (specCase.ExpectedErrorPayload is { } expectedPayload)
-                Assert.Equal(expectedPayload, observation.ErrorPayload);
+            if (specCase.ExpectedErrorPayload is not null || specCase.ExpectedErrorCategory == "type")
+                Assert.Equal(specCase.ExpectedErrorPayload, observation.ErrorPayload);
             return;
         }
 

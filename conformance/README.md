@@ -28,7 +28,7 @@ Read `cases.json` as UTF-8. In schema version 3, `files` lists JSON paths relati
 | Outcome | Required comparison |
 | --- | --- |
 | `Evaluates` | Parse and evaluate successfully. Compare `expectedRaw` (the result structure) and `expectedEmittedCount` (the number of top-level items emitted). Then apply any `displayChecks` to the completed result. |
-| `EvalError` | Parse successfully, then compare the innermost evaluation error with `expectedErrorCategory`. When present, also compare `expectedErrorPayload.kind` and the ordered `names` and `counts` arrays. For `arity`, the counts give the expected or minimum cardinality followed by the supplied count. |
+| `EvalError` | Parse successfully, then compare the innermost evaluation error with `expectedErrorCategory`. When present, also compare `expectedErrorPayload.kind` and the ordered `names` and `counts` arrays. For `type`, an omitted payload requires absence. A `numericItem` payload has `names` in the order canonical builtin, expected kind (`Number`), actual kind, and `counts` holds the single zero-based item index. For `arity`, the counts give the expected or minimum cardinality followed by the supplied count. |
 | `ParseError` | The front end rejects the source. Require at least one error diagnostic with `expectedDiagnosticCode`. When `expectedParseDiagnosticFragment` is present, also require a diagnostic message containing that exact substring. |
 
 In raw results, numbers use invariant text, Booleans use `true` or `false`, and strings carry single quotes. `S[...]` represents a sequence and `L[...]` a list, with items separated by a comma and a space. For example, `take-single-survivor` produces `L[S[1, 2]]` and emits one item.

@@ -23,10 +23,9 @@ public class DifferentialObservationTests
     [Fact]
     public void EveryErrorConstructorHasAnExplicitReviewedPolicy()
     {
-        // Independent inventory, including C#-only host variants. Adding a new variant requires review. (33 until
-        // 2026-12-13, when the three contracts of the removed alias reuse reasons went with them.)
+        // Independent inventory, including both TypeMismatch policies (COLL-05).
         var contracts = DifferentialErrorContracts.All;
-        Assert.Equal(30, contracts.Count);
+        Assert.Equal(31, contracts.Count);
         var hostNames = new[] { "EvaluationDepthExceeded", "EvaluationLoopNestingExceeded", "EvaluationStepLimitExceeded", "EvaluationStackExhausted",
             "CollectionSizeLimitExceeded", "MaterializationLimitExceeded", "StringSizeLimitExceeded", "StringMaterializationLimitExceeded",
             "DisplayLengthLimitExceeded", "AstDepthLimitExceeded", "AstCycleDetected", "ModuleRegionMaterializationFailed" };
@@ -179,7 +178,14 @@ public class DifferentialObservationTests
             "empty-parameter-list-accepts-no-argument", "empty-parameter-list-never-gains-a-lifted-parameter",
             "fixed-call-preserves-boundaries", "fixed-empty-spread-zero-items", "grouped-runtime-member-value-arity", "need-closed-core-demand-is-runtime",
             "need-container-call-checks-cardinality-first", "need-selected-signature-payload", "need-variadic-minimum-payload",
-            "need-wrong-arity-precedes-cell-demand", "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
+            "need-wrong-arity-precedes-cell-demand",
+            // COLL-05. Handwritten first-item expectations in the shared specification.
+            "numeric-item-avg-first", "numeric-item-max-first", "numeric-item-min-empty-list", "numeric-item-min-first",
+            "numeric-item-order-desc-first", "numeric-item-order-first", "numeric-item-sum-empty-sequence",
+            "numeric-item-sum-example", "numeric-item-sum-first", "numeric-item-sum-inner", "numeric-item-sum-reference",
+            "numeric-item-sum-scalar", "numeric-item-sum-sequence", "numeric-item-sum-spread",
+            "numeric-item-sum-transformed", "numeric-item-sum-view-item", "order-rejects-non-numeric",
+            "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
             // Q-42 (owner decision of 2026-11-28): a missing inferred root input stops the run at the first output row
             // that requires it. The twelve error-payload cases pin which failure a run ends in and which inputs it names.
             "root-input-bare-callable-row-keeps-its-arity-error", "root-input-captured-by-a-declaration-is-required-by-its-reader",
@@ -243,6 +249,11 @@ public class DifferentialObservationTests
         // The portable `.Algorithm` route controls HP-32f and HP-32g (2026-12-07): 31 -> 33.
         // Evaluation without detachment (owner decision of 2026-12-12, option B): 33 -> 30. Option K's case and the
         // two controls return values, so their error-payload guards left; their value and cache guards replace them.
-        Assert.Equal(30, canonical.Split('\n').Count(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)));
+        // COLL-05 adds 17 payloads. Every other canonical type mismatch explicitly guards absence.
+        var guards = canonical.Split('\n').Where(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(47, guards.Count(l => l.Contains(".matched (some ", StringComparison.Ordinal)));
+        Assert.Equal(LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable
+            && c.ExpectedErrorCategory == "type" && c.ExpectedErrorPayload is null),
+            guards.Count(l => l.EndsWith(".matched none", StringComparison.Ordinal)));
     }
 }

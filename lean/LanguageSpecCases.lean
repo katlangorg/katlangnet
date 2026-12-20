@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1046
+- specification surface cases: 1069
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 833
+- Lean-guarded cases: 856
 - standalone probes: 1963, including 1854 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 818 programs have no cache observation, which is not an empty cache;
+  the other 841 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -56,7 +56,7 @@ partial def errCategory : Error -> String
   | .branchArityMismatch _ _ _ => "arity"
   | .branchOutputArityMismatch _ _ _ => "arity"
   | .badIndex => "index"
-  | .typeMismatch _ => "type"
+  | .typeMismatch _ _ => "type"
   | .missingOutput _ => "missingOutput"
   | .spreadMissingOutput => "spreadMissingOutput"
   | .unknownName _ => "unknownName"
@@ -96,6 +96,14 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+def valueKindName : ValueKind -> String
+  | .number => "Number"
+  | .string => "String"
+  | .boolean => "Boolean"
+  | .sequence => "Sequence"
+  | .list => "List"
+  | .callReference => "CallReference"
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -116,7 +124,11 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .explicitParamsRequireOutput => some { kind := "explicitParamsRequireOutput" }
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
-  | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
+  | .typeMismatch _ (some item) =>
+      some { kind := "numericItem",
+             names := [builtinDisplayName item.builtin, valueKindName item.expectedKind, valueKindName item.actualKind],
+             counts := [item.itemIndex] }
+  | .typeMismatch _ none | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
@@ -187,7 +199,7 @@ def obs (c : ProgramCase) : String :=
 def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
   match counted, plain with
   | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      if errCategory e1 == errCategory e2 && sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
   | .incomplete, _ | _, .incomplete => .incomplete
   | _, _ => .mismatch
@@ -206,6 +218,11 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
 #guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
 #guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a")) (.error (.typeMismatch "b")) == .matched none
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a")) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 2, .string⟩))) == .mismatch
 #guard errorObsOf .incomplete .incomplete == .incomplete
 #guard errorObsOf .incomplete (.error .divByZero) == .incomplete
 #guard errorObsOf (.error .divByZero) .incomplete == .incomplete
@@ -234,6 +251,7 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard sharedError .explicitParamsRequireOutput == (some { kind := "explicitParamsRequireOutput", names := [], counts := [] })
 #guard sharedError (.missingOutput .own) == (some { kind := "missingOutput", names := [], counts := [] })
 #guard sharedError .spreadMissingOutput == (some { kind := "spreadMissingOutput", names := [], counts := [] })
+#guard sharedError (.withContext "wrapper" (.typeMismatch "other words" (some ⟨.sumBuiltin, 2, .string⟩))) == (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [2] })
 #guard sharedError (.typeMismatch "message") == none
 #guard sharedError (.noMatchingBranch "F") == none
 #guard sharedError (.notAnAlgorithm "description") == none
@@ -366,6 +384,7 @@ def case_need_demand_order_decides_the_first_failure : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["x", "y"] [] [] [(.binary .add (.param "y") (.param "x"))])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), (.binary .add (.stringLiteral "a") (.num 1))])])
 #guard obs case_need_demand_order_decides_the_first_failure == "err type"
 
+#guard errorObs case_need_demand_order_decides_the_first_failure == .matched none
 -- need-wrapper-keeps-builtin-if-selection [conditionals]: MyIf(c, t, e) = if(c, t, e) \n Apply3(f, a, b, c) = f(a, b, c) \n MyIf(true, 1, 1 / 0) \n Apply3(if, false, 1 / 0, 2)
 def case_need_wrapper_keeps_builtin_if_selection : Expr :=
   .algorithmExpr (alg [] [] [privateProp "MyIf" (alg ["c", "t", "e"] [] [] [(.call (.resolve "if") [.param "c", .param "t", .param "e"])]), privateProp "Apply3" (alg ["f", "a", "b", "c"] [] [] [(.call (.param "f") [.param "a", .param "b", .param "c"])])] [(.call (.resolve "MyIf") [.boolLiteral true, .num 1, (.binary .div (.num 1) (.num 0))]), (.call (.resolve "Apply3") [.resolve "if", .boolLiteral false, (.binary .div (.num 1) (.num 0)), .num 2])])
@@ -392,6 +411,7 @@ def case_need_dot_receiver_follows_callee_demand_order : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Flip" (alg ["a", "b"] [] [] [(.binary .add (.param "b") (.param "a"))])] [(.dotCall (.binary .div (.num 1) (.num 0)) "Flip" (some [(.binary .add (.stringLiteral "a") (.num 1))]))])
 #guard obs case_need_dot_receiver_follows_callee_demand_order == "err type"
 
+#guard errorObs case_need_dot_receiver_follows_callee_demand_order == .matched none
 -- need-family-binder-keeps-the-callable [conditionals]: Inc(x) = x + 1 \n App(f, 0) = 0 \n App(f, n) = f(n) \n R(z) = App(Inc, 5) \n R(0)
 def case_need_family_binder_keeps_the_callable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "App" (.conditional none [] [⟨.sequenceValue [.bind "f", .litInt 0], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "f", .bind "n"], (alg [] [] [] [(.call (.param "f") [.param "n"])])⟩]), privateProp "R" (alg ["z"] [] [] [(.call (.resolve "App") [.resolve "Inc", .num 5])])] [(.call (.resolve "R") [.num 0])])
@@ -547,6 +567,7 @@ def case_boolean_predicate_rejects_visible_empty : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.boolLiteral true, .emptySequence])] [(.dotCall (.dotCall (.call (.resolve "range") [.num 0, .num 2]) "filter" (some [.resolve "F"])) "count" none)])
 #guard obs case_boolean_predicate_rejects_visible_empty == "err type"
 
+#guard errorObs case_boolean_predicate_rejects_visible_empty == .matched none
 -- logical-and-or-short-circuit [conditionals]: Safe(n, d) = d != 0 and n / d > 1 \n Safe(10, 0) \n Safe(10, 2) \n false and 1 / 0 > 0 \n true or 1 / 0 > 0
 def case_logical_and_or_short_circuit : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Safe" (alg ["n", "d"] [] [] [(.binary .and (.comparison (.param "d") [{ op := .ne, operand := (.num 0) }]) (.comparison (.binary .div (.param "n") (.param "d")) [{ op := .gt, operand := (.num 1) }]))])] [(.call (.resolve "Safe") [.num 10, .num 0]), (.call (.resolve "Safe") [.num 10, .num 2]), (.binary .and (.boolLiteral false) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])), (.binary .or (.boolLiteral true) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))])
@@ -562,6 +583,7 @@ def case_logical_left_operand_is_judged_first : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .and (.num 1) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))])
 #guard obs case_logical_left_operand_is_judged_first == "err type"
 
+#guard errorObs case_logical_left_operand_is_judged_first == .matched none
 -- xor-binds-between-or-and-and [arithmetic]: true or false xor true \n true xor true and false
 def case_xor_binds_between_or_and_and : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral true) (.binary .xor (.boolLiteral false) (.boolLiteral true))), (.binary .xor (.boolLiteral true) (.binary .and (.boolLiteral true) (.boolLiteral false)))])
@@ -592,6 +614,7 @@ def case_comparison_chain_is_eager_after_false : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.num 3) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.boolLiteral true) }])])
 #guard obs case_comparison_chain_is_eager_after_false == "err type"
 
+#guard errorObs case_comparison_chain_is_eager_after_false == .matched none
 -- integer-division-truncates [arithmetic]: -7 div 2 \n -7 mod 2 \n 7 div 2
 def case_integer_division_truncates : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .idiv (.unary .minus (.num 7)) (.num 2)), (.binary .mod (.unary .minus (.num 7)) (.num 2)), (.binary .idiv (.num 7) (.num 2))])
@@ -732,6 +755,7 @@ def case_loop_step_builtin_empty_result_is_one_slot : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [.emptySequence])])])])
 #guard obs case_loop_step_builtin_empty_result_is_one_slot == "err type"
 
+#guard errorObs case_loop_step_builtin_empty_result_is_one_slot == .matched none
 -- loop-step-alias-follows-target [name-resolution]: Step(0) = 0 \n Step(n) = n - 1 \n A = Step \n C = count \n repeat(A(3), 2), repeat(C([1, 2]), 1)
 def case_loop_step_alias_follows_target : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Step")), privateProp "C" (.alias none [] [] (.resolve "count")), privateProp "Step" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.param "n") (.num 1))])⟩])] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 3]), .num 2]), (.call (.resolve "repeat") [(.call (.resolve "C") [(.listLiteral [.num 1, .num 2])]), .num 1])])
@@ -1254,16 +1278,19 @@ def case_repeated_name_binding_is_order_independent : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [(.binary .add (.num 2) (.num 3))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "A", .num 5, .resolve "B"])])
 #guard obs case_repeated_name_binding_is_order_independent == "err type"
 
+#guard errorObs case_repeated_name_binding_is_order_independent == .matched none
 -- repeated-name-is-a-constraint-not-a-merge [variadic-calls]: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n  \n P(Inc, 1)
 def case_repeated_name_is_a_constraint_not_a_merge : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.resolve "Inc", .num 1])])
 #guard obs case_repeated_name_is_a_constraint_not_a_merge == "err type"
 
+#guard errorObs case_repeated_name_is_a_constraint_not_a_merge == .matched none
 -- repeated-equal-values-require-one-callable-identity [variadic-calls]: A(*xs) = 5 \n B(*xs) = 5 + xs.count \n P(f, f) = f(1) \n P(A, B)
 def case_repeated_equal_values_require_one_callable_identity : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5]), privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f"] [] [] [(.call (.param "f") [.num 1])])] [(.call (.resolve "P") [.resolve "A", .resolve "B"])])
 #guard obs case_repeated_equal_values_require_one_callable_identity == "err type"
 
+#guard errorObs case_repeated_equal_values_require_one_callable_identity == .matched none
 -- empty-list-pattern-counts-all-filter-matches [lists]: P([]) = 10 \n P(y) = 20 \n P([1, 0].filter{1 / x > 0})
 def case_empty_list_pattern_counts_all_filter_matches : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 10])⟩, ⟨.bind "y", (alg [] [] [] [.num 20])⟩])] [(.call (.resolve "P") [(.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["x"] [] [] [(.comparison (.binary .div (.num 1) (.param "x")) [{ op := .gt, operand := (.num 0) }])]))]))])])
@@ -1435,6 +1462,7 @@ def case_repeated_callable_identity_includes_captured_activation : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (alg ["f", "f"] [] [] [(.call (.param "f") [.num 1])]), privateProp "Outer" (alg ["n", "previous"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["n"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.binary .mul (.param "n") (.dotCall (.param "xs") "count" none)))])) with requiredOwnerDepths := some [("n", some 0)] }] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Outer") [.num 2, .resolve "Inner"]), (.call (.resolve "P") [.param "previous", .resolve "Inner"])])])] [(.call (.resolve "Outer") [.num 1, .num 0])])
 #guard obs case_repeated_callable_identity_includes_captured_activation == "err type"
 
+#guard errorObs case_repeated_callable_identity_includes_captured_activation == .matched none
 -- repeated-dot-results-have-distinct-wrapper-identities [variadic-calls]: Obj = { public V = 5 } \n P(f, f) = f \n P(Obj.V, Obj.V)
 def case_repeated_dot_results_have_distinct_wrapper_identities : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 5])] []), privateProp "P" (alg ["f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [(.dotCall (.resolve "Obj") "V" none), (.dotCall (.resolve "Obj") "V" none)])])
@@ -1680,6 +1708,7 @@ def case_dot_algorithm_miss_on_a_value_is_not_the_extension : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Algorithm" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 5) "Algorithm" none)])
 #guard obs case_dot_algorithm_miss_on_a_value_is_not_the_extension == "err type"
 
+#guard errorObs case_dot_algorithm_miss_on_a_value_is_not_the_extension == .matched none
 -- dot-algorithm-callee-then-extension [name-resolution]: Cap(meta r) = r \n Inc(k) = k + 1 \n n(f) = f(41) \n R = Cap(Inc(0)) \n R.Algorithm.n
 def case_dot_algorithm_callee_then_extension : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 0])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "n" (alg ["f"] [] [] [(.call (.param "f") [.num 41])])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" none) "n" none)])
@@ -2062,6 +2091,7 @@ def case_atoms_no_truthiness : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.call (.resolve "atoms") [(.capture [.num 1, (.listLiteral [.num 2])])]), .num 10, .num 20])])
 #guard obs case_atoms_no_truthiness == "err type"
 
+#guard errorObs case_atoms_no_truthiness == .matched none
 -- sum-of-range-collection [collection-builtins]: sum(range(1, 3))
 def case_sum_of_range_collection : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.call (.resolve "range") [.num 1, .num 3])])])
@@ -2112,6 +2142,7 @@ def case_contains_nested_element_error_before_item : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral [.num 1, (.listLiteral [(.binary .add (.num 1) (.stringLiteral "a"))])]), (.listLiteral [(.binary .div (.num 1) (.num 0))])])])
 #guard obs case_contains_nested_element_error_before_item == "err type"
 
+#guard errorObs case_contains_nested_element_error_before_item == .matched none
 -- contains-empty-still-reads-item [collection-builtins]: contains([], [1 / 0])
 def case_contains_empty_still_reads_item : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral []), (.listLiteral [(.binary .div (.num 1) (.num 0))])])])
@@ -2121,6 +2152,140 @@ def case_contains_empty_still_reads_item : Expr :=
 def case_distinct_count_reads_single_element_whole : Expr :=
   .algorithmExpr (alg [] [] [] [(.dotCall (.call (.resolve "distinct") [(.listLiteral [(.listLiteral [(.binary .div (.num 1) (.num 0))])])]) "count" none)])
 #guard obs case_distinct_count_reads_single_element_whole == "err div0"
+
+-- numeric-item-avg-first [collection-builtins]: [5, (2, 3), false].avg
+def case_numeric_item_avg_first : Expr :=
+  .algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 5, (.capture [.num 2, .num 3]), .boolLiteral false]) "avg" none)])
+#guard obs case_numeric_item_avg_first == "err type"
+
+#guard errorObs case_numeric_item_avg_first == .matched (some { kind := "numericItem", names := ["avg", "Number", "Sequence"], counts := [1] })
+-- numeric-item-max-first [collection-builtins]: max([8, [2], false])
+def case_numeric_item_max_first : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "max") [(.listLiteral [.num 8, (.listLiteral [.num 2]), .boolLiteral false])])])
+#guard obs case_numeric_item_max_first == "err type"
+
+#guard errorObs case_numeric_item_max_first == .matched (some { kind := "numericItem", names := ["max", "Number", "List"], counts := [1] })
+-- numeric-item-min-first [collection-builtins]: min([8, 'bad', false])
+def case_numeric_item_min_first : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.listLiteral [.num 8, .stringLiteral "bad", .boolLiteral false])])])
+#guard obs case_numeric_item_min_first == "err type"
+
+#guard errorObs case_numeric_item_min_first == .matched (some { kind := "numericItem", names := ["min", "Number", "String"], counts := [1] })
+-- numeric-item-order-first [collection-builtins]: Sort = order \n Sort([9, 3, true, 'bad'])
+def case_numeric_item_order_first : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Sort" (.alias none [] [] (.resolve "order"))] [(.call (.resolve "Sort") [(.listLiteral [.num 9, .num 3, .boolLiteral true, .stringLiteral "bad"])])])
+#guard obs case_numeric_item_order_first == "err type"
+
+#guard errorObs case_numeric_item_order_first == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [2] })
+-- numeric-item-order-desc-first [collection-builtins]: orderDesc([9, false, 'bad'])
+def case_numeric_item_order_desc_first : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "orderDesc") [(.listLiteral [.num 9, .boolLiteral false, .stringLiteral "bad"])])])
+#guard obs case_numeric_item_order_desc_first == "err type"
+
+#guard errorObs case_numeric_item_order_desc_first == .matched (some { kind := "numericItem", names := ["orderDesc", "Number", "Boolean"], counts := [1] })
+-- numeric-item-sum-first [collection-builtins]: sum([3, 'bad', true])
+def case_numeric_item_sum_first : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 3, .stringLiteral "bad", .boolLiteral true])])])
+#guard obs case_numeric_item_sum_first == "err type"
+
+#guard errorObs case_numeric_item_sum_first == .matched (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [1] })
+-- numeric-item-sum-example [collection-builtins]: sum([10, 20, 'hello', 40])
+def case_numeric_item_sum_example : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 10, .num 20, .stringLiteral "hello", .num 40])])])
+#guard obs case_numeric_item_sum_example == "err type"
+
+#guard errorObs case_numeric_item_sum_example == .matched (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [2] })
+-- numeric-item-sum-scalar [collection-builtins]: sum('hello')
+def case_numeric_item_sum_scalar : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [.stringLiteral "hello"])])
+#guard obs case_numeric_item_sum_scalar == "err type"
+
+#guard errorObs case_numeric_item_sum_scalar == .matched (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [0] })
+-- numeric-item-sum-spread [collection-builtins]: sum([(1, 2)*, 'bad'])
+def case_numeric_item_sum_spread : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [(.sequenceSpread (.capture [.num 1, .num 2])), .stringLiteral "bad"])])])
+#guard obs case_numeric_item_sum_spread == "err type"
+
+#guard errorObs case_numeric_item_sum_spread == .matched (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [2] })
+-- numeric-item-sum-sequence [collection-builtins]: sum([1, (2, 3)])
+def case_numeric_item_sum_sequence : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 1, (.capture [.num 2, .num 3])])])])
+#guard obs case_numeric_item_sum_sequence == "err type"
+
+#guard errorObs case_numeric_item_sum_sequence == .matched (some { kind := "numericItem", names := ["sum", "Number", "Sequence"], counts := [1] })
+-- numeric-item-sum-empty-sequence [collection-builtins]: sum([()])
+def case_numeric_item_sum_empty_sequence : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.emptySequence])])])
+#guard obs case_numeric_item_sum_empty_sequence == "err type"
+
+#guard errorObs case_numeric_item_sum_empty_sequence == .matched (some { kind := "numericItem", names := ["sum", "Number", "Sequence"], counts := [0] })
+-- numeric-item-min-empty-list [collection-builtins]: min([[]])
+def case_numeric_item_min_empty_list : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.listLiteral [(.listLiteral [])])])])
+#guard obs case_numeric_item_min_empty_list == "err type"
+
+#guard errorObs case_numeric_item_min_empty_list == .matched (some { kind := "numericItem", names := ["min", "Number", "List"], counts := [0] })
+-- numeric-item-sum-transformed [collection-builtins]: sum(skip([7, 8, 'bad'], 1))
+def case_numeric_item_sum_transformed : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.call (.resolve "skip") [(.listLiteral [.num 7, .num 8, .stringLiteral "bad"]), .num 1])])])
+#guard obs case_numeric_item_sum_transformed == "err type"
+
+#guard errorObs case_numeric_item_sum_transformed == .matched (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [1] })
+-- numeric-item-sum-inner [collection-builtins]: sum([1, avg([true])])
+def case_numeric_item_sum_inner : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 1, (.call (.resolve "avg") [(.listLiteral [.boolLiteral true])])])])])
+#guard obs case_numeric_item_sum_inner == "err type"
+
+#guard errorObs case_numeric_item_sum_inner == .matched (some { kind := "numericItem", names := ["avg", "Number", "Boolean"], counts := [0] })
+-- numeric-item-sum-reference [collection-builtins]: Capture(meta op) = op \n F(a) = 0 \n R = Capture(F(1 / 0)) \n sum([R])
+def case_numeric_item_sum_reference : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a"] [] [] [.num 0])] [(.call (.resolve "sum") [(.listLiteral [.resolve "R"])])])
+#guard obs case_numeric_item_sum_reference == "err type"
+
+#guard errorObs case_numeric_item_sum_reference == .matched (some { kind := "numericItem", names := ["sum", "Number", "CallReference"], counts := [0] })
+-- numeric-item-sum-view-item [collection-builtins]: Capture(meta op) = op \n F(a) = 0 \n R = Capture(F(1 / 0)) \n sum([R.Arguments])
+def case_numeric_item_sum_view_item : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a"] [] [] [.num 0])] [(.call (.resolve "sum") [(.listLiteral [(.dotCall (.resolve "R") "Arguments" none)])])])
+#guard obs case_numeric_item_sum_view_item == "err type"
+
+#guard errorObs case_numeric_item_sum_view_item == .matched (some { kind := "numericItem", names := ["sum", "Number", "CallReference"], counts := [0] })
+-- numeric-check-whole-view [collection-builtins]: Capture(meta op) = op \n F(a) = 0 \n R = Capture(F(1 / 0)) \n sum(R.Arguments)
+def case_numeric_check_whole_view : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a"] [] [] [.num 0])] [(.call (.resolve "sum") [(.dotCall (.resolve "R") "Arguments" none)])])
+#guard obs case_numeric_check_whole_view == "err type"
+
+#guard errorObs case_numeric_check_whole_view == .matched none
+-- numeric-check-shadow [collection-builtins]: sum(x) = if(x, 2, 3) \n sum(1)
+def case_numeric_check_shadow : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "sum" (alg ["x"] [] [] [(.call (.resolve "if") [.param "x", .num 2, .num 3])])] [(.call (.resolve "sum") [.num 1])])
+#guard obs case_numeric_check_shadow == "err type"
+
+#guard errorObs case_numeric_check_shadow == .matched none
+-- numeric-check-condition [collection-builtins]: if(1, 2, 3)
+def case_numeric_check_condition : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.num 1, .num 2, .num 3])])
+#guard obs case_numeric_check_condition == "err type"
+
+#guard errorObs case_numeric_check_condition == .matched none
+-- numeric-check-construction [collection-builtins]: sum([1, 'bad', 1 / 0])
+def case_numeric_check_construction : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 1, .stringLiteral "bad", (.binary .div (.num 1) (.num 0))])])])
+#guard obs case_numeric_check_construction == "err div0"
+
+-- numeric-check-arity [collection-builtins]: sum(1, 2)
+def case_numeric_check_arity : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [.num 1, .num 2])])
+#guard obs case_numeric_check_arity == "err arity"
+
+-- numeric-check-domain [collection-builtins]: avg([])
+def case_numeric_check_domain : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "avg") [(.listLiteral [])])])
+#guard obs case_numeric_check_domain == "err illegalInEval"
+
+-- numeric-check-empty-sum [collection-builtins]: sum(()), sum([])
+def case_numeric_check_empty_sum : Expr :=
+  .algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [.emptySequence]), (.call (.resolve "sum") [(.listLiteral [])])])
+#guard obs case_numeric_check_empty_sum == "ok raw=S[0, 0] n=2"
 
 -- eq-structural-nested [equality-and-indexing]: A = 1, (2, 3) \n B = 1, (2, 3) \n A == B
 def case_eq_structural_nested : Expr :=
@@ -2324,16 +2489,19 @@ def case_scalar_op_rejects_sequence : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .add (.capture [.num 1, .num 2]) (.num 1))])
 #guard obs case_scalar_op_rejects_sequence == "err type"
 
+#guard errorObs case_scalar_op_rejects_sequence == .matched none
 -- empty-sequence-is-not-an-operator-identity [errors]: 10 / ()
 def case_empty_sequence_is_not_an_operator_identity : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence))])
 #guard obs case_empty_sequence_is_not_an_operator_identity == "err type"
 
+#guard errorObs case_empty_sequence_is_not_an_operator_identity == .matched none
 -- order-rejects-non-numeric [errors]: order((1, 'hello'))
 def case_order_rejects_non_numeric : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.num 1, .stringLiteral "hello"])])])
 #guard obs case_order_rejects_non_numeric == "err type"
 
+#guard errorObs case_order_rejects_non_numeric == .matched (some { kind := "numericItem", names := ["order", "Number", "String"], counts := [1] })
 -- division-by-zero [errors]: 1 / 0
 def case_division_by_zero : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .div (.num 1) (.num 0))])
@@ -2354,6 +2522,7 @@ def case_kind_errors_are_type_mismatch : Expr :=
   .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence))])
 #guard obs case_kind_errors_are_type_mismatch == "err type"
 
+#guard errorObs case_kind_errors_are_type_mismatch == .matched none
 -- first-last-empty-is-bad-index [errors]: first(())
 def case_first_last_empty_is_bad_index : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "first") [.emptySequence])])
@@ -2706,6 +2875,7 @@ def case_call_reference_never_leaves_its_run : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])])
 #guard obs case_call_reference_never_leaves_its_run == "err type"
 
+#guard errorObs case_call_reference_never_leaves_its_run == .matched none
 -- call-reference-arguments-view [name-resolution]: Add(x, y) = x + y \n Capture(meta op) = op \n R = Capture(Add(10, 20)) \n  \n R.Arguments.count \n R.Arguments[0] \n R.Arguments[1]
 def case_call_reference_arguments_view : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.dotCall (.resolve "R") "Arguments" none) "count" none), (.index (.dotCall (.resolve "R") "Arguments" none) [.num 0]), (.index (.dotCall (.resolve "R") "Arguments" none) [.num 1])])
@@ -2721,6 +2891,7 @@ def case_arguments_view_is_not_a_collection : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.listLiteral [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])])
 #guard obs case_arguments_view_is_not_a_collection == "err type"
 
+#guard errorObs case_arguments_view_is_not_a_collection == .matched none
 -- arguments-is-not-an-extension-call [name-resolution]: Arguments(r) = r + 1 \n Arguments(4)
 def case_arguments_is_not_an_extension_call : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Arguments" (alg ["r"] [] [] [(.binary .add (.param "r") (.num 1))])] [(.call (.resolve "Arguments") [.num 4])])
@@ -2776,6 +2947,7 @@ def case_runtime_alias_failure_is_not_absence : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [.num 5]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))] [(.call (.resolve "A") [.num 9])])
 #guard obs case_runtime_alias_failure_is_not_absence == "err type"
 
+#guard errorObs case_runtime_alias_failure_is_not_absence == .matched none
 -- runtime-alias-cycle [errors]: Capture(meta op) = op \n A = R.Algorithm \n R = Capture(A(1)) \n  \n A(2)
 def case_runtime_alias_cycle : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))), privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "A") [.num 1])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "A") [.num 2])])
@@ -2994,6 +3166,7 @@ def case_member_path_through_a_lower_cyclic_receiver_is_no_alias : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.resolve "B"]), privateProp "B" (alg [] [] [publicProp "X" (alg [] [] [] [.resolve "D"])] [.resolve "A"]), privateProp "D" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 7])] [(.dotCall (.resolve "A") "X" none)]), privateProp "E" (alg [] [] [] [.resolve "D"]), privateProp "X" (alg ["v"] [] [] [.num 0]), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "E", .resolve "D"])])
 #guard obs case_member_path_through_a_lower_cyclic_receiver_is_no_alias == "err type"
 
+#guard errorObs case_member_path_through_a_lower_cyclic_receiver_is_no_alias == .matched none
 -- reference-head-is-the-parameter-its-own-scope-binds [name-resolution]: F(x) = { \n     A = x \n     G(x) = A.W + 0 \n     G(5) \n } \n  \n F({ public W = 9 })
 def case_reference_head_is_the_parameter_its_own_scope_binds : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg ["x"] [] [] [(.binary .add (.dotCall (.resolve "A") "W" none) (.num 0))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "G") [.num 5])])] [(.call (.resolve "F") [(.algorithmExpr (alg [] [] [publicProp "W" (alg [] [] [] [.num 9])] []))])])
@@ -3834,6 +4007,7 @@ def case_hunt_selection_boolean_selector_is_type : Expr :=
   .algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [.boolLiteral true])])
 #guard obs case_hunt_selection_boolean_selector_is_type == "err type"
 
+#guard errorObs case_hunt_selection_boolean_selector_is_type == .matched none
 -- hunt-selection-first-selector-failure-wins [equality-and-indexing]: [10, 20][1 / 0, 99]
 def case_hunt_selection_first_selector_failure_wins : Expr :=
   .algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [(.binary .div (.num 1) (.num 0)), .num 99])])
@@ -4075,6 +4249,7 @@ def case_hunt_output_spread_unmarked_step_row_is_one_slot : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg ["x", "y"] [] [] [.param "x", .param "y"]), privateProp "S" (alg ["n"] [] [] [(.call (.resolve "A") [(.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }])])])] [(.dotCall (.call (.resolve "S") [.num 0]) "while" none)])
 #guard obs case_hunt_output_spread_unmarked_step_row_is_one_slot == "err type"
 
+#guard errorObs case_hunt_output_spread_unmarked_step_row_is_one_slot == .matched none
 -- hunt-output-spread-marked-step-call-is-two-arguments [errors]: M(n)* = n + 1, n < 2 \n M(0).while
 def case_hunt_output_spread_marked_step_call_is_two_arguments : Expr :=
   .algorithmExpr (alg [] [] [privateProp "M" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .lt, operand := (.num 2) }])])] [(.call (.resolve "while") [(.sequenceSpread (.call (.resolve "M") [.num 0]))])])
@@ -4290,6 +4465,7 @@ def case_selective_collector_take_count_error_precedes_elements : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Prefix" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "take" (some [(.binary .add (.stringLiteral "a") (.num 1))]))])] [(.call (.resolve "Prefix") [(.binary .div (.num 1) (.num 0))])])
 #guard obs case_selective_collector_take_count_error_precedes_elements == "err type"
 
+#guard errorObs case_selective_collector_take_count_error_precedes_elements == .matched none
 -- decon-target-calls-reuse-the-shared-source [deconstruction]: a, b = tick(), 20 \n a(), a(), b
 def case_decon_target_calls_reuse_the_shared_source : Expr :=
   .algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "tick") []), .num 20]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [(.call (.resolve "a") []), (.call (.resolve "a") []), .resolve "b"])
@@ -4520,7 +4696,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 833 canonical Lean-guarded specification cases.
+-- 856 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4891,6 +5067,29 @@ def specCaseIds : List String := [
   "contains-nested-element-error-before-item",
   "contains-empty-still-reads-item",
   "distinct-count-reads-single-element-whole",
+  "numeric-item-avg-first",
+  "numeric-item-max-first",
+  "numeric-item-min-first",
+  "numeric-item-order-first",
+  "numeric-item-order-desc-first",
+  "numeric-item-sum-first",
+  "numeric-item-sum-example",
+  "numeric-item-sum-scalar",
+  "numeric-item-sum-spread",
+  "numeric-item-sum-sequence",
+  "numeric-item-sum-empty-sequence",
+  "numeric-item-min-empty-list",
+  "numeric-item-sum-transformed",
+  "numeric-item-sum-inner",
+  "numeric-item-sum-reference",
+  "numeric-item-sum-view-item",
+  "numeric-check-whole-view",
+  "numeric-check-shadow",
+  "numeric-check-condition",
+  "numeric-check-construction",
+  "numeric-check-arity",
+  "numeric-check-domain",
+  "numeric-check-empty-sum",
   "eq-structural-nested",
   "index-selects-atom",
   "index-selects-one-value",
@@ -5362,7 +5561,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 833
+#guard specCaseIds.length == 856
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

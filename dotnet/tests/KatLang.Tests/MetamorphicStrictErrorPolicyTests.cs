@@ -319,6 +319,23 @@ public class MetamorphicStrictErrorPolicyTests
         Assert.Null(MetamorphicComparator.Compare(
             strict, Failed(new EvalError.TypeMismatch("expected a number")), Failed(new EvalError.TypeMismatch("other words"))));
 
+        var numeric = new EvalError.TypeMismatch("same", new(BuiltinId.sum, 1, KatLangValueKind.String));
+        var reworded = numeric with { Message = "other words" };
+        Assert.Null(MetamorphicComparator.Compare(strict, Failed(numeric), Failed(reworded)));
+        DifferentialErrors.RequireAgreement("wording", numeric, reworded);
+        foreach (var different in new EvalError.TypeMismatch[]
+        {
+            new("same"),
+            new("same", new(BuiltinId.min, 1, KatLangValueKind.String)),
+            new("same", new(BuiltinId.sum, 2, KatLangValueKind.String)),
+            new("same", new(BuiltinId.sum, 1, KatLangValueKind.Boolean)),
+        })
+        {
+            Assert.Equal(MetamorphicMismatchKind.SemanticErrorPayload,
+                Require(MetamorphicComparator.Compare(strict, Failed(numeric), Failed(different))).Kind);
+            Assert.Throws<InvalidOperationException>(() => DifferentialErrors.RequireAgreement("numeric", numeric, different));
+        }
+
         // Exact fields still compare in full, but a pathological name must not become an
         // unbounded diagnostic. Escape lone surrogates and controls before writing a report.
         var longName = "\n\0\uD800" + new string('x', 10_000);

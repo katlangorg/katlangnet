@@ -1989,5 +1989,366 @@
     "outcome": "EvalError",
     "expectedErrorCategory": "div0",
     "explanation": "`distinct` reads its only element whole before returning a list whose positions can be counted."
+  },
+  {
+    "id": "numeric-item-avg-first",
+    "category": "collection-builtins",
+    "source": "[5, (2, 3), false].avg",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "avg",
+        "Number",
+        "Sequence"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "A dotted call checks the pair before the Boolean."
+  },
+  {
+    "id": "numeric-item-max-first",
+    "category": "collection-builtins",
+    "source": "max([8, [2], false])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "max",
+        "Number",
+        "List"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "A nested list stays one item even when it contains a single number."
+  },
+  {
+    "id": "numeric-item-min-first",
+    "category": "collection-builtins",
+    "source": "min([8, 'bad', false])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "min",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "The first wrong kind wins in input order."
+  },
+  {
+    "id": "numeric-item-order-first",
+    "category": "collection-builtins",
+    "source": "Sort = order\nSort([9, 3, true, 'bad'])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "order",
+        "Number",
+        "Boolean"
+      ],
+      "counts": [
+        2
+      ]
+    },
+    "explanation": "The builtin alias reports the canonical name and the position before sorting."
+  },
+  {
+    "id": "numeric-item-order-desc-first",
+    "category": "collection-builtins",
+    "source": "orderDesc([9, false, 'bad'])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "orderDesc",
+        "Number",
+        "Boolean"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "Descending order also checks in input order."
+  },
+  {
+    "id": "numeric-item-sum-first",
+    "category": "collection-builtins",
+    "source": "sum([3, 'bad', true])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "A later invalid item cannot replace the first."
+  },
+  {
+    "id": "numeric-item-sum-example",
+    "category": "collection-builtins",
+    "source": "sum([10, 20, 'hello', 40])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        2
+      ]
+    },
+    "explanation": "The host can identify item 2 independently of the displayed message."
+  },
+  {
+    "id": "numeric-item-sum-scalar",
+    "category": "collection-builtins",
+    "source": "sum('hello')",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "A scalar occupies position zero."
+  },
+  {
+    "id": "numeric-item-sum-spread",
+    "category": "collection-builtins",
+    "source": "sum([(1, 2)*, 'bad'])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        2
+      ]
+    },
+    "explanation": "A spread contributes both positions before the invalid item."
+  },
+  {
+    "id": "numeric-item-sum-sequence",
+    "category": "collection-builtins",
+    "source": "sum([1, (2, 3)])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "Sequence"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "A pair is one nonnumeric item here."
+  },
+  {
+    "id": "numeric-item-sum-empty-sequence",
+    "category": "collection-builtins",
+    "source": "sum([()])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "Sequence"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "The empty sequence as an item stays a sequence."
+  },
+  {
+    "id": "numeric-item-min-empty-list",
+    "category": "collection-builtins",
+    "source": "min([[]])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "min",
+        "Number",
+        "List"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "An empty list item differs from an empty collection."
+  },
+  {
+    "id": "numeric-item-sum-transformed",
+    "category": "collection-builtins",
+    "source": "sum(skip([7, 8, 'bad'], 1))",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "String"
+      ],
+      "counts": [
+        1
+      ]
+    },
+    "explanation": "The index belongs to the completed result of skip."
+  },
+  {
+    "id": "numeric-item-sum-inner",
+    "category": "collection-builtins",
+    "source": "sum([1, avg([true])])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "avg",
+        "Number",
+        "Boolean"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "Construction preserves the inner check's builtin and position."
+  },
+  {
+    "id": "numeric-item-sum-reference",
+    "category": "collection-builtins",
+    "source": "Capture(meta op) = op\nF(a) = 0\nR = Capture(F(1 / 0))\nsum([R])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "CallReference"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "A captured call stays opaque during validation."
+  },
+  {
+    "id": "numeric-item-sum-view-item",
+    "category": "collection-builtins",
+    "source": "Capture(meta op) = op\nF(a) = 0\nR = Capture(F(1 / 0))\nsum([R.Arguments])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "expectedErrorPayload": {
+      "kind": "numericItem",
+      "names": [
+        "sum",
+        "Number",
+        "CallReference"
+      ],
+      "counts": [
+        0
+      ]
+    },
+    "explanation": "An argument view as an item has the reference kind and demands no argument."
+  },
+  {
+    "id": "numeric-check-whole-view",
+    "category": "collection-builtins",
+    "source": "Capture(meta op) = op\nF(a) = 0\nR = Capture(F(1 / 0))\nsum(R.Arguments)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "explanation": "A whole argument view is refused before item checks or argument demand."
+  },
+  {
+    "id": "numeric-check-shadow",
+    "category": "collection-builtins",
+    "source": "sum(x) = if(x, 2, 3)\nsum(1)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "explanation": "A user declaration named sum fails at its own condition."
+  },
+  {
+    "id": "numeric-check-condition",
+    "category": "collection-builtins",
+    "source": "if(1, 2, 3)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "type",
+    "explanation": "An ordinary condition mismatch carries no numeric item detail."
+  },
+  {
+    "id": "numeric-check-construction",
+    "category": "collection-builtins",
+    "source": "sum([1, 'bad', 1 / 0])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "explanation": "The entire list must complete before numeric checking starts."
+  },
+  {
+    "id": "numeric-check-arity",
+    "category": "collection-builtins",
+    "source": "sum(1, 2)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "explanation": "Two arguments fail before the collection is bound."
+  },
+  {
+    "id": "numeric-check-domain",
+    "category": "collection-builtins",
+    "source": "avg([])",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "illegalInEval",
+    "explanation": "The empty collection has no average and no offending item."
+  },
+  {
+    "id": "numeric-check-empty-sum",
+    "category": "collection-builtins",
+    "source": "sum(()), sum([])",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[0, 0]",
+    "expectedEmittedCount": 2,
+    "explanation": "Both empty inputs have sum zero."
   }
 ]

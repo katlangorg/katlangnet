@@ -37,7 +37,7 @@ partial def fine : Error -> String
   | .withContext _ inner => fine inner
   | .arityMismatch e a => s!"arityMismatch({e},{a})"
   | .badArity => "badArity"
-  | .typeMismatch _ => "typeMismatch"
+  | .typeMismatch _ _ => "typeMismatch"
   | .badIndex => "badIndex"
   | .notAnAlgorithm _ => "notAnAlgorithm"
   | .divByZero => "divByZero"
@@ -164,6 +164,24 @@ def case_guard_kind__sum_scalar_string : Expr :=
 def case_guard_kind__take_string : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2]), .stringLiteral "x"])])
 #guard obsFine case_guard_kind__take_string == "err typeMismatch"
+
+-- COLL-05. Inspect both public routes, independently of message rendering and the
+-- differential projection. A generic mismatch must still be a mismatch with no detail.
+private def matchesItem (expected : Option NumericItemDetail) : Error -> Bool
+  | .withContext _ inner => matchesItem expected inner
+  | .typeMismatch _ actual =>
+      actual == expected && actual.all (fun d => d.expectedKind == .number)
+  | _ => false
+
+private def bothRoutes (e : Expr) (expected : Option NumericItemDetail) : Bool :=
+  match runResult e, runCountedProgram e with
+  | .error plain, .error counted => matchesItem expected plain && matchesItem expected counted
+  | _, _ => false
+
+#guard bothRoutes case_guard_kind__sum_boolean (some ⟨.sumBuiltin, 1, .boolean⟩)
+#guard bothRoutes case_guard_kind__order_list_item (some ⟨.orderBuiltin, 1, .list⟩)
+#guard bothRoutes case_guard_kind__sum_scalar_string (some ⟨.sumBuiltin, 0, .string⟩)
+#guard bothRoutes case_guard_kind__take_string none
 
 def case_guard_kind__skip_empty : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1, .num 2]), .emptySequence])])

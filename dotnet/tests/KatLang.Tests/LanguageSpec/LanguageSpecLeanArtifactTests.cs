@@ -57,7 +57,8 @@ public class LanguageSpecArtifactsTests
         var leanGuarded = LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable);
         var artifact = GenerateArtifact();
         var guardLines = artifact.Split('\n').Count(line => line.StartsWith("#guard ", StringComparison.Ordinal));
-        var payloadGuards = LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable && c.ExpectedErrorPayload is not null);
+        var payloadGuards = LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable
+            && (c.ExpectedErrorPayload is not null || c.ExpectedErrorCategory == "type"));
         // KL-06 pilot: per pilot case one guard per listed name plus its total guard; the pilot's
         // count guard; and the observation-state guards on `publicationsOf`. Then the run outcome
         // contracts of `obsOf` and `errorObsOf`.
@@ -143,7 +144,7 @@ public class LanguageSpecArtifactsTests
             // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
             var run = LeanAstEncoder.RunReference($"case_{leanName}", specCase.LeanRootRows);
             builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(specCase.CanonicalNeutral ?? "")}\n\n");
-            LeanObsTemplate.AppendErrorGuard(builder, run, specCase.ExpectedErrorPayload);
+            LeanObsTemplate.AppendErrorGuard(builder, run, specCase.CanonicalNeutral, specCase.ExpectedErrorPayload);
             if (specCase.ExpectedCachePublications is { } cacheExpectation)
             {
                 // KL-06 pilot: the CANONICAL cache expectation, like every guard of this artifact

@@ -49,7 +49,7 @@ partial def errCategory : Error -> String
   | .branchArityMismatch _ _ _ => "arity"
   | .branchOutputArityMismatch _ _ _ => "arity"
   | .badIndex => "index"
-  | .typeMismatch _ => "type"
+  | .typeMismatch _ _ => "type"
   | .missingOutput _ => "missingOutput"
   | .spreadMissingOutput => "spreadMissingOutput"
   | .unknownName _ => "unknownName"
@@ -89,6 +89,14 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+def valueKindName : ValueKind -> String
+  | .number => "Number"
+  | .string => "String"
+  | .boolean => "Boolean"
+  | .sequence => "Sequence"
+  | .list => "List"
+  | .callReference => "CallReference"
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -109,7 +117,11 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .explicitParamsRequireOutput => some { kind := "explicitParamsRequireOutput" }
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
-  | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
+  | .typeMismatch _ (some item) =>
+      some { kind := "numericItem",
+             names := [builtinDisplayName item.builtin, valueKindName item.expectedKind, valueKindName item.actualKind],
+             counts := [item.itemIndex] }
+  | .typeMismatch _ none | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
@@ -180,7 +192,7 @@ def obs (c : ProgramCase) : String :=
 def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
   match counted, plain with
   | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      if errCategory e1 == errCategory e2 && sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
   | .incomplete, _ | _, .incomplete => .incomplete
   | _, _ => .mismatch
@@ -199,6 +211,11 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
 #guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
 #guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a")) (.error (.typeMismatch "b")) == .matched none
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a")) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 2, .string⟩))) == .mismatch
 #guard errorObsOf .incomplete .incomplete == .incomplete
 #guard errorObsOf .incomplete (.error .divByZero) == .incomplete
 #guard errorObsOf (.error .divByZero) .incomplete == .incomplete
@@ -227,6 +244,7 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard sharedError .explicitParamsRequireOutput == (some { kind := "explicitParamsRequireOutput", names := [], counts := [] })
 #guard sharedError (.missingOutput .own) == (some { kind := "missingOutput", names := [], counts := [] })
 #guard sharedError .spreadMissingOutput == (some { kind := "spreadMissingOutput", names := [], counts := [] })
+#guard sharedError (.withContext "wrapper" (.typeMismatch "other words" (some ⟨.sumBuiltin, 2, .string⟩))) == (some { kind := "numericItem", names := ["sum", "Number", "String"], counts := [2] })
 #guard sharedError (.typeMismatch "message") == none
 #guard sharedError (.noMatchingBranch "F") == none
 #guard sharedError (.notAnAlgorithm "description") == none
@@ -8324,41 +8342,49 @@ def case_order__bt : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.boolLiteral true])])
 #guard obs case_order__bt == "err type"
 
+#guard errorObs case_order__bt == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__bf: order(false)
 def case_order__bf : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.boolLiteral false])])
 #guard obs case_order__bf == "err type"
 
+#guard errorObs case_order__bf == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__pbt: order((true))
 def case_order__pbt : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.boolLiteral true])])
 #guard obs case_order__pbt == "err type"
 
+#guard errorObs case_order__pbt == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__pbt_e: order((true, ()))
 def case_order__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_order__pbt_e == "err type"
 
+#guard errorObs case_order__pbt_e == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__pbt_1: order((true, 1))
 def case_order__pbt_1 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.boolLiteral true, .num 1])])])
 #guard obs case_order__pbt_1 == "err type"
 
+#guard errorObs case_order__pbt_1 == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__lbt: order([true])
 def case_order__lbt : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [.boolLiteral true])])])
 #guard obs case_order__lbt == "err type"
 
+#guard errorObs case_order__lbt == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__lbt_bf: order([true, false])
 def case_order__lbt_bf : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [.boolLiteral true, .boolLiteral false])])])
 #guard obs case_order__lbt_bf == "err type"
 
+#guard errorObs case_order__lbt_bf == .matched (some { kind := "numericItem", names := ["order", "Number", "Boolean"], counts := [0] })
 -- order__lpbt_1: order([(true, 1)])
 def case_order__lpbt_1 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [(.capture [.boolLiteral true, .num 1])])])])
 #guard obs case_order__lpbt_1 == "err type"
 
+#guard errorObs case_order__lpbt_1 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__p1: order((1))
 def case_order__p1 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.num 1])])
@@ -8379,41 +8405,49 @@ def case_order__pee : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_order__pee == "err type"
 
+#guard errorObs case_order__pee == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__pe1: order(((), 1))
 def case_order__pe1 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_order__pe1 == "err type"
 
+#guard errorObs case_order__pe1 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__p1e: order((1, ()))
 def case_order__p1e : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_order__p1e == "err type"
 
+#guard errorObs case_order__p1e == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [1] })
 -- order__p12_3: order(((1, 2), 3))
 def case_order__p12_3 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), .num 3])])])
 #guard obs case_order__p12_3 == "err type"
 
+#guard errorObs case_order__p12_3 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__p12_34: order(((1, 2), (3, 4)))
 def case_order__p12_34 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])])
 #guard obs case_order__p12_34 == "err type"
 
+#guard errorObs case_order__p12_34 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__pe_12: order(((), (1, 2)))
 def case_order__pe_12 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_order__pe_12 == "err type"
 
+#guard errorObs case_order__pe_12 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__ppe1_2: order((((), 1), 2))
 def case_order__ppe1_2 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_order__ppe1_2 == "err type"
 
+#guard errorObs case_order__ppe1_2 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__p12_e: order(((1, 2), ()))
 def case_order__p12_e : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_order__p12_e == "err type"
 
+#guard errorObs case_order__p12_e == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__ppe: order((()))
 def case_order__ppe : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.emptySequence])])
@@ -8449,26 +8483,31 @@ def case_order__l12_3 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_order__l12_3 == "err type"
 
+#guard errorObs case_order__l12_3 == .matched (some { kind := "numericItem", names := ["order", "Number", "List"], counts := [0] })
 -- order__lle: order([[]])
 def case_order__lle : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [(.listLiteral [])])])])
 #guard obs case_order__lle == "err type"
 
+#guard errorObs case_order__lle == .matched (some { kind := "numericItem", names := ["order", "Number", "List"], counts := [0] })
 -- order__l_e: order([()])
 def case_order__l_e : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [.emptySequence])])])
 #guard obs case_order__l_e == "err type"
 
+#guard errorObs case_order__l_e == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__l_p12: order([(1, 2)])
 def case_order__l_p12 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [(.capture [.num 1, .num 2])])])])
 #guard obs case_order__l_p12 == "err type"
 
+#guard errorObs case_order__l_p12 == .matched (some { kind := "numericItem", names := ["order", "Number", "Sequence"], counts := [0] })
 -- order__p_l12: order(([1, 2], 3))
 def case_order__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_order__p_l12 == "err type"
 
+#guard errorObs case_order__p_l12 == .matched (some { kind := "numericItem", names := ["order", "Number", "List"], counts := [0] })
 -- order__pl1: order(([1]))
 def case_order__pl1 : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.listLiteral [.num 1])])])
@@ -8655,26 +8694,31 @@ def case_patternHead__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 0])])
 #guard obs case_patternHead__n0 == "err type"
 
+#guard errorObs case_patternHead__n0 == .matched none
 -- patternHead__n1: P((h, *t)) = [h, t] \n P(1)
 def case_patternHead__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternHead__n1 == "err type"
 
+#guard errorObs case_patternHead__n1 == .matched none
 -- patternHead__bt: P((h, *t)) = [h, t] \n P(true)
 def case_patternHead__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_patternHead__bt == "err type"
 
+#guard errorObs case_patternHead__bt == .matched none
 -- patternHead__bf: P((h, *t)) = [h, t] \n P(false)
 def case_patternHead__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral false])])
 #guard obs case_patternHead__bf == "err type"
 
+#guard errorObs case_patternHead__bf == .matched none
 -- patternHead__pbt: P((h, *t)) = [h, t] \n P((true))
 def case_patternHead__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_patternHead__pbt == "err type"
 
+#guard errorObs case_patternHead__pbt == .matched none
 -- patternHead__pbt_e: P((h, *t)) = [h, t] \n P((true, ()))
 def case_patternHead__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
@@ -8690,21 +8734,25 @@ def case_patternHead__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true])])])
 #guard obs case_patternHead__lbt == "err type"
 
+#guard errorObs case_patternHead__lbt == .matched none
 -- patternHead__lbt_bf: P((h, *t)) = [h, t] \n P([true, false])
 def case_patternHead__lbt_bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true, .boolLiteral false])])])
 #guard obs case_patternHead__lbt_bf == "err type"
 
+#guard errorObs case_patternHead__lbt_bf == .matched none
 -- patternHead__lpbt_1: P((h, *t)) = [h, t] \n P([(true, 1)])
 def case_patternHead__lpbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.capture [.boolLiteral true, .num 1])])])])
 #guard obs case_patternHead__lpbt_1 == "err type"
 
+#guard errorObs case_patternHead__lpbt_1 == .matched none
 -- patternHead__p1: P((h, *t)) = [h, t] \n P((1))
 def case_patternHead__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternHead__p1 == "err type"
 
+#guard errorObs case_patternHead__p1 == .matched none
 -- patternHead__p12: P((h, *t)) = [h, t] \n P((1, 2))
 def case_patternHead__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
@@ -8766,6 +8814,7 @@ def case_patternHead__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternHead__pp1 == "err type"
 
+#guard errorObs case_patternHead__pp1 == .matched none
 -- patternHead__ppp12: P((h, *t)) = [h, t] \n P((((1, 2))))
 def case_patternHead__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
@@ -8776,36 +8825,43 @@ def case_patternHead__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [])])])
 #guard obs case_patternHead__le == "err type"
 
+#guard errorObs case_patternHead__le == .matched none
 -- patternHead__l7: P((h, *t)) = [h, t] \n P([7])
 def case_patternHead__l7 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.num 7])])])
 #guard obs case_patternHead__l7 == "err type"
 
+#guard errorObs case_patternHead__l7 == .matched none
 -- patternHead__l12: P((h, *t)) = [h, t] \n P([1, 2])
 def case_patternHead__l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.num 1, .num 2])])])
 #guard obs case_patternHead__l12 == "err type"
 
+#guard errorObs case_patternHead__l12 == .matched none
 -- patternHead__l12_3: P((h, *t)) = [h, t] \n P([[1, 2], 3])
 def case_patternHead__l12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_patternHead__l12_3 == "err type"
 
+#guard errorObs case_patternHead__l12_3 == .matched none
 -- patternHead__lle: P((h, *t)) = [h, t] \n P([[]])
 def case_patternHead__lle : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.listLiteral [])])])])
 #guard obs case_patternHead__lle == "err type"
 
+#guard errorObs case_patternHead__lle == .matched none
 -- patternHead__l_e: P((h, *t)) = [h, t] \n P([()])
 def case_patternHead__l_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_patternHead__l_e == "err type"
 
+#guard errorObs case_patternHead__l_e == .matched none
 -- patternHead__l_p12: P((h, *t)) = [h, t] \n P([(1, 2)])
 def case_patternHead__l_p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [(.capture [.num 1, .num 2])])])])
 #guard obs case_patternHead__l_p12 == "err type"
 
+#guard errorObs case_patternHead__l_p12 == .matched none
 -- patternHead__p_l12: P((h, *t)) = [h, t] \n P(([1, 2], 3))
 def case_patternHead__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])])
@@ -8816,6 +8872,7 @@ def case_patternHead__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.num 1])])])
 #guard obs case_patternHead__pl1 == "err type"
 
+#guard errorObs case_patternHead__pl1 == .matched none
 -- patternHeadMap__e: P((h, *t)) = [h, t] \n map([()], P)
 def case_patternHeadMap__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
@@ -8827,26 +8884,31 @@ def case_patternHeadMap__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "P"])])
 #guard obs case_patternHeadMap__n0 == "err type"
 
+#guard errorObs case_patternHeadMap__n0 == .matched none
 -- patternHeadMap__n1: P((h, *t)) = [h, t] \n map([1], P)
 def case_patternHeadMap__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternHeadMap__n1 == "err type"
 
+#guard errorObs case_patternHeadMap__n1 == .matched none
 -- patternHeadMap__bt: P((h, *t)) = [h, t] \n map([true], P)
 def case_patternHeadMap__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_patternHeadMap__bt == "err type"
 
+#guard errorObs case_patternHeadMap__bt == .matched none
 -- patternHeadMap__bf: P((h, *t)) = [h, t] \n map([false], P)
 def case_patternHeadMap__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral false]), .resolve "P"])])
 #guard obs case_patternHeadMap__bf == "err type"
 
+#guard errorObs case_patternHeadMap__bf == .matched none
 -- patternHeadMap__pbt: P((h, *t)) = [h, t] \n map([(true)], P)
 def case_patternHeadMap__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_patternHeadMap__pbt == "err type"
 
+#guard errorObs case_patternHeadMap__pbt == .matched none
 -- patternHeadMap__pbt_e: P((h, *t)) = [h, t] \n map([(true, ())], P)
 def case_patternHeadMap__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
@@ -8862,21 +8924,25 @@ def case_patternHeadMap__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true])]), .resolve "P"])])
 #guard obs case_patternHeadMap__lbt == "err type"
 
+#guard errorObs case_patternHeadMap__lbt == .matched none
 -- patternHeadMap__lbt_bf: P((h, *t)) = [h, t] \n map([[true, false]], P)
 def case_patternHeadMap__lbt_bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true, .boolLiteral false])]), .resolve "P"])])
 #guard obs case_patternHeadMap__lbt_bf == "err type"
 
+#guard errorObs case_patternHeadMap__lbt_bf == .matched none
 -- patternHeadMap__lpbt_1: P((h, *t)) = [h, t] \n map([[(true, 1)]], P)
 def case_patternHeadMap__lpbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.capture [.boolLiteral true, .num 1])])]), .resolve "P"])])
 #guard obs case_patternHeadMap__lpbt_1 == "err type"
 
+#guard errorObs case_patternHeadMap__lpbt_1 == .matched none
 -- patternHeadMap__p1: P((h, *t)) = [h, t] \n map([(1)], P)
 def case_patternHeadMap__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternHeadMap__p1 == "err type"
 
+#guard errorObs case_patternHeadMap__p1 == .matched none
 -- patternHeadMap__p12: P((h, *t)) = [h, t] \n map([(1, 2)], P)
 def case_patternHeadMap__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
@@ -8938,6 +9004,7 @@ def case_patternHeadMap__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternHeadMap__pp1 == "err type"
 
+#guard errorObs case_patternHeadMap__pp1 == .matched none
 -- patternHeadMap__ppp12: P((h, *t)) = [h, t] \n map([(((1, 2)))], P)
 def case_patternHeadMap__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
@@ -8948,36 +9015,43 @@ def case_patternHeadMap__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [])]), .resolve "P"])])
 #guard obs case_patternHeadMap__le == "err type"
 
+#guard errorObs case_patternHeadMap__le == .matched none
 -- patternHeadMap__l7: P((h, *t)) = [h, t] \n map([[7]], P)
 def case_patternHeadMap__l7 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 7])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l7 == "err type"
 
+#guard errorObs case_patternHeadMap__l7 == .matched none
 -- patternHeadMap__l12: P((h, *t)) = [h, t] \n map([[1, 2]], P)
 def case_patternHeadMap__l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l12 == "err type"
 
+#guard errorObs case_patternHeadMap__l12 == .matched none
 -- patternHeadMap__l12_3: P((h, *t)) = [h, t] \n map([[[1, 2], 3]], P)
 def case_patternHeadMap__l12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l12_3 == "err type"
 
+#guard errorObs case_patternHeadMap__l12_3 == .matched none
 -- patternHeadMap__lle: P((h, *t)) = [h, t] \n map([[[]]], P)
 def case_patternHeadMap__lle : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.listLiteral [])])]), .resolve "P"])])
 #guard obs case_patternHeadMap__lle == "err type"
 
+#guard errorObs case_patternHeadMap__lle == .matched none
 -- patternHeadMap__l_e: P((h, *t)) = [h, t] \n map([[()]], P)
 def case_patternHeadMap__l_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l_e == "err type"
 
+#guard errorObs case_patternHeadMap__l_e == .matched none
 -- patternHeadMap__l_p12: P((h, *t)) = [h, t] \n map([[(1, 2)]], P)
 def case_patternHeadMap__l_p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_patternHeadMap__l_p12 == "err type"
 
+#guard errorObs case_patternHeadMap__l_p12 == .matched none
 -- patternHeadMap__p_l12: P((h, *t)) = [h, t] \n map([([1, 2], 3)], P)
 def case_patternHeadMap__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
@@ -8988,6 +9062,7 @@ def case_patternHeadMap__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1])]), .resolve "P"])])
 #guard obs case_patternHeadMap__pl1 == "err type"
 
+#guard errorObs case_patternHeadMap__pl1 == .matched none
 -- patternPair__e: P((x, y)) = [x, y] \n P(())
 def case_patternPair__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
@@ -8999,26 +9074,31 @@ def case_patternPair__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 0])])
 #guard obs case_patternPair__n0 == "err type"
 
+#guard errorObs case_patternPair__n0 == .matched none
 -- patternPair__n1: P((x, y)) = [x, y] \n P(1)
 def case_patternPair__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternPair__n1 == "err type"
 
+#guard errorObs case_patternPair__n1 == .matched none
 -- patternPair__bt: P((x, y)) = [x, y] \n P(true)
 def case_patternPair__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_patternPair__bt == "err type"
 
+#guard errorObs case_patternPair__bt == .matched none
 -- patternPair__bf: P((x, y)) = [x, y] \n P(false)
 def case_patternPair__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral false])])
 #guard obs case_patternPair__bf == "err type"
 
+#guard errorObs case_patternPair__bf == .matched none
 -- patternPair__pbt: P((x, y)) = [x, y] \n P((true))
 def case_patternPair__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_patternPair__pbt == "err type"
 
+#guard errorObs case_patternPair__pbt == .matched none
 -- patternPair__pbt_e: P((x, y)) = [x, y] \n P((true, ()))
 def case_patternPair__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
@@ -9034,21 +9114,25 @@ def case_patternPair__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true])])])
 #guard obs case_patternPair__lbt == "err type"
 
+#guard errorObs case_patternPair__lbt == .matched none
 -- patternPair__lbt_bf: P((x, y)) = [x, y] \n P([true, false])
 def case_patternPair__lbt_bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true, .boolLiteral false])])])
 #guard obs case_patternPair__lbt_bf == "err type"
 
+#guard errorObs case_patternPair__lbt_bf == .matched none
 -- patternPair__lpbt_1: P((x, y)) = [x, y] \n P([(true, 1)])
 def case_patternPair__lpbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.capture [.boolLiteral true, .num 1])])])])
 #guard obs case_patternPair__lpbt_1 == "err type"
 
+#guard errorObs case_patternPair__lpbt_1 == .matched none
 -- patternPair__p1: P((x, y)) = [x, y] \n P((1))
 def case_patternPair__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternPair__p1 == "err type"
 
+#guard errorObs case_patternPair__p1 == .matched none
 -- patternPair__p12: P((x, y)) = [x, y] \n P((1, 2))
 def case_patternPair__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
@@ -9111,6 +9195,7 @@ def case_patternPair__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_patternPair__pp1 == "err type"
 
+#guard errorObs case_patternPair__pp1 == .matched none
 -- patternPair__ppp12: P((x, y)) = [x, y] \n P((((1, 2))))
 def case_patternPair__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
@@ -9121,36 +9206,43 @@ def case_patternPair__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [])])])
 #guard obs case_patternPair__le == "err type"
 
+#guard errorObs case_patternPair__le == .matched none
 -- patternPair__l7: P((x, y)) = [x, y] \n P([7])
 def case_patternPair__l7 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.num 7])])])
 #guard obs case_patternPair__l7 == "err type"
 
+#guard errorObs case_patternPair__l7 == .matched none
 -- patternPair__l12: P((x, y)) = [x, y] \n P([1, 2])
 def case_patternPair__l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.num 1, .num 2])])])
 #guard obs case_patternPair__l12 == "err type"
 
+#guard errorObs case_patternPair__l12 == .matched none
 -- patternPair__l12_3: P((x, y)) = [x, y] \n P([[1, 2], 3])
 def case_patternPair__l12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_patternPair__l12_3 == "err type"
 
+#guard errorObs case_patternPair__l12_3 == .matched none
 -- patternPair__lle: P((x, y)) = [x, y] \n P([[]])
 def case_patternPair__lle : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.listLiteral [])])])])
 #guard obs case_patternPair__lle == "err type"
 
+#guard errorObs case_patternPair__lle == .matched none
 -- patternPair__l_e: P((x, y)) = [x, y] \n P([()])
 def case_patternPair__l_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.emptySequence])])])
 #guard obs case_patternPair__l_e == "err type"
 
+#guard errorObs case_patternPair__l_e == .matched none
 -- patternPair__l_p12: P((x, y)) = [x, y] \n P([(1, 2)])
 def case_patternPair__l_p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [(.capture [.num 1, .num 2])])])])
 #guard obs case_patternPair__l_p12 == "err type"
 
+#guard errorObs case_patternPair__l_p12 == .matched none
 -- patternPair__p_l12: P((x, y)) = [x, y] \n P(([1, 2], 3))
 def case_patternPair__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])])
@@ -9161,6 +9253,7 @@ def case_patternPair__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.num 1])])])
 #guard obs case_patternPair__pl1 == "err type"
 
+#guard errorObs case_patternPair__pl1 == .matched none
 -- patternPairMap__e: P((x, y)) = [x, y] \n map([()], P)
 def case_patternPairMap__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
@@ -9172,26 +9265,31 @@ def case_patternPairMap__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "P"])])
 #guard obs case_patternPairMap__n0 == "err type"
 
+#guard errorObs case_patternPairMap__n0 == .matched none
 -- patternPairMap__n1: P((x, y)) = [x, y] \n map([1], P)
 def case_patternPairMap__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternPairMap__n1 == "err type"
 
+#guard errorObs case_patternPairMap__n1 == .matched none
 -- patternPairMap__bt: P((x, y)) = [x, y] \n map([true], P)
 def case_patternPairMap__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_patternPairMap__bt == "err type"
 
+#guard errorObs case_patternPairMap__bt == .matched none
 -- patternPairMap__bf: P((x, y)) = [x, y] \n map([false], P)
 def case_patternPairMap__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral false]), .resolve "P"])])
 #guard obs case_patternPairMap__bf == "err type"
 
+#guard errorObs case_patternPairMap__bf == .matched none
 -- patternPairMap__pbt: P((x, y)) = [x, y] \n map([(true)], P)
 def case_patternPairMap__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_patternPairMap__pbt == "err type"
 
+#guard errorObs case_patternPairMap__pbt == .matched none
 -- patternPairMap__pbt_e: P((x, y)) = [x, y] \n map([(true, ())], P)
 def case_patternPairMap__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
@@ -9207,21 +9305,25 @@ def case_patternPairMap__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true])]), .resolve "P"])])
 #guard obs case_patternPairMap__lbt == "err type"
 
+#guard errorObs case_patternPairMap__lbt == .matched none
 -- patternPairMap__lbt_bf: P((x, y)) = [x, y] \n map([[true, false]], P)
 def case_patternPairMap__lbt_bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true, .boolLiteral false])]), .resolve "P"])])
 #guard obs case_patternPairMap__lbt_bf == "err type"
 
+#guard errorObs case_patternPairMap__lbt_bf == .matched none
 -- patternPairMap__lpbt_1: P((x, y)) = [x, y] \n map([[(true, 1)]], P)
 def case_patternPairMap__lpbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.capture [.boolLiteral true, .num 1])])]), .resolve "P"])])
 #guard obs case_patternPairMap__lpbt_1 == "err type"
 
+#guard errorObs case_patternPairMap__lpbt_1 == .matched none
 -- patternPairMap__p1: P((x, y)) = [x, y] \n map([(1)], P)
 def case_patternPairMap__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternPairMap__p1 == "err type"
 
+#guard errorObs case_patternPairMap__p1 == .matched none
 -- patternPairMap__p12: P((x, y)) = [x, y] \n map([(1, 2)], P)
 def case_patternPairMap__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
@@ -9284,6 +9386,7 @@ def case_patternPairMap__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_patternPairMap__pp1 == "err type"
 
+#guard errorObs case_patternPairMap__pp1 == .matched none
 -- patternPairMap__ppp12: P((x, y)) = [x, y] \n map([(((1, 2)))], P)
 def case_patternPairMap__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
@@ -9294,36 +9397,43 @@ def case_patternPairMap__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [])]), .resolve "P"])])
 #guard obs case_patternPairMap__le == "err type"
 
+#guard errorObs case_patternPairMap__le == .matched none
 -- patternPairMap__l7: P((x, y)) = [x, y] \n map([[7]], P)
 def case_patternPairMap__l7 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 7])]), .resolve "P"])])
 #guard obs case_patternPairMap__l7 == "err type"
 
+#guard errorObs case_patternPairMap__l7 == .matched none
 -- patternPairMap__l12: P((x, y)) = [x, y] \n map([[1, 2]], P)
 def case_patternPairMap__l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_patternPairMap__l12 == "err type"
 
+#guard errorObs case_patternPairMap__l12 == .matched none
 -- patternPairMap__l12_3: P((x, y)) = [x, y] \n map([[[1, 2], 3]], P)
 def case_patternPairMap__l12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_patternPairMap__l12_3 == "err type"
 
+#guard errorObs case_patternPairMap__l12_3 == .matched none
 -- patternPairMap__lle: P((x, y)) = [x, y] \n map([[[]]], P)
 def case_patternPairMap__lle : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.listLiteral [])])]), .resolve "P"])])
 #guard obs case_patternPairMap__lle == "err type"
 
+#guard errorObs case_patternPairMap__lle == .matched none
 -- patternPairMap__l_e: P((x, y)) = [x, y] \n map([[()]], P)
 def case_patternPairMap__l_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.emptySequence])]), .resolve "P"])])
 #guard obs case_patternPairMap__l_e == "err type"
 
+#guard errorObs case_patternPairMap__l_e == .matched none
 -- patternPairMap__l_p12: P((x, y)) = [x, y] \n map([[(1, 2)]], P)
 def case_patternPairMap__l_p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [(.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_patternPairMap__l_p12 == "err type"
 
+#guard errorObs case_patternPairMap__l_p12 == .matched none
 -- patternPairMap__p_l12: P((x, y)) = [x, y] \n map([([1, 2], 3)], P)
 def case_patternPairMap__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
@@ -9334,46 +9444,55 @@ def case_patternPairMap__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1])]), .resolve "P"])])
 #guard obs case_patternPairMap__pl1 == "err type"
 
+#guard errorObs case_patternPairMap__pl1 == .matched none
 -- listPatternHead__e: P([h, *t]) = [h, t] \n P(())
 def case_listPatternHead__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternHead__e == "err type"
 
+#guard errorObs case_listPatternHead__e == .matched none
 -- listPatternHead__n0: P([h, *t]) = [h, t] \n P(0)
 def case_listPatternHead__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 0])])
 #guard obs case_listPatternHead__n0 == "err type"
 
+#guard errorObs case_listPatternHead__n0 == .matched none
 -- listPatternHead__n1: P([h, *t]) = [h, t] \n P(1)
 def case_listPatternHead__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternHead__n1 == "err type"
 
+#guard errorObs case_listPatternHead__n1 == .matched none
 -- listPatternHead__bt: P([h, *t]) = [h, t] \n P(true)
 def case_listPatternHead__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_listPatternHead__bt == "err type"
 
+#guard errorObs case_listPatternHead__bt == .matched none
 -- listPatternHead__bf: P([h, *t]) = [h, t] \n P(false)
 def case_listPatternHead__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral false])])
 #guard obs case_listPatternHead__bf == "err type"
 
+#guard errorObs case_listPatternHead__bf == .matched none
 -- listPatternHead__pbt: P([h, *t]) = [h, t] \n P((true))
 def case_listPatternHead__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_listPatternHead__pbt == "err type"
 
+#guard errorObs case_listPatternHead__pbt == .matched none
 -- listPatternHead__pbt_e: P([h, *t]) = [h, t] \n P((true, ()))
 def case_listPatternHead__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_listPatternHead__pbt_e == "err type"
 
+#guard errorObs case_listPatternHead__pbt_e == .matched none
 -- listPatternHead__pbt_1: P([h, *t]) = [h, t] \n P((true, 1))
 def case_listPatternHead__pbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .num 1])])])
 #guard obs case_listPatternHead__pbt_1 == "err type"
 
+#guard errorObs case_listPatternHead__pbt_1 == .matched none
 -- listPatternHead__lbt: P([h, *t]) = [h, t] \n P([true])
 def case_listPatternHead__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true])])])
@@ -9394,71 +9513,85 @@ def case_listPatternHead__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternHead__p1 == "err type"
 
+#guard errorObs case_listPatternHead__p1 == .matched none
 -- listPatternHead__p12: P([h, *t]) = [h, t] \n P((1, 2))
 def case_listPatternHead__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
 #guard obs case_listPatternHead__p12 == "err type"
 
+#guard errorObs case_listPatternHead__p12 == .matched none
 -- listPatternHead__p123: P([h, *t]) = [h, t] \n P((1, 2, 3))
 def case_listPatternHead__p123 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2, .num 3])])])
 #guard obs case_listPatternHead__p123 == "err type"
 
+#guard errorObs case_listPatternHead__p123 == .matched none
 -- listPatternHead__pee: P([h, *t]) = [h, t] \n P(((), ()))
 def case_listPatternHead__pee : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_listPatternHead__pee == "err type"
 
+#guard errorObs case_listPatternHead__pee == .matched none
 -- listPatternHead__pe1: P([h, *t]) = [h, t] \n P(((), 1))
 def case_listPatternHead__pe1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_listPatternHead__pe1 == "err type"
 
+#guard errorObs case_listPatternHead__pe1 == .matched none
 -- listPatternHead__p1e: P([h, *t]) = [h, t] \n P((1, ()))
 def case_listPatternHead__p1e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_listPatternHead__p1e == "err type"
 
+#guard errorObs case_listPatternHead__p1e == .matched none
 -- listPatternHead__p12_3: P([h, *t]) = [h, t] \n P(((1, 2), 3))
 def case_listPatternHead__p12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .num 3])])])
 #guard obs case_listPatternHead__p12_3 == "err type"
 
+#guard errorObs case_listPatternHead__p12_3 == .matched none
 -- listPatternHead__p12_34: P([h, *t]) = [h, t] \n P(((1, 2), (3, 4)))
 def case_listPatternHead__p12_34 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])])
 #guard obs case_listPatternHead__p12_34 == "err type"
 
+#guard errorObs case_listPatternHead__p12_34 == .matched none
 -- listPatternHead__pe_12: P([h, *t]) = [h, t] \n P(((), (1, 2)))
 def case_listPatternHead__pe_12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_listPatternHead__pe_12 == "err type"
 
+#guard errorObs case_listPatternHead__pe_12 == .matched none
 -- listPatternHead__ppe1_2: P([h, *t]) = [h, t] \n P((((), 1), 2))
 def case_listPatternHead__ppe1_2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_listPatternHead__ppe1_2 == "err type"
 
+#guard errorObs case_listPatternHead__ppe1_2 == .matched none
 -- listPatternHead__p12_e: P([h, *t]) = [h, t] \n P(((1, 2), ()))
 def case_listPatternHead__p12_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_listPatternHead__p12_e == "err type"
 
+#guard errorObs case_listPatternHead__p12_e == .matched none
 -- listPatternHead__ppe: P([h, *t]) = [h, t] \n P((()))
 def case_listPatternHead__ppe : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternHead__ppe == "err type"
 
+#guard errorObs case_listPatternHead__ppe == .matched none
 -- listPatternHead__pp1: P([h, *t]) = [h, t] \n P(((1)))
 def case_listPatternHead__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternHead__pp1 == "err type"
 
+#guard errorObs case_listPatternHead__pp1 == .matched none
 -- listPatternHead__ppp12: P([h, *t]) = [h, t] \n P((((1, 2))))
 def case_listPatternHead__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
 #guard obs case_listPatternHead__ppp12 == "err type"
 
+#guard errorObs case_listPatternHead__ppp12 == .matched none
 -- listPatternHead__le: P([h, *t]) = [h, t] \n P([])
 def case_listPatternHead__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [])])])
@@ -9500,6 +9633,7 @@ def case_listPatternHead__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_listPatternHead__p_l12 == "err type"
 
+#guard errorObs case_listPatternHead__p_l12 == .matched none
 -- listPatternHead__pl1: P([h, *t]) = [h, t] \n P(([1]))
 def case_listPatternHead__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "P") [(.listLiteral [.num 1])])])
@@ -9510,41 +9644,49 @@ def case_listPatternHeadMap__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__e == "err type"
 
+#guard errorObs case_listPatternHeadMap__e == .matched none
 -- listPatternHeadMap__n0: P([h, *t]) = [h, t] \n map([0], P)
 def case_listPatternHeadMap__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__n0 == "err type"
 
+#guard errorObs case_listPatternHeadMap__n0 == .matched none
 -- listPatternHeadMap__n1: P([h, *t]) = [h, t] \n map([1], P)
 def case_listPatternHeadMap__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__n1 == "err type"
 
+#guard errorObs case_listPatternHeadMap__n1 == .matched none
 -- listPatternHeadMap__bt: P([h, *t]) = [h, t] \n map([true], P)
 def case_listPatternHeadMap__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__bt == "err type"
 
+#guard errorObs case_listPatternHeadMap__bt == .matched none
 -- listPatternHeadMap__bf: P([h, *t]) = [h, t] \n map([false], P)
 def case_listPatternHeadMap__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral false]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__bf == "err type"
 
+#guard errorObs case_listPatternHeadMap__bf == .matched none
 -- listPatternHeadMap__pbt: P([h, *t]) = [h, t] \n map([(true)], P)
 def case_listPatternHeadMap__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pbt == "err type"
 
+#guard errorObs case_listPatternHeadMap__pbt == .matched none
 -- listPatternHeadMap__pbt_e: P([h, *t]) = [h, t] \n map([(true, ())], P)
 def case_listPatternHeadMap__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pbt_e == "err type"
 
+#guard errorObs case_listPatternHeadMap__pbt_e == .matched none
 -- listPatternHeadMap__pbt_1: P([h, *t]) = [h, t] \n map([(true, 1)], P)
 def case_listPatternHeadMap__pbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pbt_1 == "err type"
 
+#guard errorObs case_listPatternHeadMap__pbt_1 == .matched none
 -- listPatternHeadMap__lbt: P([h, *t]) = [h, t] \n map([[true]], P)
 def case_listPatternHeadMap__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true])]), .resolve "P"])])
@@ -9565,71 +9707,85 @@ def case_listPatternHeadMap__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p1 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p1 == .matched none
 -- listPatternHeadMap__p12: P([h, *t]) = [h, t] \n map([(1, 2)], P)
 def case_listPatternHeadMap__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p12 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p12 == .matched none
 -- listPatternHeadMap__p123: P([h, *t]) = [h, t] \n map([(1, 2, 3)], P)
 def case_listPatternHeadMap__p123 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2, .num 3])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p123 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p123 == .matched none
 -- listPatternHeadMap__pee: P([h, *t]) = [h, t] \n map([((), ())], P)
 def case_listPatternHeadMap__pee : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pee == "err type"
 
+#guard errorObs case_listPatternHeadMap__pee == .matched none
 -- listPatternHeadMap__pe1: P([h, *t]) = [h, t] \n map([((), 1)], P)
 def case_listPatternHeadMap__pe1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pe1 == "err type"
 
+#guard errorObs case_listPatternHeadMap__pe1 == .matched none
 -- listPatternHeadMap__p1e: P([h, *t]) = [h, t] \n map([(1, ())], P)
 def case_listPatternHeadMap__p1e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p1e == "err type"
 
+#guard errorObs case_listPatternHeadMap__p1e == .matched none
 -- listPatternHeadMap__p12_3: P([h, *t]) = [h, t] \n map([((1, 2), 3)], P)
 def case_listPatternHeadMap__p12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p12_3 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p12_3 == .matched none
 -- listPatternHeadMap__p12_34: P([h, *t]) = [h, t] \n map([((1, 2), (3, 4))], P)
 def case_listPatternHeadMap__p12_34 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p12_34 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p12_34 == .matched none
 -- listPatternHeadMap__pe_12: P([h, *t]) = [h, t] \n map([((), (1, 2))], P)
 def case_listPatternHeadMap__pe_12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pe_12 == "err type"
 
+#guard errorObs case_listPatternHeadMap__pe_12 == .matched none
 -- listPatternHeadMap__ppe1_2: P([h, *t]) = [h, t] \n map([(((), 1), 2)], P)
 def case_listPatternHeadMap__ppe1_2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__ppe1_2 == "err type"
 
+#guard errorObs case_listPatternHeadMap__ppe1_2 == .matched none
 -- listPatternHeadMap__p12_e: P([h, *t]) = [h, t] \n map([((1, 2), ())], P)
 def case_listPatternHeadMap__p12_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p12_e == "err type"
 
+#guard errorObs case_listPatternHeadMap__p12_e == .matched none
 -- listPatternHeadMap__ppe: P([h, *t]) = [h, t] \n map([(())], P)
 def case_listPatternHeadMap__ppe : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__ppe == "err type"
 
+#guard errorObs case_listPatternHeadMap__ppe == .matched none
 -- listPatternHeadMap__pp1: P([h, *t]) = [h, t] \n map([((1))], P)
 def case_listPatternHeadMap__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__pp1 == "err type"
 
+#guard errorObs case_listPatternHeadMap__pp1 == .matched none
 -- listPatternHeadMap__ppp12: P([h, *t]) = [h, t] \n map([(((1, 2)))], P)
 def case_listPatternHeadMap__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__ppp12 == "err type"
 
+#guard errorObs case_listPatternHeadMap__ppp12 == .matched none
 -- listPatternHeadMap__le: P([h, *t]) = [h, t] \n map([[]], P)
 def case_listPatternHeadMap__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [])]), .resolve "P"])])
@@ -9671,6 +9827,7 @@ def case_listPatternHeadMap__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_listPatternHeadMap__p_l12 == "err type"
 
+#guard errorObs case_listPatternHeadMap__p_l12 == .matched none
 -- listPatternHeadMap__pl1: P([h, *t]) = [h, t] \n map([([1])], P)
 def case_listPatternHeadMap__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "h" }, .capture { name := "t", kind := .collecting }]] [] [] [(.listLiteral [.param "h", .param "t"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1])]), .resolve "P"])])
@@ -9681,41 +9838,49 @@ def case_listPatternPair__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternPair__e == "err type"
 
+#guard errorObs case_listPatternPair__e == .matched none
 -- listPatternPair__n0: P([x, y]) = [x, y] \n P(0)
 def case_listPatternPair__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 0])])
 #guard obs case_listPatternPair__n0 == "err type"
 
+#guard errorObs case_listPatternPair__n0 == .matched none
 -- listPatternPair__n1: P([x, y]) = [x, y] \n P(1)
 def case_listPatternPair__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternPair__n1 == "err type"
 
+#guard errorObs case_listPatternPair__n1 == .matched none
 -- listPatternPair__bt: P([x, y]) = [x, y] \n P(true)
 def case_listPatternPair__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_listPatternPair__bt == "err type"
 
+#guard errorObs case_listPatternPair__bt == .matched none
 -- listPatternPair__bf: P([x, y]) = [x, y] \n P(false)
 def case_listPatternPair__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral false])])
 #guard obs case_listPatternPair__bf == "err type"
 
+#guard errorObs case_listPatternPair__bf == .matched none
 -- listPatternPair__pbt: P([x, y]) = [x, y] \n P((true))
 def case_listPatternPair__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.boolLiteral true])])
 #guard obs case_listPatternPair__pbt == "err type"
 
+#guard errorObs case_listPatternPair__pbt == .matched none
 -- listPatternPair__pbt_e: P([x, y]) = [x, y] \n P((true, ()))
 def case_listPatternPair__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .emptySequence])])])
 #guard obs case_listPatternPair__pbt_e == "err type"
 
+#guard errorObs case_listPatternPair__pbt_e == .matched none
 -- listPatternPair__pbt_1: P([x, y]) = [x, y] \n P((true, 1))
 def case_listPatternPair__pbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.boolLiteral true, .num 1])])])
 #guard obs case_listPatternPair__pbt_1 == "err type"
 
+#guard errorObs case_listPatternPair__pbt_1 == .matched none
 -- listPatternPair__lbt: P([x, y]) = [x, y] \n P([true])
 def case_listPatternPair__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.boolLiteral true])])])
@@ -9738,71 +9903,85 @@ def case_listPatternPair__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternPair__p1 == "err type"
 
+#guard errorObs case_listPatternPair__p1 == .matched none
 -- listPatternPair__p12: P([x, y]) = [x, y] \n P((1, 2))
 def case_listPatternPair__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
 #guard obs case_listPatternPair__p12 == "err type"
 
+#guard errorObs case_listPatternPair__p12 == .matched none
 -- listPatternPair__p123: P([x, y]) = [x, y] \n P((1, 2, 3))
 def case_listPatternPair__p123 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2, .num 3])])])
 #guard obs case_listPatternPair__p123 == "err type"
 
+#guard errorObs case_listPatternPair__p123 == .matched none
 -- listPatternPair__pee: P([x, y]) = [x, y] \n P(((), ()))
 def case_listPatternPair__pee : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .emptySequence])])])
 #guard obs case_listPatternPair__pee == "err type"
 
+#guard errorObs case_listPatternPair__pee == .matched none
 -- listPatternPair__pe1: P([x, y]) = [x, y] \n P(((), 1))
 def case_listPatternPair__pe1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, .num 1])])])
 #guard obs case_listPatternPair__pe1 == "err type"
 
+#guard errorObs case_listPatternPair__pe1 == .matched none
 -- listPatternPair__p1e: P([x, y]) = [x, y] \n P((1, ()))
 def case_listPatternPair__p1e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .emptySequence])])])
 #guard obs case_listPatternPair__p1e == "err type"
 
+#guard errorObs case_listPatternPair__p1e == .matched none
 -- listPatternPair__p12_3: P([x, y]) = [x, y] \n P(((1, 2), 3))
 def case_listPatternPair__p12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .num 3])])])
 #guard obs case_listPatternPair__p12_3 == "err type"
 
+#guard errorObs case_listPatternPair__p12_3 == .matched none
 -- listPatternPair__p12_34: P([x, y]) = [x, y] \n P(((1, 2), (3, 4)))
 def case_listPatternPair__p12_34 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])])
 #guard obs case_listPatternPair__p12_34 == "err type"
 
+#guard errorObs case_listPatternPair__p12_34 == .matched none
 -- listPatternPair__pe_12: P([x, y]) = [x, y] \n P(((), (1, 2)))
 def case_listPatternPair__pe_12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.emptySequence, (.capture [.num 1, .num 2])])])])
 #guard obs case_listPatternPair__pe_12 == "err type"
 
+#guard errorObs case_listPatternPair__pe_12 == .matched none
 -- listPatternPair__ppe1_2: P([x, y]) = [x, y] \n P((((), 1), 2))
 def case_listPatternPair__ppe1_2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.emptySequence, .num 1]), .num 2])])])
 #guard obs case_listPatternPair__ppe1_2 == "err type"
 
+#guard errorObs case_listPatternPair__ppe1_2 == .matched none
 -- listPatternPair__p12_e: P([x, y]) = [x, y] \n P(((1, 2), ()))
 def case_listPatternPair__p12_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.capture [.num 1, .num 2]), .emptySequence])])])
 #guard obs case_listPatternPair__p12_e == "err type"
 
+#guard errorObs case_listPatternPair__p12_e == .matched none
 -- listPatternPair__ppe: P([x, y]) = [x, y] \n P((()))
 def case_listPatternPair__ppe : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.emptySequence])])
 #guard obs case_listPatternPair__ppe == "err type"
 
+#guard errorObs case_listPatternPair__ppe == .matched none
 -- listPatternPair__pp1: P([x, y]) = [x, y] \n P(((1)))
 def case_listPatternPair__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [.num 1])])
 #guard obs case_listPatternPair__pp1 == "err type"
 
+#guard errorObs case_listPatternPair__pp1 == .matched none
 -- listPatternPair__ppp12: P([x, y]) = [x, y] \n P((((1, 2))))
 def case_listPatternPair__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [.num 1, .num 2])])])
 #guard obs case_listPatternPair__ppp12 == "err type"
 
+#guard errorObs case_listPatternPair__ppp12 == .matched none
 -- listPatternPair__le: P([x, y]) = [x, y] \n P([])
 def case_listPatternPair__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [])])])
@@ -9848,6 +10027,7 @@ def case_listPatternPair__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])])
 #guard obs case_listPatternPair__p_l12 == "err type"
 
+#guard errorObs case_listPatternPair__p_l12 == .matched none
 -- listPatternPair__pl1: P([x, y]) = [x, y] \n P(([1]))
 def case_listPatternPair__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "P") [(.listLiteral [.num 1])])])
@@ -9859,41 +10039,49 @@ def case_listPatternPairMap__e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternPairMap__e == "err type"
 
+#guard errorObs case_listPatternPairMap__e == .matched none
 -- listPatternPairMap__n0: P([x, y]) = [x, y] \n map([0], P)
 def case_listPatternPairMap__n0 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "P"])])
 #guard obs case_listPatternPairMap__n0 == "err type"
 
+#guard errorObs case_listPatternPairMap__n0 == .matched none
 -- listPatternPairMap__n1: P([x, y]) = [x, y] \n map([1], P)
 def case_listPatternPairMap__n1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternPairMap__n1 == "err type"
 
+#guard errorObs case_listPatternPairMap__n1 == .matched none
 -- listPatternPairMap__bt: P([x, y]) = [x, y] \n map([true], P)
 def case_listPatternPairMap__bt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_listPatternPairMap__bt == "err type"
 
+#guard errorObs case_listPatternPairMap__bt == .matched none
 -- listPatternPairMap__bf: P([x, y]) = [x, y] \n map([false], P)
 def case_listPatternPairMap__bf : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral false]), .resolve "P"])])
 #guard obs case_listPatternPairMap__bf == "err type"
 
+#guard errorObs case_listPatternPairMap__bf == .matched none
 -- listPatternPairMap__pbt: P([x, y]) = [x, y] \n map([(true)], P)
 def case_listPatternPairMap__pbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.boolLiteral true]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pbt == "err type"
 
+#guard errorObs case_listPatternPairMap__pbt == .matched none
 -- listPatternPairMap__pbt_e: P([x, y]) = [x, y] \n map([(true, ())], P)
 def case_listPatternPairMap__pbt_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pbt_e == "err type"
 
+#guard errorObs case_listPatternPairMap__pbt_e == .matched none
 -- listPatternPairMap__pbt_1: P([x, y]) = [x, y] \n map([(true, 1)], P)
 def case_listPatternPairMap__pbt_1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.boolLiteral true, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pbt_1 == "err type"
 
+#guard errorObs case_listPatternPairMap__pbt_1 == .matched none
 -- listPatternPairMap__lbt: P([x, y]) = [x, y] \n map([[true]], P)
 def case_listPatternPairMap__lbt : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.boolLiteral true])]), .resolve "P"])])
@@ -9916,71 +10104,85 @@ def case_listPatternPairMap__p1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p1 == "err type"
 
+#guard errorObs case_listPatternPairMap__p1 == .matched none
 -- listPatternPairMap__p12: P([x, y]) = [x, y] \n map([(1, 2)], P)
 def case_listPatternPairMap__p12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p12 == "err type"
 
+#guard errorObs case_listPatternPairMap__p12 == .matched none
 -- listPatternPairMap__p123: P([x, y]) = [x, y] \n map([(1, 2, 3)], P)
 def case_listPatternPairMap__p123 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2, .num 3])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p123 == "err type"
 
+#guard errorObs case_listPatternPairMap__p123 == .matched none
 -- listPatternPairMap__pee: P([x, y]) = [x, y] \n map([((), ())], P)
 def case_listPatternPairMap__pee : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pee == "err type"
 
+#guard errorObs case_listPatternPairMap__pee == .matched none
 -- listPatternPairMap__pe1: P([x, y]) = [x, y] \n map([((), 1)], P)
 def case_listPatternPairMap__pe1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, .num 1])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pe1 == "err type"
 
+#guard errorObs case_listPatternPairMap__pe1 == .matched none
 -- listPatternPairMap__p1e: P([x, y]) = [x, y] \n map([(1, ())], P)
 def case_listPatternPairMap__p1e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p1e == "err type"
 
+#guard errorObs case_listPatternPairMap__p1e == .matched none
 -- listPatternPairMap__p12_3: P([x, y]) = [x, y] \n map([((1, 2), 3)], P)
 def case_listPatternPairMap__p12_3 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p12_3 == "err type"
 
+#guard errorObs case_listPatternPairMap__p12_3 == .matched none
 -- listPatternPairMap__p12_34: P([x, y]) = [x, y] \n map([((1, 2), (3, 4))], P)
 def case_listPatternPairMap__p12_34 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p12_34 == "err type"
 
+#guard errorObs case_listPatternPairMap__p12_34 == .matched none
 -- listPatternPairMap__pe_12: P([x, y]) = [x, y] \n map([((), (1, 2))], P)
 def case_listPatternPairMap__pe_12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.emptySequence, (.capture [.num 1, .num 2])])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pe_12 == "err type"
 
+#guard errorObs case_listPatternPairMap__pe_12 == .matched none
 -- listPatternPairMap__ppe1_2: P([x, y]) = [x, y] \n map([(((), 1), 2)], P)
 def case_listPatternPairMap__ppe1_2 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.emptySequence, .num 1]), .num 2])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__ppe1_2 == "err type"
 
+#guard errorObs case_listPatternPairMap__ppe1_2 == .matched none
 -- listPatternPairMap__p12_e: P([x, y]) = [x, y] \n map([((1, 2), ())], P)
 def case_listPatternPairMap__p12_e : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .emptySequence])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p12_e == "err type"
 
+#guard errorObs case_listPatternPairMap__p12_e == .matched none
 -- listPatternPairMap__ppe: P([x, y]) = [x, y] \n map([(())], P)
 def case_listPatternPairMap__ppe : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.emptySequence]), .resolve "P"])])
 #guard obs case_listPatternPairMap__ppe == "err type"
 
+#guard errorObs case_listPatternPairMap__ppe == .matched none
 -- listPatternPairMap__pp1: P([x, y]) = [x, y] \n map([((1))], P)
 def case_listPatternPairMap__pp1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "P"])])
 #guard obs case_listPatternPairMap__pp1 == "err type"
 
+#guard errorObs case_listPatternPairMap__pp1 == .matched none
 -- listPatternPairMap__ppp12: P([x, y]) = [x, y] \n map([(((1, 2)))], P)
 def case_listPatternPairMap__ppp12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__ppp12 == "err type"
 
+#guard errorObs case_listPatternPairMap__ppp12 == .matched none
 -- listPatternPairMap__le: P([x, y]) = [x, y] \n map([[]], P)
 def case_listPatternPairMap__le : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [])]), .resolve "P"])])
@@ -10026,6 +10228,7 @@ def case_listPatternPairMap__p_l12 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])]), .resolve "P"])])
 #guard obs case_listPatternPairMap__p_l12 == "err type"
 
+#guard errorObs case_listPatternPairMap__p_l12 == .matched none
 -- listPatternPairMap__pl1: P([x, y]) = [x, y] \n map([([1])], P)
 def case_listPatternPairMap__pl1 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1])]), .resolve "P"])])
@@ -11752,46 +11955,55 @@ def case_special__emptyOpGreater : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .gt, operand := (.num 1) }])])
 #guard obs case_special__emptyOpGreater == "err type"
 
+#guard errorObs case_special__emptyOpGreater == .matched none
 -- special__emptyOpPlus: () + 1
 def case_special__emptyOpPlus : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.num 1))])
 #guard obs case_special__emptyOpPlus == "err type"
 
+#guard errorObs case_special__emptyOpPlus == .matched none
 -- special__emptyOpPlusRight: 1 + ()
 def case_special__emptyOpPlusRight : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.emptySequence))])
 #guard obs case_special__emptyOpPlusRight == "err type"
 
+#guard errorObs case_special__emptyOpPlusRight == .matched none
 -- special__emptyOpDivRight: 10 / ()
 def case_special__emptyOpDivRight : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .div (.num 10) (.emptySequence))])
 #guard obs case_special__emptyOpDivRight == "err type"
 
+#guard errorObs case_special__emptyOpDivRight == .matched none
 -- special__emptyOpAnd: () and 7
 def case_special__emptyOpAnd : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .and (.emptySequence) (.num 7))])
 #guard obs case_special__emptyOpAnd == "err type"
 
+#guard errorObs case_special__emptyOpAnd == .matched none
 -- special__emptyOpString: () + 'text'
 def case_special__emptyOpString : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.stringLiteral "text"))])
 #guard obs case_special__emptyOpString == "err type"
 
+#guard errorObs case_special__emptyOpString == .matched none
 -- special__emptyOpBoth: () + ()
 def case_special__emptyOpBoth : Expr :=
   .algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.emptySequence))])
 #guard obs case_special__emptyOpBoth == "err type"
 
+#guard errorObs case_special__emptyOpBoth == .matched none
 -- special__emptyUnaryMinus: -()
 def case_special__emptyUnaryMinus : Expr :=
   .algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence))])
 #guard obs case_special__emptyUnaryMinus == "err type"
 
+#guard errorObs case_special__emptyUnaryMinus == .matched none
 -- special__emptyUnaryNot: not ()
 def case_special__emptyUnaryNot : Expr :=
   .algorithmExpr (alg [] [] [] [(.unary .not (.emptySequence))])
 #guard obs case_special__emptyUnaryNot == "err type"
 
+#guard errorObs case_special__emptyUnaryNot == .matched none
 -- special__emptyEqEmpty: () == ()
 def case_special__emptyEqEmpty : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }])])
@@ -12026,6 +12238,7 @@ def case_special__chainParenRight : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.comparison (.num 2) [{ op := .eq, operand := (.num 2) }]) }])])
 #guard obs case_special__chainParenRight == "err type"
 
+#guard errorObs case_special__chainParenRight == .matched none
 -- special__chainParenBoth: (1 < 2) == (3 < 4)
 def case_special__chainParenBoth : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }]) [{ op := .eq, operand := (.comparison (.num 3) [{ op := .lt, operand := (.num 4) }]) }])])
@@ -12051,6 +12264,7 @@ def case_special__chainInvalidLater : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.num 3) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.boolLiteral true) }])])
 #guard obs case_special__chainInvalidLater == "err type"
 
+#guard errorObs case_special__chainInvalidLater == .matched none
 -- special__chainErrorFirstOperand: 1 / 0 < true < 1
 def case_special__chainErrorFirstOperand : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.binary .div (.num 1) (.num 0)) [{ op := .lt, operand := (.boolLiteral true) }, { op := .lt, operand := (.num 1) }])])
@@ -12103,6 +12317,7 @@ def case_special__chainParenLeftUnderOrdering : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }]) [{ op := .lt, operand := (.num 3) }])])
 #guard obs case_special__chainParenLeftUnderOrdering == "err type"
 
+#guard errorObs case_special__chainParenLeftUnderOrdering == .matched none
 -- special__chainNegatedBasePower: (-2) ^ 2 < -3
 def case_special__chainNegatedBasePower : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.binary .pow (.unary .minus (.num 2)) (.num 2)) [{ op := .lt, operand := (.unary .minus (.num 3)) }])])
@@ -12433,6 +12648,7 @@ def case_special__minNestedItem : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.capture [(.capture [.num 1, .num 2]), .num 3])])])
 #guard obs case_special__minNestedItem == "err type"
 
+#guard errorObs case_special__minNestedItem == .matched (some { kind := "numericItem", names := ["min", "Number", "Sequence"], counts := [0] })
 -- special__minDot: x = 3, 1, 2 \n x.min
 def case_special__minDot : Expr :=
   .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.num 3, .num 1, .num 2])] [(.dotCall (.resolve "x") "min" none)])
@@ -12535,6 +12751,7 @@ def case_special__orderDescString : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "orderDesc") [(.capture [.stringLiteral "b", .stringLiteral "a"])])])
 #guard obs case_special__orderDescString == "err type"
 
+#guard errorObs case_special__orderDescString == .matched (some { kind := "numericItem", names := ["orderDesc", "Number", "String"], counts := [0] })
 -- special__orderDescDot: x = 1, 3, 2 \n x.orderDesc
 def case_special__orderDescDot : Expr :=
   .algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [.num 1, .num 3, .num 2])] [(.dotCall (.resolve "x") "orderDesc" none)])
@@ -12550,6 +12767,7 @@ def case_special__whileZeroIterations : Expr :=
   .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .num 0])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 5])])])
 #guard obs case_special__whileZeroIterations == "err type"
 
+#guard errorObs case_special__whileZeroIterations == .matched none
 -- special__whileTwoSlotState: S(a, b) = a + 1, b * 2, a < 3 \n while(S(1, 1))
 def case_special__whileTwoSlotState : Expr :=
   .algorithmExpr (alg [] [] [privateProp "S" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.num 1)), (.binary .mul (.param "b") (.num 2)), (.comparison (.param "a") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 1, .num 1])])])
@@ -12560,11 +12778,13 @@ def case_special__whileEmptyInitialState : Expr :=
   .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .num 0])] [(.call (.resolve "while") [(.call (.resolve "S") [.emptySequence])])])
 #guard obs case_special__whileEmptyInitialState == "err type"
 
+#guard errorObs case_special__whileEmptyInitialState == .matched none
 -- special__whileNonNumericContinuation: S(a) = a, () \n while(S(1))
 def case_special__whileNonNumericContinuation : Expr :=
   .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [.param "a", .emptySequence])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 1])])])
 #guard obs case_special__whileNonNumericContinuation == "err type"
 
+#guard errorObs case_special__whileNonNumericContinuation == .matched none
 -- special__whileDot: S(a) = a - 1, a > 1 \n S(3).while
 def case_special__whileDot : Expr :=
   .algorithmExpr (alg [] [] [privateProp "S" (alg ["a"] [] [] [(.binary .sub (.param "a") (.num 1)), (.comparison (.param "a") [{ op := .gt, operand := (.num 1) }])])] [(.dotCall (.call (.resolve "S") [.num 3]) "while" none)])
@@ -12690,6 +12910,7 @@ def case_special__loopStepBuiltinEmptyResultIsTheFlag : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "while") [(.call (.resolve "first") [(.listLiteral [.emptySequence])])])])
 #guard obs case_special__loopStepBuiltinEmptyResultIsTheFlag == "err type"
 
+#guard errorObs case_special__loopStepBuiltinEmptyResultIsTheFlag == .matched none
 -- special__loopStepBuiltinLazyIf: repeat(if(false, 1 / 0, 2), 1)
 def case_special__loopStepBuiltinLazyIf : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "if") [.boolLiteral false, (.binary .div (.num 1) (.num 0)), .num 2]), .num 1])])
@@ -13113,51 +13334,61 @@ def case_special__repeatedNameCallableThenValue : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.resolve "Inc", .num 1])])
 #guard obs case_special__repeatedNameCallableThenValue == "err type"
 
+#guard errorObs case_special__repeatedNameCallableThenValue == .matched none
 -- special__repeatedNameValueThenCallable: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n P(1, Inc)
 def case_special__repeatedNameValueThenCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.num 1, .resolve "Inc"])])
 #guard obs case_special__repeatedNameValueThenCallable == "err type"
 
+#guard errorObs case_special__repeatedNameValueThenCallable == .matched none
 -- special__repeatedNameFailedThenValue: Bad = 1 / 0 \n Q(x, x) = x \n Q(Bad, 7)
 def case_special__repeatedNameFailedThenValue : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.resolve "Bad", .num 7])])
 #guard obs case_special__repeatedNameFailedThenValue == "err type"
 
+#guard errorObs case_special__repeatedNameFailedThenValue == .matched none
 -- special__repeatedNameValueThenFailed: Bad = 1 / 0 \n Q(x, x) = x \n Q(7, Bad)
 def case_special__repeatedNameValueThenFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.num 7, .resolve "Bad"])])
 #guard obs case_special__repeatedNameValueThenFailed == "err type"
 
+#guard errorObs case_special__repeatedNameValueThenFailed == .matched none
 -- special__repeatedNameAcrossCollectorCallable: Inc(y) = y + 1 \n C(x, *r, x) = x \n C(Inc, 9, 1)
 def case_special__repeatedNameAcrossCollectorCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "C" (algWithParameters [{ name := "x" }, { name := "r", kind := .collecting }, { name := "x" }] [] [] [.param "x"])] [(.call (.resolve "C") [.resolve "Inc", .num 9, .num 1])])
 #guard obs case_special__repeatedNameAcrossCollectorCallable == "err type"
 
+#guard errorObs case_special__repeatedNameAcrossCollectorCallable == .matched none
 -- special__repeatedNameAcrossNestedGroupFailed: Bad = 1 / 0 \n N(x, (x, y)) = y \n N(Bad, (7, 8))
 def case_special__repeatedNameAcrossNestedGroupFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "N" (algWithParameterPatterns [.capture { name := "x" }, .sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])] [(.call (.resolve "N") [.resolve "Bad", (.capture [.num 7, .num 8])])])
 #guard obs case_special__repeatedNameAcrossNestedGroupFailed == "err type"
 
+#guard errorObs case_special__repeatedNameAcrossNestedGroupFailed == .matched none
 -- special__repeatedNameForwardedCallable: Inc(y) = y + 1 \n P(x, x) = x, x(5) \n Fwd(a, b) = P(a, b) \n Fwd(1, Inc)
 def case_special__repeatedNameForwardedCallable : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])]), privateProp "Fwd" (alg ["a", "b"] [] [] [(.call (.resolve "P") [.param "a", .param "b"])])] [(.call (.resolve "Fwd") [.num 1, .resolve "Inc"])])
 #guard obs case_special__repeatedNameForwardedCallable == "err type"
 
+#guard errorObs case_special__repeatedNameForwardedCallable == .matched none
 -- special__repeatedNameDotReceiverFailed: Bad = 1 / 0 \n Q(x, x) = x \n Bad.Q(7)
 def case_special__repeatedNameDotReceiverFailed : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.dotCall (.resolve "Bad") "Q" (some [.num 7]))])
 #guard obs case_special__repeatedNameDotReceiverFailed == "err type"
 
+#guard errorObs case_special__repeatedNameDotReceiverFailed == .matched none
 -- special__repeatedNameValuelessBeforeVerdict: Bad = 1 / 0 \n Q2(x, x, y, y) = 0 \n Q2(Bad, 7, 1, 2)
 def case_special__repeatedNameValuelessBeforeVerdict : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q2" (alg ["x", "x", "y", "y"] [] [] [.num 0])] [(.call (.resolve "Q2") [.resolve "Bad", .num 7, .num 1, .num 2])])
 #guard obs case_special__repeatedNameValuelessBeforeVerdict == "err type"
 
+#guard errorObs case_special__repeatedNameValuelessBeforeVerdict == .matched none
 -- special__repeatedNameAccompanyingChannel: A = 5 \n P(f, f) = f, f() \n P(5, A)
 def case_special__repeatedNameAccompanyingChannel : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f"] [] [] [.param "f", (.call (.param "f") [])])] [(.call (.resolve "P") [.num 5, .resolve "A"])])
 #guard obs case_special__repeatedNameAccompanyingChannel == "err type"
 
+#guard errorObs case_special__repeatedNameAccompanyingChannel == .matched none
 -- special__forwardByNameAlias: P(x, x) = x \n Some = [P][0] \n Some(7)
 def case_special__forwardByNameAlias : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Some" (alg ["x"] [] [] [(.index (.listLiteral [(.call (.resolve "P") [.param "x", .param "x"])]) [.num 0])]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.num 7])])
@@ -13233,6 +13464,7 @@ def case_special__aliasKeepsListPatternRejection : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "A") [.num 7])])
 #guard obs case_special__aliasKeepsListPatternRejection == "err type"
 
+#guard errorObs case_special__aliasKeepsListPatternRejection == .matched none
 -- special__aliasKeepsBinderlessSignature: E((), []) = 1 \n A = E \n A((), [])
 def case_special__aliasKeepsBinderlessSignature : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "E")), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "A") [.emptySequence, (.listLiteral [])])])
@@ -13556,6 +13788,7 @@ def case_special__huntGenFusionAU0011 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.binary .add (.call (.resolve "count") [(.dotCall (.listLiteral [.num 3, (.unary .minus (.num 1)), .num 4, (.unary .minus (.num 1)), .num 5]) "filter" (some [(.algorithmExpr (alg ["x"] [] [] [.param "x"]))]))]) (.call (.resolve "count") [(.listLiteral [.num 3, (.unary .minus (.num 1)), .num 4, (.unary .minus (.num 1)), .num 5])]))])
 #guard obs case_special__huntGenFusionAU0011 == "err type"
 
+#guard errorObs case_special__huntGenFusionAU0011 == .matched none
 -- special__huntGenFusionAU0012: Inc(x) = x + 1 \n Even(x) = x mod 2 == 0 \n Big(x) = x > 3 \n Pair((a, b)) = a < b \n L = [1, 2, 3, 4, 5, 6] \n S = 1, 2, 3, 4 \n E = [] \n Nested = [(1, 2), (3, 1), (2, 5)] \n AliasEven = Even \n Bad = 1 / 0 \n Pos = { x > 0 } \n T = tick() \n filter([3, -1, 4, -1, 5], { true }).count
 def case_special__huntGenFusionAU0012 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.dotCall (.call (.resolve "filter") [(.listLiteral [.num 3, (.unary .minus (.num 1)), .num 4, (.unary .minus (.num 1)), .num 5]), (.algorithmExpr (alg [] [] [] [.boolLiteral true]))]) "count" none)])
@@ -13572,6 +13805,7 @@ def case_special__huntGenFusionAU0014 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.dotCall (.call (.resolve "filter") [.resolve "S", .resolve "Pair"]) "count" (some [])), .num 1])
 #guard obs case_special__huntGenFusionAU0014 == "err type"
 
+#guard errorObs case_special__huntGenFusionAU0014 == .matched none
 -- special__huntGenFusionAU0015: Inc(x) = x + 1 \n Even(x) = x mod 2 == 0 \n Big(x) = x > 3 \n Pair((a, b)) = a < b \n L = [1, 2, 3, 4, 5, 6] \n S = 1, 2, 3, 4 \n E = [] \n Nested = [(1, 2), (3, 1), (2, 5)] \n AliasEven = Even \n Bad = 1 / 0 \n Pos = { x > 0 } \n T = tick() \n (range(1, 8).filter(Even)).count
 def case_special__huntGenFusionAU0015 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.dotCall (.dotCall (.call (.resolve "range") [.num 1, .num 8]) "filter" (some [.resolve "Even"])) "count" none)])
@@ -13582,11 +13816,13 @@ def case_special__huntGenFusionAU0016 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.dotCall (.call (.resolve "filter") [(.listLiteral [.num 1, .stringLiteral "a", .num 3]), .resolve "Pos"]) "count" none)])
 #guard obs case_special__huntGenFusionAU0016 == "err type"
 
+#guard errorObs case_special__huntGenFusionAU0016 == .matched none
 -- special__huntGenFusionAU0017: Inc(x) = x + 1 \n Even(x) = x mod 2 == 0 \n Big(x) = x > 3 \n Pair((a, b)) = a < b \n L = [1, 2, 3, 4, 5, 6] \n S = 1, 2, 3, 4 \n E = [] \n Nested = [(1, 2), (3, 1), (2, 5)] \n AliasEven = Even \n Bad = 1 / 0 \n Pos = { x > 0 } \n T = tick() \n ([1, 2, 3].filter({ x })).count
 def case_special__huntGenFusionAU0017 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 2, .num 3]) "filter" (some [(.algorithmExpr (alg ["x"] [] [] [.param "x"]))])) "count" none)])
 #guard obs case_special__huntGenFusionAU0017 == "err type"
 
+#guard errorObs case_special__huntGenFusionAU0017 == .matched none
 -- special__huntGenFusionAU0018: Inc(x) = x + 1 \n Even(x) = x mod 2 == 0 \n Big(x) = x > 3 \n Pair((a, b)) = a < b \n L = [1, 2, 3, 4, 5, 6] \n S = 1, 2, 3, 4 \n E = [] \n Nested = [(1, 2), (3, 1), (2, 5)] \n AliasEven = Even \n Bad = 1 / 0 \n Pos = { x > 0 } \n T = tick() \n count(filter([], Even))
 def case_special__huntGenFusionAU0018 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5, .num 6])]), privateProp "S" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4]), privateProp "E" (alg [] [] [] [(.listLiteral [])]), privateProp "Nested" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 1]), (.capture [.num 2, .num 5])])]), privateProp "AliasEven" (.alias none [] [] (.resolve "Even")), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pos" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])]), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Even" (alg ["x"] [] [] [(.comparison (.binary .mod (.param "x") (.num 2)) [{ op := .eq, operand := (.num 0) }])]), privateProp "Big" (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 3) }])]), privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.comparison (.param "a") [{ op := .lt, operand := (.param "b") }])])] [(.call (.resolve "count") [(.call (.resolve "filter") [(.listLiteral []), .resolve "Even"])])])
@@ -13608,6 +13844,7 @@ def case_special__huntGenFaultsAF0001 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.comparison (.binary .mul (.stringLiteral "a") (.num 2)) [{ op := .lt, operand := (.binary .div (.num 1) (.num 0)) }, { op := .lt, operand := (.num 2) }])])
 #guard obs case_special__huntGenFaultsAF0001 == "err type"
 
+#guard errorObs case_special__huntGenFaultsAF0001 == .matched none
 -- special__huntGenFaultsAF0002: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n Use(Bad, Box.K)
 def case_special__huntGenFaultsAF0002 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "Use") [.resolve "Bad", (.dotCall (.resolve "Box") "K" none)])])
@@ -13619,6 +13856,7 @@ def case_special__huntGenFaultsAF0003 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "Use") [(.binary .mul (.stringLiteral "a") (.num 2)), (.binary .add (.num 1) (.boolLiteral true))])])
 #guard obs case_special__huntGenFaultsAF0003 == "err type"
 
+#guard errorObs case_special__huntGenFaultsAF0003 == .matched none
 -- special__huntGenFaultsAF0004: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n reduce([1, 2], { a + b * 0 + 'a' * 2 }, Box.Nope)
 def case_special__huntGenFaultsAF0004 : Expr :=
   .algorithmExpr (alg ["Nope"] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["a", "b"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.param "b") (.num 0))) (.binary .mul (.stringLiteral "a") (.num 2)))])), (.dotMember (.resolve "Box") "Nope" (.param "Nope") none)])])
@@ -13648,11 +13886,13 @@ def case_special__huntGenFaultsAF0008 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.comparison (.call (.resolve "Two") [.num 1, .num 2]) [{ op := .lt, operand := (.num 0) }, { op := .lt, operand := (.binary .mul (.stringLiteral "a") (.num 2)) }, { op := .lt, operand := (.call (.resolve "Two") [.num 1]) }])])
 #guard obs case_special__huntGenFaultsAF0008 == "err type"
 
+#guard errorObs case_special__huntGenFaultsAF0008 == .matched none
 -- special__huntGenFaultsAF0009: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n 'a' * 2.Inc + Id(1, 2)
 def case_special__huntGenFaultsAF0009 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.binary .mul (.stringLiteral "a") (.dotCall (.num 2) "Inc" none)) (.call (.resolve "Id") [.num 1, .num 2]))])
 #guard obs case_special__huntGenFaultsAF0009 == "err type"
 
+#guard errorObs case_special__huntGenFaultsAF0009 == .matched none
 -- special__huntGenFaultsAF0010: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n map([1, 2], { x * 0 + Box.Nope }) + Id(4)
 def case_special__huntGenFaultsAF0010 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x", "Nope"] [] [] [(.binary .add (.binary .mul (.param "x") (.num 0)) (.dotMember (.resolve "Box") "Nope" (.param "Nope") none))]))]) (.call (.resolve "Id") [.num 4]))])
@@ -13669,6 +13909,7 @@ def case_special__huntGenFaultsAF0012 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.binary .add (.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.binary .mul (.param "x") (.num 0)) (.call (.resolve "if") [.num 3, .num 1, .num 2]))]))]) (.call (.resolve "Two") [.num 1, .num 2]))])
 #guard obs case_special__huntGenFaultsAF0012 == "err type"
 
+#guard errorObs case_special__huntGenFaultsAF0012 == .matched none
 -- special__huntGenFaultsAF0013: Bad = 1 / 0 \n Inc(x) = x + 1 \n Id(v) = v \n Two(a, b) = a * 10 + b \n Box = { public K = 5 } \n Use(a, b) = a + b \n Fst(a, b) = a \n Snd(a, b) = b \n Coll(*xs) = xs \n Apply(f, v) = f(v) \n Step(n, acc) = n + 1, acc + n, n < 3 \n Step(Box.K, 1 / 0).while
 def case_special__huntGenFaultsAF0013 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Box" (alg [] [] [publicProp "K" (alg [] [] [] [.num 5])] []), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))]), privateProp "Use" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Fst" (alg ["a", "b"] [] [] [.param "a"]), privateProp "Snd" (alg ["a", "b"] [] [] [.param "b"]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])]), privateProp "Step" (alg ["n", "acc"] [] [] [(.binary .add (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .lt, operand := (.num 3) }])])] [(.dotCall (.call (.resolve "Step") [(.dotCall (.resolve "Box") "K" none), (.binary .div (.num 1) (.num 0))]) "while" none)])
@@ -13821,6 +14062,7 @@ def case_special__huntGenEqAQ0001 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.listLiteral [.num 1, .boolLiteral true, .stringLiteral "a"])]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.capture [.stringLiteral "b", .num 2, .resolve "P1", .stringLiteral "a"])]), privateProp "P3" (alg [] [] [] [(.unary .minus (.num 1))]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P3", .resolve "P2"]) [{ op := .ne, operand := (.listLiteral [.resolve "P2", .resolve "P3"]) }]), (.call (.resolve "Same") [.resolve "P2", .resolve "P3"])])
 #guard obs case_special__huntGenEqAQ0001 == "err type"
 
+#guard errorObs case_special__huntGenEqAQ0001 == .matched none
 -- special__huntGenEqAQ0002: Same(x, x) = 1 \n P0 = (-1, 0, -1, 1) \n P1 = (true, false) \n P2 = [P0, 0, true] \n P3 = P1 \n P4 = (true, P2) \n P2 == P3, P0 == P0
 def case_special__huntGenEqAQ0002 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [(.unary .minus (.num 1)), .num 0, (.unary .minus (.num 1)), .num 1])]), privateProp "P1" (alg [] [] [] [(.capture [.boolLiteral true, .boolLiteral false])]), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P0", .num 0, .boolLiteral true])]), privateProp "P3" (.alias none [] [] (.resolve "P1")), privateProp "P4" (alg [] [] [] [(.capture [.boolLiteral true, .resolve "P2"])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.resolve "P2") [{ op := .eq, operand := (.resolve "P3") }]), (.comparison (.resolve "P0") [{ op := .eq, operand := (.resolve "P0") }])])
@@ -13861,6 +14103,7 @@ def case_special__huntGenEqAQ0009 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.stringLiteral "b", .stringLiteral "a", .emptySequence, .num 2])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.capture [.resolve "P1", .resolve "P1", .resolve "P0", .num 1])]), privateProp "P3" (alg [] [] [] [(.listLiteral [(.listLiteral [])])]), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P3"])]), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 0, .resolve "P1", .boolLiteral false, .resolve "P0"])]), privateProp "P6" (alg [] [] [] [(.capture [(.unary .minus (.num 1)), .boolLiteral true])]), privateProp "P7" (alg [] [] [] [(.listLiteral [])]), privateProp "P8" (alg [] [] [] [(.listLiteral [])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P2", .resolve "P0"]) [{ op := .ne, operand := (.listLiteral [.resolve "P0", .resolve "P2"]) }]), (.comparison (.resolve "P5") [{ op := .eq, operand := (.resolve "P1") }]), (.call (.resolve "contains") [(.listLiteral [.resolve "P1", .resolve "P4", .resolve "P5"]), .resolve "P2"]), (.call (.resolve "Same") [.resolve "P2", .resolve "P5"]), (.call (.resolve "contains") [(.listLiteral [.resolve "P8"]), .resolve "P0"])])
 #guard obs case_special__huntGenEqAQ0009 == "err type"
 
+#guard errorObs case_special__huntGenEqAQ0009 == .matched none
 -- special__huntGenEqAQ0010: Same(x, x) = 1 \n P0 = ((), 'a', 'b') \n P1 = ['b', P0, P0, P0] \n P2 = [P1] \n P3 = P0 \n P4 = P0 \n P5 = [1, P2, P3, P1] \n P6 = 1 \n [P0, P3] != [P3, P0], [P6, P4] != [P4, P6], P6 == P5, P4 == P3, distinct([P3, P5]).count
 def case_special__huntGenEqAQ0010 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.emptySequence, .stringLiteral "a", .stringLiteral "b"])]), privateProp "P1" (alg [] [] [] [(.listLiteral [.stringLiteral "b", .resolve "P0", .resolve "P0", .resolve "P0"])]), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P1"])]), privateProp "P3" (.alias none [] [] (.resolve "P0")), privateProp "P4" (.alias none [] [] (.resolve "P0")), privateProp "P5" (alg [] [] [] [(.listLiteral [.num 1, .resolve "P2", .resolve "P3", .resolve "P1"])]), privateProp "P6" (alg [] [] [] [.num 1]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.listLiteral [.resolve "P0", .resolve "P3"]) [{ op := .ne, operand := (.listLiteral [.resolve "P3", .resolve "P0"]) }]), (.comparison (.listLiteral [.resolve "P6", .resolve "P4"]) [{ op := .ne, operand := (.listLiteral [.resolve "P4", .resolve "P6"]) }]), (.comparison (.resolve "P6") [{ op := .eq, operand := (.resolve "P5") }]), (.comparison (.resolve "P4") [{ op := .eq, operand := (.resolve "P3") }]), (.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P3", .resolve "P5"])]) "count" none)])
@@ -13876,6 +14119,7 @@ def case_special__huntGenEqAQ0012 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [.stringLiteral "b"]), privateProp "P1" (.alias none [] [] (.resolve "P0")), privateProp "P2" (alg [] [] [] [(.listLiteral [.resolve "P1"])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.comparison (.resolve "P1") [{ op := .eq, operand := (.resolve "P2") }]), (.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P1", .resolve "P0", .resolve "P1", .resolve "P2", .resolve "P0"])]) "count" none), (.call (.resolve "Same") [.resolve "P2", .resolve "P0"]), (.call (.resolve "contains") [(.listLiteral [.resolve "P2", .resolve "P0", .resolve "P0", .resolve "P0"]), .resolve "P0"])])
 #guard obs case_special__huntGenEqAQ0012 == "err type"
 
+#guard errorObs case_special__huntGenEqAQ0012 == .matched none
 -- special__huntGenEqAQ0013: Same(x, x) = 1 \n P0 = (true, false) \n P1 = (P0, P0, P0, []) \n P2 = P0 \n P3 = P2 \n P4 = [P0, P1, false] \n contains([P4, P1, P4], P3), distinct([P4, P2, P4, P0]).count, P3 == P1, [P0, P0] != [P0, P0], P0 == P1
 def case_special__huntGenEqAQ0013 : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P0" (alg [] [] [] [(.capture [.boolLiteral true, .boolLiteral false])]), privateProp "P1" (alg [] [] [] [(.capture [.resolve "P0", .resolve "P0", .resolve "P0", (.listLiteral [])])]), privateProp "P2" (.alias none [] [] (.resolve "P0")), privateProp "P3" (.alias none [] [] (.resolve "P2")), privateProp "P4" (alg [] [] [] [(.listLiteral [.resolve "P0", .resolve "P1", .boolLiteral false])]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.call (.resolve "contains") [(.listLiteral [.resolve "P4", .resolve "P1", .resolve "P4"]), .resolve "P3"]), (.dotCall (.call (.resolve "distinct") [(.listLiteral [.resolve "P4", .resolve "P2", .resolve "P4", .resolve "P0"])]) "count" none), (.comparison (.resolve "P3") [{ op := .eq, operand := (.resolve "P1") }]), (.comparison (.listLiteral [.resolve "P0", .resolve "P0"]) [{ op := .ne, operand := (.listLiteral [.resolve "P0", .resolve "P0"]) }]), (.comparison (.resolve "P0") [{ op := .eq, operand := (.resolve "P1") }])])
@@ -14368,6 +14612,7 @@ def case_special__huntA8Alias1X06CarrierNotTargetIdentity : Expr :=
   .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "C" (.alias none [] [] (.resolve "A") none false), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "C", .resolve "A"])])
 #guard obs case_special__huntA8Alias1X06CarrierNotTargetIdentity == "err type"
 
+#guard errorObs case_special__huntA8Alias1X06CarrierNotTargetIdentity == .matched none
 -- special__huntA9Meta1M02InvokeFresh: Cap(meta r) = r \n R = Cap(tick()) \n R.Invoke(), R.Invoke()
 def case_special__huntA9Meta1M02InvokeFresh : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "tick") [])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"])] [(.dotCall (.resolve "R") "Invoke" (some [])), (.dotCall (.resolve "R") "Invoke" (some []))])
@@ -14425,6 +14670,7 @@ def case_special__huntA9Meta2M207SameDifferentRefs : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R1" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "F") [.num 1])])]), privateProp "R2" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "F") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["x"] [] [] [.param "x"]), privateProp "Same" (alg ["x", "x"] [] [] [.num 1])] [(.call (.resolve "Same") [.resolve "R1", .resolve "R2"])])
 #guard obs case_special__huntA9Meta2M207SameDifferentRefs == "err type"
 
+#guard errorObs case_special__huntA9Meta2M207SameDifferentRefs == .matched none
 -- special__huntA9Meta2M208ForwardedReference: Cap(meta r) = r \n F(x) = x * 2 \n Fw(meta r) = Inner(r) \n Inner(q) = q.Invoke() \n Fw(F(21))
 def case_special__huntA9Meta2M208ForwardedReference : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "Fw" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [(.call (.resolve "Inner") [.param "r"])]), privateProp "Inner" (alg ["q"] [] [] [(.dotCall (.param "q") "Invoke" (some []))])] [(.call (.resolve "Fw") [(.call (.resolve "F") [.num 21])])])
@@ -14525,6 +14771,7 @@ def case_special__huntA11Cmp1K04IfNumber : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.num 1, .num 2, .num 3])])
 #guard obs case_special__huntA11Cmp1K04IfNumber == "err type"
 
+#guard errorObs case_special__huntA11Cmp1K04IfNumber == .matched none
 -- special__huntA11Cmp1K05TickOnce: tick() < tick() < tick()
 def case_special__huntA11Cmp1K05TickOnce : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "tick") []) [{ op := .lt, operand := (.call (.resolve "tick") []) }, { op := .lt, operand := (.call (.resolve "tick") []) }])])
@@ -14561,6 +14808,7 @@ def case_special__huntA12Builtins1B06FilterNonbool : Expr :=
   .algorithmExpr (alg [] [] [] [(.call (.resolve "filter") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [.param "x"]))])])
 #guard obs case_special__huntA12Builtins1B06FilterNonbool == "err type"
 
+#guard errorObs case_special__huntA12Builtins1B06FilterNonbool == .matched none
 -- special__huntA12Edge2G01WhileEmptySpreadOnly: Step(n) = ()* \n Step(0).while
 def case_special__huntA12Edge2G01WhileEmptySpreadOnly : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
@@ -14572,11 +14820,13 @@ def case_special__huntA12Edge2G02WhileEmptyRow : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [.emptySequence])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
 #guard obs case_special__huntA12Edge2G02WhileEmptyRow == "err type"
 
+#guard errorObs case_special__huntA12Edge2G02WhileEmptyRow == .matched none
 -- special__huntA12Edge2G03WhileListFlag: Step(n) = n + 1, [true] \n Step(0).while
 def case_special__huntA12Edge2G03WhileListFlag : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1)), (.listLiteral [.boolLiteral true])])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" none)])
 #guard obs case_special__huntA12Edge2G03WhileListFlag == "err type"
 
+#guard errorObs case_special__huntA12Edge2G03WhileListFlag == .matched none
 -- special__huntA12Edge2G04RepeatZeroRowStep: Step(n) = ()* \n Step(0).repeat(1)
 def case_special__huntA12Edge2G04RepeatZeroRowStep : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Step" (alg ["n"] [] [] [(.sequenceSpread (.emptySequence))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "repeat" (some [.num 1]))])

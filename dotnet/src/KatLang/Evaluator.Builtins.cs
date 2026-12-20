@@ -1634,7 +1634,19 @@ public static partial class Evaluator
         {
             var item = elements[index];
             if (item.SingleAtomicNumber() is null)
-                return new EvalError.TypeMismatch(NumericSequenceItemErrorContext(builtin, index, item));
+            {
+                var kind = item switch
+                {
+                    Result.Atom => throw new System.Diagnostics.UnreachableException(),
+                    Result.Str => KatLangValueKind.String,
+                    Result.Bool => KatLangValueKind.Boolean,
+                    Result.SequenceValue => KatLangValueKind.Sequence,
+                    Result.ListValue => KatLangValueKind.List,
+                    Result.CallReference => KatLangValueKind.CallReference,
+                };
+                return new EvalError.TypeMismatch(NumericSequenceItemErrorContext(builtin, index, item),
+                    new NumericItemDetail(builtin, index, kind));
+            }
         }
 
         return EvalResult<SingleAtomicNumberItems>.Ok(new SingleAtomicNumberItems(elements));

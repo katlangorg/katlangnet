@@ -979,6 +979,7 @@ public sealed record KatLang.EvalError.TypeMismatch : KatLang.EvalError, System.
   ctor     public TypeMismatch(string Message)
   property protected override System.Type EqualityContract { get; }
   property public string Message { get; init; }
+  property public KatLang.NumericItemDetail? NumericItem { get; }
   method   public virtual KatLang.EvalError.TypeMismatch <Clone>$()
   method   public void Deconstruct(out string Message)
   method   public bool Equals(KatLang.EvalError.TypeMismatch? other)
@@ -1613,6 +1614,14 @@ public sealed class KatLang.KatLangException : System.Exception
   ctor     public KatLangException(System.Collections.Generic.IReadOnlyList<KatLang.KatLangError> errors)
   property public System.Collections.Generic.IReadOnlyList<KatLang.KatLangError> Errors { get; }
 
+public enum KatLang.KatLangValueKind : int
+  Number = 0
+  String = 1
+  Boolean = 2
+  Sequence = 3
+  List = 4
+  CallReference = 5
+
 public static class KatLang.Lexer
   property public static System.Collections.Generic.IReadOnlyList<string> KeywordNames { get; }
   method   public static bool IsValidIdentifier(string text)
@@ -1665,6 +1674,19 @@ public sealed record KatLang.LoopStateBindingContext : KatLang.ErrorContext, Sys
   method   protected override bool PrintMembers(System.Text.StringBuilder builder)
   operator public static bool op_Equality(KatLang.LoopStateBindingContext? left, KatLang.LoopStateBindingContext? right)
   operator public static bool op_Inequality(KatLang.LoopStateBindingContext? left, KatLang.LoopStateBindingContext? right)
+
+public sealed record KatLang.NumericItemDetail : System.IEquatable<KatLang.NumericItemDetail>
+  property public KatLang.KatLangValueKind ActualKind { get; }
+  property public KatLang.BuiltinId Builtin { get; }
+  property public KatLang.KatLangValueKind ExpectedKind { get; }
+  property public int ItemIndex { get; }
+  method   public KatLang.NumericItemDetail <Clone>$()
+  method   public bool Equals(KatLang.NumericItemDetail? other)
+  method   public override bool Equals(object? obj)
+  method   public override int GetHashCode()
+  method   public override string ToString()
+  operator public static bool op_Equality(KatLang.NumericItemDetail? left, KatLang.NumericItemDetail? right)
+  operator public static bool op_Inequality(KatLang.NumericItemDetail? left, KatLang.NumericItemDetail? right)
 
 public sealed record KatLang.OpenResolutionContext : KatLang.ErrorContext, System.IEquatable<KatLang.OpenResolutionContext>
   ctor     public OpenResolutionContext(string OpenDescription)

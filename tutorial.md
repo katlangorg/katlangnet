@@ -1698,6 +1698,8 @@ sum(1, 2, 3)
 
 To combine collections, build one collection from their items: with `A = 1, 2` and `B = 3, 4`, `sum((A*, B*))` is `10`. The same goes for two numbers: `max(3, 5)` is an error, and `max((3, 5))` is `5`.
 
+`sum`, `avg`, `min`, `max`, `order` and `orderDesc` check the completed collection in order. In `sum([10, 20, 'hello', 40])`, item `2` is a string where a number is required. Positions start at zero and count the items after any spread. A [host can read the details](docs/dotnet.md#identifying-an-invalid-numeric-collection-item) without parsing the message.
+
 ### Results Are Lists
 
 An operation that produces a collection always returns a list, even when the list has one item or none. `first` and `last` return the item itself:

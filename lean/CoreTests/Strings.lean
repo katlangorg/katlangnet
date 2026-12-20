@@ -124,7 +124,7 @@ def test42 : Bool :=
 -- Test 43: Unsupported binary operation on strings → typeMismatch
 def test43 : Bool :=
   match runResult (.binary .add (.stringLiteral "a") (.stringLiteral "b")) with
-  | EvalOutcome.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _ none) => true
   | _ => false
 
 #guard test43
@@ -132,7 +132,7 @@ def test43 : Bool :=
 -- Test 44: Mixed string/number in binary → typeMismatch
 def test44 : Bool :=
   match runResult (.binary .add (.num 1) (.stringLiteral "a")) with
-  | EvalOutcome.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _ none) => true
   | _ => false
 
 #guard test44
@@ -140,7 +140,7 @@ def test44 : Bool :=
 -- Test 45: Unary minus on string → typeMismatch
 def test45 : Bool :=
   match runResult (.unary .minus (.stringLiteral "hello")) with
-  | EvalOutcome.error (Error.typeMismatch _) => true
+  | EvalOutcome.error (Error.typeMismatch _ none) => true
   | _ => false
 
 #guard test45

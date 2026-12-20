@@ -82,7 +82,7 @@ public class ModuleDifferentialTests
 
             builder.Append($"def {fixture.Id} : Expr :=\n  {program}\n");
             builder.Append($"#guard obs {fixture.Id} == {LeanAstEncoder.QuoteString(fixture.Expected)}\n");
-            LeanObsTemplate.AppendErrorGuard(builder, fixture.Id, fixture.Payload);
+            LeanObsTemplate.AppendErrorGuard(builder, fixture.Id, fixture.Expected, fixture.Payload);
             builder.Append('\n');
             comparable.Add(fixture.Id);
         }

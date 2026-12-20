@@ -17052,3 +17052,7 @@ The owner settled the two collecting questions in the [December decision brief](
 ## Eager `reduce` — 2026-12-20
 
 The owner extended Option E to the fold itself, superseding #203. [HO-02](constitution.md#law-ho-02) fixes the order of effects and failures even when a reducer ignores its accumulator. Empty input still skips reducer projection. Ordinary calls retain argument demand, so the [HO-03](constitution.md#law-ho-03) unfolding equation compares values for pure, total, deterministic computations. The ready accumulator remains one complete result (Q-25).
+
+## Numeric item diagnostics — 2026-12-20 (Option C)
+
+The owner settled the unnumbered [Audit C](constitution-review-log.md#audit-c--2026-12-19) finding C66. [COLL-05](constitution.md#law-coll-05) owns the required structured information. This lets a host identify the first invalid item without relying on wording or localization. The existing `TypeMismatch` code, construction order and neutral observation remain unchanged. The [Lean guards](../../lean/CoreTests/ErrorTaxonomy.lean) and [public consumer](../../dotnet/tests/KatLang.Formatting.PublicApi.Tests/NumericItemPublicContractTests.cs) pin the distinction between an item failure and an ordinary mismatch.

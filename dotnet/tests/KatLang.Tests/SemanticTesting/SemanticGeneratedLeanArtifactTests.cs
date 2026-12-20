@@ -605,7 +605,7 @@ public class SemanticGeneratedLeanArtifactTests
             // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
             var run = LeanAstEncoder.RunReference(name, LeanAstEncoder.EncodeRootRowInputs(root));
             builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
-            LeanObsTemplate.AppendErrorGuard(builder, run, observation.ErrorPayload);
+            LeanObsTemplate.AppendErrorGuard(builder, run, observation.Neutral, observation.ErrorPayload);
             cachePilot.TryGetValue(c.CaseId, out var pilotCase);
             if (pilotCase is not null)
             {
@@ -640,7 +640,7 @@ public class SemanticGeneratedLeanArtifactTests
                 builder.Append($"def {memberName} : Expr :=\n  {memberProgram}\n");
                 var memberRun = LeanAstEncoder.RunReference(memberName, LeanAstEncoder.EncodeRootRowInputs(memberRoot));
                 builder.Append($"#guard obs {memberRun} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n");
-                LeanObsTemplate.AppendErrorGuard(builder, memberRun, memberObservation.ErrorPayload);
+                LeanObsTemplate.AppendErrorGuard(builder, memberRun, memberObservation.Neutral, memberObservation.ErrorPayload);
                 if (pilotCase is not null)
                     AppendMemberCacheTotalGuard(builder, c, transformed, memberRun, memberRoot, memberObservation.Neutral, pilotCase.Expectation);
                 memberIds.Add(MemberListEntry(c.CaseId, transformed.Role));

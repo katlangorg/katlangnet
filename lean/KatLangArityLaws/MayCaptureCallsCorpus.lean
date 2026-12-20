@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5239
-- guarded: 4996 (871 may capture calls, 4125 cannot)
+- corpus programs: 5262
+- guarded: 5019 (874 may capture calls, 4145 cannot)
 - excluded: 243
-  language-spec: 1046 programs, 833 guarded (173 may capture calls), 197 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 1069 programs, 856 guarded (176 may capture calls), 197 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -418,6 +418,29 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_contains_nested_element_error_before_item == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_contains_empty_still_reads_item == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_distinct_count_reads_single_element_whole == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_avg_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_max_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_min_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_order_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_order_desc_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_example == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_scalar == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_spread == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_sequence == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_empty_sequence == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_min_empty_list == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_transformed == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_inner == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_reference == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_item_sum_view_item == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_whole_view == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_shadow == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_condition == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_construction == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_arity == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_domain == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_empty_sum == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_eq_structural_nested == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_index_selects_atom == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_index_selects_one_value == false
@@ -1255,6 +1278,29 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_contains_nested_element_error_before_item,
   LanguageSpecCases.case_contains_empty_still_reads_item,
   LanguageSpecCases.case_distinct_count_reads_single_element_whole,
+  LanguageSpecCases.case_numeric_item_avg_first,
+  LanguageSpecCases.case_numeric_item_max_first,
+  LanguageSpecCases.case_numeric_item_min_first,
+  LanguageSpecCases.case_numeric_item_order_first,
+  LanguageSpecCases.case_numeric_item_order_desc_first,
+  LanguageSpecCases.case_numeric_item_sum_first,
+  LanguageSpecCases.case_numeric_item_sum_example,
+  LanguageSpecCases.case_numeric_item_sum_scalar,
+  LanguageSpecCases.case_numeric_item_sum_spread,
+  LanguageSpecCases.case_numeric_item_sum_sequence,
+  LanguageSpecCases.case_numeric_item_sum_empty_sequence,
+  LanguageSpecCases.case_numeric_item_min_empty_list,
+  LanguageSpecCases.case_numeric_item_sum_transformed,
+  LanguageSpecCases.case_numeric_item_sum_inner,
+  LanguageSpecCases.case_numeric_item_sum_reference,
+  LanguageSpecCases.case_numeric_item_sum_view_item,
+  LanguageSpecCases.case_numeric_check_whole_view,
+  LanguageSpecCases.case_numeric_check_shadow,
+  LanguageSpecCases.case_numeric_check_condition,
+  LanguageSpecCases.case_numeric_check_construction,
+  LanguageSpecCases.case_numeric_check_arity,
+  LanguageSpecCases.case_numeric_check_domain,
+  LanguageSpecCases.case_numeric_check_empty_sum,
   LanguageSpecCases.case_eq_structural_nested,
   LanguageSpecCases.case_index_selects_atom,
   LanguageSpecCases.case_index_selects_one_value,
@@ -1726,8 +1772,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 833
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 173
+#guard languageSpecPrograms.length == 856
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 176
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def languageSpecProgramsWithLocalOnlyMember : Nat := 197
@@ -10133,5 +10179,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 4996 gate guards over 5239 corpus programs.
+-- 5019 gate guards over 5262 corpus programs.
 end KatLang.MayCaptureCallsCorpus

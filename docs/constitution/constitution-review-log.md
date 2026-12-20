@@ -3626,3 +3626,9 @@ The owner's follow-up to Option E supersedes #203. [HO-02](constitution.md#law-h
 ## Collection examples and generator guidance — 2026-12-20
 
 Corrected CALL-03 on [when a fold reads its initial value](../../dotnet/tests/KatLang.Tests/EagerReduceTests.cs), VAR-06 on [when a count warning is justified](../../dotnet/tests/KatLang.Tests/DeconstructionCountMismatchWarningTests.cs) and HO-02 on [callback order](../../conformance/features/callback-and-operand-evaluation.json). PAT-07, PAT-08, RUN-03 and RUN-08 now reflect [construction before inspection, counting and unpacking](../../dotnet/tests/KatLang.Tests/CompleteCollectionTests.cs). Both generator guides distinguish [direct collector counts from building a list](../../dotnet/tests/KatLang.Tests/SelectiveCollectorReadTests.cs).
+
+## Audit C finding C66 — 2026-12-20
+
+Applied [Option C](decision-lineages.md#numeric-item-diagnostics--2026-12-20-option-c) to [COLL-05](constitution.md#law-coll-05). Removed its Open note and [index](constitution-summary.md) suffix. Scope 1 and FORMAL-06 point to the owning law. The [Audit C record](#audit-c--2026-12-19) stands as reviewed on that date. C73 under [OP-07](constitution.md#law-op-07) remains open. No numbered status or total changed.
+
+The [shared cases](../../conformance/features/collection-builtins.json) distinguish the completed view from a written slot, a whole argument view from a view item, and an inner failure from an outer check. [Lean](../../lean/CoreTests/ErrorTaxonomy.lean) inspects both evaluator routes. [C# route checks](../../dotnet/tests/KatLang.Tests/DifferentialObservationTests.cs) and the [non-friend host test](../../dotnet/tests/KatLang.Formatting.PublicApi.Tests/NumericItemPublicContractTests.cs) cover structured agreement and the public projection.

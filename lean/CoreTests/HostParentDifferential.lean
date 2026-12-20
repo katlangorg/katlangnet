@@ -78,7 +78,7 @@ partial def errCategory : Error -> String
   | .branchArityMismatch _ _ _ => "arity"
   | .branchOutputArityMismatch _ _ _ => "arity"
   | .badIndex => "index"
-  | .typeMismatch _ => "type"
+  | .typeMismatch _ _ => "type"
   | .missingOutput _ => "missingOutput"
   | .spreadMissingOutput => "spreadMissingOutput"
   | .unknownName _ => "unknownName"
@@ -118,6 +118,14 @@ def exposureKind : PropExposure -> String
   | .localCapturedAncestorParams _ => "captured"
   | .localConditional => "conditional"
 
+def valueKindName : ValueKind -> String
+  | .number => "Number"
+  | .string => "String"
+  | .boolean => "Boolean"
+  | .sequence => "Sequence"
+  | .list => "List"
+  | .callReference => "CallReference"
+
 partial def sharedError : Error -> Option SharedErrorPayload
   | .withContext _ inner => sharedError inner
   | .arityMismatch expected actual => some { kind := "arity", counts := [expected, actual] }
@@ -138,7 +146,11 @@ partial def sharedError : Error -> Option SharedErrorPayload
   | .explicitParamsRequireOutput => some { kind := "explicitParamsRequireOutput" }
   | .missingOutput _ => some { kind := "missingOutput" }
   | .spreadMissingOutput => some { kind := "spreadMissingOutput" }
-  | .typeMismatch _ | .noMatchingBranch _ | .notAnAlgorithm _
+  | .typeMismatch _ (some item) =>
+      some { kind := "numericItem",
+             names := [builtinDisplayName item.builtin, valueKindName item.expectedKind, valueKindName item.actualKind],
+             counts := [item.itemIndex] }
+  | .typeMismatch _ none | .noMatchingBranch _ | .notAnAlgorithm _
     | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ => none
 
 /-- ONE PROGRAM OF A DIFFERENTIAL CORPUS, AS A RUN RECEIVES IT: the elaborated program and the
@@ -209,7 +221,7 @@ def obs (c : ProgramCase) : String :=
 def errorObsOf (counted : EvalOutcome CountedResult) (plain : EvalOutcome Result) : SharedErrorObservation :=
   match counted, plain with
   | .error e1, .error e2 =>
-      if sharedError e1 == sharedError e2 then .matched (sharedError e1)
+      if errCategory e1 == errCategory e2 && sharedError e1 == sharedError e2 then .matched (sharedError e1)
       else .mismatch
   | .incomplete, _ | _, .incomplete => .incomplete
   | _, _ => .mismatch
@@ -228,6 +240,11 @@ def errorObs (c : ProgramCase) : SharedErrorObservation :=
 #guard obsOf (.error .divByZero) .incomplete == "incomplete plain"
 #guard errorObsOf (.error .divByZero) (.error .divByZero) == .matched (some { kind := "div0" })
 #guard errorObsOf (.error .divByZero) (.ok (.atom 1)) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a")) (.error (.typeMismatch "b")) == .matched none
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a")) == .mismatch
+#guard errorObsOf (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 1, .string⟩)))
+  (.error (.typeMismatch "a" (some ⟨.sumBuiltin, 2, .string⟩))) == .mismatch
 #guard errorObsOf .incomplete .incomplete == .incomplete
 #guard errorObsOf .incomplete (.error .divByZero) == .incomplete
 #guard errorObsOf (.error .divByZero) .incomplete == .incomplete
@@ -1066,6 +1083,7 @@ def hp_08f : Expr :=
 def hp_08g : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7])] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7])] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08g == "err type"
+#guard errorObs hp_08g == .matched none
 #guard cacheTotal hp_08g == some 0
 #guard heldPlanEvents hp_08g == some []
 
@@ -1073,6 +1091,7 @@ def hp_08g : Expr :=
 def hp_08h : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08h == "err type"
+#guard errorObs hp_08h == .matched none
 #guard cacheTotal hp_08h == some 0
 #guard heldPlanEvents hp_08h == some []
 
@@ -1080,6 +1099,7 @@ def hp_08h : Expr :=
 def hp_08i : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08i == "err type"
+#guard errorObs hp_08i == .matched none
 #guard cacheTotal hp_08i == some 0
 #guard heldPlanEvents hp_08i == some []
 
@@ -1087,6 +1107,7 @@ def hp_08i : Expr :=
 def hp_08j : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 0)))) (alg [] [] [publicProp "FA" (.alias none [] [] (.resolve "F"))] []))), (.algorithmExpr (Algorithm.withParent (some (ScopeCtx.mk none [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] [] [] none (some (.host 1)))) (alg [] [] [publicProp "FB" (.alias none [] [] (.resolve "F"))] [])))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_08j == "err type"
+#guard errorObs hp_08j == .matched none
 #guard cacheTotal hp_08j == some 0
 #guard heldPlanEvents hp_08j == some []
 
@@ -1529,6 +1550,7 @@ def hp_14f : Expr :=
 def hp_14g : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 0) }] []))))] [publicProp "FA" (.alias none [] [] (.resolve "F"))] [])), (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]))) with identity := some (.shared 1) }] []))))] [publicProp "FB" (.alias none [] [] (.resolve "F"))] []))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_14g == "err type"
+#guard errorObs hp_14g == .matched none
 #guard cacheTotal hp_14g == some 0
 #guard heldPlanEvents hp_14g == some []
 
@@ -1544,6 +1566,7 @@ def hp_14h : Expr :=
 def hp_14i : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 4)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]))) with identity := some (.shared 0) }, { (privateProp "Capture" (Algorithm.withDeclarationId (some (.shared 1)) (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]))) with identity := some (.shared 1) }, { (privateProp "R" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 1])])]))) with identity := some (.shared 2) }, { (publicProp "A" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))))) with identity := some (.shared 3) }] []))))] [publicProp "FA" (.alias none [] [] (.resolve "A"))] [])), (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 4)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (privateProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]))) with identity := some (.shared 4) }, { (privateProp "Capture" (Algorithm.withDeclarationId (some (.shared 1)) (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]))) with identity := some (.shared 5) }, { (privateProp "R" (Algorithm.withDeclarationId (some (.shared 2)) (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 1])])]))) with identity := some (.shared 6) }, { (publicProp "A" (Algorithm.withDeclarationId (some (.shared 3)) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))))) with identity := some (.shared 7) }] []))))] [publicProp "FB" (.alias none [] [] (.resolve "A"))] []))] [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "FA", .resolve "FB"])]))
 #guard obs hp_14i == "err type"
+#guard errorObs hp_14i == .matched none
 #guard cacheEntries hp_14i "R" == some 2
 #guard cacheTotal hp_14i == some 2
 #guard heldPlanEvents hp_14i == some []
@@ -1631,6 +1654,7 @@ def hp_14r : Expr :=
 def hp_14s : Expr :=
   (.algorithmExpr (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 0) }] [])))] [publicProp "N" (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 1) }] [])), privateProp "P" (alg ["f", "f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "F", (.dotCall (.resolve "N") "F" none), .resolve "F"])]))
 #guard obs hp_14s == "err type"
+#guard errorObs hp_14s == .matched none
 #guard cacheTotal hp_14s == some 0
 #guard heldPlanEvents hp_14s == some []
 
@@ -1638,6 +1662,7 @@ def hp_14s : Expr :=
 def hp_14t : Expr :=
   (.algorithmExpr (alg [] [] [publicProp "P" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 0)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 0) }] []))))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), publicProp "Q" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 1) }] [])))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), publicProp "R" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.shared 1)) (Algorithm.withParent (some (ScopeCtx.mk none [] [] [] [] [] none (some (.host 1)))) (alg [] [] [{ (publicProp "F" (Algorithm.withDeclarationId (some (.shared 0)) (alg ["x"] [] [] [.param "x"]))) with identity := some (.shared 2) }] []))))] [publicProp "G" (.alias none [] [] (.resolve "F"))] []), privateProp "Same" (alg ["f", "f", "f"] [] [] [.num 0])] [(.call (.resolve "Same") [(.dotCall (.resolve "P") "G" none), (.dotCall (.resolve "Q") "G" none), (.dotCall (.resolve "R") "G" none)])]))
 #guard obs hp_14t == "err type"
+#guard errorObs hp_14t == .matched none
 #guard cacheTotal hp_14t == some 0
 #guard heldPlanEvents hp_14t == some []
 
@@ -4267,6 +4292,7 @@ def hp_35i : Expr :=
 def hp_35j : Expr :=
   (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 5]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "Box") "Algorithm" none)))] [.resolve "A"]))
 #guard obs hp_35j == "err type"
+#guard errorObs hp_35j == .matched none
 #guard cacheEntries hp_35j "A" == some 0
 #guard cacheEntries hp_35j "Box" == some 1
 #guard cacheTotal hp_35j == some 1

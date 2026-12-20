@@ -13,7 +13,7 @@ Finite generated corpora are bounded evidence, not an evaluator refinement proof
 | Public sync engine | Value/count/display on direct success; skipped direct failures | Every surface case executes the engine; parse diagnostic codes, dynamic failure phase, category and shared payload; root output absence remains NoProgramOutput |
 | Lean plain / counted | Same value, counted root count, category; internally cross-checked | Separate `errorObs` cross-checks supported payloads on both routes |
 | Explorer generated expectations | C#-observed neutral expectations | Additional payload guards derived from the same C# observation; ordinary successful cases incur no extra runs |
-| Canonical specification | Handwritten value/count/category/display | Ten independently handwritten payload expectations checked by C# and generated Lean guards |
+| Canonical specification | Handwritten value/count/category/display | Handwritten payload expectations and explicit absence on ordinary type mismatches checked by C# and generated Lean guards |
 | Generic / optimized / forced async | Corpus value/count/category and accounting equivalence | Existing corpus suites also compare shared payloads, with no extra executions |
 | Public async | Existing API and route suites | Canonical payload cases additionally check exact failure phase/category/payload against the direct evaluator |
 | Effects | Independent C# exact event logs and Lean heap guards | Missing ordinary-failure root/callback/loop terminality witnesses added on six routes |
@@ -101,7 +101,8 @@ counted arity, branch input arity and branch output arity stay distinct.
 | ambiguousOpen | AmbiguousOpen | ambiguousOpen | Partial: name | Rendered provider descriptions |
 | duplicateProperty | DuplicateProperty | duplicateProperty | Comparable: name | None |
 | unresolvedImplicitParams | UnresolvedImplicitParams | unresolvedImplicitParams | Comparable: ordered parameter names | Implicit diagnostic provenance |
-| typeMismatch | TypeMismatch | type | Category-only | Human message |
+| typeMismatch with numeric item | TypeMismatch with NumericItem | type | Comparable. `numericItem`, ordered names [canonical builtin, expected kind, actual kind], counts [zero-based item index] | Human message |
+| typeMismatch without numeric item | TypeMismatch without NumericItem | type | Category-only. Item detail must be absent. | Human message |
 | noMatchingBranch | NoMatchingBranch | branch | Category-only | Rendered/synthesized algorithm name |
 | notAnAlgorithm | NotAnAlgorithm | notAnAlgorithm | Category-only | Human description |
 | illegalInOpen | IllegalInOpen | illegalInOpen | Category-only | Human reason |
@@ -133,7 +134,9 @@ not flattened captures. Branch counts follow the two validation gates.
 Ordered names follow `Algorithm.params`; exposure kinds follow the existing
 `LeanAstEncoder.EncodeExposure` mapping. Messages and paths have deliberately
 different representations and are not normalized into invented semantic fields.
-Twenty-eight independent constructor-projection goldens check every shared field and all category-only decisions in both languages, including constructors absent from validated-source executions. These are projections of error values, not evaluator runs or handwritten source translations. All 37 C# variants have a reviewed policy pin; `DifferentialErrors.Observe`
+For [COLL-05](../constitution/constitution.md#law-coll-05), `MetamorphicErrorDetail.Observe` and Lean `sharedError` project the typed fields beneath context frames. `AppendErrorGuard` emits `.matched none` for ordinary `err type` cases. A present item on only one route, a changed field or a different category fails `errorObsOf`. In the canonical corpus, a missing item on both routes still fails a handwritten `numericItem` expectation. Probes retain their neutral-only format. Strict same-source comparisons in the fuzz target use the same C# projection.
+
+Independent constructor-projection goldens check every shared field and all category-only decisions in both languages, including constructors absent from validated-source executions. These are projections of error values, not evaluator runs or handwritten source translations. Every C# variant has a reviewed policy pin. `MetamorphicErrorDetail.Observe`
 names every variant with no catch-all arm, so a new C# variant fails the test
 build (`CS8509`) until it is classified. Lean's projection has no wildcard, so
 new constructors require a deliberate decision. Independent policy tests reject

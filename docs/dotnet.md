@@ -76,6 +76,45 @@ When `KatLangError.InnermostEvalError` is an `EvalError.LocalOnlyProperty`, read
 
 `NoProgramOutput` means the program writes no output row: `Rate = 7` declares a property and asks for nothing. That result is neither `IsSuccess` nor `IsFailure`, and both `EvaluateToAtoms` and awaited `EvaluateToAtomsAsync` throw a `KatLangException` carrying its diagnostic. A program whose row is `()` succeeds with the empty sequence. A row that demands a body without output, such as `{}`, or `Settings` after `Settings = { Rate = 7 }`, is an `EvalFailure` with `MissingOutput`.
 
+### Identifying an invalid numeric collection item
+
+For `sum`, `avg`, `min`, `max`, `order` and `orderDesc`, read `NumericItem` on the innermost `EvalError.TypeMismatch`. It identifies the first invalid item after the input completes. The index starts at zero in the one-level view, after expansion and before sorting. The builtin is the one that performed the check, even through an alias or an outer call.
+
+```c#
+using KatLang;
+using System.Text.Json;
+
+var run = KatLangEngine.Run("sum([10, 20, 'hello', 40])");
+if (run is RunResult.EvalFailure failure)
+{
+    foreach (var error in failure.Errors)
+    {
+        if (error.InnermostEvalError is EvalError.TypeMismatch { NumericItem: { } item })
+        {
+            var json = JsonSerializer.Serialize(new
+            {
+                code = error.Code.ToString(),
+                builtin = item.Builtin.ToString(),
+                itemIndex = item.ItemIndex,
+                expectedKind = item.ExpectedKind.ToString(),
+                actualKind = item.ActualKind.ToString()
+            });
+            Console.WriteLine(json);
+        }
+    }
+}
+```
+
+This host projection produces the following JSON.
+
+```json
+{"code":"TypeMismatch","builtin":"sum","itemIndex":2,"expectedKind":"Number","actualKind":"String"}
+```
+
+`ExpectedKind` is always `KatLangValueKind.Number`. An argument view as an item has kind `CallReference`. A whole argument view is rejected before item checks and has no detail. Other type mismatches have a null `NumericItem`. Reading the detail demands no arguments and retains no offending value.
+
+The one-message constructor, deconstruction and positional pattern still work. Record copies keep the detail. Record equality and hashing include it, and the record's `ToString()` and serializers that enumerate public properties now expose `NumericItem`, even when null unless omitted by the serializer. The displayed diagnostic still uses `Message`. Project the fields explicitly as above to keep symbolic names and a numeric index.
+
 ### The structured value and its flat numbers
 
 A `RunResult.Success` holds the result as the program computed it. `Value` is the complete structured `Result`: numbers, Booleans, strings, sequences and lists. `OutputRows` gives its separately written rows, and `var (root, value) = success;` deconstructs a success into the elaborated program and that value. The engine applies the flat-atom limit when a host requests that projection.

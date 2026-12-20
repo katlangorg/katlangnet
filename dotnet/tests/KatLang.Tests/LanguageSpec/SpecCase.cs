@@ -86,7 +86,7 @@ public sealed record SpecCase
     /// </summary>
     public string? ExpectedErrorCategory { get; init; }
 
-    /// <summary>Optional HAND-WRITTEN supplementary Q-67 payload; never regenerated.</summary>
+    /// <summary>Hand-written supplementary Q-67 payload. On a type error, omission asserts absence (COLL-05).</summary>
     public SharedErrorPayload? ExpectedErrorPayload { get; init; }
 
     /// <summary>

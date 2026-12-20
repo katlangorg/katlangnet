@@ -46,7 +46,7 @@ internal static class CensusLean
           | .branchArityMismatch _ _ _ => "arity"
           | .branchOutputArityMismatch _ _ _ => "arity"
           | .badIndex => "index"
-          | .typeMismatch _ => "type"
+          | .typeMismatch _ _ => "type"
           | .missingOutput _ => "missingOutput"
           | .spreadMissingOutput => "spreadMissingOutput"
           | .unknownName _ => "unknownName"

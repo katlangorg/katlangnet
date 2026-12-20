@@ -571,7 +571,7 @@ theorem isMissingOutputError_innermost : ∀ err : Error,
   | .withContext _ err => isMissingOutputError_innermost err
   | .unknownName _ | .unknownProperty _ _ | .notPublicProperty _ _ | .localOnlyProperty _ _ _
   | .notAnAlgorithm _ | .illegalInOpen _ | .badOpenForm _ | .illegalInEval _ | .ambiguousOpen _ _
-  | .arityMismatch _ _ | .badArity | .typeMismatch _ | .badIndex | .divByZero | .demandCycle
+  | .arityMismatch _ _ | .badArity | .typeMismatch _ _ | .badIndex | .divByZero | .demandCycle
   | .noMatchingBranch _ | .branchArityMismatch _ _ _ | .branchOutputArityMismatch _ _ _
   | .duplicateProperty _ | .duplicateBranchPattern | .explicitParamsRequireOutput | .missingOutput _
   | .spreadMissingOutput | .unresolvedImplicitParams _ => rfl

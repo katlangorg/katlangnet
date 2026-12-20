@@ -53,7 +53,7 @@ Implementation behavior alone never settles intent, and neither does the oldest 
 
 This document covers language semantics. The areas below are deliberately outside it. Each names its residue: what remains of it here.
 
-1. **Presentation.** Exact message text, arity payload numbers, context frames, argument blame, synthetic-frame transparency, receiver-aware diagnostics, suggestions and provenance notes, rendered names, bounded diagnostic lists, spans and coordinate spaces, the choice, order and number of diagnostics unless expressly specified, display text of rows and collections, the host decimal-places API, and output formatters. *Residue:* the error kind (RUN-07, FORMAL-06) and any diagnostic information expressly required by a law. Named front-end errors are subject to the bounded list ([RUN-04](#law-run-04)). See [COLL-05](#law-coll-05) for the open question about item reports. RUN-06 governs display. The `.string` value (OP-14, DOT-08) and lowercase Boolean display (BOOL-01) remain in scope.
+1. **Presentation.** Exact message text, arity payload numbers, context frames, argument blame, synthetic-frame transparency, receiver-aware diagnostics, suggestions and provenance notes, rendered names, bounded diagnostic lists, spans and coordinate spaces, the choice, order and number of diagnostics unless expressly specified, display text of rows and collections, the host decimal-places API, and output formatters. *Residue:* the error kind (RUN-07, FORMAL-06) and any diagnostic information expressly required by a law. Named front-end errors are subject to the bounded list ([RUN-04](#law-run-04)). See [COLL-05](#law-coll-05) for required numeric item diagnostics. RUN-06 governs display. The `.string` value (OP-14, DOT-08) and lowercase Boolean display (BOOL-01) remain in scope.
 2. **Host policy and protection.** Limit values and their calibration, available host-stack headroom, parser budgets, structural preflight, the stack backstop, traversal of deep or shared values, source-processing limits, load-target admission and URL canonicalization, module count and splice charging, cancellation observation points, and the mechanism that makes limits terminal. *Residue:* deterministic limit verdicts and failure points across C# routes, subject to host-stack exhaustion ([RUN-01](#law-run-01), [RUN-03](#law-run-03)), and the source rules of MOD-07 and MOD-09.
 3. **Mechanisms whose only law is transparency.** Planned loops and their eligibility gates, pipeline fusion, async twins and routing, operational counters, planning memos, cache-key representation, front-end sharing structures, binder duplication, lookup twins, and the front end's pass staging. *Residue:* RUN-01, RES-09, FORMAL-05.
 4. **Host-built shapes outside the source-reachable core.** Single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. The truth view's clause for a redundant singleton sequence around a Boolean also belongs here: no public run of the Lean evaluator hands it such an operand ([BOOL-02](#law-bool-02)).
@@ -6221,9 +6221,9 @@ G(take((1, 2, 3), 2)), G(take((1, 2, 3), 2)*), take((1, 2, 3), 2)*
 
 ### COLL-05 — Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin
 
-*Open: whether the builtin name, item index and description of the offending item in a numeric collection error are required information or presentation.*
-
-- `sum`, `avg`, `min`, `max`, `order` and `orderDesc` require every item of the view to be exactly one number. A Boolean, string, `()`, sequence or list item is rejected with `TypeMismatch` naming the builtin, the item's index and the item. It is never converted, flattened or skipped.
+- Once the input completes successfully ([COLL-04](#law-coll-04)), `sum`, `avg`, `min`, `max`, `order` and `orderDesc` check the items of the bound one-level view in input order. The first item that is not a single number raises `TypeMismatch`. No item is converted, flattened or skipped.
+- The error exposes four fields as structured data independently of its displayed message. They are the canonical builtin that performed the check, the item's zero-based index in that view, the expected kind `Number` and the actual [VAL-01](#law-val-01) kind (`String`, `Boolean`, `Sequence`, `List` or `CallReference`). Indexing follows any transformation or spread and precedes sorting. A scalar has index zero.
+- Only this check supplies those fields. A failure during construction keeps its original error, including any inner builtin's detail. Refusing a whole argument view ([CR-10](#law-cr-10)) precedes item checking. As an item, a reference or its argument view has kind `CallReference`. Reporting the kind inspects no nested items and demands no captured argument.
 - The empty-collection policy is fixed per builtin:
 
 | Builtins | Result for an empty collection |
@@ -6247,6 +6247,8 @@ G(take((1, 2, 3), 2)), G(take((1, 2, 3), 2)*), take((1, 2, 3), 2)*
 sum(()), sum([]), count([]), order(()), orderDesc([]), distinct(()), take([], 3), skip((), 1), contains([], 1), filter([], {x > 0}), map((), {x})
 ```
 ⇒ `S[0, 0, 0, L[], L[], L[], L[], L[], false, L[], L[]]`
+
+`sum([10, 20, 'hello', 40])` raises `TypeMismatch` for `sum` at index `2`, with expected kind `Number` and actual kind `String`.
 
 `min(())`, `max([])` and `avg([])` are `IllegalInEval`; `first([])` and `last(())` are `BadIndex`; `sum((1, true))`, `sum((1, 'a'))`, `sum(((1, 2), (3, 4)))`, `order((3, [1]))`, `avg((1, ()))` and `sum(true)` are `TypeMismatch`; `sum(5)` is `5`.
 
@@ -8332,7 +8334,7 @@ F(x) = x, x
   3. Elsewhere only the verdict "fails" is constitutional. The current category is Current semantics: the corpora pin it, and it may change through a coordinated Lean, C# and canonical-case change without a constitutional amendment.
 
 **Qualifications**
-- The public-failure checks distinguish success, dynamic failure and parse rejection, and shared payload guards exist for reviewed fields. Exact messages and frames, host limits and universal demand traces stay outside this observation.
+- The public-failure checks distinguish success, dynamic failure and parse rejection, and shared payload guards exist for reviewed fields, including the separate requirements of [COLL-05](#law-coll-05). Exact messages and frames, host limits and universal demand traces stay outside this observation.
 - The category collapse also hides C#-only arity variants (`EvalError.VariadicArityMismatch` maps to `arity`).
 - A non-terminating program has no Lean result: the Lean evaluator has no budget, and a compiled run never returns an incomplete outcome. An incomplete attempt is no error and satisfies no neutral observation ([RUN-03](#law-run-03)). The C# resource limit that stops such a run follows the same route agreement and host-stack exception as above. Its verdict lies outside Lean correspondence.
 

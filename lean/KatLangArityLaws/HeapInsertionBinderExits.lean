@@ -827,6 +827,7 @@ theorem sim_collectSingleAtomicNumbers (b : Builtin) :
       rw [show numericSequenceItemErrorContext b index (shiftResult ι.site item) =
         numericSequenceItemErrorContext b index item by
           unfold numericSequenceItemErrorContext; rw [describeSequenceItem_shift]]
+      rw [show (shiftResult ι.site item).valueKind = item.valueKind by cases item <;> rfl]
       exact sim_error ι id _
 
 /-- **The prepared input** over shifted items: the same empty-collection refusal, the same numeric refusal at the

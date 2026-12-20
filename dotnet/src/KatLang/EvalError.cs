@@ -3,6 +3,28 @@ using System.Text;
 
 namespace KatLang;
 
+/// <summary>The six KatLang value kinds (VAL-01). An argument view is a facet of a call reference.</summary>
+public enum KatLangValueKind { Number, String, Boolean, Sequence, List, CallReference }
+
+/// <summary>The first invalid item in a numeric collection builtin's completed one-level view (COLL-05).</summary>
+public sealed record NumericItemDetail
+{
+    /// <summary>The builtin that checked the item, including through aliases and forwarding.</summary>
+    public BuiltinId Builtin { get; }
+
+    /// <summary>Zero-based position after expansion and before sorting.</summary>
+    public int ItemIndex { get; }
+
+    /// <summary>Numeric collection builtins require a single number.</summary>
+    public KatLangValueKind ExpectedKind => KatLangValueKind.Number;
+
+    /// <summary>The item's outer kind. No value or invocation plan is retained.</summary>
+    public KatLangValueKind ActualKind { get; }
+
+    internal NumericItemDetail(BuiltinId builtin, int itemIndex, KatLangValueKind actualKind)
+        => (Builtin, ItemIndex, ActualKind) = (builtin, itemIndex, actualKind);
+}
+
 /// <summary>
 /// Structured evaluation error.
 /// Corresponds to <c>Error</c> in the Lean specification.
@@ -19,7 +41,7 @@ namespace KatLang;
 ///   | ambiguousOpen     : Ident → List String → Error
 ///   | arityMismatch     : Nat → Nat → Error
 ///   | badArity          : Error
-///   | typeMismatch      : String → Error
+///   | typeMismatch      : String → Option NumericItemDetail → Error
 ///   | badIndex          : Error
 ///   | divByZero         : Error
 ///   | noMatchingBranch  : Ident → Error
@@ -372,7 +394,14 @@ public closed record EvalError
     public sealed record BadArity() : EvalError;
 
     /// <summary>A present value of a kind the operation does not accept (e.g. a string, Boolean, sequence or list where a number is expected; Q-27).</summary>
-    public sealed record TypeMismatch(string Message) : EvalError;
+    public sealed record TypeMismatch(string Message) : EvalError
+    {
+        /// <summary>Present only when a numeric collection builtin rejected an item (COLL-05).</summary>
+        public NumericItemDetail? NumericItem { get; }
+
+        internal TypeMismatch(string message, NumericItemDetail numericItem) : this(message)
+            => NumericItem = numericItem;
+    }
 
     /// <summary>A selection names no position: an index out of range, negative or not whole, or <c>first</c>/<c>last</c> of an empty collection (SEQ-04, Q-27).</summary>
     public sealed record BadIndex() : EvalError;

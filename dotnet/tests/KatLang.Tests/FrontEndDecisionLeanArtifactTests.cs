@@ -762,7 +762,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // cases (FWD-04, Option B, 2026-12-18) and the seven `cache-collecting-carrier-*` cases
     // (FWD-04, Option A, 2026-12-19) each bind one more `Capture(meta c)` group.
     // `argument-view-interleaves-selector-and-cell` adds one `Capture(meta op)` group.
-    private const int ExpectedCorpusMetaBinderGroups = 101;
+    // COLL-05 adds three Capture(meta op) groups for the reference, view item and whole view.
+    private const int ExpectedCorpusMetaBinderGroups = 104;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

@@ -652,6 +652,26 @@ inductive MissingOutputOrigin where
   | nested
   deriving Repr, DecidableEq
 
+inductive Builtin where
+  | ifBuiltin | whileBuiltin | repeatBuiltin | atomsBuiltin | rangeBuiltin | filterBuiltin | mapBuiltin | orderBuiltin | orderDescBuiltin | countBuiltin | containsBuiltin | firstBuiltin | lastBuiltin | distinctBuiltin | takeBuiltin | skipBuiltin | minBuiltin | maxBuiltin | sumBuiltin | avgBuiltin | reduceBuiltin
+  -- `tick()`: the zero-argument run-local diagnostic counter (`EvalState.tickCounter`, `runTick`).
+  | tickBuiltin
+  deriving Repr, BEq, DecidableEq
+
+/-- VAL-01. An argument view is a facet of a call reference. -/
+inductive ValueKind where
+  | number | string | boolean | sequence | list | callReference
+  deriving Repr, BEq, DecidableEq
+
+/-- COLL-05. Only the identity, position and outer kind survive the failed check. -/
+structure NumericItemDetail where
+  builtin : Builtin
+  itemIndex : Nat
+  actualKind : ValueKind
+  deriving Repr, BEq
+
+def NumericItemDetail.expectedKind (_ : NumericItemDetail) : ValueKind := .number
+
 inductive Error where
   | unknownName      : Ident -> Error
   | unknownProperty  : String -> Ident -> Error        -- object desc, property name
@@ -666,8 +686,8 @@ inductive Error where
   | ambiguousOpen    : Ident -> List String -> Error   -- name, providers
   | arityMismatch    : Nat -> Nat -> Error     -- supply cardinality: expected, actual
   | badArity         : Error                   -- supply/output cardinality without a count (Q-27)
-  | typeMismatch     : String -> Error          -- a present value of the wrong kind (Q-27)
-  | badIndex         : Error                   -- a selection names no position (first/last included)
+  | typeMismatch (message : String) (numericItem : Option NumericItemDetail := none)  -- a present value of the wrong kind (Q-27); the item detail only from `collectSingleAtomicNumbers` (COLL-05)
+  | badIndex        : Error                   -- a selection names no position (first/last included)
   | divByZero        : Error                   -- division or modulo by zero
   | demandCycle      : Error                   -- a VALUE demand re-enters its evaluating cell
   | noMatchingBranch : Ident -> Error          -- conditional algorithm: no branch matched
@@ -738,12 +758,6 @@ def ComparisonOp.symbol : ComparisonOp -> String
 inductive UnaryOp where
   | minus | not
   deriving Repr
-
-inductive Builtin where
-  | ifBuiltin | whileBuiltin | repeatBuiltin | atomsBuiltin | rangeBuiltin | filterBuiltin | mapBuiltin | orderBuiltin | orderDescBuiltin | countBuiltin | containsBuiltin | firstBuiltin | lastBuiltin | distinctBuiltin | takeBuiltin | skipBuiltin | minBuiltin | maxBuiltin | sumBuiltin | avgBuiltin | reduceBuiltin
-  -- `tick()`: the zero-argument run-local diagnostic counter (`EvalState.tickCounter`, `runTick`).
-  | tickBuiltin
-  deriving Repr, BEq, DecidableEq
 
 inductive SequenceBuiltinSuffixArgKind where
   | algorithm
@@ -5583,6 +5597,15 @@ def openSupplySpread : Nat -> Result -> Except Error SpreadOpening
 def spreadSupplyResult (items : List Result) : CountedResult :=
   (Result.normalize (Result.sequenceValue items), items.length)
 
+/-- The outer kind alone, without inspecting elements or demanding a captured argument. -/
+def Result.valueKind : Result -> ValueKind
+  | .atom _ => .number
+  | .str _ => .string
+  | .bool _ => .boolean
+  | .sequenceValue _ => .sequence
+  | .listValue _ => .list
+  | .callRef _ | .argView _ => .callReference
+
 def describeSequenceItem : Result -> String
   | .atom n => s!"numeric value {n}"
   | .str s => s!"string value {repr s}"
@@ -6829,7 +6852,8 @@ def collectSingleAtomicNumbers (b : Builtin)
           let tail <- collectSingleAtomicNumbers b (index + 1) rest
           pure (n :: tail)
       | none =>
-          .error (Error.typeMismatch (numericSequenceItemErrorContext b index item))
+          .error (Error.typeMismatch (numericSequenceItemErrorContext b index item)
+            (some ⟨b, index, item.valueKind⟩))
 
 def prepareSequenceBuiltinInput (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (collected : CollectedSequenceBuiltinInput)

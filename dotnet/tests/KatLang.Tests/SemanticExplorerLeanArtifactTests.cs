@@ -363,7 +363,7 @@ public class SemanticExplorerLeanArtifactTests
             // A guard that runs the program passes the root-row inputs its elaborated root carries (Q-42).
             var run = LeanAstEncoder.RunReference($"case_{explorerCase.Id}", explorerCase.LeanRootRows);
             builder.Append($"#guard obs {run} == {LeanAstEncoder.QuoteString(observation.Neutral)}\n\n");
-            LeanObsTemplate.AppendErrorGuard(builder, run, observation.ErrorPayload);
+            LeanObsTemplate.AppendErrorGuard(builder, run, observation.Neutral, observation.ErrorPayload);
             if (cachePilot.TryGetValue(explorerCase.Id, out var pilotCase))
             {
                 // KL-06 pilot: C# must publish exactly the reviewed entries on the cache-recording

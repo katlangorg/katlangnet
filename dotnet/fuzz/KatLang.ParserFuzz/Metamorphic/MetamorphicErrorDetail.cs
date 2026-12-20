@@ -77,6 +77,8 @@ internal sealed record MetamorphicErrorDetail(
             EvalError.ExplicitParametersRequireOutput => Fields("explicitParamsRequireOutput", "explicitParamsRequireOutput"),
             EvalError.MissingOutput => Fields("missingOutput", "missingOutput"),
             EvalError.SpreadMissingOutput => Fields("spreadMissingOutput", "spreadMissingOutput"),
+            EvalError.TypeMismatch { NumericItem: { } item } => Fields("type", "numericItem",
+                [item.Builtin.ToString(), item.ExpectedKind.ToString(), item.ActualKind.ToString()], [item.ItemIndex]),
             EvalError.TypeMismatch => CategoryOnly("type"),
             EvalError.NoMatchingBranch => CategoryOnly("branch"),
             EvalError.NotAnAlgorithm => CategoryOnly("notAnAlgorithm"),

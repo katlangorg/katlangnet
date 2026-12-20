@@ -1990,7 +1990,7 @@ public class HostParentDifferentialTests
                 builder.Append($"#guard structural {hostCase.LeanName} == some {LeanAstEncoder.QuoteString(identity)}\n");
             }
 
-            LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, observation.ErrorPayload);
+            LeanObsTemplate.AppendErrorGuard(builder, hostCase.LeanName, observation.Neutral, observation.ErrorPayload);
             builder.Append(tickGuard);
             AppendExposureJudgmentGuards(builder, hostCase, program);
             // KL-06: publications are compared on success AND failure; a failed run keeps what its
