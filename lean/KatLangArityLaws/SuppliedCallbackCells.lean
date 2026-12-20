@@ -107,9 +107,9 @@ def callItem (arg : ResolvedArgumentAlgorithm) : CallableCallItem :=
 theorem collectSequenceCallableCallItems_eq (args : List ResolvedArgumentAlgorithm) :
     collectSequenceCallableCallItems args = args.map callItem := rfl
 
-/-- A prepared control that is no callback: a demanded value, a whole number or a deferred call item. -/
+/-- The two kinds of value control. -/
 def ValueControl : PreparedSequenceBuiltinSuffixArg → Prop
-  | .value _ | .wholeNumber _ | .deferred _ => True
+  | .value _ | .wholeNumber _ => True
   | _ => False
 
 /-- The control binding prepares under one descriptor for one argument: a CALLBACK descriptor's control is the
@@ -139,7 +139,7 @@ def ControlsFrom (ds : List SequenceBuiltinSuffixArgDescriptor) (args : List Res
 theorem prepareItem_callback (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor) (hd : d.kind = .algorithm)
     (arg : ResolvedArgumentAlgorithm) :
     prepareSequenceBuiltinSuffixArgItem b d (callItem arg) = pure (.needAlgorithm arg.need) := by
-  obtain ⟨name, kind, deferred⟩ := d
+  obtain ⟨name, kind⟩ := d
   change kind = .algorithm at hd
   subst hd
   rfl
@@ -147,15 +147,12 @@ theorem prepareItem_callback (b : Builtin) (d : SequenceBuiltinSuffixArgDescript
 /-- Every other descriptor prepares no callback, whatever its item. -/
 theorem prepareItem_value (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor) (hd : d.kind ≠ .algorithm)
     (item : CallableCallItem) : OkPost (prepareSequenceBuiltinSuffixArgItem b d item) ValueControl := by
-  obtain ⟨name, kind, deferred⟩ := d
+  obtain ⟨name, kind⟩ := d
   cases kind with
   | algorithm => exact absurd rfl hd
   | value =>
     unfold prepareSequenceBuiltinSuffixArgItem
-    dsimp only
-    split
-    · exact OkPost.pure trivial
-    · exact OkPost.bind (OkPost.any _) (fun _ _ => OkPost.pure trivial)
+    exact OkPost.bind (OkPost.any _) (fun _ _ => OkPost.pure trivial)
   | wholeNumber =>
     unfold prepareSequenceBuiltinSuffixArgItem
     dsimp only
@@ -180,26 +177,17 @@ theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) :
     have ih := prepareControls_okPost rec b ctx ds args
     rw [List.map_cons]
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls
-    obtain ⟨name, kind, deferred⟩ := d
+    obtain ⟨name, kind⟩ := d
     cases kind with
     | algorithm =>
       dsimp only
       rw [EvalM.pure_bind, prepareItem_callback b _ rfl arg, EvalM.pure_bind]
       exact OkPost.bind ih (fun cs hcs => OkPost.pure ⟨rfl, hcs⟩)
-    | value =>
+    | value | wholeNumber =>
       dsimp only
-      split
-      all_goals
-        refine OkPost.bind (OkPost.any _) (fun item _ => ?_)
-        exact OkPost.bind (prepareItem_value b _ (by intro h; cases h) item)
-          (fun c hc => OkPost.bind ih (fun cs hcs => OkPost.pure ⟨hc, hcs⟩))
-    | wholeNumber =>
-      dsimp only
-      split
-      all_goals
-        refine OkPost.bind (OkPost.any _) (fun item _ => ?_)
-        exact OkPost.bind (prepareItem_value b _ (by intro h; cases h) item)
-          (fun c hc => OkPost.bind ih (fun cs hcs => OkPost.pure ⟨hc, hcs⟩))
+      refine OkPost.bind (OkPost.any _) (fun item _ => ?_)
+      exact OkPost.bind (prepareItem_value b _ (by intro h; cases h) item)
+        (fun c hc => OkPost.bind ih (fun cs hcs => OkPost.pure ⟨hc, hcs⟩))
 
 /-- **THE BINDING'S CONTROLS, EXACTLY**, for every oracle, builtin, metadata, argument list and context, from every
     entry state: every successful binding answer other than an argument view carries one control per descriptor of
@@ -486,6 +474,13 @@ private theorem controlRestrict (rec : EvalRec) :
   induction ds generalizing items <;> cases items <;> unfold EvalBody.bindSequenceBuiltinArguments.prepareControls <;>
     first | rfl | (simp only [*]; rfl)
 
+private theorem reduceRestrict (rec : EvalRec) :
+    EvalBody.evalReduceCounted.reduceLoop (restrictCalls rec) =
+      EvalBody.evalReduceCounted.reduceLoop rec := by
+  funext reducer ctx env acc items
+  induction items generalizing acc <;> unfold EvalBody.evalReduceCounted.reduceLoop <;>
+    first | rfl | (simp only [*]; rfl)
+
 private theorem filterRestrict (rec : EvalRec) :
     EvalBody.evalFilterCounted.filterLoop (restrictCalls rec) =
       EvalBody.evalFilterCounted.filterLoop rec := by
@@ -532,6 +527,7 @@ private theorem evalStep_restrict (rec : EvalRec) (c : EvalCall) (hc : callbackS
     rfl
   case evalOutputRowsPreparedCore => simp only [evalStep, EvalBody.evalOutputRowsPreparedCore, rowsRestrict]
   case evalExplicitSequenceValueRowSlots => simp only [evalStep, EvalBody.evalExplicitSequenceValueRowSlots, slotsRestrict]
+  case evalReduceCounted => simp only [evalStep, EvalBody.evalReduceCounted, reduceRestrict]
   case evalMapCounted => simp only [evalStep, EvalBody.evalMapCounted, mapRestrict]
   case evalFilterCounted => simp only [evalStep, EvalBody.evalFilterCounted, filterRestrict]
   case bindSequenceBuiltinArguments =>

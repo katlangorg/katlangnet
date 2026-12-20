@@ -353,7 +353,7 @@ theorem bindSequenceBuiltinArguments {γ : Type} [PartialOrder γ]
 theorem bindSequenceBuiltinArguments_rule : type_of% @bindSequenceBuiltinArguments := @EvalRec.bindSequenceBuiltinArguments_mono
 
 theorem evalReduceCounted {γ : Type} [PartialOrder γ]
-    (recOf : γ → EvalRec) (hrec : monotone recOf) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+    (recOf : γ → EvalRec) (hrec : monotone recOf) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     monotone (fun ρ => (recOf ρ).evalReduceCounted collection stepAlg start ctx env) := by
   monotonicity_crosses EvalRec.evalReduceCounted
 theorem evalReduceCounted_rule : type_of% @evalReduceCounted := @EvalRec.evalReduceCounted_mono

@@ -448,6 +448,11 @@ def Proofs.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls (b : Bu
     Sequential (fun r => EvalBody.bindSequenceBuiltinArguments.prepareControls r b ctx descriptors items) := by
   induction descriptors generalizing items <;> cases items <;> unfold _root_.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls <;> dialogue
 
+def Proofs.KatLang.EvalBody.evalReduceCounted.reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (acc : Result) (items : List CountedResult) :
+    Sequential (fun r => EvalBody.evalReduceCounted.reduceLoop r stepAlg ctx env acc items) := by
+  induction items generalizing acc <;> unfold _root_.KatLang.EvalBody.evalReduceCounted.reduceLoop <;> dialogue
+
 def Proofs.KatLang.EvalBody.evalFilterCounted.filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
     Sequential (fun r => EvalBody.evalFilterCounted.filterLoop r predicateAlg ctx env index items) := by

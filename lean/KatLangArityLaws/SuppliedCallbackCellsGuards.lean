@@ -11,7 +11,7 @@ Runs of the compiled evaluator for `SuppliedCallbackCells.lean`.
 
 * THE BINDER (`bindSequenceBuiltinArguments`, production) over supplied cells: `map` and `filter` over an ordinary and
   over a completed collection carry the callback's OWN cell (`[.needAlgorithm c]`), `reduce` its step cell beside the
-  deferred start, `take` its count as a whole number; every such request is in the domain (`callbackSupplyDomain`).
+  completed start, and take its count as a whole number. Every such request is in the domain.
 * EMPTY INPUT returns an empty list without allocating a stage cell. Counting the stage
   gives 0 and leaves the callback's cell suspended and unprojected: no callback is demanded (`alwaysFails` would fail).
 * SOURCE EXAMPLES: fourteen generated corpus programs and three hand-constructed elaborated trees with `map` and `filter` — callbacks written as blocks, named, a runtime alias of
@@ -94,13 +94,13 @@ def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgor
         | _, _ => false
     | none => false
 
--- `reduce`: the step's own cell, then the start deferred with its cell.
+-- The reducer's own cell and the completed initial value.
 #guard
   match bindRow .reduceBuiltin (pure ordinary) [supplyCallback add, supply (.atom 0)] with
   | some (bound, [coll, step, start]) =>
     callbackSupplyDomain (.bindSequenceBuiltinArguments .reduceBuiltin (own .reduceBuiltin) [coll, step, start] EvalCtx.empty) &&
       match controls? bound with
-      | some [c, .deferred item] => sameCell c step && item.need == start.need
+      | some [c, .value (.atom 0)] => sameCell c step
       | _ => false
   | _ => false
 

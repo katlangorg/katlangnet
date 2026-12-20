@@ -271,8 +271,6 @@ theorem suspendedValue_coh (ev : Expr → EvalCtx → ValEnv → EvalM CountedRe
   | .ready _ | .viewTarget .missing => coh_refl _
   | .viewTarget (.cell b) => h b s
   | .expression _ _ _ => coh_refl _
-  -- A deferred application runs the route's dispatch only: the recursive demand is not read.
-  | .applied _ _ _ _ _ => coh_refl _
   | .collector slice | .viewTarget (.collector slice) => by
       show Coh (runEval (withNestedMissingOutput (NeedDemand.materialize recur slice)) s)
         (runEval (withNestedMissingOutput (NeedDemand.materialize recur' slice)) s)

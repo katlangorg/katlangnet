@@ -643,7 +643,7 @@ theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count pla
       BodyInsertedAt Q (Framed base plan) base count plan (.applyBuiltinCountedSequence b metadata args ctx env)
         (fun _ _ => True) :=
   collection_bodyInsertedAt Q (Framed base plan) base count plan b metadata args ctx env hQ hbinder hcalls
-    (fun _ hs => hs.frame)
+    (fun _ hs => hs.base_le)
 
 /-- The binder's fragment at the invariant on every born state, for the evaluator's own recursive answers
     (`HeapInsertionProbeSettles.bind_bodyInsertedAt_production`): no fuel selection remains. -/

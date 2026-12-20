@@ -13,7 +13,7 @@ namespace KatLang.Tests;
 /// flow's current node, which lives in the logical context. An asynchronous computation started
 /// while flow is suppressed would lose it at its first genuine suspension, so such a computation
 /// first continues on the thread pool, where its node is installed in a context that flows; a
-/// stack hop and a fold continuation thread hand the node over themselves when the context does
+/// stack hop hands the node over itself when the context does
 /// not. These tests build the cells by hand, so the suspension is the computation's own await of
 /// a gate: host code, as a host operation's awaitable is. <see cref="SuppressedFlowRunTests"/>
 /// covers whole runs.</para>
@@ -636,60 +636,5 @@ public class NeedCellSuppressedFlowTests
         Assert.Equal("current=True ambient=none pool=True", await safe.Task.WaitAsync(HangGuard));
         Assert.Equal("current=True ambient=none pool=True", await raw.Task.WaitAsync(HangGuard));
         Assert.Equal("current=False ambient=none pool=True", await outside.Task.WaitAsync(HangGuard));
-    }
-
-    /// <summary>
-    /// A synchronous fold pump (<see cref="FoldTrampoline.TryRunSynchronously"/>) runs its segment inside the
-    /// demanding computation and on the demanding thread: a demand of the demander's own cell from the
-    /// segment is a cycle, never a wait. The pump restores flow while it runs and the segment starts under
-    /// the demander's captured context, so under suppressed flow it still sees the node and the host's
-    /// ambient state (the former fresh threads received only the node). Afterwards the host's suppression
-    /// is back, and the run's host-termination boundary is closed again.
-    /// </summary>
-    [Theory]
-    [InlineData(Flow.Normal)]
-    [InlineData(Flow.Suppressed)]
-    public async Task AFoldPump_RunsItsSegmentInsideTheDemandingComputation_OnTheDemandingThread(Flow flow)
-    {
-        var ambient = new AsyncLocal<string?>();
-        var budget = EvaluationBudget.Create(null);
-        NeedCell? cell = null;
-        string? inSegment = null;
-        string? afterPump = null;
-        EvalResult<Evaluator.CountedResult> reentry = default;
-        var demandingThread = 0;
-        var segmentThread = 0;
-        var segment = new ProbeSegment(() =>
-        {
-            segmentThread = Environment.CurrentManagedThreadId;
-            inSegment = $"current={cell!.IsEvaluatingInCurrentFlow()} suppressed={ExecutionContext.IsFlowSuppressed()} ambient={ambient.Value ?? "none"} carried={budget.CarriesHostTermination}";
-            return cell.DemandAsync();
-        });
-        cell = new NeedCell(() =>
-        {
-            demandingThread = Environment.CurrentManagedThreadId;
-            Assert.True(new FoldTrampoline(budget).TryRunSynchronously(segment, budget, out reentry));
-            afterPump = $"suppressed={ExecutionContext.IsFlowSuppressed()} ambient={ambient.Value ?? "none"} carried={budget.CarriesHostTermination}";
-            return Seven;
-        }, () => throw new InvalidOperationException("asynchronous family"), span: SpanA, budget: budget);
-
-        var outcome = await HostFlow.OnHostThread(Flow.Normal, () =>
-        {
-            ambient.Value = "host";
-            return HostFlow.Under(flow, () => cell.Demand());
-        }).WaitAsync(HangGuard);
-
-        Assert.True(outcome.IsOk);
-        Assert.Equal(demandingThread, segmentThread);
-        Assert.Equal("current=True suppressed=False ambient=host carried=True", inSegment);
-        Assert.Equal($"suppressed={flow == Flow.Suppressed} ambient=host carried=False", afterPump);
-        Assert.Equal(SpanA, Assert.IsType<EvalError.DemandCycle>(reentry.Error).Span);
-        Assert.Equal(0, cell.ActiveDependencyCount);
-    }
-
-    // A fold segment whose asynchronous computation is the given delegate.
-    private sealed class ProbeSegment(Func<ValueTask<EvalResult<Evaluator.CountedResult>>> run) : FoldSegment
-    {
-        protected override ValueTask<EvalResult<Evaluator.CountedResult>> RunSegment() => run();
     }
 }

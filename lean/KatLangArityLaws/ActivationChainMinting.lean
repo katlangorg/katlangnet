@@ -768,21 +768,17 @@ instance instMintedOption {α : Type} [Minted α] : Minted (Option α) :=
 instance instMintedExcept {α : Type} [Minted α] : Minted (Except Error α) :=
   ⟨fun w o => ∀ x, o = .ok x → minted w x, fun h _ hx x he => Minted.mono h x (hx x he)⟩
 
-/-- A stored suspension: an expression with the caller context it captured, a deferred application's
-    callee, written cells and caller. A collector and a Ready payload hold values only. -/
+/-- Only an expression captures code and its caller context. -/
 def mintedSusp (w : MintWorld) : NeedSuspension → Prop
   | .expression source caller _ => minted w source ∧ minted w caller
   | .collector _ => True
   | .ready _ | .viewTarget _ => True
-  | .applied callee cells caller _ _ => minted w callee ∧ minted w cells ∧ minted w caller
 instance instMintedSusp : Minted NeedSuspension :=
   ⟨mintedSusp, fun h x hx => by
     cases x with
     | expression source caller _ => exact ⟨Minted.mono h source hx.1, Minted.mono h caller hx.2⟩
     | collector => trivial
-    | ready | viewTarget => trivial
-    | applied callee cells caller _ _ =>
-      exact ⟨Minted.mono h callee hx.1, Minted.mono h cells hx.2.1, Minted.mono h caller hx.2.2⟩⟩
+    | ready | viewTarget => trivial⟩
 
 /-- A published CALLABLE identity. -/
 def mintedCallable (w : MintWorld) : NeedCallableState → Prop
@@ -817,14 +813,8 @@ instance instMintedItem : Minted CallableCallItem :=
   ⟨fun w i => minted w i.source? ∧ minted w i.callable?,
    fun h _ hx => ⟨Minted.mono h _ hx.1, Minted.mono h _ hx.2⟩⟩
 
-def mintedSuffix (w : MintWorld) : PreparedSequenceBuiltinSuffixArg → Prop
-  | .deferred item => minted w item
-  | _ => True
 instance instMintedSuffix : Minted PreparedSequenceBuiltinSuffixArg :=
-  ⟨mintedSuffix, fun h x hx => by
-    cases x with
-    | deferred i => exact Minted.mono h i hx
-    | _ => trivial⟩
+  ⟨fun _ _ => True, fun _ _ _ => trivial⟩
 
 def mintedBound (w : MintWorld) : BoundSequenceBuiltinArguments → Prop
   | .ordinary _ controls => minted w controls

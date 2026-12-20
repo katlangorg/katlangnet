@@ -1863,7 +1863,7 @@ range(1, 5).reduce({x * product}, 1)
 
 [Open in Playground](https://katlang.org/#1/_SF9WGeiVAJ)
 
-The parameters of a brace reducer follow first appearance, so write the element's name first and the accumulator's name second. For two elements `a` and `b`, the calls nest as `reducer(b, reducer(a, initial))`, and each result is passed on whole as the next accumulator:
+The parameters of a brace reducer follow first appearance, so write the element's name first and the accumulator's name second. Each result passes whole to the next call. Here the first call returns `(1, 0)`, which becomes the second call’s accumulator.
 
 ```
 Pair(x, acc) = x, acc
@@ -1875,19 +1875,19 @@ Pair(x, acc) = x, acc
 
 [Open in Playground](https://katlang.org/#1/-kW2NvaZsClB)
 
-An accumulator is calculated only when the reducer uses it. `reduce` runs the last call first, and reading its accumulator runs the call before it, back to `initial`. So a reducer that ignores its accumulator skips every earlier call, and `initial` too:
+`reduce` finishes the collection first and then evaluates `initial` once. It calls the reducer for each item from left to right, even if the reducer ignores the accumulator. Here `tick()` gives `1` for the first item and `2` for the second.
 
 ```
-Last(x, acc) = x
+Weight(x, acc) = tick() * x + acc
 
-[1, 2, 3].reduce(Last, 1 / 0)
+[1, 2].reduce(Weight, 0)
 ```
 
-**Result:** `3`
+**Result:** `5`
 
-[Open in Playground](https://katlang.org/#1/-ga8A5N6btCrUPQNOlbAfO)
+[Open in Playground](https://katlang.org/#1/-INQFNvtmESKDg3tkZNjxZQ7Hs8)
 
-Only reducer calls and `initial` can be skipped: `reduce` reads its whole collection before the first call, so an element that fails still makes the fold fail. The `reduce` of an empty collection is `initial` itself.
+The first step calculates `1 * 1 + 0`. The second calculates `2 * 2 + 1`. A failure stops the fold immediately. With an empty collection, `reduce` returns `initial` without calling the reducer. If you only need a subset, select it before calling `reduce`.
 
 ### Each Stage Finishes in Order
 
@@ -3743,7 +3743,7 @@ Operations that produce a collection (`range`, `filter`, `map`, `order`, `orderD
 | The items of a list | All in order when the list is calculated, before counting it or selecting an item |
 | A map or filter | After its input finishes, in order, before the next stage |
 | The items of a sequence | All of them, when the sequence is computed |
-| The accumulator of `reduce` | When the reducer reads it; the collection itself is read first |
+| A `reduce` | The whole input first, then `initial` once, then one call per item from left to right until completion or failure |
 | A step of `while` | Its condition first, and its other outputs only when the condition is `true` |
 
 ### Limits

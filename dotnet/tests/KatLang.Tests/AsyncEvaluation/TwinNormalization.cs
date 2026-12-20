@@ -743,12 +743,10 @@ internal static class TwinNormalization
 
         public override SyntaxNode? VisitInvocationExpression(InvocationExpressionSyntax node)
         {
-            // Scheduling is transport. Evaluator awaits capture only the fold's private ready queue.
+            // The evaluator consistently declines scheduling-context capture.
             if (node.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "ConfigureAwait" } configure
                 && node.ArgumentList.Arguments is [{ Expression: var argument }]
-                && (argument.IsKind(SyntaxKind.FalseLiteralExpression)
-                    || argument is MemberAccessExpressionSyntax
-                    { Expression: IdentifierNameSyntax { Identifier.ValueText: "FoldTrampoline" }, Name.Identifier.ValueText: "CaptureFoldContext" }))
+                && argument.IsKind(SyntaxKind.FalseLiteralExpression))
                 return Visit(configure.Expression);
 
             // x.GetAwaiter().GetResult() → x

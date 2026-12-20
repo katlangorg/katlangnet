@@ -1,5 +1,5 @@
 using System.Reflection;
-using KatLang.Evaluation.Caching;
+using KatLang.Tests.AsyncEvaluation;
 using static KatLang.Tests.BareBuiltinRefusalTests;
 
 namespace KatLang.Tests;
@@ -243,9 +243,7 @@ public class BodyReaderAdmissionTests
         var isAsync = method.ReturnType.IsGenericType && method.ReturnType.GetGenericTypeDefinition() == typeof(ValueTask<>);
         Assert.Equal(reader.EndsWith("Async", StringComparison.Ordinal), isAsync);
 
-        var ctx = Evaluator.EvalCtx.Empty;
-        if (isAsync)
-            ctx = ctx with { Services = ctx.Services with { ZeroArgPropertyResultCache = new RunScopedAsyncZeroArgPropertyResultCache() } };
+        var ctx = isAsync ? AsyncEvaluationHarness.EmptyAsyncContext() : Evaluator.EvalCtx.Empty;
 
         IReadOnlyList<(string Name, Result Value)> valEnv = [];
         object?[] arguments = [Body(fixture), ctx, valEnv, .. parameters.Skip(3).Select(static parameter => parameter.DefaultValue)];

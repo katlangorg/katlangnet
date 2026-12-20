@@ -57,7 +57,7 @@ theorem check_ok (b : Builtin) (metadata : SequenceBuiltinMetadata) (controls : 
   rw [ite_eq_left hk]
   cases c with
   | needAlgorithm _ => simp only [List.tail_cons, htail]
-  | value _ | wholeNumber _ | deferred _ => cases hcb
+  | value _ | wholeNumber _ => cases hcb
 
 /-- **THE CHECK REFUSES** every other control list. -/
 theorem check_refused (b : Builtin) (metadata : SequenceBuiltinMetadata)
@@ -89,7 +89,6 @@ theorem check_refused (b : Builtin) (metadata : SequenceBuiltinMetadata)
             | some message => exact ⟨_, by simp only [List.tail_cons, ht]; rfl⟩
           | value _ => exact ⟨_, rfl⟩
           | wholeNumber _ => exact ⟨_, rfl⟩
-          | deferred _ => exact ⟨_, rfl⟩
         · rw [ite_eq_right hk]
           exact ⟨_, rfl⟩
 

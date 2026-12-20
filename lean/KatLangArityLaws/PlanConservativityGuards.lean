@@ -68,13 +68,12 @@ def storedRefs (x : EvalState) : List Nat :=
     (match cell.suspension with
      | .ready (v, _) => refsOf v
      | .expression _ _ values => envRefs values
-     | .applied _ _ _ values _ => envRefs values
      | .collector _ | .viewTarget _ => [])) ++
   (x.zeroArgPropertyCache.flatMap fun (_, (v, _)) => refsOf v) ++
   (x.lexicalActivations.toList.flatMap fun act => envRefs act.values)
 
-/-- The cells one step from cell `b`: its recorded supply, its collector slice, a deferred
-    application's formed supply, its recorded callee and receiver cells. -/
+/-- The immediate edges of a cell include its plan supply, collector or view targets,
+    recorded callee and receiver. -/
 def edges (x : EvalState) (b : Nat) : List Nat :=
   match x.needs[b]? with
   | some cell =>
@@ -84,7 +83,6 @@ def edges (x : EvalState) (b : Nat) : List Nat :=
     (match cell.suspension with
      | .collector slice | .viewTarget (.collector slice) => slice
      | .viewTarget (.cell a) => [a]
-     | .applied _ cells _ _ _ => cells.map Prod.fst
      | _ => []) ++
     cell.callee.toList ++ cell.receiver.toList
   | none => []

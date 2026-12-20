@@ -271,7 +271,7 @@ public static partial class Evaluator
     private static EvalResult<CountedResult> EvalPublishedZeroSupplyInvocation(
         PropertyCallBinding binding, Algorithm property, EvalCtx ctx, ValEnv valEnv, Func<EvalResult<ZeroArgPropertyResult>> invocation)
     {
-        var published = ctx.PropertyAccessCache.Invoke(
+        var published = ctx.ZeroArgPropertyResultCache.Invoke(
             ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation);
         return published.IsError
             ? published.Error
@@ -285,14 +285,14 @@ public static partial class Evaluator
         // As on the async read seam: the async twin family runs only over an async-capable cache or the
         // twins' view of a synchronous run's cache, so any other cache here is an evaluator ownership bug —
         // fail loud, never block or bypass it.
-        if (ctx.PropertyAccessCache is not IAsyncZeroArgPropertyResultCache asyncCache)
+        if (ctx.ZeroArgPropertyResultCache is not IAsyncZeroArgPropertyResultCache asyncCache)
         {
             throw new InvalidOperationException(
                 "Async evaluation requires an async-capable zero-argument property result cache on the run context.");
         }
 
         var published = await asyncCache.InvokeAsync(
-            ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            ZeroSupplyInvocationExecution(binding, property, ctx, valEnv), invocation).ConfigureAwait(false);
         return published.IsError
             ? published.Error
             : EvalResult<CountedResult>.Ok(ReCountValueBoundary(new CountedResult(published.Value.Value, published.Value.EmittedCount)));
@@ -421,19 +421,19 @@ public static partial class Evaluator
     {
         if (callee is Algorithm.Alias alias)
         {
-            var target = await ResolveAliasTargetAsync(alias, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var target = await ResolveAliasTargetAsync(alias, ctx).ConfigureAwait(false);
             if (target.IsError)
                 return target.Error;
             callee = target.Value;
             if (!IsPublishableCallee(callee))
-                return await EvalResolvedCallCountedAsync(callee, args, ctx, valEnv, name).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalResolvedCallCountedAsync(callee, args, ctx, valEnv, name).ConfigureAwait(false);
         }
 
         if (TryGetFlatBinderUserEquivalent(callee) is { } simpleCallee)
-            return await EvalOriginUserCallCountedAsync(origin, callee, simpleCallee, args, ctx, valEnv, name).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalOriginUserCallCountedAsync(origin, callee, simpleCallee, args, ctx, valEnv, name).ConfigureAwait(false);
         return callee is Algorithm.Conditional
-            ? await EvalOriginFamilyCallCountedAsync(origin, callee, args, ctx, valEnv, name).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-            : await EvalOriginUserCallCountedAsync(origin, callee, callee, args, ctx, valEnv, name).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            ? await EvalOriginFamilyCallCountedAsync(origin, callee, args, ctx, valEnv, name).ConfigureAwait(false)
+            : await EvalOriginUserCallCountedAsync(origin, callee, callee, args, ctx, valEnv, name).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalOriginUserCallCounted"/> — keep in lock-step.</summary>
@@ -448,10 +448,10 @@ public static partial class Evaluator
         using (level)
         {
             if (callee is Algorithm.User { AssignmentDeconstructionTarget: { } target } helper
-                && await TryProjectSharedDeconstructionTargetAsync(helper, target, args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } projected)
+                && await TryProjectSharedDeconstructionTargetAsync(helper, target, args, ctx, valEnv).ConfigureAwait(false) is { } projected)
                 return projected.IsError ? projected.Error : EvalResult<CountedResult>.Ok(new(projected.Value, projected.Value.ValueCount()));
             var occurrences = MetaOccurrenceSlots(callee, args, ctx, out var sources);
-            var supply = await FormNeedSupply(args, ctx, valEnv, asynchronous: true, sources, callee).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var supply = await FormNeedSupply(args, ctx, valEnv, asynchronous: true, sources, callee).ConfigureAwait(false);
             if (supply.IsError) return supply.Error;
             if (supply.Value.Count == 0 && ZeroSupplyPublication(origin, property, ctx) is { } binding)
             {
@@ -460,11 +460,11 @@ public static partial class Evaluator
                 var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
                 return await EvalPublishedZeroSupplyInvocationAsync(binding, property, ctx, valEnv,
                     async () => ToPropertyResult(await EvalNeedUserSupply(callee, cells, bodyCtx, bodyValues, name,
-                        variadicArityStyle: true, occurrences, valueBoundary: familyBoundary).ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                        variadicArityStyle: true, occurrences, valueBoundary: familyBoundary).ConfigureAwait(false))).ConfigureAwait(false);
             }
 
             return await EvalNeedUserSupply(callee, supply.Value, ctx, valEnv, name, variadicArityStyle: true,
-                occurrences).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                occurrences).ConfigureAwait(false);
         }
     }
 
@@ -479,7 +479,7 @@ public static partial class Evaluator
 
         try
         {
-            var supply = await FormNeedSupply(args, ctx, valEnv, asynchronous: true, boundCallee: callee).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var supply = await FormNeedSupply(args, ctx, valEnv, asynchronous: true, boundCallee: callee).ConfigureAwait(false);
             if (supply.IsError) return supply.Error;
             if (supply.Value.Count == 0 && ZeroSupplyPublication(origin, callee, ctx) is { } binding)
             {
@@ -487,10 +487,10 @@ public static partial class Evaluator
                 var bodyCtx = InvocationBodyContext(binding, ctx, valEnv, out var bodyValues);
                 return await EvalPublishedZeroSupplyInvocationAsync(binding, callee, ctx, valEnv,
                     async () => ToPropertyResult(await EvalNeedFamilySupply(callee, cells, bodyCtx, bodyValues, name)
-                        .ConfigureAwait(FoldTrampoline.CaptureFoldContext))).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                        .ConfigureAwait(false))).ConfigureAwait(false);
             }
 
-            return await EvalNeedFamilySupply(callee, supply.Value, ctx, valEnv, name).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalNeedFamilySupply(callee, supply.Value, ctx, valEnv, name).ConfigureAwait(false);
         }
         finally
         {

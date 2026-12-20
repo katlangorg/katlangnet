@@ -208,7 +208,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[ALG-09](constitution.md#law-alg-09)** (retired: merged into VAL-05)
 - **[ALG-10](constitution.md#law-alg-10)** Consumer-directed observation: a name resolves to one binding, and its consumer decides what to observe
 - **[HO-01](constitution.md#law-ho-01)** A callable passed by name is the same callable at the receiver
-- **[HO-02](constitution.md#law-ho-02)** The callback law: each element is one ordinary argument, and each callback call is the ordinary call
+- **[HO-02](constitution.md#law-ho-02)** The callback law: ordinary calls over ready values and an eager `reduce`
 - **[HO-03](constitution.md#law-ho-03)** A callback returns its ordinary call result: `map` stores it as one element, `reduce` passes it as the next accumulator; `filter` needs a Boolean
 - **[HO-04](constitution.md#law-ho-04)** Forwarding preserves the algorithm channel: invoking slots call the named callable, value slots read its value
 - **[HO-05](constitution.md#law-ho-05)** Recursion is by name, and every call is a fresh activation whose parameters shadow inherited bindings

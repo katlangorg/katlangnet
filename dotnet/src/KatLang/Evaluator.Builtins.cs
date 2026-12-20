@@ -614,7 +614,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        return ctx.PropertyAccessCache.GetOrEvaluate(
+        return ctx.ZeroArgPropertyResultCache.GetOrEvaluate(
             ZeroArgPropertyReadExecution(owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv),
             IsExported(binding)
                 ? () => EvaluateExportedZeroArgPropertyResult(resolvedAlgorithm, ctx, valEnv)
@@ -1316,10 +1316,9 @@ public static partial class Evaluator
     /// <summary>
     /// The VALUE a value control's demand established, or that demand's report: the item's
     /// retained failure, refined for <c>reduce</c>'s <c>initial</c>
-    /// (<see cref="ReduceInitialRejection"/>), else the slot's own requirement. The item was
-    /// demanded before (<see cref="DemandSequenceBuiltinCallItemValue"/>): at binding, or — a
-    /// DEFERRED control — by the builtin when its execution needed the value; nothing is
-    /// evaluated here. Lean: <c>demandedSequenceBuiltinValue</c>.
+    /// (<see cref="ReduceInitialRejection"/>), else the slot's own requirement.
+    /// Binding has already demanded the item with <see cref="DemandSequenceBuiltinCallItemValue"/>.
+    /// This helper reads the outcome. Lean: <c>demandedSequenceBuiltinValue</c>.
     /// </summary>
     private static EvalResult<Result> DemandedSequenceBuiltinValue(
         BuiltinId builtin,
@@ -1340,11 +1339,6 @@ public static partial class Evaluator
         VariadicCallItem item,
         EvalCtx ctx)
     {
-        // A DEFERRED value control (reduce's initial) is retained undemanded: the builtin
-        // demands it through the same law when its execution needs the value.
-        if (descriptor is { Kind: SequenceBuiltinSuffixArgKind.Value, Deferred: true })
-            return EvalResult<PreparedSequenceBuiltinSuffixArg>.Ok(new PreparedSequenceBuiltinSuffixArg.DeferredArg(item));
-
         // A Value / WholeNumber control is a VALUE position, so it is demanded through
         // the ONE law; an Algorithm control is a CALLBACK slot and is never demanded.
         if (descriptor.Kind != SequenceBuiltinSuffixArgKind.Algorithm)
@@ -1459,12 +1453,11 @@ public static partial class Evaluator
         for (var index = 1; index < descriptors.Count; index++)
         {
             var descriptor = descriptors[index];
-            var matches = (descriptor.Kind, descriptor.Deferred, controls[index]) switch
+            var matches = (descriptor.Kind, controls[index]) switch
             {
-                (SequenceBuiltinSuffixArgKind.Algorithm, _, PreparedSequenceBuiltinSuffixArg.AlgorithmArg) => true,
-                (SequenceBuiltinSuffixArgKind.WholeNumber, _, PreparedSequenceBuiltinSuffixArg.WholeNumberArg) => true,
-                (SequenceBuiltinSuffixArgKind.Value, false, PreparedSequenceBuiltinSuffixArg.ValueArg) => true,
-                (SequenceBuiltinSuffixArgKind.Value, true, PreparedSequenceBuiltinSuffixArg.DeferredArg) => true,
+                (SequenceBuiltinSuffixArgKind.Algorithm, PreparedSequenceBuiltinSuffixArg.AlgorithmArg) => true,
+                (SequenceBuiltinSuffixArgKind.WholeNumber, PreparedSequenceBuiltinSuffixArg.WholeNumberArg) => true,
+                (SequenceBuiltinSuffixArgKind.Value, PreparedSequenceBuiltinSuffixArg.ValueArg) => true,
                 _ => false,
             };
             if (!matches)
@@ -1479,6 +1472,35 @@ public static partial class Evaluator
                 $"prepared suffix argument {index + 1} ({descriptor.Name}) did not match metadata kind {DescribeSequenceBuiltinSuffixArgKind(descriptor.Kind)}").Error;
     }
 
+    private const string ReduceStepContext =
+        "while evaluating reduce step (reduce passes each iterated collection item as collected and the accumulator as one value; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact)";
+
+    // Lean: evalReduceCounted. The caller has completed the input and initial value
+    // and returned for an empty collection, before allocating a callback state machine.
+    private static async ValueTask<EvalResult<CountedResult>> EvalReduceCounted(
+        SequenceBuiltinMetadata metadata, IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls,
+        IReadOnlyList<Result> input, Result initial, EvalCtx ctx, ValEnv values, bool asynchronous)
+    {
+        const BuiltinId builtin = BuiltinId.@reduce;
+        var reducer = asynchronous
+            ? await ExpectPreparedAlgorithmSuffixArgAsync(builtin, metadata.SuffixArgs, controls, 0, ctx).ConfigureAwait(false)
+            : ExpectPreparedAlgorithmSuffixArg(builtin, metadata.SuffixArgs, controls, 0);
+        if (reducer.IsError) return reducer.Error;
+
+        var items = new CollectionIterationItems(input);
+        var acc = new CountedResult(initial, initial.ValueCount());
+        for (var i = 0; i < items.Count; i++)
+        {
+            CountedResult[] args = [CountedSequenceCallbackItem(items[i]), acc];
+            var next = asynchronous
+                ? await EvalResolvedCallbackCallCountedAsync(reducer.Value, args, ctx, values, ReduceStepFrameName).ConfigureAwait(false)
+                : EvalResolvedCallbackCallCounted(reducer.Value, args, ctx, values, ReduceStepFrameName);
+            if (next.IsError) return WithCtx(ReduceStepContext, next);
+            acc = ReCountValueBoundary(next.Value);
+        }
+        return EvalResult<CountedResult>.Ok(acc);
+    }
+
     // Both routes execute a complete stage. All the effects of obtaining the input precede
     // this check. Reserve a known map before the first callback. A filter records one bit
     // per input and reserves the exact output once every predicate has succeeded.
@@ -1486,7 +1508,6 @@ public static partial class Evaluator
         BuiltinId builtin, SequenceBuiltinMetadata metadata, IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls,
         IReadOnlyList<Result> input, EvalCtx ctx, ValEnv values, bool asynchronous)
     {
-        FoldTrampoline.ForkHostScope();
         if (CheckStageControls(builtin, metadata, controls) is { } invalid) return invalid;
         var mapping = builtin == BuiltinId.@map;
         Result[] mapped = [];
@@ -1495,7 +1516,7 @@ public static partial class Evaluator
 
         if (asynchronous && StackHop.HostStackIsLow()) await new StackHop();
         var callback = asynchronous
-            ? await ExpectPreparedAlgorithmSuffixArgAsync(builtin, metadata.SuffixArgs, controls, 0, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+            ? await ExpectPreparedAlgorithmSuffixArgAsync(builtin, metadata.SuffixArgs, controls, 0, ctx).ConfigureAwait(false)
             : ExpectPreparedAlgorithmSuffixArg(builtin, metadata.SuffixArgs, controls, 0);
         if (callback.IsError) return callback.Error;
         var items = new CollectionIterationItems(input);
@@ -1504,7 +1525,7 @@ public static partial class Evaluator
             for (var i = 0; i < items.Count; i++)
             {
                 var result = WithCtx(MapTransformContext, asynchronous
-                    ? await EvalSequenceCallbackCallCountedAsync(callback.Value, items[i], ctx, values, MapTransformFrameName).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    ? await EvalSequenceCallbackCallCountedAsync(callback.Value, items[i], ctx, values, MapTransformFrameName).ConfigureAwait(false)
                     : EvalSequenceCallbackCallCounted(callback.Value, items[i], ctx, values, MapTransformFrameName));
                 if (result.IsError) return result.Error;
                 mapped[i] = result.Value.Value;
@@ -1518,7 +1539,7 @@ public static partial class Evaluator
         for (var i = 0; i < items.Count; i++)
         {
             var verdict = asynchronous
-                ? await EvalFilterPredicateTruthAsync(callback.Value, items[i], i, ctx, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                ? await EvalFilterPredicateTruthAsync(callback.Value, items[i], i, ctx, values).ConfigureAwait(false)
                 : EvalFilterPredicateTruth(callback.Value, items[i], i, ctx, values);
             if (verdict.IsError) return verdict.Error;
             if (!verdict.Value) continue;
@@ -1810,7 +1831,6 @@ public static partial class Evaluator
         EvalCtx ctx,
         bool asynchronous)
     {
-        FoldTrampoline.ForkHostScope();
         if (RetainedObservationTerminal(ctx) is { } entry)
             return entry;
         if (builtin == BuiltinId.@count)
@@ -1827,7 +1847,7 @@ public static partial class Evaluator
             var taken = length == 0 ? [] : new Result[length];
             for (var index = 0; index < length; index++)
             {
-                var element = await DemandCell(slice[index], asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                var element = await DemandCell(slice[index], asynchronous).ConfigureAwait(false);
                 if (element.IsError) return element.Error;
                 taken.AsSpan()[index] = element.Value.Value;
             }
@@ -1838,7 +1858,7 @@ public static partial class Evaluator
 
         if (slice.Count == 0)
             return ArgumentViewEmptySelection(builtin);
-        var selected = await DemandCell(slice[builtin == BuiltinId.@first ? 0 : slice.Count - 1], asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var selected = await DemandCell(slice[builtin == BuiltinId.@first ? 0 : slice.Count - 1], asynchronous).ConfigureAwait(false);
         if (selected.IsError) return selected.Error;
         return RetainedObservationTerminal(ctx) is { } afterElement ? afterElement : CountValue(selected.Value.Value);
     }
@@ -1990,23 +2010,6 @@ public static partial class Evaluator
         var valueR = ExpectPreparedSequenceBuiltinSuffixArgAt<PreparedSequenceBuiltinSuffixArg.ValueArg>(
             builtin, descriptors, args, index, SequenceBuiltinSuffixArgKind.Value);
         return valueR.IsError ? valueR.Error : EvalResult<Result>.Ok(valueR.Value.ResultValue);
-    }
-
-    /// <summary>
-    /// The undemanded call item of a DEFERRED value control: the builtin demands it itself
-    /// (<see cref="DemandSequenceBuiltinCallItemValue"/>, then
-    /// <see cref="DemandedSequenceBuiltinValue"/>). Lean:
-    /// <c>expectPreparedSequenceBuiltinDeferredSuffixArg</c>.
-    /// </summary>
-    private static EvalResult<VariadicCallItem> ExpectPreparedDeferredSuffixArg(
-        BuiltinId builtin,
-        IReadOnlyList<SequenceBuiltinSuffixArgDescriptor> descriptors,
-        IReadOnlyList<PreparedSequenceBuiltinSuffixArg> args,
-        int index)
-    {
-        var deferredR = ExpectPreparedSequenceBuiltinSuffixArgAt<PreparedSequenceBuiltinSuffixArg.DeferredArg>(
-            builtin, descriptors, args, index, SequenceBuiltinSuffixArgKind.Value);
-        return deferredR.IsError ? deferredR.Error : EvalResult<VariadicCallItem>.Ok(deferredR.Value.Item);
     }
 
     private static EvalResult<SingleAtomicNumberItems> ExpectPreparedNumericItems(
@@ -2786,28 +2789,11 @@ public static partial class Evaluator
                 return EvalCollectionStage(builtin, metadata, suffixArgs, collectionItems, ctx, valEnv,
                     asynchronous: false).GetAwaiter().GetResult();
             case BuiltinId.@reduce:
-                {
-                    // `initial` is a DEFERRED control: binding retained the supplied computation
-                    // undemanded, and the fold demands it when it reaches its start.
-                    var initialR = ExpectPreparedDeferredSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 1);
-                    if (initialR.IsError) return initialR.Error;
-                    // An empty collection demands the start once and returns its value; the fold
-                    // finishes without projecting the reducer.
-                    if (collectionItems.Count == 0)
-                        return EvalReduceInitial(initialR.Value, metadata.SuffixArgs[1], ctx);
-
-                    var stepR = ExpectPreparedAlgorithmSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 0);
-                    if (stepR.IsError) return stepR.Error;
-
-                    return EvalReduceCounted(
-                        new CollectionIterationItems(collectionItems),
-                        stepR.Value,
-                        initialR.Value,
-                        metadata.SuffixArgs[1],
-                        ctx,
-                        valEnv,
-                        asynchronous: false).GetAwaiter().GetResult();
-                }
+                var initial = ExpectPreparedValueSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 1);
+                if (initial.IsError) return initial.Error;
+                if (collectionItems.Count == 0) return CountValue(initial.Value);
+                return EvalReduceCounted(metadata, suffixArgs, collectionItems, initial.Value, ctx, valEnv,
+                    asynchronous: false).GetAwaiter().GetResult();
 
             default:
                 return ApplyValueSequenceBuiltinCounted(builtin, metadata.SuffixArgs, preparedInput, suffixArgs, args.Count, ctx);

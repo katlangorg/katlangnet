@@ -397,7 +397,7 @@ def dmTransport (g : MVarId) (w hle : Lean.Expr) : MetaM MVarId := g.withContext
 /-- Heads whose applications to a constructed subject unfold to the facts about its parts. -/
 def destructHeads : List Name := [``deepExpr, ``deepExprs, ``deepOptExprs, ``deepLinks, ``deepProp, ``deepProps,
   ``deepBranch, ``deepBranches, ``deepAlg, ``deepScope, ``deepOptScope, ``CallPreM, ``CallPostM, ``Minted.minted,
-  ``MCtx, ``MShape, ``mintedSusp, ``mintedCallable, ``mintedPlan, ``mintedSuffix, ``mintedBound, ``mintedSpread,
+  ``MCtx, ``MShape, ``mintedSusp, ``mintedCallable, ``mintedPlan, ``mintedBound, ``mintedSpread,
   ``mintedOrigin, ``mintedChaseEnd, ``mintedTerminal, ``mintedDotSel]
 
 /-- The subject of a fact: its last argument. -/

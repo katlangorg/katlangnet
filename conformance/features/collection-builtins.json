@@ -477,7 +477,7 @@
       },
       {
         "source": "Pick(item, acc) = item\nreduce([1, 2], Pick, 1 / 0)",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       }
     ],
     "explanation": "The mapper runs on both items before first can select anything. Its second call fails. The input itself must complete before map uses a callback, and an empty input requires no callback call.",
@@ -819,18 +819,16 @@
     "explanation": "Both operands evaluate before comparison. A spread opens a completed list. An ordinary argument can still go unused when a collecting parameter only supplies its count."
   },
   {
-    "id": "reduce-accumulators-are-evaluated-on-demand",
-    "category": "collection-builtins",
+    "id": "reduce-evaluates-initial-before-first-step",
+    "category": "errors",
     "source": "Pick(item, acc) = item\nreduce([1, 2], Pick, 1 / 0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "2"
-      }
-    ],
-    "expectedRaw": "2",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
+      {
+        "source": "reduce([1], 42, 1 / 0)",
+        "expectedNeutral": "err div0"
+      },
       {
         "source": "Pick(item, acc) = item\nPick(2, Pick(1, 1 / 0))",
         "expectedNeutral": "ok raw=2 n=1"
@@ -845,24 +843,18 @@
       },
       {
         "source": "Pick(item, acc) = item\n[1, 2].reduce(Pick, 1 / 0)",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "`reduce` evaluates its accumulators on demand: it demands only its last step, and each step receives its accumulator unevaluated, so `reduce([a, b], R, i)` is `R(b, R(a, i))` in value and in the demand of its accumulators. A reducer that ignores its accumulator skips every earlier step and the initial expression; one that reads it evaluates it once.",
+    "explanation": "After completing the collection, the evaluator reads `initial` once. A failure there stops the fold before the reducer is projected, even if its body ignores the accumulator.",
     "includeInGeneratorPrompt": true
   },
   {
-    "id": "reduce-demands-only-the-steps-it-needs",
-    "category": "collection-builtins",
+    "id": "reduce-stops-at-first-failing-step",
+    "category": "errors",
     "source": "R(item, acc) = if(item == 1, 1 / 0, item)\nreduce([1, 2], R, 0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "2"
-      }
-    ],
-    "expectedRaw": "2",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "R(item, acc) = if(item == 1, 1 / 0, item + acc)\nreduce([1, 2], R, 0)",
@@ -878,22 +870,22 @@
       },
       {
         "source": "R(0, acc) = 0\nR(item, acc) = item\nreduce([1, 2], R, 1 / 0)",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "Only the last step of a fold is demanded. The body of an earlier step runs when a later step reads its accumulator — in an expression, through an inspecting pattern, or through a clause head — and never otherwise."
+    "explanation": "Every item gets a turn in input order. The first step fails here, so the second step never runs."
   },
   {
-    "id": "reduce-effects-follow-accumulator-demand",
+    "id": "reduce-effects-follow-input-order",
     "category": "collection-builtins",
     "source": "R(item, acc) = tick() * item + acc\nreduce([1, 2], R, 0)",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "4"
+        "text": "5"
       }
     ],
-    "expectedRaw": "4",
+    "expectedRaw": "5",
     "expectedEmittedCount": 1,
     "probes": [
       {
@@ -902,14 +894,15 @@
       },
       {
         "source": "R(item, acc) = tick() + acc + acc\nreduce([1, 2], R, tick())",
-        "expectedNeutral": "ok raw=17 n=1"
+        "expectedNeutral": "ok raw=11 n=1"
       },
       {
         "source": "Sub(x, acc) = x - acc\n[tick(), tick()].reduce(Sub, 0), Sub(tick(), Sub(tick(), 0))",
         "expectedNeutral": "ok raw=S[1, -1] n=2"
       }
     ],
-    "explanation": "Effects follow actual demand: the step for the last element runs first, so with `R(item, acc) = tick() * item + acc` the fold over `[1, 2]` draws `1` for the element `2` and is `4`. Each accumulator is a memoized computation, read as often as needed and evaluated once."
+    "explanation": "`reduce` calls the reducer with each item and the whole previous result. The first step computes 1 × 1 + 0. The second computes 2 × 2 + 1, giving 5. Repeated reads of the accumulator reuse that result.",
+    "includeInGeneratorPrompt": true
   },
   {
     "id": "reduce-empty-collection-demands-initial-once",
@@ -937,7 +930,7 @@
         "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "A fold over an empty collection demands its initial value once and returns it; the reducer is not used. A nonempty collection is demanded whole first, so a failing element fails the fold before any step."
+    "explanation": "An empty collection returns the initial value without projecting the reducer. For any input, a failure while completing the collection precedes the initial value and every step."
   },
   {
     "id": "map-finishes-input-before-transform",

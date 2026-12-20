@@ -180,8 +180,8 @@ theorem stageControlMismatch_shift (σ : Site) (ds : List SequenceBuiltinSuffixA
     cases cs with
     | nil => rfl
     | cons c cs =>
-      obtain ⟨name, kind, deferred⟩ := d
-      cases kind <;> cases deferred <;> cases c <;>
+      obtain ⟨name, kind⟩ := d
+      cases kind <;> cases c <;>
         simp only [List.map_cons, shiftSuffix, stageControlMismatch?, ih]
 
 /-- **The stage control check under the insertion** (owner decision 2026-12-08): it reads the descriptors and the

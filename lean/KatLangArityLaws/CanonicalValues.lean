@@ -20,8 +20,8 @@ This module is the framework; `CanonicalValuesBodies` proves the per-body obliga
   states, activations) has its own instance; a type that holds no `Result` is trivially canonical
   (`instCanonicalDefault`).
 * `CInv s`: THE STATE INVARIANT. Every place the run state stores a value holds a canonical one:
-  a cell's suspension (a Ready payload, the value environment an expression or a deferred
-  application captured), a completed VALUE outcome, a saved activation's values, and every
+  a cell's suspension (a Ready payload or the value environment captured by an expression),
+  a completed VALUE outcome, a saved activation's values, and every
   property-cache entry. A view projection retains addresses. The cell invariant covers their
   completed outcomes, and the call contract covers fresh demands.
 * `CSound m Q`: from every `CInv` state, every outcome of `m` — success, ordinary failure, the
@@ -369,7 +369,6 @@ instance instCanonicalItem : Canonical CallableCallItem := ⟨fun item => canon 
 /-- A prepared control argument of a collection builtin. -/
 def SuffixC : PreparedSequenceBuiltinSuffixArg → Prop
   | .value r => canon r
-  | .deferred item => canon item
   | _ => True
 instance instCanonicalSuffix : Canonical PreparedSequenceBuiltinSuffixArg := ⟨SuffixC⟩
 
@@ -391,13 +390,12 @@ instance instCanonicalCallShape : Canonical NeedPlan.CallShape := ⟨fun shape =
 
 /-! ## The state invariant -/
 
-/-- What a STORED suspension holds: the value environment an expression or a deferred application
-    captured, a Ready payload. A collector holds cell addresses only. -/
+/-- A stored suspension contains an expression's captured environment, a Ready payload
+    or references to other cells. -/
 def SuspC : NeedSuspension → Prop
   | .expression _ _ values => canon values
   | .collector _ | .viewTarget _ => True
   | .ready value => canon value
-  | .applied _ _ _ values _ => canon values
 instance instCanonicalSuspension : Canonical NeedSuspension := ⟨SuspC⟩
 
 /-- A completed VALUE outcome. -/
@@ -417,7 +415,7 @@ instance instCanonicalActivation : Canonical ParameterActivation := ⟨fun act =
 
 /-- **THE STATE INVARIANT.** Every value the run state stores is canonical. Each clause is
     required by a write point:
-    * `cells` — every push (`allocateNeed`, every Ready site, every deferred application) and
+    * `cells` — every push (`allocateNeed`, every Ready site) and
       `NeedDemand.step`'s `.completed` outcome;
     * `activations` — `recordParameterActivation`;
     * `cache` — property-cache publication (`zeroArgPropertyPublication`).
@@ -769,7 +767,7 @@ def CallPreC : EvalCall → Prop
   | .evalResolvedCallbackCallCounted _ args _ env _ => canon args ∧ canon env
   | .demandSequenceBuiltinCallItemValue item _ => canon item
   | .bindSequenceBuiltinArguments _ _ _ _ => True
-  | .evalReduceCounted collection _ _ _ env => canon collection ∧ canon env
+  | .evalReduceCounted collection _ start _ env => canon collection ∧ canon start ∧ canon env
   | .evalFilterCounted _ items _ _ env => canon items ∧ canon env
   | .evalMapCounted collection _ _ env => canon collection ∧ canon env
   | .applyBuiltinCountedSequence _ _ _ _ env => canon env

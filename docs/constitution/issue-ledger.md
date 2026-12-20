@@ -1,6 +1,8 @@
 # KatLang closed-issue decision ledger
 
-> **Option E, 2026-12-20.** The [owner's decision](decision-lineages.md#complete-ordinary-data--2026-12-20-option-e) replaces #204's selective ordinary data and only #207's selective collected-list result. Q-84 still governs unpacking of the argument view. #203 still governs demand of fold accumulators. The dated entries below preserve their original decisions.
+> **Eager `reduce`, 2026-12-20.** The [follow-up decision](decision-lineages.md#eager-reduce--2026-12-20) supersedes #203. [HO-02](constitution.md#law-ho-02) requires the full input, then `initial`, then each step in order until the first failure. Q-25 still governs the result boundary.
+
+> **Option E, 2026-12-20.** The [owner's decision](decision-lineages.md#complete-ordinary-data--2026-12-20-option-e) replaces #204's selective ordinary data and only #207's selective collected-list result. Q-84 still governs unpacking of the argument view. The dated entries below preserve their original decisions.
 
 > **Incomplete evaluation in Lean — 2026-12-17 (current-rule pointer, the issue classifications below are unchanged):** the two S6d R7 notes of 2026-10-20 below describe the Lean-only incomplete outcome as a constructor of `Error` that needs an owner decision. The owner decided Q-82 on 2026-12-16 with Option B, and the constructor is gone. The current rule is RUN-03 in `constitution.md`, and the lineage is in `decision-lineages.md`.
 

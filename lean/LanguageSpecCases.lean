@@ -18,7 +18,7 @@ Partition (machine-checked by the `specCaseIds.length` guard below):
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
 - Lean-guarded cases: 833
-- standalone probes: 1962, including 1853 Lean guards
+- standalone probes: 1963, including 1854 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
@@ -1915,20 +1915,20 @@ def case_list_equality_compares_complete_values : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [.num 1, (.binary .add (.num 2) (.num 1))]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 3]) }])])
 #guard obs case_list_equality_compares_complete_values == "ok raw=true n=1"
 
--- reduce-accumulators-are-evaluated-on-demand [collection-builtins]: Pick(item, acc) = item \n reduce([1, 2], Pick, 1 / 0)
-def case_reduce_accumulators_are_evaluated_on_demand : Expr :=
+-- reduce-evaluates-initial-before-first-step [errors]: Pick(item, acc) = item \n reduce([1, 2], Pick, 1 / 0)
+def case_reduce_evaluates_initial_before_first_step : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Pick", (.binary .div (.num 1) (.num 0))])])
-#guard obs case_reduce_accumulators_are_evaluated_on_demand == "ok raw=2 n=1"
+#guard obs case_reduce_evaluates_initial_before_first_step == "err div0"
 
--- reduce-demands-only-the-steps-it-needs [collection-builtins]: R(item, acc) = if(item == 1, 1 / 0, item) \n reduce([1, 2], R, 0)
-def case_reduce_demands_only_the_steps_it_needs : Expr :=
+-- reduce-stops-at-first-failing-step [errors]: R(item, acc) = if(item == 1, 1 / 0, item) \n reduce([1, 2], R, 0)
+def case_reduce_stops_at_first_failing_step : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.param "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), .param "item"])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])])
-#guard obs case_reduce_demands_only_the_steps_it_needs == "ok raw=2 n=1"
+#guard obs case_reduce_stops_at_first_failing_step == "err div0"
 
--- reduce-effects-follow-accumulator-demand [collection-builtins]: R(item, acc) = tick() * item + acc \n reduce([1, 2], R, 0)
-def case_reduce_effects_follow_accumulator_demand : Expr :=
+-- reduce-effects-follow-input-order [collection-builtins]: R(item, acc) = tick() * item + acc \n reduce([1, 2], R, 0)
+def case_reduce_effects_follow_input_order : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.param "item")) (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])])
-#guard obs case_reduce_effects_follow_accumulator_demand == "ok raw=4 n=1"
+#guard obs case_reduce_effects_follow_input_order == "ok raw=5 n=1"
 
 -- reduce-empty-collection-demands-initial-once [collection-builtins]: Pick(item, acc) = item \n reduce([], Pick, tick()), tick()
 def case_reduce_empty_collection_demands_initial_once : Expr :=
@@ -4850,9 +4850,9 @@ def specCaseIds : List String := [
   "take-obtains-ordinary-input-before-count",
   "list-completes-before-pattern-inspection",
   "list-equality-compares-complete-values",
-  "reduce-accumulators-are-evaluated-on-demand",
-  "reduce-demands-only-the-steps-it-needs",
-  "reduce-effects-follow-accumulator-demand",
+  "reduce-evaluates-initial-before-first-step",
+  "reduce-stops-at-first-failing-step",
+  "reduce-effects-follow-input-order",
   "reduce-empty-collection-demands-initial-once",
   "map-finishes-input-before-transform",
   "expanded-map-calls-may-skip-indexed-arguments",
@@ -8107,7 +8107,7 @@ def cachePilotCaseIds : List String := [
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), .num 0, (.binary .div (.num 1) (.num 0))])]), privateProp "Outer" (alg ["x"] [] [] [(.index (.listLiteral [.num 1]) [.num 9])])] [(.call (.resolve "map") [(.call (.resolve "map") [(.listLiteral [.num 0, .num 1]), .resolve "Inner"]), .resolve "Outer"])]) : Expr) == "err div0"
 
 -- map-completes-before-first@probe12
-#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Pick", (.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=2 n=1"
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Pick", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
 
 -- filter-completes-before-take@probe0
 #guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "first" none)]) : Expr) == "err div0"
@@ -8301,37 +8301,40 @@ def cachePilotCaseIds : List String := [
 -- list-equality-compares-complete-values@probe4
 #guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [(.binary .add (.num 1) (.num 1)), (.binary .mul (.num 2) (.num 3))])])]) : Expr) == "ok raw=8 n=1"
 
--- reduce-accumulators-are-evaluated-on-demand@probe0
+-- reduce-evaluates-initial-before-first-step@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), .num 42, (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- reduce-evaluates-initial-before-first-step@probe1
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "Pick") [.num 2, (.call (.resolve "Pick") [.num 1, (.binary .div (.num 1) (.num 0))])])]) : Expr) == "ok raw=2 n=1"
 
--- reduce-accumulators-are-evaluated-on-demand@probe1
+-- reduce-evaluates-initial-before-first-step@probe2
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["item", "acc"] [] [] [(.binary .add (.param "item") (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
 
--- reduce-accumulators-are-evaluated-on-demand@probe2
+-- reduce-evaluates-initial-before-first-step@probe3
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Digits" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.param "acc") (.num 10)) (.param "item"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2, .num 3]), .resolve "Digits", .num 0])]) : Expr) == "ok raw=123 n=1"
 
--- reduce-accumulators-are-evaluated-on-demand@probe3
-#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.dotCall (.listLiteral [.num 1, .num 2]) "reduce" (some [.resolve "Pick", (.binary .div (.num 1) (.num 0))]))]) : Expr) == "ok raw=2 n=1"
+-- reduce-evaluates-initial-before-first-step@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.dotCall (.listLiteral [.num 1, .num 2]) "reduce" (some [.resolve "Pick", (.binary .div (.num 1) (.num 0))]))]) : Expr) == "err div0"
 
--- reduce-demands-only-the-steps-it-needs@probe0
+-- reduce-stops-at-first-failing-step@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.param "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), (.binary .add (.param "item") (.param "acc"))])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])]) : Expr) == "err div0"
 
--- reduce-demands-only-the-steps-it-needs@probe1
+-- reduce-stops-at-first-failing-step@probe1
 #guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameterPatterns [.capture { name := "item" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
 
--- reduce-demands-only-the-steps-it-needs@probe2
+-- reduce-stops-at-first-failing-step@probe2
 #guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "item", .litInt 0], (alg [] [] [] [.param "item"])⟩, ⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.binary .add (.param "item") (.param "acc"))])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
 
--- reduce-demands-only-the-steps-it-needs@probe3
-#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "acc"], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [.param "item"])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=2 n=1"
+-- reduce-stops-at-first-failing-step@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "acc"], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [.param "item"])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
 
--- reduce-effects-follow-accumulator-demand@probe0
+-- reduce-effects-follow-input-order@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.param "item")) (.param "acc"))])] [(.call (.resolve "R") [.num 2, (.call (.resolve "R") [.num 1, .num 0])])]) : Expr) == "ok raw=4 n=1"
 
--- reduce-effects-follow-accumulator-demand@probe1
-#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .add (.call (.resolve "tick") []) (.param "acc")) (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.call (.resolve "tick") [])])]) : Expr) == "ok raw=17 n=1"
+-- reduce-effects-follow-input-order@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .add (.call (.resolve "tick") []) (.param "acc")) (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.call (.resolve "tick") [])])]) : Expr) == "ok raw=11 n=1"
 
--- reduce-effects-follow-accumulator-demand@probe2
+-- reduce-effects-follow-input-order@probe2
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Sub" (alg ["x", "acc"] [] [] [(.binary .sub (.param "x") (.param "acc"))])] [(.dotCall (.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]) "reduce" (some [.resolve "Sub", .num 0])), (.call (.resolve "Sub") [(.call (.resolve "tick") []), (.call (.resolve "Sub") [(.call (.resolve "tick") []), .num 0])])]) : Expr) == "ok raw=S[1, -1] n=2"
 
 -- reduce-empty-collection-demands-initial-once@probe0
@@ -11922,17 +11925,18 @@ def specProbeIds : List String := [
   "list-equality-compares-complete-values@probe2",
   "list-equality-compares-complete-values@probe3",
   "list-equality-compares-complete-values@probe4",
-  "reduce-accumulators-are-evaluated-on-demand@probe0",
-  "reduce-accumulators-are-evaluated-on-demand@probe1",
-  "reduce-accumulators-are-evaluated-on-demand@probe2",
-  "reduce-accumulators-are-evaluated-on-demand@probe3",
-  "reduce-demands-only-the-steps-it-needs@probe0",
-  "reduce-demands-only-the-steps-it-needs@probe1",
-  "reduce-demands-only-the-steps-it-needs@probe2",
-  "reduce-demands-only-the-steps-it-needs@probe3",
-  "reduce-effects-follow-accumulator-demand@probe0",
-  "reduce-effects-follow-accumulator-demand@probe1",
-  "reduce-effects-follow-accumulator-demand@probe2",
+  "reduce-evaluates-initial-before-first-step@probe0",
+  "reduce-evaluates-initial-before-first-step@probe1",
+  "reduce-evaluates-initial-before-first-step@probe2",
+  "reduce-evaluates-initial-before-first-step@probe3",
+  "reduce-evaluates-initial-before-first-step@probe4",
+  "reduce-stops-at-first-failing-step@probe0",
+  "reduce-stops-at-first-failing-step@probe1",
+  "reduce-stops-at-first-failing-step@probe2",
+  "reduce-stops-at-first-failing-step@probe3",
+  "reduce-effects-follow-input-order@probe0",
+  "reduce-effects-follow-input-order@probe1",
+  "reduce-effects-follow-input-order@probe2",
   "reduce-empty-collection-demands-initial-once@probe0",
   "reduce-empty-collection-demands-initial-once@probe1",
   "reduce-empty-collection-demands-initial-once@probe2",
@@ -12805,6 +12809,6 @@ def specProbeIds : List String := [
   "capitalized-load-is-an-ordinary-name@probe1",
   "capitalized-load-is-an-ordinary-name@probe2"
 ]
-#guard specProbeIds.length == 1853
+#guard specProbeIds.length == 1854
 
 end LanguageSpecCases

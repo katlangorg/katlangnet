@@ -455,7 +455,7 @@ public class OrdinaryCallBindingAllocationTests
         var resolvedArray = Bytes(() => _ = new Evaluator.ResolvedArgumentAlgorithm[arguments.Length]);
         var builtin = Bytes(() => _ = apply(BuiltinId.range, prepared, ctx, values));
         // A synchronous builtin callback retains one method builder to restore its caller's host context.
-        var machine = StateMachineBytes("EvalNeedCallbackSupplyInContext");
+        var machine = StateMachineBytes("EvalNeedCallbackBody");
         var allocated = Bytes(() => _ = CompleteSynchronously(callback(callee, arguments, ctx, values, "range", false)));
         Assert.Equal(machine + cells + cellArray + resolvedArray + builtin, allocated);
         GcIsolatedAllocation.Complete();

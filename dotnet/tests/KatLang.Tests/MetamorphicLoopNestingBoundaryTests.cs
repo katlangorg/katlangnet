@@ -13,7 +13,7 @@ namespace KatLang.Tests;
 ///
 /// <para><b>Independent expectations.</b> The number of loops each budget-law source keeps running at once is
 /// written here from the program's structure, never read off the counter the dimension measures. A policy that
-/// measured another counter — call depth, the continuations of a fold, the loop rounds — or a runtime that released
+/// measured another counter — call depth, the loop rounds — or a runtime that released
 /// a loop early or late disagrees with it. The table includes a nested overlap (three loops, each started by a round
 /// of the one above it) and a non-overlap control (two sibling loops that run one after the other inside a step, so
 /// the step's own loop and ONE of them run at once, never three).</para>
@@ -28,7 +28,7 @@ public class MetamorphicLoopNestingBoundaryTests
     /// <summary>
     /// Loops each budget-law source keeps running at once. No loop at all; one loop of six rounds; a three-deep
     /// nest; a step whose two loops run in turn beside the step's own loop; a fold of four elements whose every
-    /// step starts a loop that waits for the previous accumulator.
+    /// step completes four nested loops before starting the next step.
     /// </summary>
     private static readonly Dictionary<string, int> ExpectedSimultaneousLoops = new(StringComparer.Ordinal)
     {
@@ -57,16 +57,15 @@ public class MetamorphicLoopNestingBoundaryTests
     /// each run one round, and the inner loop is refused before its step runs.</item>
     /// <item><c>sequential-loops</c>: 2 outer rounds, each running loops of 2 and 3 rounds. One below, the outer loop
     /// runs one round and its first inner loop is refused.</item>
-    /// <item><c>waiting-fold</c>: 4 reducer invocations and 4 rounds. One below, the four reducer steps run (the last
-    /// one first, each demanding the previous accumulator from inside its loop's round) and the loop of the first
-    /// element is refused after three rounds.</item>
+    /// <item>Each of four reducer invocations starts four nested rounds. With a limit of three
+    /// the first step charges its invocation and three rounds before its innermost loop is refused.</item>
     /// </list>
     /// </summary>
     public static TheoryData<string, int, int, long, long> Boundaries() => new()
     {
         { "nested-loops", 3, 12, 21, 2 },
         { "sequential-loops", 2, 15, 12, 1 },
-        { "waiting-fold", 4, 14, 8, 7 },
+        { "waiting-fold", 4, 14, 20, 4 },
     };
 
     private static string Source(string id) => MetamorphicBudgetLawTemplate.Sources.Single(s => s.Id == id).Source;
@@ -375,7 +374,7 @@ public class MetamorphicLoopNestingBoundaryTests
 
     /// <summary>
     /// Post-failure cleanup, read off the refused run's own budget on the generic, planned and asynchronous routes:
-    /// the refusal is the run's retained terminal failure, every admitted loop, depth level and fold continuation was
+    /// the refusal is the run's retained terminal failure, every admitted loop and depth level was
     /// released on the way out, and the peak stopped at the limit. A later run is then an unrelated fresh run, which
     /// the failed-reservation law checks above.
     /// </summary>
@@ -413,7 +412,6 @@ public class MetamorphicLoopNestingBoundaryTests
         Assert.Equal(limit, budget.PeakLoopNesting);
         Assert.True(budget.CurrentLoopNesting == 0, $"{route}: {budget.CurrentLoopNesting} loop(s) still counted");
         Assert.True(budget.CurrentDepth == 0, $"{route}: {budget.CurrentDepth} depth level(s) still open");
-        Assert.Equal(0, budget.ActiveFoldContinuations);
     }
 
     // ── Distinct counters ──────────────────────────────────────────────────────────────────────
@@ -426,21 +424,18 @@ public class MetamorphicLoopNestingBoundaryTests
         "MmRInc(x) = x + 1\nMmRTwice(x) = MmRInc(x).repeat(2)\nMmRF(0) = MmRTwice(0).repeat(2)\nMmRF(n) = MmRF(n - 1) + 1\nMmRF(4)";
 
     /// <summary>
-    /// Loop nesting is its own count: not call depth, not the depth of a fold's continuations, and not the loop
-    /// rounds. Each program below makes the four numbers differ where a conflation would show, with the expected
-    /// values written from the program: a fold whose loops wait for the accumulator (four loops, four continuations,
-    /// one level of call depth); the same fold whose loops finish before the accumulator is demanded (one loop, four
-    /// continuations); the nest (three loops, 21 rounds and no call depth at all, since a loop's round charges a step
-    /// and never depth); a recursion of six calls (no loop); five calls over a nest of two loops.
+    /// Four nested loops in a reducer take four loop slots at one call level. A loop on the
+    /// completed accumulator takes one slot. Also compare pure nesting and ordinary recursion.
     /// </summary>
     [Theory]
-    [InlineData("waiting-fold", 4, 4, 1, 8)]
-    [InlineData("MmRInc(v) = v + 1\nMmRAdd(item, acc) = MmRInc(item).repeat(1) + acc\nrange(1, 4).reduce(MmRAdd, 0)", 1, 4, 1, 8)]
-    [InlineData("nested-loops", 3, 0, 0, 21)]
-    [InlineData("direct-recursion", 0, 0, 6, 6)]
-    [InlineData(CallsThenLoops, 2, 0, 5, 11)]
-    public void LoopNesting_IsNeitherCallDepthNorFoldContinuationDepthNorLoopRounds(
-        string sourceOrId, int loops, int foldContinuations, int callDepth, long rounds)
+    [InlineData("waiting-fold", 4, 1, 20)]
+    [InlineData("MmRInc(v) = v + 1\nMmRAdd(item, acc) = item + MmRInc(acc).repeat(1)\nrange(1, 4).reduce(MmRAdd, 0)", 1, 1, 8)]
+    [InlineData("MmRInc(v) = v + 1\nMmRAdd(item, acc) = MmRInc(item).repeat(1) + acc\nrange(1, 4).reduce(MmRAdd, 0)", 1, 1, 8)]
+    [InlineData("nested-loops", 3, 0, 21)]
+    [InlineData("direct-recursion", 0, 6, 6)]
+    [InlineData(CallsThenLoops, 2, 5, 11)]
+    public void LoopNesting_IsIndependentOfCallDepthAndRoundCount(
+        string sourceOrId, int loops, int callDepth, long rounds)
     {
         var source = sourceOrId.Contains('\n', StringComparison.Ordinal) ? sourceOrId : Source(sourceOrId);
         var (result, budget) = Evaluator.RunCountedObserved(
@@ -449,7 +444,6 @@ public class MetamorphicLoopNestingBoundaryTests
 
         Assert.False(result.IsError);
         Assert.Equal(loops, budget.PeakLoopNesting);
-        Assert.Equal(foldContinuations, budget.PeakFoldContinuations);
         Assert.Equal(callDepth, budget.PeakDepth);
         Assert.Equal(rounds, budget.ConsumedSteps);
 

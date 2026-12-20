@@ -66,9 +66,6 @@ theorem bnd_susp_source {susp : NeedSuspension} {e : Expr} {c : EvalCtx} {v : Va
     (hs : susp = .expression e c v) (h : bnd n susp) : bnd n e := (bnd_susp_expr hs h).1
 theorem bnd_susp_caller {susp : NeedSuspension} {e : Expr} {c : EvalCtx} {v : ValEnv}
     (hs : susp = .expression e c v) (h : bnd n susp) : bnd n c := (bnd_susp_expr hs h).2
-theorem bnd_susp_applied_parts {susp : NeedSuspension} {callee : Algorithm} {cells : List (Nat × Option Expr)}
-    {c : EvalCtx} {v : ValEnv} {name : String} (hs : susp = .applied callee cells c v name) (h : bnd n susp) :
-    bnd n callee ∧ bnd n cells ∧ bnd n c := by subst hs; exact h
 theorem bnd_callable_outcome {st : NeedCallableState} {o : Except Error (Option Algorithm)}
     (hs : st = .projected o) (h : bnd n st) : bnd n o := by subst hs; exact h
 theorem bnd_plan_outcome {st : NeedPlanSupply} {o : Except Error (List (Nat × Option Expr))}
@@ -116,7 +113,7 @@ attribute [bp_lemmas] BCtx.stack BCtx.headScope BCtx.stack_cons BCtx.stack_head 
   KatLang.HeapInsertionProbeSettles.anchorChain_bnd
   bnd_cell_suspension bnd_cell_callable bnd_cell_plan bnd_susp_source bnd_susp_caller bnd_callable_outcome
   bnd_plan_outcome
-attribute [bp_fwd] BCtx.stack_cons BCtx.stack_head BCtx.head bnd_of_some bnd_of_ok bnd_susp_source bnd_susp_caller bnd_susp_applied_parts
+attribute [bp_fwd] BCtx.stack_cons BCtx.stack_head BCtx.head bnd_of_some bnd_of_ok bnd_susp_source bnd_susp_caller
   bnd_callable_outcome bnd_plan_outcome
 
 /-! ## Reading E-5's context and activation predicates -/

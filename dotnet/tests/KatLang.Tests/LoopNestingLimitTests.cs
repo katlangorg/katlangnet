@@ -319,7 +319,6 @@ public class LoopNestingLimitTests
         var budget = outcome.RequiredBudget;
         Assert.True(budget.CurrentLoopNesting == 0, $"{budget.CurrentLoopNesting} loop(s) still counted: {Describe(outcome)}");
         Assert.True(budget.CurrentDepth == 0, $"{budget.CurrentDepth} depth level(s) still open: {Describe(outcome)}");
-        Assert.Equal(0, budget.ActiveFoldContinuations);
         Assert.InRange(budget.PeakLoopNesting, 0, budget.MaxLoopNesting);
         Assert.False(budget.CarriesHostTermination);
         // Balanced, not merely non-positive: one more release is the fail-loud underflow, which mutates
@@ -982,54 +981,31 @@ public class LoopNestingLimitTests
         AssertRefused(above, limit);
     }
 
-    // ── 6. Lazy reduce: a loop waiting for its accumulator is still running ─────────────────────
+    // 6. Each reducer invocation finishes its own loops before the next item.
 
-    private const string OverlappingFold = "Inc(v) = v + 1\nAdd(item, acc) = item + Inc(acc).repeat(1)\nrange(1, 300).reduce(Add, 0)";
-    private const string FinishedBeforeTheAccumulator = "Inc(v) = v + 1\nAdd(item, acc) = Inc(item).repeat(1) + acc\nrange(1, 300).reduce(Add, 0)";
+    private const string LoopOnAccumulator = "Inc(v) = v + 1\nAdd(item, acc) = item + Inc(acc).repeat(1)\nrange(1, 300).reduce(Add, 0)";
+    private const string LoopOnItem = "Inc(v) = v + 1\nAdd(item, acc) = Inc(item).repeat(1) + acc\nrange(1, 300).reduce(Add, 0)";
     private const string CountedByTheAccumulator = "Inc(v) = v + 1\nAdd(item, acc) = Inc(item).repeat(acc)\nrange(1, 300).reduce(Add, 0)";
 
-    [Fact]
-    public void AFoldWhoseEveryStepKeepsALoopWaiting_HoldsOneRunningLoopPerElement()
+    [Theory]
+    [InlineData(LoopOnAccumulator)]
+    [InlineData(LoopOnItem)]
+    public void SequentialReducerLoops_ReuseOneSlot(string source)
     {
-        // Every loop's step needs the previous accumulator while its own loop remains open: 300 loops run
-        // at once. The fold resets the DEPTH its steps run at; it never releases a waiting loop.
-        var atDefault = OnEveryRoute(OverlappingFold);
-        AssertValue(atDefault, "45450", peakLoops: 300);
-        var budget = atDefault.RequiredBudget;
-        // 300 reducer invocations and 300 rounds, at one level of call depth however long the fold.
-        Assert.Equal(600, budget.ConsumedSteps);
-        Assert.Equal(1, budget.PeakDepth);
-        Assert.Equal(300, budget.PeakFoldContinuations);
-
-        // The exact boundary of this program is 300.
-        AssertValue(OnEveryRoute(OverlappingFold, Nesting(300)), "45450", peakLoops: 300);
-        AssertRefused(OnEveryRoute(OverlappingFold, Nesting(299)), limit: 299);
-    }
-
-    [Fact]
-    public void TheSameFold_IsRefusedAt128_WithTheNestingError()
-    {
-        var refused = OnEveryRoute(OverlappingFold, Nesting(128));
-
-        AssertRefused(refused, limit: 128);
-        var budget = refused.RequiredBudget;
-        // 129 reducer invocations and the rounds of the 128 admitted loops: the 129th loop charged no round.
-        Assert.Equal(257, budget.ConsumedSteps);
-        Assert.Equal(1, budget.PeakDepth);
-        Assert.Equal(0, budget.ActiveFoldContinuations);
-    }
-
-    [Fact]
-    public void AFoldWhoseLoopFinishesBeforeTheAccumulatorIsDemanded_NeedsOneSlot()
-    {
-        var atDefault = OnEveryRoute(FinishedBeforeTheAccumulator);
+        var atDefault = OnEveryRoute(source);
         AssertValue(atDefault, "45450", peakLoops: 1);
         Assert.Equal(600, atDefault.RequiredBudget.ConsumedSteps);
-        Assert.Equal(300, atDefault.RequiredBudget.PeakFoldContinuations);
+        Assert.Equal(1, atDefault.RequiredBudget.PeakDepth);
+        Assert.Equal(Describe(atDefault), Describe(OnEveryRoute(source, Nesting(128))));
+        Assert.Equal(Describe(atDefault), Describe(OnEveryRoute(source, Nesting(1))));
+    }
 
-        // The same run at 128 and at the tightest limit: the limit observes it and changes nothing.
-        Assert.Equal(Describe(atDefault), Describe(OnEveryRoute(FinishedBeforeTheAccumulator, Nesting(128))));
-        Assert.Equal(Describe(atDefault), Describe(OnEveryRoute(FinishedBeforeTheAccumulator, Nesting(1))));
+    [Fact]
+    public void NestedLoopsInAReducer_StillOverlap()
+    {
+        const string source = "Inc(v) = v + 1\nStep(v) = Inc(v).repeat(1)\nAdd(item, acc) = item + Step(acc).repeat(1)\nrange(1, 300).reduce(Add, 0)";
+        AssertValue(OnEveryRoute(source, Nesting(2)), "45450", peakLoops: 2);
+        AssertRefused(OnEveryRoute(source, Nesting(1)), limit: 1);
     }
 
     private static string CountedByTheAccumulatorOver(int elements)
@@ -1044,7 +1020,6 @@ public class LoopNestingLimitTests
         var atOne = OnEveryRoute(CountedByTheAccumulatorOver(60), Nesting(1));
         AssertValue(atOne, "1830", peakLoops: 1);
         Assert.Equal(1, atOne.RequiredBudget.PeakDepth);
-        Assert.Equal(60, atOne.RequiredBudget.PeakFoldContinuations);
         Assert.Equal(60 + 35_990 + BulkSteps(atOne.RequiredBudget), atOne.RequiredBudget.ConsumedSteps);
         Assert.Equal(Describe(atOne), Describe(OnEveryRoute(CountedByTheAccumulatorOver(60))));
     }
@@ -1062,18 +1037,16 @@ public class LoopNestingLimitTests
 
         AssertValue(at128, "45150", peakLoops: 1);
         Assert.Equal(1, at128.RequiredBudget.PeakDepth);
-        Assert.Equal(300, at128.RequiredBudget.PeakFoldContinuations);
         Assert.Equal(300 + 4_499_950 + BulkSteps(at128.RequiredBudget), at128.RequiredBudget.ConsumedSteps);
     }
 
     [Fact]
     public void MaxDepthAndMaxLoopNesting_VaryIndependently()
     {
-        // One step of the fold needs one level of call depth; a depth limit of one leaves the loop
-        // allowance at its default, and the loop limit leaves the depth allowance alone.
-        var shallowCalls = OnEveryRoute(OverlappingFold, new EvaluationLimits { MaxDepth = 1 });
-        AssertValue(shallowCalls, "45450", peakLoops: 300);
-        AssertRefused(OnEveryRoute(OverlappingFold, new EvaluationLimits { MaxDepth = 1, MaxLoopNesting = 128 }), limit: 128);
+        var shallowCalls = OnEveryRoute(LoopOnAccumulator, new EvaluationLimits { MaxDepth = 1 });
+        AssertValue(shallowCalls, "45450", peakLoops: 1);
+        AssertValue(OnEveryRoute(LoopOnAccumulator, new EvaluationLimits { MaxDepth = 1, MaxLoopNesting = 1 }),
+            "45450", peakLoops: 1);
 
         // A call recursion with no loop: a loop limit of one neither admits nor refuses anything.
         const string recursion = "F(n) = if(n == 0, 0, F(n - 1) + 1)\nF(40)";

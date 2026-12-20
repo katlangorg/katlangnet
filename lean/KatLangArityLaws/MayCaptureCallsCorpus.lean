@@ -377,9 +377,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_take_obtains_ordinary_input_before_count == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_list_completes_before_pattern_inspection == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_list_equality_compares_complete_values == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_accumulators_are_evaluated_on_demand == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_demands_only_the_steps_it_needs == false
-#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_effects_follow_accumulator_demand == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_evaluates_initial_before_first_step == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_stops_at_first_failing_step == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_effects_follow_input_order == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_empty_collection_demands_initial_once == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_map_finishes_input_before_transform == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_expanded_map_calls_may_skip_indexed_arguments == false
@@ -1214,9 +1214,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_take_obtains_ordinary_input_before_count,
   LanguageSpecCases.case_list_completes_before_pattern_inspection,
   LanguageSpecCases.case_list_equality_compares_complete_values,
-  LanguageSpecCases.case_reduce_accumulators_are_evaluated_on_demand,
-  LanguageSpecCases.case_reduce_demands_only_the_steps_it_needs,
-  LanguageSpecCases.case_reduce_effects_follow_accumulator_demand,
+  LanguageSpecCases.case_reduce_evaluates_initial_before_first_step,
+  LanguageSpecCases.case_reduce_stops_at_first_failing_step,
+  LanguageSpecCases.case_reduce_effects_follow_input_order,
   LanguageSpecCases.case_reduce_empty_collection_demands_initial_once,
   LanguageSpecCases.case_map_finishes_input_before_transform,
   LanguageSpecCases.case_expanded_map_calls_may_skip_indexed_arguments,

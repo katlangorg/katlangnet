@@ -4,9 +4,8 @@ using System.Runtime.CompilerServices;
 namespace KatLang.Evaluation;
 
 /// <summary>
-/// A VALUE computation with synchronous and asynchronous entries, such as a deferred
-/// fold accumulator or a fixed argument-view projection. The cell releases this object
-/// after publishing its outcome.
+/// A VALUE computation with synchronous and asynchronous entries, such as a fixed
+/// argument-view projection. The cell releases this object after publishing its outcome.
 /// </summary>
 internal abstract class NeedComputation
 {
@@ -88,8 +87,7 @@ internal abstract class NeedNode
     internal static bool HasCurrentNode => Current.Value is not null;
 
     // The flow's current node, for the hand-over to a continuation that starts in an empty context
-    // because the host has suppressed flow (EvaluationFlow.Handover: a stack hop's queued work, a
-    // fold trampoline's item queued without a context). Read where the flow suspends, written where it continues.
+    // because the host has suppressed flow (EvaluationFlow.Handover).
     internal static NeedNode? FlowNode
     {
         get => Current.Value;
@@ -253,8 +251,7 @@ internal abstract class NeedNode
 ///   inherits it and an unrelated flow does not. An asynchronous computation therefore installs its
 ///   node only where the context flows: when the host has suppressed
 ///   <see cref="ExecutionContext"/> flow it first continues on the thread pool, and a stack hop hands the
-///   node over itself (<see cref="EvaluationFlow"/>); a fold's heap segments carry it in the execution
-///   context their trampoline captured (<see cref="FoldTrampoline"/>). A demand
+///   node over itself (<see cref="EvaluationFlow"/>). A demand
 ///   after a genuine suspension then still finds its own computation active, so a cycle is
 ///   <see cref="EvalError.DemandCycle"/> and never a join of the demander's own flight.</item>
 ///   <item><b>Host termination carried by value.</b> Inside an asynchronous twin run's
@@ -948,12 +945,10 @@ internal sealed class NeedCell : NeedNode
             }
             if (task is null)
             {
-                await ProjectRuntimeComputationAsync(node).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                await ProjectRuntimeComputationAsync(node).ConfigureAwait(false);
                 return ProjectionStarterOutcome(node);
             }
-            // A joined flight suspends this flow: its frames post their resumptions in an inline pump.
-            if (!task.IsCompleted) FoldTrampoline.BeginPostingUnwinding();
-            try { return await task.ConfigureAwait(FoldTrampoline.CaptureFoldContext); }
+            try { return await task.ConfigureAwait(false); }
             catch
             {
                 if (JoinedProjectionFault(node) is { } carried) return carried;
@@ -975,7 +970,7 @@ internal sealed class NeedCell : NeedNode
             CompleteProjection(node, RuntimeHelpers.TryEnsureSufficientExecutionStack()
                 ? await (_suspension is not null
                     ? Evaluator.ProjectSuspendedCallableAsync(this, Source!, _suspension)
-                    : node.ProjectAsync!()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : node.ProjectAsync!()).ConfigureAwait(false)
                 : new EvalError.EvaluationStackExhausted { Span = Span });
         }
         catch (Exception error) { CompleteProjectionException(node, error); }
@@ -1126,8 +1121,7 @@ internal sealed class NeedCell : NeedNode
     /// The asynchronous VALUE demand: <see cref="Demand"/>'s protocol, with the computation awaited and a
     /// joined flight's completion awaited instead of blocked on. The demand that starts the flight runs the
     /// computation in THIS frame (C# implementation only, November 2026), so a computation that suspends keeps
-    /// one suspended frame of its demand on the heap, not a second one below it; a <c>reduce</c> step waiting
-    /// for its accumulator holds two such demands.
+    /// one suspended frame of its demand on the heap.
     /// </summary>
     internal async ValueTask<EvalResult<Evaluator.CountedResult>> DemandAsync()
     {
@@ -1169,16 +1163,14 @@ internal sealed class NeedCell : NeedNode
                     Complete(RuntimeHelpers.TryEnsureSufficientExecutionStack()
                         ? await (_suspension is not null
                             ? Evaluator.EvalSuspendedValueAsync(this, _suspension)
-                            : ComputeAsync()).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                            : ComputeAsync()).ConfigureAwait(false)
                         : new EvalError.EvaluationStackExhausted { Span = Span });
                 }
                 catch (Exception error) { CompleteException(error); }
                 finally { LeaveComputation(previous, outer, inner); }
                 return StarterOutcome();
             }
-            // A joined flight suspends this flow: its frames post their resumptions in an inline pump.
-            if (!task.IsCompleted) FoldTrampoline.BeginPostingUnwinding();
-            try { return await task.ConfigureAwait(FoldTrampoline.CaptureFoldContext); }
+            try { return await task.ConfigureAwait(false); }
             catch
             {
                 if (JoinedValueFault() is { } carried) return carried;

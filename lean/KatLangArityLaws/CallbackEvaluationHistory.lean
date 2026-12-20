@@ -4,8 +4,7 @@ import KatLangArityLaws.PlanActiveCells
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorInstallation
 open KatLang.RepeatedSpread (settled settled_run production_is_settled)
 
-/-! State transitions, re-entry and first-completion provenance for genuine
-suspended calls, including the accumulator in a fold. -/
+/-! State transitions, re-entry and first-completion provenance for supplied cells. -/
 
 namespace KatLang.CallbackEvaluation.History
 
@@ -42,13 +41,11 @@ theorem demand_by_state {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.need
   | evaluating => exact demand_evaluating hc hs
   | completed o => exact WhileRoundProduction.completed_cell_reused a s cell o hc hs
 
-/-- **THE DEMAND OF A DEFERRED APPLICATION, IN EVERY STATE** (`demand_applied` is the suspended case). -/
-theorem demand_applied_cases {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv} {name : String}
-    (happ : cell.suspension = .applied callee cells ctx env name) :
+/-- The demand law for any suspension, in every state. -/
+theorem demand_cases {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell) :
     (demandNeedRecursive a).runState s =
-      byState a (evalSuppliedCallCounted .none callee cells ctx env name) s cell.state :=
-  demand_by_state hc fun hs => demand_applied hc hs happ
+      byState a (computation a cell.suspension) s cell.state :=
+  demand_by_state hc fun hs => demand_suspended hc hs
 
 /-! ## 2. What survives between two states -/
 
@@ -60,16 +57,14 @@ theorem kept_cell {h h' : Array NeedCell} (hk : HeapKept h h') {a : Nat} {cell :
   obtain ⟨cell', hc', k⟩ := hk a cell hc
   exact ⟨cell', hc', k.suspension, k.completed⟩
 
-/-- **A LATER DEMAND.** A cell holding an application at `s₀` holds the same application in every state `t` whose
-    heap keeps `s₀`'s, and a demand from `t` is the three-state demand of that application. -/
+/-- A kept cell retains the same computation and follows the three-state demand law. -/
 theorem later_demand {s₀ t : EvalState} (hk : HeapKept s₀.needs t.needs) {a : Nat} {cell₀ : NeedCell}
-    (h₀ : s₀.needs[a]? = some cell₀) {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx}
-    {env : ValEnv} {name : String} (happ : cell₀.suspension = .applied callee cells ctx env name) :
-    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = .applied callee cells ctx env name ∧
+    (h₀ : s₀.needs[a]? = some cell₀) :
+    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = cell₀.suspension ∧
       (demandNeedRecursive a).runState t =
-        byState a (evalSuppliedCallCounted .none callee cells ctx env name) t cell.state := by
+        byState a (computation a cell₀.suspension) t cell.state := by
   obtain ⟨cell, hc, hsusp, _⟩ := kept_cell hk h₀
-  exact ⟨cell, hc, hsusp.trans happ, demand_applied_cases hc (hsusp.trans happ)⟩
+  exact ⟨cell, hc, hsusp, by rw [← hsusp]; exact demand_cases hc⟩
 
 /-! ## 3. A demand in flight -/
 
@@ -84,7 +79,7 @@ theorem publish_other {a b : Nat} (hab : a ≠ b) (o : Except Error CountedResul
     (publish a o s).needs[b]? = s.needs[b]? := by
   simp [publish, Array.getElem?_modify, hab]
 
-/-- **THE OBSTRUCTION.** The first demand's computation runs from `marked a s` (`demand_applied`), where the cell is
+/-- **THE OBSTRUCTION.** The first demand's computation runs from `marked a s` (`demand_suspended`), where the cell is
     neither suspended nor completed: no two-state law holds there. -/
 theorem in_flight {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell) :
     ∃ cell', (marked a s).needs[a]? = some cell' ∧ cell'.state = .evaluating ∧
@@ -127,21 +122,19 @@ theorem demand_keeps (a : Nat) (s : EvalState) :
 /-- **A COMPLETED FIRST DEMAND PUBLISHES WHAT IT RETURNS.** The state it returns holds its outcome, a value or an
     error, in the cell, with the cell's suspension. -/
 theorem first_demand_publishes {a : Nat} {s t : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    (hs : cell.state = .suspended) {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx}
-    {env : ValEnv} {name : String} (happ : cell.suspension = .applied callee cells ctx env name)
+    (hs : cell.state = .suspended)
     {outcome : Except Error CountedResult} (hrun : (demandNeedRecursive a).runState s = (.ofExcept outcome, t)) :
     ∃ cell', t.needs[a]? = some cell' ∧ cell'.state = .completed outcome ∧ cell'.suspension = cell.suspension := by
   have hk : HeapKept s.needs t.needs := by
     have h := demand_keeps a s
     rw [hrun] at h
     exact h
-  have hp := published hc _
-    (EvaluatorDiscipline.evalUnbounded_disciplined (.evalSuppliedCallCounted .none callee cells ctx env name))
+  have hp := published hc _ (computation_disciplined a cell.suspension)
   have hfinal : ∃ cell', t.needs[a]? = some cell' ∧ cell'.state = .completed outcome := by
-    rw [demand_applied hc hs happ, demanded] at hrun
-    change ∀ o, ∃ cell', (publish a o ((evalSuppliedCallCounted .none callee cells ctx env name).runState
+    rw [demand_suspended hc hs, demanded] at hrun
+    change ∀ o, ∃ cell', (publish a o ((computation a cell.suspension).runState
       (marked a s)).2).needs[a]? = some cell' ∧ cell'.state = .completed o at hp
-    rcases hr : (evalSuppliedCallCounted .none callee cells ctx env name).runState (marked a s) with
+    rcases hr : (computation a cell.suspension).runState (marked a s) with
       ⟨e | r | _, u⟩ <;> rw [hr] at hrun hp <;> cases outcome <;> cases hrun
     · exact hp _
     · exact hp _
@@ -154,11 +147,10 @@ theorem first_demand_publishes {a : Nat} {s t : EvalState} {cell : NeedCell} (hc
 /-- **AN INCOMPLETE DEMAND RETURNS ITS ENTRY STATE**, where the cell is as the demand found it: suspended, so the
     next demand is again a first demand. -/
 theorem incomplete_entry {a : Nat} {s t : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    (hs : cell.state = .suspended) {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx}
-    {env : ValEnv} {name : String} (happ : cell.suspension = .applied callee cells ctx env name)
+    (hs : cell.state = .suspended)
     (hrun : (demandNeedRecursive a).runState s = (.incomplete, t)) : t = s := by
-  rw [demand_applied hc hs happ, demanded] at hrun
-  rcases hr : (evalSuppliedCallCounted .none callee cells ctx env name).runState (marked a s) with
+  rw [demand_suspended hc hs, demanded] at hrun
+  rcases hr : (computation a cell.suspension).runState (marked a s) with
     ⟨e | r | _, u⟩ <;> rw [hr] at hrun <;> cases hrun
   rfl
 
@@ -166,13 +158,12 @@ theorem incomplete_entry {a : Nat} {s t : EvalState} {cell : NeedCell} (hc : s.n
     returned has the cell completed with that outcome and the same suspension, and a demand there returns the
     outcome and changes nothing. A failure is read the same way at every later demand. -/
 theorem stored_outcome {a : Nat} {s t : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    (hs : cell.state = .suspended) {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx}
-    {env : ValEnv} {name : String} (happ : cell.suspension = .applied callee cells ctx env name)
+    (hs : cell.state = .suspended)
     {outcome : Except Error CountedResult} (hrun : (demandNeedRecursive a).runState s = (.ofExcept outcome, t))
     {u : EvalState} (hk : HeapKept t.needs u.needs) :
     (∃ cell', u.needs[a]? = some cell' ∧ cell'.state = .completed outcome ∧ cell'.suspension = cell.suspension) ∧
       (demandNeedRecursive a).runState u = (.ofExcept outcome, u) := by
-  obtain ⟨c1, hc1, hst1, hsusp1⟩ := first_demand_publishes hc hs happ hrun
+  obtain ⟨c1, hc1, hst1, hsusp1⟩ := first_demand_publishes hc hs hrun
   obtain ⟨c2, hc2, hsusp2, hcomp2⟩ := kept_cell hk hc1
   exact ⟨⟨c2, hc2, hcomp2 _ hst1, hsusp2.trans hsusp1⟩,
     WhileRoundProduction.completed_cell_reused a u c2 outcome hc2 (hcomp2 _ hst1)⟩
@@ -217,20 +208,18 @@ theorem idle_of_history {h : Array NeedCell} {t : EvalState} {a : Nat} {entry : 
   obtain ⟨cell, hc, happ, hd⟩ := history
   exact ⟨cell, hc, happ, idle_cases hc (hm.idle he hi hc) (fun hs => hd.trans (byState_suspended a m t hs))⟩
 
-/-- An idle application, including a newly allocated position or verdict, after any completed production call.
+/-- An idle supplied cell after any completed production call.
     E-2 supplies the history and E-42 excludes a new mark. Nothing is assumed about the exit cell. -/
-theorem idle_applied_after_production {s : EvalState} {a : Nat} {entry : NeedCell}
+theorem idle_after_production {s : EvalState} {a : Nat} {entry : NeedCell}
     (he : s.needs[a]? = some entry) (hi : entry.state ≠ .evaluating)
-    {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv} {name : String}
-    (happ : entry.suspension = .applied callee cells ctx env name)
     (c : EvalCall) (hc : ProductionCompletes (evalUnbounded c) s) :
     let t := ((evalUnbounded c).runState s).2
-    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = .applied callee cells ctx env name ∧
+    ∃ cell, t.needs[a]? = some cell ∧ cell.suspension = entry.suspension ∧
       ((cell.state = .suspended ∧ (demandNeedRecursive a).runState t =
-        demanded a (evalSuppliedCallCounted .none callee cells ctx env name) t) ∨
+        demanded a (computation a entry.suspension) t) ∨
         ∃ o, cell.state = .completed o ∧ (demandNeedRecursive a).runState t = (.ofExcept o, t)) :=
   idle_of_history he hi (ActiveCells.production_noNewMarks c s hc)
-    (later_demand (EvaluatorDiscipline.evalUnbounded_disciplined c s) he happ)
+    (later_demand (EvaluatorDiscipline.evalUnbounded_disciplined c s) he)
 
 /-- **Negative control.** The nested demand completes with a cycle error. Its entry is `marked a s`.
     Comparing its exit to the caller's *unmarked* state `s` would give a false conclusion even with E-2. -/

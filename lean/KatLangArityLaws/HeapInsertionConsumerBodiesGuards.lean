@@ -21,8 +21,8 @@ full `embed` state equation by kernel reduction.
   appended (demand_again_*). A collector demands its elements. The stage guards check order and the full shifted outcome.
 * THE STEP CALLBACK. The suffix accessor reads the callback's cell through its CALLABLE projection
   (`callback_outcome`, `callback_state`).
-* `reduce` over two items appends `2 + 2 * 2` cells on both sides: the empty start, the start application and, per
-  item, its Ready element and step application (`reduce_*`; `HeapInsertionConsumerBodies.reduce_appends`).
+* `reduce` over two items carries the shifted initial view into a nested result containing both items.
+  The oracle leaves the heap unchanged (`reduce_outcome`, `reduce_state`, `sim_evalReduceCounted`).
 * THE `.Algorithm` ROUTE AT THE PLAN CELL (`AlgorithmExecution`). Production supplies the plan's callee link and its
   receiver cell. The plan side reads the link `embed` recorded and supplies only the receiver. Both report the same
   refusal, but the final states are not related: the plan side has 4 cells and `embed` of production's has 5
@@ -53,6 +53,8 @@ def orcWith (algRoute : Bool) : EvalRec := fun c =>
       | _ => pure none : EvalM (Option Algorithm))
   | .evalSuppliedCallCounted _ _ cells _ _ _ =>
       (pure (.listValue (cells.map fun c => .callRef c.1), 1) : EvalM CountedResult)
+  | .evalResolvedCallbackCallCounted _ args _ _ _ =>
+      (pure (.listValue (args.map Prod.fst), 1) : EvalM CountedResult)
   | _ => EvalM.error .badArity
 
 def orc : EvalRec := orcWith false
@@ -153,7 +155,7 @@ theorem filter_outcomes :
 def callbackCall (address : Nat) : EvalCall :=
   .expectPreparedSequenceBuiltinAlgorithmSuffixArg .reduceBuiltin
     ((sequenceBuiltinMetadata? .reduceBuiltin).getD {}).suffixArgs
-    [.needAlgorithm address, .deferred { need := 1, value? := some (.atom 0) }] 0
+    [.needAlgorithm address, .value (.atom 0)] 0
 def callbackProd (address : Nat) : EvalOutcome Algorithm × EvalState :=
   (evalStep orc (callbackCall address)).runState sCol
 def callbackPlan (address : Nat) : EvalOutcome Algorithm × EvalState :=
@@ -164,16 +166,17 @@ theorem callback_state : (callbackProd 2).2 = sCol ∧ (callbackPlan 2).2 = embe
 
 /-! ## `reduce` -/
 
-def reduceCall : EvalCall := .evalReduceCounted [(.atom 1, 1), (.callRef 1, 1)] alg (2, none) EvalCtx.empty []
+def reduceCall : EvalCall := .evalReduceCounted [(.atom 1, 1), (.callRef 1, 1)] alg (.argView 2) EvalCtx.empty []
 
 def reduceProd : EvalOutcome CountedResult × EvalState := (evalStep orc reduceCall).runState sCol
 def reducePlan : EvalOutcome CountedResult × EvalState :=
   (evalStep orc (shiftCall ι.site reduceCall)).runState (embed ι sCol)
 
-theorem reduce_outcome : reduceProd.1 = .ok (.atom 1, 1) ∧ reducePlan.1 = .ok (.atom 1, 1) := ⟨rfl, rfl⟩
-theorem reduce_state : reducePlan.2 = embed ι reduceProd.2 := by rfl
-theorem reduce_appends : reduceProd.2.needs.size = 4 + (2 + 2 * 2) ∧ reducePlan.2.needs.size = 5 + (2 + 2 * 2) :=
+theorem reduce_outcome :
+    reduceProd.1 = .ok (.listValue [.callRef 1, .listValue [.atom 1, .argView 2]], 1) ∧
+    reducePlan.1 = .ok (shiftCounted ι.site (.listValue [.callRef 1, .listValue [.atom 1, .argView 2]], 1)) :=
   ⟨rfl, rfl⟩
+theorem reduce_state : reduceProd.2 = sCol ∧ reducePlan.2 = embed ι reduceProd.2 := ⟨rfl, rfl⟩
 
 /-! ## The `.Algorithm` route at the plan cell -/
 
@@ -208,8 +211,8 @@ theorem algorithm_unrelated : algPlan.2 ≠ embed ιAlg algProd.2 := fun h => by
 /-- info: 'KatLang.HeapInsertionConsumerBodies.consumer_after_bodies_framed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerBodies.consumer_after_bodies_framed
 
-/-- info: 'KatLang.HeapInsertionConsumerBodies.reduce_appends' depends on axioms: [propext, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerBodies.reduce_appends
+/-- info: 'KatLang.HeapInsertionConsumerBodies.sim_evalReduceCounted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerBodies.sim_evalReduceCounted
 
 /-- info: 'KatLang.HeapInsertionConsumerBodiesGuards.demand_state' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerBodiesGuards.demand_state

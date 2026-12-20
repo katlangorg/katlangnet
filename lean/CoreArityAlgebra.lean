@@ -102,8 +102,8 @@ bindCallback                    evalUserCallbackCallCounted: the ordinary binder
                                 ordinary invocation for nonempty counted
                                 arguments in KatLangArityLaws/
                                 CallbackEvaluation.lean. A production reduce
-                                step supplies its accumulator as a deferred
-                                cell, which no value here models
+                                step supplies the item and accumulator as
+                                two ready values (E-42).
 
 This file is not a full semantics of KatLang. It isolates only the arity
 machinery used by the paper.

@@ -57,7 +57,6 @@ def shiftItem (σ : Site) (item : CallableCallItem) : CallableCallItem :=
 def shiftSuffix (σ : Site) : PreparedSequenceBuiltinSuffixArg → PreparedSequenceBuiltinSuffixArg
   | .needAlgorithm address => .needAlgorithm (σ.addr address)
   | .value value => .value (shiftResult σ value)
-  | .deferred item => .deferred (shiftItem σ item)
   | arg => arg
 
 /-- Shift all item, plan, retained-slice and control addresses. -/
@@ -134,7 +133,7 @@ def shiftCall (σ : Site) : EvalCall → EvalCall
   | .evalResolvedCallbackCallCounted callee args ctx env calleeName => .evalResolvedCallbackCallCounted callee (args.map (shiftCounted σ)) (shiftCtx σ ctx) (shiftValEnv σ env) calleeName
   | .demandSequenceBuiltinCallItemValue item ctx => .demandSequenceBuiltinCallItemValue (shiftItem σ item) (shiftCtx σ ctx)
   | .bindSequenceBuiltinArguments b metadata args ctx => .bindSequenceBuiltinArguments b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx)
-  | .evalReduceCounted collection stepAlg start ctx env => .evalReduceCounted (collection.map (shiftCounted σ)) stepAlg (σ.addr start.1, start.2) (shiftCtx σ ctx) (shiftValEnv σ env)
+  | .evalReduceCounted collection stepAlg start ctx env => .evalReduceCounted (collection.map (shiftCounted σ)) stepAlg (shiftResult σ start) (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalFilterCounted start items predicateAlg ctx env => .evalFilterCounted start (items.map (shiftCounted σ)) predicateAlg (shiftCtx σ ctx) (shiftValEnv σ env)
   | .evalMapCounted collection transformAlg ctx env => .evalMapCounted (collection.map (shiftCounted σ)) transformAlg (shiftCtx σ ctx) (shiftValEnv σ env)
   | .applyBuiltinCountedSequence b metadata args ctx env => .applyBuiltinCountedSequence b metadata (args.map (shiftArgument σ)) (shiftCtx σ ctx) (shiftValEnv σ env)

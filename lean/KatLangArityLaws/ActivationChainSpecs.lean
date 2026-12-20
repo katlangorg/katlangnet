@@ -109,7 +109,6 @@ theorem ofSuspension_full {susp : NeedSuspension} {shape : NeedPlan.CallShape}
   | expression source caller values => exact callShape_minted h hs.1 hs.2
   | collector | viewTarget => cases h
   | ready => cases h
-  | applied => cases h
 
 /-- The shape a route invokes. -/
 theorem effective_full {shape : NeedPlan.CallShape} (hs : minted w shape) (r : PlanRoute) :
@@ -345,26 +344,6 @@ attribute [mint_lemmas] minted_output minted_opens minted_props minted_parent fl
   prepareLexicalDotCallArgs_minted peelSequenceSpreadLayers_minted selectDotEdge_minted terminal_alg_minted
   terminal_ownerOr_minted terminal_bindingOr_minted
 
-/-- The cells of a `reduce` fold's steps (`EvalBody.evalReduceCounted.chain`): each step appends one Ready
-    element cell and one deferred application of the minted reducer under the minted caller. -/
-theorem reduceChain_ms {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv} :
-    ∀ (items : List CountedResult) (acc : Nat) {w : MintWorld}, minted w stepAlg → minted w ctx →
-      MSound w (EvalBody.evalReduceCounted.chain stepAlg ctx env acc items) (fun v r => minted v r)
-  | [], acc, w, _, _ => by
-    unfold EvalBody.evalReduceCounted.chain
-    exact MSound.pure _ trivial
-  | item :: rest, acc, w, hs, hc => by
-    unfold EvalBody.evalReduceCounted.chain
-    refine MSound.bind (allocateAs_msound .supplied (w := w) (susp := .ready (countedSequenceCallbackItem item)) trivial)
-      (fun v e hle he => ?_)
-    subst he
-    refine MSound.bind (allocateAs_msound .supplied (w := w) ⟨hs, ?_, hc⟩) (fun u st hle' hu => ?_)
-    · intro x hx
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-      rcases hx with rfl | rfl <;> exact ⟨trivial, fun _ h => nomatch h⟩
-    subst hu
-    exact reduceChain_ms rest st hs hc
-
 /-- The shape of a stored invocation in a heap of minted cells. -/
 theorem shapeAt_minted {w : MintWorld} {s : EvalState} (h : CellsMinted w s) (a : Nat) :
     minted w (NeedPlan.shapeAt? s.needs a) := by
@@ -455,7 +434,7 @@ theorem minted_getD {w : MintWorld} {α : Type} [Minted α] {o : Option α} {d :
 
 attribute [mint_lemmas] collectSequenceCallableCallItems_minted minted_getD
 
-attribute [ms_spec] reduceChain_ms minLoop_ms maxLoop_ms collectSingleAtomicNumbers_ms
+attribute [ms_spec] minLoop_ms maxLoop_ms collectSingleAtomicNumbers_ms
 
 /-! ## Static lookups and navigation -/
 
@@ -612,6 +591,18 @@ theorem rowSlotsCollect_dm (rowCtx : EvalCtx) (env : ValEnv) :
     dm_open; dm_tac
 
 set_option maxHeartbeats 4000000 in
+/-- **REDUCE.** Each step uses the minted reducer in a minted context. -/
+theorem reduceLoop_dm (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    ∀ (items : List CountedResult) (acc : Result) {w : MintWorld} {s : EvalState},
+      MAlg w stepAlg → minted w ctx → MInv w s →
+      DialogueMinted (fun u x => minted u x) w
+        ((Proofs.KatLang.EvalBody.evalReduceCounted.reduceLoop stepAlg ctx env acc items) s).1
+  | [], acc, w, s, _, _, hs => by dm_open; dm_tac
+  | item :: rest, acc, w, s, ha, hc, hs => by
+    have ih := @reduceLoop_dm stepAlg ctx env rest
+    dm_open; dm_tac
+
+set_option maxHeartbeats 4000000 in
 /-- **FILTER.** The loop of `evalFilterCounted` with a minted predicate in a minted context. -/
 theorem filterLoop_dm (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     ∀ (items : List CountedResult) (index : Nat) {w : MintWorld} {s : EvalState},
@@ -759,7 +750,7 @@ theorem selectViewWith_dm {α : Type} [Minted α] (demand : EvalRec → α → E
   dm_open; dm_tac
 
 attribute [dm_spec] formLeftToRight_dm whileDiscover_dm outputRowsCollect_dm rowSlotsCollect_dm
- filterLoop_dm mapLoop_dm expectPrepared_dm prepareControls_dm repeatLoop_dm
+ reduceLoop_dm filterLoop_dm mapLoop_dm expectPrepared_dm prepareControls_dm repeatLoop_dm
  mapMLoop_dm foldlM_dm forM_dm retainedCellSlice_dm selectViewWith_dm
 
 end KatLang.ActivationChainWalk

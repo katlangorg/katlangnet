@@ -158,8 +158,8 @@ def allocationEvent (suspension : NeedSuspension) (address : Nat) : NeedEvent :=
   | .collector slice => .collector address slice
   | .ready _ => .ready address
   | .expression _ _ _ => .expression address
-  -- Applications and view projections are computations allocated outside the binder.
-  | .applied .. | .viewTarget _ => .expression address
+  -- A view projection is allocated outside the binder.
+  | .viewTarget _ => .expression address
 
 /-- THE PROTECTED TRACING of production capabilities: each VALUE / CALLABLE invocation records
     its event and then runs the production operation; each allocation runs the production

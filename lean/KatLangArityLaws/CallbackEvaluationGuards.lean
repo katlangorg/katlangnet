@@ -76,7 +76,6 @@ def cellTrace (cell : NeedCell) : String :=
     | .viewTarget _ => "view target"
     | .expression .. => "written"
     | .collector _ => "collector"
-    | .applied _ _ _ _ name => name
   match cell.state with
   | .suspended => kind
   | .evaluating => kind ++ ": evaluating"
@@ -227,8 +226,8 @@ def at1 (e : Expr) : Expr := .index e [.num 1]
 #guard valueIs ((evalRows [lst [callF "first" [filter (nums [7, 8]) "Seen"], tick]]).map Prod.fst)
   (list [.atom 7, .atom 3])
 
--- `reduce`: the reducer's ordinary call on the element and the DEFERRED accumulator.
-#guard gives (reduce (nums [1, 2]) "Pick" boom) (.atom 2)
+-- The start is complete even if the accumulator is ignored.
+#guard isDivByZero (run (reduce (nums [1, 2]) "Pick" boom))
 #guard isDivByZero (run (reduce (nums [1, 2]) "Add" boom))
 #guard gives (reduce (nums [1, 2]) "Add" (.num 10)) (.atom 13)
 -- The accumulator's value is computed once, however often the reducer reads it.
@@ -243,31 +242,30 @@ def at1 (e : Expr) : Expr := .index e [.num 1]
 #guard gives (callF "reduce" [nums [], boom, .num 7]) (.atom 7)
 #guard isDivByZero (run (reduce (nums []) "Pick" boom))
 
--- A reducer with no output fails inside the demand. Its cell keeps the nested failure without
--- the enclosing fold's step frame, and the next demand reuses it.
+-- A host-built outputless reducer fails in its own call. The builtin nests that error.
 #guard
   let r := alg ["item", "acc"] [] [] []
-  let s := { EvalState.empty with needs := #[readyCell (n 0)] }
-  let (out, t) := (evalReduceCounted [n 1] r (0, none) ctx []).runState s
-  match out, (t.needs[4]?).map NeedCell.state, ((demandNeedRecursive 4).runState t).1 with
-  | .error (.withContext frame e), some (.completed (.error stored)), .error again =>
-    frame == reduceStepContext && (innermost e matches .missingOutput .nested) &&
-      reprStr e == reprStr stored && reprStr again == reprStr stored
-  | _, _, _ => false
+  match ((evalReduceCounted [n 1] r (.atom 0) ctx []).runState {}).1 with
+  | .error (.withContext frame e) => frame == reduceStepContext && (innermost e matches .missingOutput .own)
+  | _ => false
 
-/-- The heap of a fold over `[1, 2]` from the start `1 / 0`, the start's written cell first. -/
-def foldRun (reducer : Ident) : Run :=
-  (evalReduceCounted [n 1, n 2] (callee reducer) (0, none) ctx []).runState
-    { EvalState.empty with needs := #[{ suspension := .expression boom ctx [] }] }
+-- Admission rejects the empty body with explicit parameters. A reducer that reads
+-- an outputless property is admitted and the failure is nested at the call boundary.
+#guard match runResult (program [("Empty", alg ["item", "acc"] [] [] [])]
+    [reduce (nums [1]) "Empty" (.num 0)]) with
+  | .error e => (innermost e matches .explicitParamsRequireOutput)
+  | _ => false
+#guard match runResult (program [("Lib", alg [] [] [] []),
+    ("Read", alg ["item", "acc"] [] [] [.resolve "Lib"])]
+    [reduce (nums [1]) "Read" (.num 0)]) with
+  | .error e => (innermost e matches .missingOutput .nested)
+  | _ => false
 
--- `Pick` runs the LAST step alone: the first element, the first step and the start are never touched.
-#guard ok (.atom 2) (foldRun "Pick").1 &&
-  trace (foldRun "Pick").2 == ["written", "ready", "reduce", "ready", "reduce step", "ready: 2", "reduce step: 2"]
--- `Add` demands the accumulator before it, down to the failing start, and every cell keeps that failure.
-#guard failsWith (· matches .divByZero) (foldRun "Add").1 &&
-  trace (foldRun "Add").2 == ["written: failed", "ready: ()", "reduce: failed", "ready: 1", "reduce step: failed",
-    "ready: 2", "reduce step: failed"]
-
+-- Both calls allocate Ready arguments. A reducer may leave its argument unread,
+-- even though its value has already been computed.
+#guard
+  let (out, s) := (evalReduceCounted [n 1, n 2] (callee "Pick") (.atom 0) ctx []).runState {}
+  ok (.atom 2) out && trace s == ["ready: 1", "ready", "ready: 2", "ready"]
 
 /-! ## 4. Each main theorem at one production instance, with no premise left -/
 
@@ -301,36 +299,14 @@ def ticked : EvalState := (evalSupplySpread (.sequenceSpread tick) ctx []).runSt
 #guard ok (list [pair 4 0]) ((evalMapCounted [n 4] (callee "Rows") ctx []).runState {}).1
 #guard ok (list [.atom 4]) ((evalFilterCounted 0 [n 4] (callee "Big") ctx []).runState {}).1
 
-/-- `reduce([1, 2], R, start)`, for every reducer, start and entry state. -/
-example (reducer : Algorithm) (start : NeedSupply.Sourced) (s : EvalState) :
-    let base : Nat := s.needs.size + 1 + 2 * 1
-    (evalReduceCounted [n 1, n 2] reducer start ctx []).runState s =
-      match demanded (base + 2)
-        (evalSuppliedCallCounted .none reducer [(base + 1, none), (base, none)] ctx [] "reduce step")
-        (foldState [n 1, n 2] reducer start ctx [] s) with
-      | (.ok r, t) => (.ok r, t)
-      | (.error e, t) => (.error (.withContext reduceStepContext e), t)
-      | (.incomplete, _) => (.incomplete, s) :=
-  reduce_is_last_step [n 1, n 2] 1 rfl reducer start ctx [] s
+/-- Two steps for every reducer and initial value. -/
+example (reducer : Algorithm) (start : Result) :
+    evalReduceCounted [n 1, n 2] reducer start ctx [] =
+      KatLang.RepeatedSpread.settled (ordinaryFold reducer ctx [] start [n 1, n 2]) :=
+  reduce_production _ _ _ _ _
 
-/-- The accumulator of that last step is the FIRST step's suspended cell, which has no callable identity. -/
-example (reducer : Algorithm) (start : NeedSupply.Sourced) (s : EvalState) :
-    let heap := foldState [n 1, n 2] reducer start ctx [] s
-    (projectNeedCallable (s.needs.size + 3)).runState heap =
-      (.ok none, KatLang.NeedControl.Projection.setCallable (s.needs.size + 3) (.projected (.ok none)) heap) :=
-  (fold_accumulator [n 1, n 2] reducer start ctx [] s 1 (by decide)).2.1
-
-/-- Forwarding the last step's two cells in a written call of `Pick` preserves its dispatch. -/
-example (start : NeedSupply.Sourced) (s : EvalState) :
-    let pick := alg ["item", "acc"] [] [] [.param "item"]
-    let base : Nat := s.needs.size + 3
-    let caller : EvalCtx := { callStack := [], needEnv := [("x", base + 1), ("y", base)] }
-    let t := marked (base + 2) (foldState [n 1, n 2] pick start caller [] s)
-    (evalResolvedCallCounted pick [.param "x", .param "y"] caller [] "reduce step").runState t =
-      (evalSuppliedCallCounted .none pick [(base + 1, none), (base, none)] caller [] "reduce step").runState t := by
-  intro pick base caller t
-  exact forwarded_call_is_step_call (reducer := pick) (ctx := caller) (env := []) (s := t)
-    (x := "x") (y := "y") (element := base + 1) (accumulator := base)
-    (.inl ⟨_, _, _, _, _, _, rfl⟩) rfl rfl "reduce step" .none
+example (reducer : Algorithm) (start : Result) (s : EvalState) :
+    (evalReduceCounted [] reducer start ctx []).runState s = (.ok (start, start.valueCount), s) :=
+  reduce_empty_calls_no_reducer _ _ _ _ _
 
 end KatLang.CallbackEvaluationGuards

@@ -720,24 +720,11 @@ def publicPipeline : Expr :=
     [.call (resolve "filter") [.call (resolve "map") [.listLiteral [num 1, num 2, num 3], resolve "Increment"],
       resolve "Big"], num 1]])
 
-/-- The builtins of the deferred applications a heap holds. -/
-def appliedBuiltins (s : EvalState) : List Builtin :=
-  s.needs.toList.filterMap fun c => match c.suspension with
-    | .applied (.builtin b) _ _ _ _ => some b
-    | _ => none
-
 -- The public operations through the normal runner: both checks admit them, the worksheet returns
 -- `[2, 3]`, and the pipeline `[3]`.
 #guard [incrementWorksheet, publicPipeline].all fun e => checkAccepts e && accepts e && algorithmAccepts e
 #guard runYields incrementWorksheet (.listValue [.atom 2, .atom 3])
 #guard runYields publicPipeline (.listValue [.atom 3])
--- Neither complete stage leaves any suspended builtin application.
-#guard match runResultWithState publicPipeline with
-  | .ok (_, s) => appliedBuiltins s == []
-  | _ => false
-#guard match runResultWithState incrementWorksheet with
-  | .ok (_, s) => appliedBuiltins s == []
-  | _ => false
 -- Nested construction and ordinary equality of a completed map result with a literal.
 #guard runYields (.algorithmExpr (alg [] [] [increment] [.listLiteral
     [.call (resolve "map") [.listLiteral [num 1], resolve "Increment"], .listLiteral [num 5]]]))

@@ -3616,3 +3616,9 @@ Reviewed list and capture construction, opening, argument demand, pattern dispat
 
 - [Ordered construction and callback proofs](../../lean/KatLangArityLaws/CollectionOrder.lean) and [view projections](../../lean/KatLangArityLaws/ArgumentViewUnpacking.lean) specify the Lean facts. [E-24](../design/formal-correspondence-ledger.md#evaluator-and-heap) records their limits.
 - [Construction and effects](../../dotnet/tests/KatLang.Tests/CompleteCollectionTests.cs), [argument-view sharing](../../dotnet/tests/KatLang.Tests/ArgumentViewDeconstructionTests.cs) and [warning certainty](../../dotnet/tests/KatLang.Tests/DeconstructionCountMismatchWarningTests.cs) pin the implementation. C# budgets and optimization remain executable obligations.
+
+## Eager reduction — 2026-12-20
+
+The owner's follow-up to Option E supersedes #203. [HO-02](constitution.md#law-ho-02) owns fold order. Reviewed callback binding, ordinary argument demand, initial-accumulator errors, the HO-03 value equation, HO-04 controls, COLL-02, nesting and RUN-08. A reducer that ignores its accumulator still observes a failing initial value before its first call. For `R(x, acc) = tick() * x + acc` the fold on `[1, 2]` with `0` gives `5`, and the written nest gives `4`.
+
+[Lean guards](../../lean/CoreTests/CallbackResultBoundary.lean) and [C# tests](../../dotnet/tests/KatLang.Tests/EagerReduceTests.cs) pin first failure, effects and reuse. [Production callback proofs](../../lean/KatLangArityLaws/CallbackEvaluationConsumers.lean) relate the fold over prepared values to ordinary calls. See E-42 in the [correspondence ledger](../design/formal-correspondence-ledger.md) for the premises.

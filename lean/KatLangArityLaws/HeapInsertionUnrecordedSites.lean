@@ -434,7 +434,7 @@ macro "ur_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply cr_explicitRowsCollect rec hrec)
   | (with_reducible apply cr_listLiteralCollect rec hrec)
   | (with_reducible apply cr_prepareControls rec hrec)
-  | (with_reducible apply cr_reduceChain)
+  | (with_reducible apply cr_reduceLoop rec hrec)
   | (with_reducible apply cr_filterLoop rec hrec)
   | (with_reducible apply cr_mapLoop rec hrec)
   | (with_reducible apply cr_repeatLoop rec hrec)

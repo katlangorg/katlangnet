@@ -157,11 +157,13 @@ def reduceHeap : EvalState :=
   heapOf [ready (.listValue [.atom 1]), { suspension := .expression (.algorithmExpr (.builtin .rangeBuiltin)) EvalCtx.empty [] },
     ready (.atom 3), ready (.listValue [])]
 
--- `range(1, 3)` from the initial's cell; the empty collection's initial value.
+-- One call to `range(1, 3)` allocates exactly the Ready item and accumulator. Empty input allocates neither.
 #guard reprStr (producedStep .reduceBuiltin reduceHeap (cellArgs [1, 2, 3])).1 ==
   okValue (.listValue [.atom 1, .atom 2, .atom 3])
-#guard (producedStep .reduceBuiltin reduceHeap (cellArgs [1, 2, 3])).2.needs.size == 9
+#guard (producedStep .reduceBuiltin reduceHeap (cellArgs [1, 2, 3])).2.needs.size ==
+  reduceHeap.needs.size + 2
 #guard reprStr (producedStep .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])).1 == okValue (.atom 3)
+#guard (producedStep .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])).2.needs.size == reduceHeap.needs.size
 #guard (insertionBases reduceHeap).all fun base =>
   insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [1, 2, 3]) &&
     insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])

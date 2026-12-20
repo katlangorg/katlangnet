@@ -1777,7 +1777,6 @@ theorem ofSuspension_minted {w : MintWorld} {susp : NeedSuspension} {shape : Nee
     · cases h
   | collector | viewTarget => cases h
   | ready => cases h
-  | applied => cases h
 
 /-- The effective callee of a minted shape and its caller are minted on every route. -/
 theorem effective_minted {w : MintWorld} {shape : NeedPlan.CallShape} (hs : MShape w shape) (r : PlanRoute) :

@@ -2,11 +2,8 @@ using System.Net;
 using KatLang;
 
 var source = """
-    D(x) = x, x
-    map([1, 2], D)  # [(1, 1), (2, 2)]
-
-    R(x, acc) = x, acc
-    reduce([1, 2, 3, 4], R, 0)  # (2, (1, 0))
+    Report(*xs) = xs[1], xs
+    Report(tick(), tick())
     """;
 
 // A host downloader owns the transport policy KatLang cannot see: KatLang validates only the

@@ -123,10 +123,11 @@ internal static class MetamorphicBudgetLawTemplate
         // keeps one of them running beside its own loop, never both.
         new("sequential-loops",
             $"{V}Inc(x) = x + 1\n{V}Step(x) = {V}Inc(x).repeat(2) + {V}Inc(x).repeat(3)\n{V}Step(0).repeat(2)"),
-        // Every reducer step starts a loop that waits for the previous accumulator: a waiting loop
-        // still counts, while the fold's own continuations never add call depth.
+        // Keep the four-level boundary and the source index. Each step runs four nested
+        // rounds over the completed accumulator. All four finish before the next step.
         new("waiting-fold",
-            $"{V}Inc(v) = v + 1\n{V}Add(item, acc) = item + {V}Inc(acc).repeat(1)\nrange(1, 4).reduce({V}Add, 0)"),
+            $"{V}Inc(v) = v + 1\n{V}Inner(v) = {V}Inc(v).repeat(1)\n{V}Middle(v) = {V}Inner(v).repeat(1)\n"
+            + $"{V}Outer(v) = {V}Middle(v).repeat(1)\n{V}Add(item, acc) = item + {V}Outer(acc).repeat(1)\nrange(1, 4).reduce({V}Add, 0)"),
     ];
 
     internal static int SourceCount => Sources.Length;

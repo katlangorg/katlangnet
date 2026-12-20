@@ -64,9 +64,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         /// strategy (<c>ThrowIfAsyncStrategyPinningViolated</c>) and never attempts it.</summary>
         OptimizerPinned = 1 << 1,
 
-        /// <summary>The twin requires the run's cache to implement <c>IAsyncZeroArgPropertyResultCache</c>, or to offer
-        /// the twins its view (a synchronous run's long fold continued on the heap, <c>FoldTrampoline</c>), and throws
-        /// otherwise.</summary>
+        /// <summary>The twin requires the run's cache to implement <c>IAsyncZeroArgPropertyResultCache</c>.</summary>
         AsyncCacheGuard = 1 << 2,
 
         /// <summary>META-S3-0b: what the shared synchronous code would resolve or demand synchronously is awaited first
@@ -80,9 +78,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
 
         /// <summary>Twin-only <c>if (StackHop.HostStackIsLow()) await new StackHop();</c> before a shared probe
         /// (Q-09a; <c>StackHop</c>). The synchronous family never hops. In a flag body the hop is guarded by the
-        /// flag (<c>if (asynchronous &amp;&amp; StackHop.HostStackIsLow()) …</c>: the loop entry,
-        /// <c>Evaluator.EvalNeedLoop</c>, or the awaiter a <c>reduce</c> step takes before its invocation,
-        /// <c>Evaluator.ReduceFold.StepStackHop</c>, shared by the step and its twin), a branch point
+        /// flag (<c>if (asynchronous &amp;&amp; StackHop.HostStackIsLow()) …</c>), a branch point
         /// of this class. A second flag-guarded hop has another condition: an invocation's
         /// preparation frame is installed only where the execution context flows
         /// (<c>Evaluator.EnterInvocationFrameFlow</c>, called identically by both <c>RunPlanPreparation</c> twins;
@@ -166,7 +162,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
     }
 
     /// <summary>The allowlist size; it may only go DOWN (see the class documentation).</summary>
-    internal const int AllowlistCeiling = 63;
+    internal const int AllowlistCeiling = 62;
 
     /// <summary>The owner-accepted number of entries with a class beyond <see cref="AuditClasses"/>; it may only go DOWN.</summary>
     internal const int AcceptedBeyondAuditCeiling = 32;
@@ -247,10 +243,8 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "ProjectCountedValue(...) is applied inline to the awaited counted result"),
         new("Evaluator.BindSequenceBuiltinArgumentsAsync", "Evaluator.BindSequenceBuiltinArguments", "01ed037c383da6ac", IH | RA,
             "BindSequenceBuiltinCollectionValue's body (demand, then SequenceBuiltinValueDemandError ?? BadArity) is inline; the retained collector's slice is read through RetainedCellSliceAsync(cell, ctx), the ResolveAsync adapter of RetainedCellSlice"),
-        new("Evaluator.PrepareSequenceBuiltinControlsAsync", "Evaluator.PrepareSequenceBuiltinControls", "662d6b36c9c28dce", RA,
-            "a VALUE control that binding demands is demanded asynchronously before the shared synchronous preparer reads it (a deferred control, reduce's initial, is demanded by neither side: the shared preparer retains it)"),
-        new("Evaluator.ApplyBuiltinCountedSequenceAsync", "Evaluator.ApplyBuiltinCountedSequence", "0e076c8df7141a14", RA,
-            "algorithm controls are projected through ExpectPreparedAlgorithmSuffixArgAsync(..., ctx)"),
+        new("Evaluator.PrepareSequenceBuiltinControlsAsync", "Evaluator.PrepareSequenceBuiltinControls", "51f57edbe27dfaff", RA,
+            "a value control is demanded asynchronously before the shared preparer reads it"),
         new("Evaluator.EvalResolvedCallbackCallCountedAsync", "Evaluator.EvalResolvedCallbackCallCounted", "380c1a7f233a624c", SH, HopReason),
         new("Evaluator.EvalFilterPredicateTruthAsync", "Evaluator.EvalFilterPredicateTruth", "2e702caf4ca5d95a", CO,
             "the plain EvalSequenceCallbackCall is the counted twin with its value projected"),
@@ -282,7 +276,7 @@ public class TwinNormalizationTests(ITestOutputHelper output)
             "the stored fallback identity's callee lookups go through ResolveAsync"),
         new("Evaluator.DispatchPlannedAsync", "Evaluator.DispatchPlannedCounted", "a9529f6698a6a52f", SH, HopReason),
         new("Evaluator.DispatchPlannedUserAsync", "Evaluator.DispatchPlannedUserCounted", "f50c64803cb8a749", SH, HopReason),
-        new("Evaluator.PreparePlanSupplyAsync", "Evaluator.PreparePlanSupplyCounted", "6ab7f0d800774d04", AJ,
+        new("Evaluator.PreparePlanSupplyAsync", "Evaluator.PreparePlanSupplyCounted", "efc32f67ae1fcc70", AJ,
             "a concurrent preparation is joined by awaiting its waiters (reentrancy is a DemandCycle) instead of JoinPlanPreparationCounted's blocking join"),
         new("Evaluator.SelectedBranchBodyAsync", "Evaluator.SelectedBranchBody", "196591982fbfe597", DR,
             "a deferred region is materialized by MaterializeRequiredRegionAsync"),
@@ -352,16 +346,16 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         new("Evaluator.InvokeLoopStepSupply", 2, "08985556eb02434b", AC, "the alias step's target"),
         new("Evaluator.ReadLoopStepRows", 0, "ccc8e5cf06970882", AC, "the while verdict rows"),
         new("Evaluator.ReadLoopStepRows", 1, "c71d04fc631fff1f", AC, "the output rows"),
-        new("Evaluator.EvalNeedCallbackSupply", 0, "84910034d2a98b92", AL, "both callback drivers restore the host context: the twin has its own method builder; the plain driver runs inside a synchronous-completion context boundary"),
         new("Evaluator.EvalNeedLoop", 0, "7981bb5f399044bc", SH, "the twin-only stack hop before the shared loop-entry probe (EvaluationBudget.TryAdmitLoopEntry); the synchronous run never hops"),
         new("Evaluator.EvalNeedLoop", 1, "c613b240dc6307dc", RA, "the asynchronous step projection takes ctx for its adapter"),
         new("Evaluator.EvalNeedLoop", 2, "83cadc7942d61e81", AC, "the alias step's target"),
         new("Evaluator.EvalNeedLoop", 3, "70563d5fe6206b30", OP, "only the synchronous run attempts the loop optimizer (and asserts the planner took a user step); its handover continues, synchronously, in the one round kernel"),
         new("Evaluator.EvalNeedLoop", 4, "c3141958221e536e", OP, "the loop diagnostics report the pinned strategy for the asynchronous run"),
-        new("Evaluator.ReduceFold.Last", 0, "93cb46627813128f", AC, "the last step: the plain synchronous step (no state machine stays on the host stack while it is suspended) or its twin"),
-        new("Evaluator.ReduceFold.StepStackHop", 0, "880b599e7e11d7fb", SH, "the awaiter the twin takes in its step before charging the invocation; the synchronous run never hops"),
-        new("Evaluator.ReduceFold.Evaluate", 0, "6e19cb9fc00500b2", AC, "the deferred initial accumulator's value demand"),
-        new("Evaluator.ReduceFold.Evaluate", 1, "9a301850168d6c9b", AC, "the preceding step, within the accumulator demand's host context boundary"),
+        new("Evaluator.EvalReduceCounted", 0, "3d295955c1593f0f", RA, "the asynchronous projection takes ctx for its adapter"),
+        new("Evaluator.EvalReduceCounted", 1, "456a948b700c3c91", AC, "the reducer's callback call"),
+        new("Evaluator.EvalNeedCallbackBody", 0, "5a5cdc57a0ea488a", AC, "the builtin callback's resolved inputs"),
+        new("Evaluator.EvalNeedCallbackBody", 1, "e5720df33241fd21", AC, "the clause family's supplied values"),
+        new("Evaluator.EvalNeedCallbackBody", 2, "bbeb829176342097", AC, "the user callback's supplied values"),
         new("Evaluator.EvalCollectionStage", 0, "7981bb5f399044bc", SH, "the stack hop before the first callback"),
         new("Evaluator.EvalCollectionStage", 1, "3d295955c1593f0f", RA, "the asynchronous projection takes ctx for its adapter"),
         new("Evaluator.EvalCollectionStage", 2, "ad5b2944df650113", AC, "the mapper's callback call"),
@@ -416,13 +410,13 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         "Evaluator.TryProjectSharedDeconstructionTargetAsync ~ Evaluator.TryProjectSharedDeconstructionTarget",
         "Evaluator.EvalConditionalCallCountedCoreAsync ~ Evaluator.EvalConditionalCallCountedCore",
         "Evaluator.RejectDotStringIntrinsicArgumentsAsync ~ Evaluator.RejectDotStringIntrinsicArguments",
+        "Evaluator.ApplyBuiltinCountedSequenceAsync ~ Evaluator.ApplyBuiltinCountedSequence",
         "Evaluator.ApplyBuiltinCountedResolvedAsync ~ Evaluator.ApplyBuiltinCountedResolved",
         "Evaluator.EvalBuiltinRangeArgumentsAsync ~ Evaluator.EvalBuiltinRangeArguments",
         "Evaluator.EvalResolvedArgumentCountedAsync ~ Evaluator.EvalResolvedArgumentCounted",
         "Evaluator.DemandSequenceBuiltinCallItemValueAsync ~ Evaluator.DemandSequenceBuiltinCallItemValue",
         "Evaluator.EvalResolvedCallbackCallCountedCoreAsync ~ Evaluator.EvalResolvedCallbackCallCountedCore",
         "Evaluator.EvalSequenceCallbackCallCountedAsync ~ Evaluator.EvalSequenceCallbackCallCounted",
-        "Evaluator.EvalReduceInitialAsync ~ Evaluator.EvalReduceInitial",
         "Evaluator.EvalDotReferenceIntrinsicReceiverAsync ~ Evaluator.EvalDotReferenceIntrinsicReceiver",
         "Evaluator.EvalDotArgumentsIntrinsicCountedAsync ~ Evaluator.EvalDotArgumentsIntrinsicCounted",
         "Evaluator.RejectDotInvokeIntrinsicArgumentsAsync ~ Evaluator.RejectDotInvokeIntrinsicArguments",
@@ -438,10 +432,8 @@ public class TwinNormalizationTests(ITestOutputHelper output)
         "Evaluator.EvalBoundUserBodyCountedAsync ~ Evaluator.EvalBoundUserBodyCounted",
         "Evaluator.EvalNeedUserBody ~ Evaluator.EvalNeedUserBodyCounted",
         "Evaluator.EvalNeedUserSupply ~ Evaluator.EvalNeedUserSupplyCounted",
-        "Evaluator.EvalNeedCallbackSupplyAsync ~ Evaluator.EvalNeedCallbackSupplyCounted",
         "Evaluator.EvalNeedFamilyBody ~ Evaluator.EvalNeedFamilyBodyCounted",
         "Evaluator.EvalNeedFamilySupply ~ Evaluator.EvalNeedFamilySupplyCounted",
-        "Evaluator.ReduceFold.StepAsync ~ Evaluator.ReduceFold.Step",
         "Evaluator.SelectLiteralRunClauseAsync ~ Evaluator.SelectLiteralRunClause",
         "Evaluator.EvalOriginCallCountedAsync ~ Evaluator.EvalOriginCallCounted",
         "KatLangEngine.EvaluateToAtomsAsync ~ KatLangEngine.EvaluateToAtoms",

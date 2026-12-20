@@ -16,6 +16,22 @@ namespace KatLang.Tests.AsyncEvaluation;
 /// </summary>
 internal static class AsyncEvaluationHarness
 {
+    /// <summary>Match the async entry for tests that call a twin directly, below run setup.</summary>
+    internal static Evaluator.EvalCtx EmptyAsyncContext()
+    {
+        var ctx = Evaluator.EvalCtx.Empty;
+        ctx.Budget.MarkAsynchronousRun();
+        return ctx with
+        {
+            Services = ctx.Services with
+            {
+                ZeroArgPropertyResultCache = new RunScopedAsyncZeroArgPropertyResultCache(),
+                EnableLoopOptimization = false,
+                EnableSequencePipelineOptimization = false,
+            },
+        };
+    }
+
     public static Expr Ast(string source)
         => new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 

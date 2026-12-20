@@ -1082,7 +1082,7 @@ public static partial class Evaluator
     {
         ctx = ParameterContext(name, ctx, ref valEnv);
         return LookupNeed(ctx.NeedEnv, name) is { } need
-            ? DemandParameter(need, await need.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext), name, span)
+            ? DemandParameter(need, await need.DemandAsync().ConfigureAwait(false), name, span)
             : EvalParamCounted(name, span, ctx, valEnv);
     }
 
@@ -1091,7 +1091,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv,
         string name)
-        => ProjectCountedValue(await EvalParamCountedAsync(name, span: null, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+        => ProjectCountedValue(await EvalParamCountedAsync(name, span: null, ctx, valEnv).ConfigureAwait(false));
 
     /// <summary>MIRROR OF <see cref="ApplyMathNativeCall"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<Result>> ApplyMathNativeCallAsync(
@@ -1105,7 +1105,7 @@ public static partial class Evaluator
         var wide = (uint)count > MathNativeArgumentPair.Capacity ? new Decimal128[count] : null;
         for (var i = 0; i < argNames.Count; i++)
         {
-            var valR = await LookupNativeArgumentAsync(ctx, valEnv, argNames[i]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var valR = await LookupNativeArgumentAsync(ctx, valEnv, argNames[i]).ConfigureAwait(false);
             if (valR.IsError) return valR.Error;
             // MIRROR of ApplyMathNativeCall: the ONE numeric coercion.
             var numR = ExpectInt(valR.Value);
@@ -1130,7 +1130,7 @@ public static partial class Evaluator
         var arguments = new Result[argNames.Count];
         for (var i = 0; i < argNames.Count; i++)
         {
-            var valueR = await LookupNativeArgumentAsync(ctx, valEnv, argNames[i]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var valueR = await LookupNativeArgumentAsync(ctx, valEnv, argNames[i]).ConfigureAwait(false);
             if (valueR.IsError) return valueR.Error;
             // MIRROR — a call reference never reaches host code.
             if (HostArgumentBoundaryError(valueR.Value, ctx.Budget, ctx.Observations?.StructuralTraversal) is { } refused) return refused;
@@ -1160,7 +1160,7 @@ public static partial class Evaluator
         if (TryInvokeMetaReceiver(hostOperation, argNames, ctx) is { } metaReceived)
             return metaReceived;
 
-        var argumentsR = await CollectHostOperationArgumentsAsync(argNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var argumentsR = await CollectHostOperationArgumentsAsync(argNames, ctx, valEnv).ConfigureAwait(false);
         if (argumentsR.IsError) return argumentsR.Error;
 
         // An asynchronous twin run carries the operation's exception by value (see the helper).
@@ -1192,10 +1192,10 @@ public static partial class Evaluator
             && fnName.StartsWith(HostOperations.NativeNamePrefix, StringComparison.Ordinal)
             && hostOperations.TryGetByNativeName(fnName, out var hostOperation))
         {
-            return await InvokeSynchronousHostOperationAsync(hostOperation, argNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await InvokeSynchronousHostOperationAsync(hostOperation, argNames, ctx, valEnv).ConfigureAwait(false);
         }
 
-        return await ApplyMathNativeCallAsync(fnName, argNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await ApplyMathNativeCallAsync(fnName, argNames, ctx, valEnv).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -1223,28 +1223,28 @@ public static partial class Evaluator
         // machine hoists its temporaries; the positioned outcome is identical either way.
         return expr switch
         {
-            Expr.Param(var name) => await EvalParamCountedAsync(name, expr.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+            Expr.Param(var name) => await EvalParamCountedAsync(name, expr.Span, ctx, valEnv).ConfigureAwait(false),
 
-            Expr.SequenceSpread => await EvalSequenceSpreadCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+            Expr.SequenceSpread => await EvalSequenceSpreadCountedAsync(expr, ctx, valEnv).ConfigureAwait(false),
 
             Expr.Unary or Expr.Binary or Expr.Comparison or Expr.Index or Expr.ListLiteral
-                => await EvalExpressionSpineCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+                => await EvalExpressionSpineCountedAsync(expr, ctx, valEnv).ConfigureAwait(false),
 
             Expr.EmptySequence => CountValue(BuildEmptySequenceValue()),
 
-            Expr.AlgorithmExpr(var alg) => CountValue(await EvalAlgorithmExprValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)),
+            Expr.AlgorithmExpr(var alg) => CountValue(await EvalAlgorithmExprValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(false)),
 
             Expr.Capture(var captureBody) => CountValue(WithPreferredSpanOf(
                 expr, captureBody,
-                await EvalCaptureValueAsync(captureBody, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext))),
+                await EvalCaptureValueAsync(captureBody, ctx, valEnv).ConfigureAwait(false))),
 
-            Expr.Resolve reference => await EvalResolveCountedAsync(reference, reference.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+            Expr.Resolve reference => await EvalResolveCountedAsync(reference, reference.Span, ctx, valEnv).ConfigureAwait(false),
 
             Expr.DotCall dotCallExpr => WithSpanOf(expr, WithDotCallCtx(dotCallExpr, ctx,
-                WithOutputSpreadNotes(dotCallExpr, await EvalDotCallCountedAsync(dotCallExpr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)))),
+                WithOutputSpreadNotes(dotCallExpr, await EvalDotCallCountedAsync(dotCallExpr, ctx, valEnv).ConfigureAwait(false)))),
 
             Expr.Call(var func, var callArgs) => WithSpanOf(expr,
-                await EvalCallCountedExprAsync(func, callArgs, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)),
+                await EvalCallCountedExprAsync(func, callArgs, ctx, valEnv).ConfigureAwait(false)),
 
             // THE Phase 3 await site: an ASYNCHRONOUS host operation completes by
             // suspending the spine here. Every other native — a synchronous host
@@ -1256,7 +1256,7 @@ public static partial class Evaluator
                     && hostOperations.TryGetByNativeName(nativeFnName, out var hostOperation)
                     && hostOperation.IsAsynchronous
                 => await EvalAsynchronousHostOperationCountedAsync(
-                    hostOperation, nativeArgNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext),
+                    hostOperation, nativeArgNames, ctx, valEnv).ConfigureAwait(false),
 
             // A native wrapper's declared-argument reads ARE ordinary
             // Expr.Param value reads (LookupNativeArgument), so a demanded
@@ -1264,7 +1264,7 @@ public static partial class Evaluator
             // makes NativeCall a recursive variant, not a leaf, and it must
             // stay on the twin family.
             Expr.NativeCall(var nativeFnName, var nativeArgNames)
-                => CountValue(await EvalNativeCallAsync(nativeFnName, nativeArgNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)),
+                => CountValue(await EvalNativeCallAsync(nativeFnName, nativeArgNames, ctx, valEnv).ConfigureAwait(false)),
 
             // SYNC-DELEGABLE LEAVES — the only kinds allowed to run through
             // the synchronous evaluator on the twin path: none evaluates a
@@ -1294,13 +1294,13 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         if (alg is Algorithm.Alias)
-            return await EvalInlineAliasValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalInlineAliasValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(false);
 
         var wired = WireToCaller(ctx, alg);
         var blockSpan = PreferExpressionSpan(expr.Span, wired.Output);
         if (ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Block, name: null, blockSpan, wired) is { } rejection)
             return rejection;
-        return WithSpan(blockSpan, await EvalZeroArgumentDemandOutputAsync(wired, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+        return WithSpan(blockSpan, await EvalZeroArgumentDemandOutputAsync(wired, ctx, valEnv).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -1317,7 +1317,7 @@ public static partial class Evaluator
         if (ctx.CallStack.Count == 0)
             return new EvalError.UnknownName(name) { Span = span };
 
-        var resolvedR = await LookupLexicalForValueAsync(ctx.CallStack[0], name, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var resolvedR = await LookupLexicalForValueAsync(ctx.CallStack[0], name, ctx).ConfigureAwait(false);
         if (resolvedR.IsError)
             return AtSpanIfMissing(resolvedR.Error, span);
 
@@ -1326,7 +1326,7 @@ public static partial class Evaluator
             return WithForwardingGap(rejection, reference);
 
         var propertyR = WithPropertyContextOnMissingOutput(resolvedR.Value.Binding.Name, span, resolvedR.Value.ResolvedAlgorithm,
-            await ReadValueBindingCountedAsync(resolvedR.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            await ReadValueBindingCountedAsync(resolvedR.Value, ctx, valEnv).ConfigureAwait(false));
         return propertyR.IsError
             ? propertyR.Error
             : CountValue(propertyR.Value.Value);
@@ -1484,7 +1484,7 @@ public static partial class Evaluator
                         {
                             if (!hasPendingChild)
                             {
-                                var retainedSlice = await WrittenCollectorSliceAsync(selection.Target, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                                var retainedSlice = await WrittenCollectorSliceAsync(selection.Target, ctx).ConfigureAwait(false);
                                 if (EnterRetainedSelection(ref frames[top], retainedSlice, ctx) is { } terminal)
                                 {
                                     completed = terminal;
@@ -1506,7 +1506,7 @@ public static partial class Evaluator
                             frames[top].Phase = 1;
                             if (RequiresSelectorFormation(selection.Selectors, ctx))
                             {
-                                var formed = await FormSelectionSupply(selection, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                                var formed = await FormSelectionSupply(selection, ctx, valEnv, asynchronous: true).ConfigureAwait(false);
                                 if (formed.IsError)
                                 {
                                     completed = formed.Error;
@@ -1521,7 +1521,7 @@ public static partial class Evaluator
                         hasPendingChild = false;
                         if (selectorCell is not null)
                         {
-                            var demanded = await selectorCell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                            var demanded = await selectorCell.DemandAsync().ConfigureAwait(false);
                             completed = demanded.IsError
                                 ? SelectorFailure(demanded.Error, frames[top])
                                 : AdvanceSelection(ref frames[top], demanded.Value.Value, ctx, out requestedChild, out _, out viewIndex);
@@ -1532,19 +1532,19 @@ public static partial class Evaluator
                         // then its acceptance.
                         if (viewIndex >= 0 && frames[top].RetainedSlice is { } retained)
                         {
-                            var retainedValue = await retained[viewIndex].DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                            var retainedValue = await retained[viewIndex].DemandAsync().ConfigureAwait(false);
                             completed = AcceptRetainedSelection(ref frames[top], retainedValue, ctx);
                         }
                         else if (viewIndex >= 0)
                         {
                             var view = (Result.CallReference)frames[top].FirstValue!;
-                            var viewCells = await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                            var viewCells = await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(false);
                             var viewCell = ArgumentViewSelectionCell(viewCells, viewIndex, frames[top]);
                             if (viewCell.IsError)
                                 completed = viewCell.Error;
                             else
                             {
-                                var viewValue = await viewCell.Value.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                                var viewValue = await viewCell.Value.DemandAsync().ConfigureAwait(false);
                                 completed = AcceptArgumentViewSelection(ref frames[top], viewValue, ctx);
                             }
                         }
@@ -1576,7 +1576,7 @@ public static partial class Evaluator
                 }
 
                 // Preserve the emitted count of a delegated list spread.
-                var childR = await EvalCountedAsync(requestedChild, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                var childR = await EvalCountedAsync(requestedChild, ctx, valEnv).ConfigureAwait(false);
                 if (childR.IsError)
                 {
                     completed = childR.Error;
@@ -1630,7 +1630,7 @@ public static partial class Evaluator
     {
         if (alg.DeferredRegion is { } region)
         {
-            var materialized = await MaterializeRequiredRegionAsync(region, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var materialized = await MaterializeRequiredRegionAsync(region, ctx).ConfigureAwait(false);
             if (materialized.IsError)
                 return materialized.Error;
             // The materialized body takes the placeholder's parameter patterns and parent: Lean's
@@ -1644,7 +1644,7 @@ public static partial class Evaluator
         if (OutputRowsAccessError(alg, ctx) is { } accessError)
             return accessError;
 
-        return await EvalOutputRowsPreparedAsync(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv, invoked: invoked), ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvalOutputRowsPreparedAsync(alg.Output, EnterAlgorithmBody(alg, ctx, valEnv, invoked: invoked), ctx, valEnv).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalOutputRowsPrepared"/>.</summary>
@@ -1693,7 +1693,7 @@ public static partial class Evaluator
                 return source.RefusalBefore(row)!;
 
             var expr = source.Rows[row];
-            var countedR = await EvalCountedAsync(expr, rowCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var countedR = await EvalCountedAsync(expr, rowCtx, valEnv).ConfigureAwait(false);
             // A row is a SUBORDINATE computation of the body or capture (Q-36).
             if (countedR.IsError) return NestOutputRowFailure(countedR.Error, source.Rows, in rowCtx);
 
@@ -1739,7 +1739,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        var preparedR = await EvalCapturePreparedCoreAsync(body, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var preparedR = await EvalCapturePreparedCoreAsync(body, ctx, valEnv).ConfigureAwait(false);
         return preparedR.IsError
             ? preparedR.Error
             : EvalResult<CountedResult>.Ok(preparedR.Value.Counted);
@@ -1751,7 +1751,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        var countedR = await EvalCaptureCountedCoreAsync(body, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var countedR = await EvalCaptureCountedCoreAsync(body, ctx, valEnv).ConfigureAwait(false);
         return countedR.IsError
             ? countedR.Error
             : EvalResult<Result>.Ok(countedR.Value.Value);
@@ -1764,7 +1764,7 @@ public static partial class Evaluator
         ValEnv valEnv,
         bool invoked = false)
     {
-        var preparedR = await EvalAlgOutputPreparedCoreAsync(alg, ctx, valEnv, invoked).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var preparedR = await EvalAlgOutputPreparedCoreAsync(alg, ctx, valEnv, invoked).ConfigureAwait(false);
         return preparedR.IsError
             ? preparedR.Error
             : EvalResult<CountedResult>.Ok(preparedR.Value.Counted);
@@ -1781,7 +1781,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        var preparedR = await EvalAlgOutputPreparedCoreAsync(alg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var preparedR = await EvalAlgOutputPreparedCoreAsync(alg, ctx, valEnv).ConfigureAwait(false);
         return preparedR.IsError
             ? preparedR.Error
             : EvalResult<Result>.Ok(preparedR.Value.Counted.Value);
@@ -1806,7 +1806,7 @@ public static partial class Evaluator
         var pushedCtx = EnterAlgorithmBody(alg, ctx, valEnv, parameterNames, invoked: true);
         foreach (var expr in alg.Output)
         {
-            var countedR = await EvalCountedAsync(expr, pushedCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var countedR = await EvalCountedAsync(expr, pushedCtx, valEnv).ConfigureAwait(false);
             if (countedR.IsError) return countedR.Error;
             AddOutputRowItems(slots, expr, countedR.Value, ctx.Budget, ref bound, ref overflowAt);
         }
@@ -1838,7 +1838,7 @@ public static partial class Evaluator
         SourceSpan? overflowAt = null;
         for (; flagRow >= 0; flagRow--)
         {
-            var countedR = await EvalCountedAsync(rows[flagRow], pushedCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var countedR = await EvalCountedAsync(rows[flagRow], pushedCtx, valEnv).ConfigureAwait(false);
             if (countedR.IsError) return countedR.Error;
             AddOutputRowItems(slots, rows[flagRow], countedR.Value, ctx.Budget, ref discovery, ref overflowAt);
             // A flag row whose items alone pass the ceiling cannot be read (SEC-01).
@@ -1863,7 +1863,7 @@ public static partial class Evaluator
             TransientSupply bound = default;
             for (var i = 0; i < flagRow; i++)
             {
-                var countedR = await EvalCountedAsync(rows[i], pushedCtx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                var countedR = await EvalCountedAsync(rows[i], pushedCtx, valEnv).ConfigureAwait(false);
                 if (countedR.IsError) return countedR.Error;
                 AddOutputRowItems(slots, rows[i], countedR.Value, ctx.Budget, ref bound, ref overflowAt);
             }
@@ -1909,7 +1909,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         if (algorithm is Algorithm.Alias)
-            return await EvalAliasZeroArgumentDemandCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalAliasZeroArgumentDemandCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(false);
 
         if (algorithm is Algorithm.Conditional)
         {
@@ -1918,7 +1918,7 @@ public static partial class Evaluator
                 OutputBundle.Empty,
                 ctx,
                 valEnv,
-                CallDiagnosticName.FromKnown("conditional")).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                CallDiagnosticName.FromKnown("conditional")).ConfigureAwait(false);
         }
 
         // Binding the EMPTY supply cannot suspend — there are no arguments to evaluate —
@@ -1930,7 +1930,7 @@ public static partial class Evaluator
         var boundCtx = WithNeedBindings(ctx, bindingsR.Value!, names);
         var boundValues = ShadowValEnv(valEnv, names);
         return await EvalBoundUserBodyCountedAsync(algorithm, boundCtx, boundValues, names, invoked: false)
-            .ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            .ConfigureAwait(false);
     }
 
     private static async ValueTask<EvalResult<Result>> ProjectBoundZeroArgumentDemandValueAsync(
@@ -1938,7 +1938,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
         => ProjectCountedValue(
-            await EvalBoundZeroArgumentDemandOutputCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            await EvalBoundZeroArgumentDemandOutputCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(false));
 
     // ── Zero-argument property twins (the async host seam) ──────────────────
 
@@ -1949,8 +1949,8 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         var countedR = EntersInDeclaringContext(resolvedAlgorithm)
-            ? await EvalPropertyOwnerBodyCountedAsync(resolvedAlgorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-            : await EvalZeroArgumentDemandOutputCountedAsync(resolvedAlgorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            ? await EvalPropertyOwnerBodyCountedAsync(resolvedAlgorithm, ctx, valEnv).ConfigureAwait(false)
+            : await EvalZeroArgumentDemandOutputCountedAsync(resolvedAlgorithm, ctx, valEnv).ConfigureAwait(false);
         if (countedR.IsError)
             return countedR.Error;
 
@@ -1966,7 +1966,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         var exported = EnterExportedCalculation(ctx, valEnv, out var values);
-        return await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, exported, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, exported, values).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalPropertyOwnerBodyCounted"/> — keep in lock-step.</summary>
@@ -1976,14 +1976,14 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         if (algorithm.ParameterPatterns.Count != 0)
-            return await EvalCollectingPropertyOwnerBodyCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalCollectingPropertyOwnerBodyCountedAsync(algorithm, ctx, valEnv).ConfigureAwait(false);
 
         if (OutputRowsAccessError(algorithm, ctx) is { } accessError)
             return accessError;
 
         var bodyCtx = EnterAlgorithmBody(algorithm, ctx, valEnv,
             inheritedBindingIdentity: PropertyReadBindingIdentity(algorithm, ctx, valEnv));
-        var preparedR = await EvalOutputRowsPreparedAsync(algorithm.Output, bodyCtx, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var preparedR = await EvalOutputRowsPreparedAsync(algorithm.Output, bodyCtx, ctx, valEnv).ConfigureAwait(false);
         return preparedR.IsError
             ? preparedR.Error
             : EvalResult<CountedResult>.Ok(preparedR.Value.Counted);
@@ -2008,7 +2008,7 @@ public static partial class Evaluator
         var boundValues = ShadowValEnv(valEnv, names);
         var bodyCtx = EnterAlgorithmBody(algorithm, boundCtx, boundValues, names,
             inheritedBindingIdentity: PropertyReadBindingIdentity(algorithm, ctx, valEnv));
-        var preparedR = await EvalOutputRowsPreparedAsync(algorithm.Output, bodyCtx, boundCtx, boundValues).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var preparedR = await EvalOutputRowsPreparedAsync(algorithm.Output, bodyCtx, boundCtx, boundValues).ConfigureAwait(false);
         return preparedR.IsError
             ? preparedR.Error
             : EvalResult<CountedResult>.Ok(preparedR.Value.Counted);
@@ -2035,7 +2035,7 @@ public static partial class Evaluator
         using (level)
         {
             return await GetOrEvaluateZeroArgPropertyResultCoreAsync(
-                owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv).ConfigureAwait(false);
         }
     }
 
@@ -2053,11 +2053,8 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        // The async twin family is entered only where the run's cache is async-capable or offers the
-        // twins its view (a synchronous run's fold continued on the heap, EvalCtx.PropertyAccessCache), and the
-        // cache reference is never replaced during a run, so any other cache here is an evaluator
-        // ownership bug — fail loud rather than silently blocking or bypassing the host's cache.
-        if (ctx.PropertyAccessCache is not IAsyncZeroArgPropertyResultCache asyncCache)
+        // Async runs have an async-capable cache for their entire lifetime.
+        if (ctx.ZeroArgPropertyResultCache is not IAsyncZeroArgPropertyResultCache asyncCache)
         {
             throw new InvalidOperationException(
                 "Async evaluation requires an async-capable zero-argument property result cache on the run context.");
@@ -2067,7 +2064,7 @@ public static partial class Evaluator
             ZeroArgPropertyReadExecution(owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv),
             IsExported(binding)
                 ? () => EvaluateExportedZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)
-                : () => EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                : () => EvaluateZeroArgPropertyResultAsync(resolvedAlgorithm, ctx, valEnv)).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalZeroArgPropertyAccessCounted(PropertyDeclaringOwner, Property, ZeroArgPropertyAccessKind, Algorithm, EvalCtx, IReadOnlyList{ValueTuple{string, Result}})"/> — keep in lock-step.</summary>
@@ -2080,7 +2077,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         var propertyR = await GetOrEvaluateZeroArgPropertyResultAsync(
-            owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            owner, binding, accessKind, resolvedAlgorithm, ctx, valEnv).ConfigureAwait(false);
         return propertyR.IsError
             ? propertyR.Error
             : EvalResult<CountedResult>.Ok(new CountedResult(propertyR.Value.Value, propertyR.Value.EmittedCount));
@@ -2122,14 +2119,14 @@ public static partial class Evaluator
 
         // The declared-argument reads are ordinary Expr.Param value reads and can
         // demand an algorithm-channel binding's value, so they take the twin.
-        var argumentsR = await CollectHostOperationArgumentsAsync(argNames, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var argumentsR = await CollectHostOperationArgumentsAsync(argNames, ctx, valEnv).ConfigureAwait(false);
         if (argumentsR.IsError) return argumentsR.Error;
 
         EvalResult<Result> normalizedR;
         try
         {
-            var value = await FoldTrampoline.InvokeExternal(hostOperation.AsynchronousImplementation!,
-                argumentsR.Value, ctx.Budget.CancellationToken).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var value = await hostOperation.AsynchronousImplementation!(
+                argumentsR.Value, ctx.Budget.CancellationToken).ConfigureAwait(false);
 
             // Deterministic post-resumption observation: a token cancelled while the run
             // was suspended in the host operation is honored as soon as evaluation resumes,
@@ -2174,7 +2171,7 @@ public static partial class Evaluator
 
         using (level)
         {
-            return await EvalZeroArgumentDemandOutputAsync(algorithm, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalZeroArgumentDemandOutputAsync(algorithm, ctx, valEnv).ConfigureAwait(false);
         }
     }
 
@@ -2195,11 +2192,11 @@ public static partial class Evaluator
         ThrowIfAsyncStrategyPinningViolated(ctx);
         // META-S3-1: a callee spelled `X.Algorithm` (see the synchronous twin).
         if (IsAlgorithmEdgeCallee(func))
-            return WithOutputSpreadNotesInsideFrame(args, await EvalAlgorithmCalleeCallCountedAsync((Expr.DotCall)func, args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            return WithOutputSpreadNotesInsideFrame(args, await EvalAlgorithmCalleeCallCountedAsync((Expr.DotCall)func, args, ctx, valEnv).ConfigureAwait(false));
 
         var diagnosticName = CallDiagnosticName.FromExpression(func);
         // META-S3-0b: the ONE callee law through the async resolution adapter.
-        var calleeR = await ResolveCalleeAsync(func, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var calleeR = await ResolveCalleeAsync(func, ctx).ConfigureAwait(false);
         if (calleeR.IsError)
             return CalleeResolutionFailure(diagnosticName, ctx, calleeR.Error);
 
@@ -2209,13 +2206,13 @@ public static partial class Evaluator
                 diagnosticName,
                 ctx,
                 WithOutputSpreadNotes(args,
-                    await EvalOriginCallCountedAsync(CalleeOrigin.Written(func), calleeR.Value, args, ctx, valEnv, diagnosticName).ConfigureAwait(FoldTrampoline.CaptureFoldContext)));
+                    await EvalOriginCallCountedAsync(CalleeOrigin.Written(func), calleeR.Value, args, ctx, valEnv, diagnosticName).ConfigureAwait(false)));
 
         // MIRROR — declaration-level output spreading's note on the call's own failure, before its frame.
         return WithCallCtx(
             diagnosticName,
             ctx,
-            WithOutputSpreadNotes(args, await EvalResolvedCallCountedAsync(calleeR.Value, args, ctx, valEnv, diagnosticName).ConfigureAwait(FoldTrampoline.CaptureFoldContext)));
+            WithOutputSpreadNotes(args, await EvalResolvedCallCountedAsync(calleeR.Value, args, ctx, valEnv, diagnosticName).ConfigureAwait(false)));
     }
 
     /// <summary>
@@ -2223,15 +2220,11 @@ public static partial class Evaluator
     /// the async root context construction pins both optimizations off. Reaching a twin
     /// of an ASYNCHRONOUS run with either flag enabled is an evaluator ownership bug — fail
     /// loud (like <see cref="EvaluationBudget.ExitInvocation"/> underflow) rather than
-    /// silently running a strategy the twin family does not mirror. A SYNCHRONOUS run reaches
-    /// the twins only where a long <c>reduce</c> fold continues on the heap
-    /// (<see cref="FoldTrampoline"/>): its context keeps the run's flags, and the twins run
-    /// the generic strategies they mirror, which charge every budget exactly as the
-    /// optimized ones do (Q-09b), so no value, effect, charge or verdict differs.
+    /// silently running a strategy the twin family does not mirror.
     /// </summary>
     private static void ThrowIfAsyncStrategyPinningViolated(EvalCtx ctx)
     {
-        if (ctx.Budget.IsAsynchronousRun && (ctx.EnableLoopOptimization || ctx.EnableSequencePipelineOptimization))
+        if (ctx.EnableLoopOptimization || ctx.EnableSequencePipelineOptimization)
         {
             throw new InvalidOperationException(
                 "Async evaluation requires the generic loop and sequence strategies; the async root context must pin both optimizations off.");
@@ -2248,13 +2241,13 @@ public static partial class Evaluator
     {
         // MIRROR — call(alias) = call(target).
         if (callee is Algorithm.Alias)
-            return await EvalAliasCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalAliasCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
 
         if (callee is Algorithm.Builtin(var builtinId))
         {
-            var argAlgsR = await ResolveNeedSupply(args, ctx, valEnv, asynchronous: true, callee).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var argAlgsR = await ResolveNeedSupply(args, ctx, valEnv, asynchronous: true, callee).ConfigureAwait(false);
             if (argAlgsR.IsError) return argAlgsR.Error;
-            return NestMissingOutput(await ApplyBuiltinCountedResolvedAsync(builtinId, argAlgsR.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            return NestMissingOutput(await ApplyBuiltinCountedResolvedAsync(builtinId, argAlgsR.Value, ctx, valEnv).ConfigureAwait(false));
         }
 
         if (TryGetFlatBinderUserEquivalent(callee) is { } simpleCallee)
@@ -2263,17 +2256,17 @@ public static partial class Evaluator
                 args,
                 ctx,
                 valEnv,
-                calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                calleeName).ConfigureAwait(false);
 
         if (callee is Algorithm.Conditional)
-            return await EvalConditionalCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalConditionalCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
 
         return await EvalUserCallCountedAsync(
             callee,
             args,
             ctx,
             valEnv,
-            calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            calleeName).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalUserCallCounted"/> — keep in lock-step.</summary>
@@ -2292,7 +2285,7 @@ public static partial class Evaluator
 
         using (level)
         {
-            return await EvalUserCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalUserCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
         }
     }
 
@@ -2304,9 +2297,9 @@ public static partial class Evaluator
         CallDiagnosticName calleeName)
     {
         if (callee is Algorithm.User { AssignmentDeconstructionTarget: { } target } helper
-            && await TryProjectSharedDeconstructionTargetAsync(helper, target, args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } projected)
+            && await TryProjectSharedDeconstructionTargetAsync(helper, target, args, ctx, valEnv).ConfigureAwait(false) is { } projected)
             return projected.IsError ? projected.Error : EvalResult<CountedResult>.Ok(new(projected.Value, projected.Value.ValueCount()));
-        return await EvalNeedUserBody(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvalNeedUserBody(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="TryProjectSharedDeconstructionTarget"/> — keep in lock-step.</summary>
@@ -2321,10 +2314,10 @@ public static partial class Evaluator
             return null;
         var boundR = SharedDeconstructionBind(helper, target, args, ctx, valEnv) is { } shared
             ? await ctx.DeconstructionBindingCache.GetOrBindAsync(shared,
-                () => BindNeedDeconstruction(helper, args, ctx, valEnv, asynchronous: true)).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-            : await BindNeedDeconstruction(helper, args, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                () => BindNeedDeconstruction(helper, args, ctx, valEnv, asynchronous: true)).ConfigureAwait(false)
+            : await BindNeedDeconstruction(helper, args, ctx, valEnv, asynchronous: true).ConfigureAwait(false);
         if (boundR.IsError) return boundR.Error;
-        return ProjectCountedValue(await boundR.Value[name].DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+        return ProjectCountedValue(await boundR.Value[name].DemandAsync().ConfigureAwait(false));
     }
 
     /// <summary>MIRROR OF <see cref="EvalConditionalCallCounted"/> — keep in lock-step.</summary>
@@ -2343,7 +2336,7 @@ public static partial class Evaluator
 
         try
         {
-            return await EvalConditionalCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalConditionalCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
         }
         finally
         {
@@ -2358,7 +2351,7 @@ public static partial class Evaluator
         ValEnv valEnv,
         CallDiagnosticName calleeName)
     {
-        return await EvalNeedFamilyBody(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvalNeedFamilyBody(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
     }
 
 
@@ -2374,7 +2367,7 @@ public static partial class Evaluator
         if (argsOpt is null)
             return null;
 
-        var inputsR = await FormNeedSupply(argsOpt, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var inputsR = await FormNeedSupply(argsOpt, ctx, valEnv, asynchronous: true).ConfigureAwait(false);
         if (inputsR.IsError)
             return inputsR.Error;
 
@@ -2399,14 +2392,14 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         if (GetSequenceBuiltinMetadata(builtin) is { } metadata)
-            return await ApplyBuiltinCountedSequenceAsync(builtin, metadata, resolvedArgs, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await ApplyBuiltinCountedSequenceAsync(builtin, metadata, resolvedArgs, ctx, valEnv).ConfigureAwait(false);
 
         // Supplied cells — see the synchronous twin.
         var args = resolvedArgs;
 
         // META binding first — see the synchronous twin.
         if (BuiltinRegistry.GetBuiltin(builtin) is { DeclaresMetaParameter: true } metaBuiltin)
-            return await ApplyMetaBuiltinCounted(metaBuiltin, args, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await ApplyMetaBuiltinCounted(metaBuiltin, args, ctx, valEnv, asynchronous: true).ConfigureAwait(false);
 
         switch (builtin, args.Count)
         {
@@ -2416,7 +2409,7 @@ public static partial class Evaluator
 
             case (BuiltinId.@if, 3):
                 {
-                    var condR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var condR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(false);
                     if (condR.IsError) return condR.Error;
                     var truth = condR.Value.AsBool();
                     if (truth is null)
@@ -2424,8 +2417,8 @@ public static partial class Evaluator
 
                     // The selected branch is one value boundary — see the synchronous twin.
                     var branchR = truth.Value
-                        ? await EvalResolvedArgumentCountedAsync(args[1]).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                        : await EvalResolvedArgumentCountedAsync(args[2]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                        ? await EvalResolvedArgumentCountedAsync(args[1]).ConfigureAwait(false)
+                        : await EvalResolvedArgumentCountedAsync(args[2]).ConfigureAwait(false);
                     if (branchR.IsError) return branchR.Error;
                     return EvalResult<CountedResult>.Ok(
                         new CountedResult(branchR.Value.Value, branchR.Value.Value.ValueCount()));
@@ -2433,14 +2426,14 @@ public static partial class Evaluator
 
             case (BuiltinId.@atoms, 1):
                 {
-                    var atomsR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var atomsR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(false);
                     if (atomsR.IsError) return atomsR.Error;
                     return MakeLanguageAtomsResult(ctx, atomsR.Value);
                 }
 
             case (BuiltinId.@range, 2):
                 {
-                    var rangeR = await EvalBuiltinRangeArgumentsAsync(args).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var rangeR = await EvalBuiltinRangeArgumentsAsync(args).ConfigureAwait(false);
                     if (rangeR.IsError) return rangeR.Error;
 
                     // A list value is always one visible value, including `[]`.
@@ -2468,12 +2461,12 @@ public static partial class Evaluator
         if (args.Count != 2)
             return WrongBuiltinArity(BuiltinId.@range, args.Count);
 
-        var startR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var startR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(false);
         if (startR.IsError) return startR.Error;
         var startIntR = ValidateRangeBound(startR.Value, "range start");
         if (startIntR.IsError) return startIntR.Error;
 
-        var stopR = await EvalResolvedArgumentValueAsync(args[1]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var stopR = await EvalResolvedArgumentValueAsync(args[1]).ConfigureAwait(false);
         if (stopR.IsError) return stopR.Error;
         var stopIntR = ValidateRangeBound(stopR.Value, "range stop");
         if (stopIntR.IsError) return stopIntR.Error;
@@ -2485,14 +2478,14 @@ public static partial class Evaluator
     private static async ValueTask<EvalResult<CountedResult>> EvalResolvedArgumentCountedAsync(ResolvedArgumentAlgorithm arg)
     {
         var cell = arg.Cell;
-        var result = await cell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var result = await cell.DemandAsync().ConfigureAwait(false);
         return arg.Source is Expr.Param(var name) ? DemandParameter(cell, result, name, arg.Source.Span) : result;
     }
 
     /// <summary>MIRROR OF <see cref="EvalResolvedArgument"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<Result>> EvalResolvedArgumentValueAsync(ResolvedArgumentAlgorithm arg)
     {
-        var countedR = await EvalResolvedArgumentCountedAsync(arg).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var countedR = await EvalResolvedArgumentCountedAsync(arg).ConfigureAwait(false);
         return countedR.IsError
             ? countedR.Error
             : EvalResult<Result>.Ok(countedR.Value.Value);
@@ -2507,7 +2500,7 @@ public static partial class Evaluator
             return item;
 
         var cell = item.Cell;
-        var result = await cell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var result = await cell.DemandAsync().ConfigureAwait(false);
         return FinishNeedCallItemDemand(item, cell, result, ctx);
     }
 
@@ -2535,16 +2528,16 @@ public static partial class Evaluator
 
         // A retained collector bound as the whole collection — see the synchronous twin.
         if (ReadsRetainedCollector(builtin)
-            && await RetainedCellSliceAsync(items[0].Cell, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } retained)
+            && await RetainedCellSliceAsync(items[0].Cell, ctx).ConfigureAwait(false) is { } retained)
         {
-            var retainedControls = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var retainedControls = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx).ConfigureAwait(false);
             return retainedControls.IsError
                 ? retainedControls.Error
                 : EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.RetainedSlice(retained, retainedControls.Value));
         }
 
         // The `collection` parameter is a VALUE position — see the synchronous twin.
-        var collectionItem = await DemandSequenceBuiltinCallItemValueAsync(items[0], ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var collectionItem = await DemandSequenceBuiltinCallItemValueAsync(items[0], ctx).ConfigureAwait(false);
         if (collectionItem.Value is null)
             return SequenceBuiltinValueDemandError(collectionItem) ?? new EvalError.BadArity();
 
@@ -2561,7 +2554,7 @@ public static partial class Evaluator
         var preparedInputR = PrepareSequenceBuiltinInput(builtin, metadata, collected);
         if (preparedInputR.IsError) return preparedInputR.Error;
 
-        var suffixArgsR = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var suffixArgsR = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx).ConfigureAwait(false);
         if (suffixArgsR.IsError) return suffixArgsR.Error;
 
         return EvalResult<BoundSequenceBuiltinArguments>.Ok(
@@ -2581,11 +2574,10 @@ public static partial class Evaluator
             // A Value / WholeNumber control is a VALUE position, so it is demanded here —
             // asynchronously, before the shared synchronous preparation reads it (the
             // preparer's own demand then finds the item already resolved). An Algorithm
-            // control is a CALLBACK slot and is never demanded, and a DEFERRED value control
-            // (reduce's initial) is retained undemanded by the shared preparation.
+            // control is projected only if the builtin invokes it.
             var controlItem = items[1 + index];
-            if (metadata.SuffixArgs[index] is { Kind: not SequenceBuiltinSuffixArgKind.Algorithm, Deferred: false })
-                controlItem = await DemandSequenceBuiltinCallItemValueAsync(controlItem, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            if (metadata.SuffixArgs[index].Kind != SequenceBuiltinSuffixArgKind.Algorithm)
+                controlItem = await DemandSequenceBuiltinCallItemValueAsync(controlItem, ctx).ConfigureAwait(false);
 
             var preparedArgR = PrepareSequenceBuiltinSuffixArg(
                 builtin,
@@ -2608,7 +2600,7 @@ public static partial class Evaluator
         EvalCtx ctx,
         ValEnv valEnv)
     {
-        var boundR = await BindSequenceBuiltinArgumentsAsync(builtin, metadata, args, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var boundR = await BindSequenceBuiltinArgumentsAsync(builtin, metadata, args, ctx).ConfigureAwait(false);
         if (boundR.IsError) return boundR.Error;
 
         // ONE match over the binding's alternative — see the synchronous twin.
@@ -2616,9 +2608,9 @@ public static partial class Evaluator
         switch (bound.Alternative)
         {
             case BoundCollectionAlternative.ArgumentView:
-                return await EvalArgumentViewBuiltinAsync(builtin, bound.View, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalArgumentViewBuiltinAsync(builtin, bound.View, ctx).ConfigureAwait(false);
             case BoundCollectionAlternative.RetainedSlice:
-                return await EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: true).ConfigureAwait(false);
             case BoundCollectionAlternative.Ordinary:
                 break;
             default:
@@ -2636,31 +2628,13 @@ public static partial class Evaluator
             case BuiltinId.@map:
             case BuiltinId.@filter:
                 return await EvalCollectionStage(builtin, metadata, suffixArgs, collectionItems, ctx, valEnv,
-                    asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    asynchronous: true).ConfigureAwait(false);
             case BuiltinId.@reduce:
-                {
-                    // `initial` is a DEFERRED control: binding retained the supplied computation
-                    // undemanded, and the fold demands it when it reaches its start.
-                    var initialR = ExpectPreparedDeferredSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 1);
-                    if (initialR.IsError) return initialR.Error;
-                    // An empty collection demands the start once and returns its value; the fold
-                    // finishes without projecting the reducer.
-                    if (collectionItems.Count == 0)
-                        return await EvalReduceInitialAsync(initialR.Value, metadata.SuffixArgs[1], ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-
-                    // META-S3-0b: the ONE synchronous slot projection; its awaited outcome is consumed by the async resolution.
-                    var stepR = await ExpectPreparedAlgorithmSuffixArgAsync(builtin, metadata.SuffixArgs, suffixArgs, 0, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                    if (stepR.IsError) return stepR.Error;
-
-                    return await EvalReduceCounted(
-                        new CollectionIterationItems(collectionItems),
-                        stepR.Value,
-                        initialR.Value,
-                        metadata.SuffixArgs[1],
-                        ctx,
-                        valEnv,
-                        asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                }
+                var initial = ExpectPreparedValueSuffixArg(builtin, metadata.SuffixArgs, suffixArgs, 1);
+                if (initial.IsError) return initial.Error;
+                if (collectionItems.Count == 0) return CountValue(initial.Value);
+                return await EvalReduceCounted(metadata, suffixArgs, collectionItems, initial.Value, ctx, valEnv,
+                    asynchronous: true).ConfigureAwait(false);
 
             default:
                 return ApplyValueSequenceBuiltinCounted(builtin, metadata.SuffixArgs, preparedInput, suffixArgs, args.Count, ctx);
@@ -2679,7 +2653,7 @@ public static partial class Evaluator
     {
         // MIRROR — a callback that is an alias is its target, before the invocation charge.
         if (callee is Algorithm.Alias)
-            return await EvalAliasCallbackCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalAliasCallbackCallCountedAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
 
         // Charged dynamic invocation boundary — the single callback dispatch chokepoint.
         // TWIN-ONLY (intentional difference from the synchronous mirror): see StackHop.
@@ -2689,7 +2663,7 @@ public static partial class Evaluator
 
         try
         {
-            return await EvalResolvedCallbackCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalResolvedCallbackCallCountedCoreAsync(callee, args, ctx, valEnv, calleeName).ConfigureAwait(false);
         }
         finally
         {
@@ -2705,7 +2679,7 @@ public static partial class Evaluator
         ValEnv valEnv,
         string calleeName)
     {
-        return await EvalNeedCallbackBody(callee, args, ctx, valEnv, calleeName, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvalNeedCallbackBody(callee, args, ctx, valEnv, calleeName, asynchronous: true).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalSequenceCallbackCallCounted"/> — keep in lock-step.</summary>
@@ -2719,13 +2693,6 @@ public static partial class Evaluator
 
     // ── map/filter/reduce twins ─────────────────────────────────────────────
 
-    /// <summary>MIRROR OF <see cref="EvalReduceInitial"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<CountedResult>> EvalReduceInitialAsync(
-        VariadicCallItem initial,
-        SequenceBuiltinSuffixArgDescriptor descriptor,
-        EvalCtx ctx)
-        => ReduceInitialValue(descriptor, await DemandSequenceBuiltinCallItemValueAsync(initial, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
-
     /// <summary>
     /// MIRROR OF <see cref="EvalFilterPredicateTruth"/> — keep in lock-step (the
     /// synchronous plain callback wrapper is the counted twin's value projection).
@@ -2738,7 +2705,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         var predicateCountedR = await EvalSequenceCallbackCallCountedAsync(
-            predicateAlg, item, ctx, valEnv, FilterPredicateFrameName).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            predicateAlg, item, ctx, valEnv, FilterPredicateFrameName).ConfigureAwait(false);
         var predicateR = WithFilterItemCtx(
             item.Value,
             index,
@@ -2776,7 +2743,7 @@ public static partial class Evaluator
         var argsOpt = dotCall.Args;
 
         // META-S3-0b: receiver navigation can project a parameter's cell — resolved asynchronously.
-        var navigated = await ResolveDotReceiverAsync(target, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var navigated = await ResolveDotReceiverAsync(target, ctx).ConfigureAwait(false);
         if (navigated.IsError && !IsAbsentIdentity(navigated.Error))
             return navigated.Error;
         var targetAlg = navigated.IsError ? null : navigated.Value.Receiver;
@@ -2791,22 +2758,22 @@ public static partial class Evaluator
             var wired = ChildOfInContext(targetAlg!, prop!.Value, ctx);
             // MIRROR — a member that is an alias is read and called as its target.
             if (wired is Algorithm.Alias)
-                return MarkNestedMemberInvocationOutput(await EvalAliasMemberCountedAsync(targetAlg!, prop, wired, argsOpt, name, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                return MarkNestedMemberInvocationOutput(await EvalAliasMemberCountedAsync(targetAlg!, prop, wired, argsOpt, name, ctx, valEnv).ConfigureAwait(false));
             // MIRROR — a member read with NO argument list is the ONE structural member read.
             if (argsOpt is null)
-                return await EvalStructuralMemberReadAsync(targetAlg!, prop, wired, name, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalStructuralMemberReadAsync(targetAlg!, prop, wired, name, ctx, valEnv).ConfigureAwait(false);
 
             // MIRROR — CACHE-PUB-1: a possibly zero-supply member call names the selected member binding.
             if (MayFormZeroSupply(argsOpt) && TakesOriginDispatch(wired))
                 return MarkNestedMemberInvocationOutput(await EvalOriginCallCountedAsync(CalleeOrigin.Bound(targetAlg!, prop), wired, argsOpt, ctx, valEnv,
-                    CallDiagnosticName.FromKnown(name)).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                    CallDiagnosticName.FromKnown(name)).ConfigureAwait(false));
 
             return MarkNestedMemberInvocationOutput(await EvalResolvedCallCountedAsync(
                 wired,
                 argsOpt,
                 ctx,
                 valEnv,
-                CallDiagnosticName.FromKnown(name)).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                CallDiagnosticName.FromKnown(name)).ConfigureAwait(false));
         }
 
         // MIRROR — a structural miss: the intrinsics, or the extension call.
@@ -2814,25 +2781,25 @@ public static partial class Evaluator
         {
             case DotEdgeRoute.StringIntrinsic:
             {
-                if (await RejectDotStringIntrinsicArgumentsAsync(argsOpt, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } arityRejection)
+                if (await RejectDotStringIntrinsicArgumentsAsync(argsOpt, ctx, valEnv).ConfigureAwait(false) is { } arityRejection)
                     return arityRejection;
                 Result value;
                 if (targetAlg is null)
                 {
                     // The synchronous twin evaluates the value-only target with plain
                     // Eval; the counted twin's value projection is the same value.
-                    var valCountedR = await EvalCountedAsync(target, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var valCountedR = await EvalCountedAsync(target, ctx, valEnv).ConfigureAwait(false);
                     if (valCountedR.IsError) return NestMissingOutput(valCountedR.Error);
                     value = valCountedR.Value.Value;
                 }
                 else if (targetAlg is Algorithm.Alias)
                 {
                     // MIRROR — the `.string` receiver is judged on the alias's target.
-                    return await EvalAliasDotStringCountedAsync(target, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    return await EvalAliasDotStringCountedAsync(target, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
                 }
                 else
                 {
-                    var val = NestMissingOutput(await EvalDotStringReceiverAlgOutputAsync(target, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                    var val = NestMissingOutput(await EvalDotStringReceiverAlgOutputAsync(target, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false));
                     if (val.IsError) return val.Error;
                     value = val.Value;
                 }
@@ -2842,18 +2809,18 @@ public static partial class Evaluator
             }
             case DotEdgeRoute.InvokeIntrinsic:
                 return targetAlg is null
-                    ? await EvalDotInvokeValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                    : await EvalDotInvokeIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    ? await EvalDotInvokeValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(false)
+                    : await EvalDotInvokeIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
             case DotEdgeRoute.ArgumentsIntrinsic:
                 return targetAlg is null
-                    ? await EvalDotArgumentsValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                    : await EvalDotArgumentsIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    ? await EvalDotArgumentsValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(false)
+                    : await EvalDotArgumentsIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
             case DotEdgeRoute.AlgorithmIntrinsic:
                 return targetAlg is null
-                    ? await EvalDotAlgorithmValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                    : await EvalDotAlgorithmIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    ? await EvalDotAlgorithmValueReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(false)
+                    : await EvalDotAlgorithmIntrinsicCountedAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
             default:
-                return await CallLexicalWithReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await CallLexicalWithReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(false);
         }
     }
 
@@ -2864,11 +2831,11 @@ public static partial class Evaluator
         Algorithm? demandAlg = null;
         if (targetAlg is Algorithm.Alias alias)
         {
-            var terminal = await ResolveAliasValueTerminalAsync(alias, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var terminal = await ResolveAliasValueTerminalAsync(alias, ctx).ConfigureAwait(false);
             if (terminal.IsError) return terminal.Error;
             demandAlg = terminal.Value.Algorithm;
         }
-        return NestMissingOutput(await EvalDotStringReceiverAlgOutputAsync(dotCall.Target, targetAlg, receiverIsStructuralMember, ctx, valEnv, demandAlg).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+        return NestMissingOutput(await EvalDotStringReceiverAlgOutputAsync(dotCall.Target, targetAlg, receiverIsStructuralMember, ctx, valEnv, demandAlg).ConfigureAwait(false));
     }
 
     /// <summary>MIRROR OF <see cref="EvalDotArgumentsIntrinsicCounted"/> — keep in lock-step.</summary>
@@ -2877,7 +2844,7 @@ public static partial class Evaluator
     {
         if (RejectDotArgumentsIntrinsicArguments(dotCall.Args) is { } rejection)
             return rejection;
-        var receiver = await EvalDotReferenceIntrinsicReceiverAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var receiver = await EvalDotReferenceIntrinsicReceiverAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
         return receiver.IsError ? receiver.Error : ArgumentsOfCallReferenceValue(receiver.Value, ctx);
     }
 
@@ -2888,7 +2855,7 @@ public static partial class Evaluator
             return rejection;
         // The synchronous twin evaluates the value-only target with plain Eval; the counted twin's
         // value projection is the same value.
-        var receiver = NestMissingOutput(await EvalCountedAsync(dotCall.Target, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+        var receiver = NestMissingOutput(await EvalCountedAsync(dotCall.Target, ctx, valEnv).ConfigureAwait(false));
         return receiver.IsError ? receiver.Error : ArgumentsOfCallReferenceValue(receiver.Value.Value, ctx);
     }
 
@@ -2896,27 +2863,27 @@ public static partial class Evaluator
     private static async ValueTask<EvalError?> RejectDotInvokeIntrinsicArgumentsAsync(OutputBundle? argsOpt, EvalCtx ctx, ValEnv valEnv)
         => argsOpt is null
             ? new EvalError.IllegalInEval(InvokeRequiresArgumentListMessage)
-            : await RejectDotStringIntrinsicArgumentsAsync(argsOpt, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            : await RejectDotStringIntrinsicArgumentsAsync(argsOpt, ctx, valEnv).ConfigureAwait(false);
 
     /// <summary>MIRROR OF <see cref="EvalDotInvokeIntrinsicCounted"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalDotInvokeIntrinsicCountedAsync(
         Expr.DotCall dotCall, Algorithm targetAlg, bool receiverIsStructuralMember, EvalCtx ctx, ValEnv valEnv)
     {
-        if (await RejectDotInvokeIntrinsicArgumentsAsync(dotCall.Args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } rejection)
+        if (await RejectDotInvokeIntrinsicArgumentsAsync(dotCall.Args, ctx, valEnv).ConfigureAwait(false) is { } rejection)
             return rejection;
-        var receiver = await EvalDotReferenceIntrinsicReceiverAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        return receiver.IsError ? receiver.Error : await InvokeCallReferenceValueAsync(receiver.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var receiver = await EvalDotReferenceIntrinsicReceiverAsync(dotCall, targetAlg, receiverIsStructuralMember, ctx, valEnv).ConfigureAwait(false);
+        return receiver.IsError ? receiver.Error : await InvokeCallReferenceValueAsync(receiver.Value, ctx).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalDotInvokeValueReceiverCounted"/> — keep in lock-step.</summary>
     private static async ValueTask<EvalResult<CountedResult>> EvalDotInvokeValueReceiverCountedAsync(Expr.DotCall dotCall, EvalCtx ctx, ValEnv valEnv)
     {
-        if (await RejectDotInvokeIntrinsicArgumentsAsync(dotCall.Args, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } rejection)
+        if (await RejectDotInvokeIntrinsicArgumentsAsync(dotCall.Args, ctx, valEnv).ConfigureAwait(false) is { } rejection)
             return rejection;
         // The synchronous twin evaluates the value-only target with plain Eval; the counted twin's
         // value projection is the same value.
-        var receiver = NestMissingOutput(await EvalCountedAsync(dotCall.Target, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
-        return receiver.IsError ? receiver.Error : await InvokeCallReferenceValueAsync(receiver.Value.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var receiver = NestMissingOutput(await EvalCountedAsync(dotCall.Target, ctx, valEnv).ConfigureAwait(false));
+        return receiver.IsError ? receiver.Error : await InvokeCallReferenceValueAsync(receiver.Value.Value, ctx).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="CallLexicalWithReceiverCounted"/> — keep in lock-step.</summary>
@@ -2928,17 +2895,17 @@ public static partial class Evaluator
         // Stored-fallback consumption — see CallLexicalWithReceiverCounted. DOT-CALL
         // PASSES A VALUE: the receiver is the ordinary first argument of `F(R, args)`.
         if (dotCall.EffectiveLexicalFallback is not Expr.Resolve(var fallbackName))
-            return await CallLexicalFallbackCalleeWithReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await CallLexicalFallbackCalleeWithReceiverCountedAsync(dotCall, ctx, valEnv).ConfigureAwait(false);
 
         // META-S3-2: the fallback name may be a runtime-target alias, whose CALLABLE is awaited.
-        var calleeR = await ResolveAsync(ctx, (fallbackName, ctx), static state => ResolveNamedAlgorithm(state.fallbackName, span: null, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var calleeR = await ResolveAsync(ctx, (fallbackName, ctx), static state => ResolveNamedAlgorithm(state.fallbackName, span: null, state.ctx)).ConfigureAwait(false);
         if (calleeR.IsError) return calleeR.Error;
         return await EvalResolvedCallCountedAsync(
             calleeR.Value,
             BuildLexicalReceiverCallArgs(dotCall.Target, dotCall.Args),
             ctx,
             valEnv,
-            CallDiagnosticName.FromKnown(fallbackName)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            CallDiagnosticName.FromKnown(fallbackName)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -2954,14 +2921,14 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         // META-S3-0b: a parameter fallback projects its cell — resolved asynchronously.
-        var calleeR = await ResolveAsync(ctx, (dotCall.EffectiveLexicalFallback, ctx), static state => ResolveAlg(state.EffectiveLexicalFallback, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var calleeR = await ResolveAsync(ctx, (dotCall.EffectiveLexicalFallback, ctx), static state => ResolveAlg(state.EffectiveLexicalFallback, state.ctx)).ConfigureAwait(false);
         if (calleeR.IsError) return calleeR.Error;
         return await EvalResolvedCallCountedAsync(
             calleeR.Value,
             BuildLexicalReceiverCallArgs(dotCall.Target, dotCall.Args),
             ctx,
             valEnv,
-            CallDiagnosticName.FromKnown(dotCall.Name)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            CallDiagnosticName.FromKnown(dotCall.Name)).ConfigureAwait(false);
     }
 
     /// <summary>MIRROR OF <see cref="EvalDotStringReceiverAlgOutput"/> — keep in lock-step.</summary>
@@ -2977,7 +2944,7 @@ public static partial class Evaluator
         // written argument reports it, before (and instead of) the zero-argument law — see the
         // synchronous twin.
         if (target is Expr.Param(var needName) && LookupNeed(ParameterContext(needName, ctx, ref valEnv).NeedEnv, needName) is not null)
-            return ProjectCountedValue(await EvalParamCountedAsync(needName, target.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            return ProjectCountedValue(await EvalParamCountedAsync(needName, target.Span, ctx, valEnv).ConfigureAwait(false));
 
         // Every other receiver is demanded for its VALUE with zero arguments through the ONE
         // law — see the synchronous twin (an alias receiver is judged on its VALUE terminal's algorithm).
@@ -2992,16 +2959,16 @@ public static partial class Evaluator
                 // MIRROR OF the synchronous twin: the ordinary value-position parameter read (a
                 // parameter with a supplied cell returned above): its counted or bound value, and
                 // BadArity for a binding that has only an algorithm channel, which is never evaluated.
-                return ProjectCountedValue(await EvalParamCountedAsync(name, target.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                return ProjectCountedValue(await EvalParamCountedAsync(name, target.Span, ctx, valEnv).ConfigureAwait(false));
 
             case Expr.Resolve(var name):
-                return await EvalDotStringLexicalPropertyReceiverAsync(target, name, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalDotStringLexicalPropertyReceiverAsync(target, name, ctx, valEnv).ConfigureAwait(false);
 
             case Expr.DotCall edge when receiverIsStructuralMember:
-                return await EvalDotStringStructuralMemberReceiverAsync(edge, targetAlg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalDotStringStructuralMemberReceiverAsync(edge, targetAlg, ctx, valEnv).ConfigureAwait(false);
 
             default:
-                return await EvalZeroArgumentDemandOutputAsync(targetAlg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalZeroArgumentDemandOutputAsync(targetAlg, ctx, valEnv).ConfigureAwait(false);
         }
     }
 
@@ -3015,13 +2982,13 @@ public static partial class Evaluator
         if (ctx.CallStack.Count == 0)
             return new EvalError.UnknownName(name) { Span = target.Span };
 
-        var resolvedR = await ResolveAsync(ctx, (owner: ctx.CallStack[0], name, ctx), static state => LookupLexicalRaw(state.owner, state.name, state.ctx)).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var resolvedR = await ResolveAsync(ctx, (owner: ctx.CallStack[0], name, ctx), static state => LookupLexicalRaw(state.owner, state.name, state.ctx)).ConfigureAwait(false);
         if (resolvedR.IsError)
             return AtSpanIfMissing(resolvedR.Error, target.Span);
 
         // MIRROR — a receiver reached THROUGH an alias reads its VALUE terminal.
         if (resolvedR.Value.ResolvedAlgorithm is Algorithm.Alias)
-            return await EvalAliasDotStringLexicalReceiverAsync(target, resolvedR.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            return await EvalAliasDotStringLexicalReceiverAsync(target, resolvedR.Value, ctx, valEnv).ConfigureAwait(false);
 
         // TWIN-ONLY (intentional difference from the synchronous mirror): see StackHop.
         if (StackHop.HostStackIsLow()) await new StackHop();
@@ -3030,7 +2997,7 @@ public static partial class Evaluator
 
         using (level)
         {
-            return ProjectCountedValue(await EvalZeroArgPropertyAccessCountedAsync(resolvedR.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            return ProjectCountedValue(await EvalZeroArgPropertyAccessCountedAsync(resolvedR.Value, ctx, valEnv).ConfigureAwait(false));
         }
     }
 
@@ -3044,7 +3011,7 @@ public static partial class Evaluator
         // META-S3-0b: the container's re-navigation goes through the async resolution adapter
         // too, so its correctness follows from the general rule (an awaited outcome is consumed
         // or replayed), not from an earlier navigation having completed the same projection.
-        var navigated = await ResolveDotReceiverAsync(edge.Target, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var navigated = await ResolveDotReceiverAsync(edge.Target, ctx).ConfigureAwait(false);
         if (navigated.IsOk && LookupPropBinding(navigated.Value.Receiver, edge.Name, ctx.Budget) is { } member)
         {
             // TWIN-ONLY (intentional difference from the synchronous mirror): see StackHop.
@@ -3056,10 +3023,10 @@ public static partial class Evaluator
             {
                 if (ChildOfInContext(navigated.Value.Receiver, member.Value, ctx) is Algorithm.Alias memberAlias)
                 {
-                    var terminal = await ResolveAliasValueTerminalAsync(memberAlias, ctx, member).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    var terminal = await ResolveAliasValueTerminalAsync(memberAlias, ctx, member).ConfigureAwait(false);
                     return terminal.IsError
                         ? terminal.Error
-                        : ProjectCountedValue(await ReadAliasTerminalCountedAsync(terminal.Value, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                        : ProjectCountedValue(await ReadAliasTerminalCountedAsync(terminal.Value, ctx, valEnv).ConfigureAwait(false));
                 }
 
                 return ProjectCountedValue(await EvalZeroArgPropertyAccessCountedAsync(
@@ -3068,11 +3035,11 @@ public static partial class Evaluator
                     ZeroArgPropertyAccessKind.CountedStructural,
                     TryGetFlatBinderUserEquivalent(targetAlg) ?? targetAlg,
                     ctx,
-                    valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+                    valEnv).ConfigureAwait(false));
             }
         }
 
-        return await EvalResolvedAlgOutputForValueDemandAsync(targetAlg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        return await EvalResolvedAlgOutputForValueDemandAsync(targetAlg, ctx, valEnv).ConfigureAwait(false);
     }
 
     // ── Spread twins ────────────────────────────────────────────────────────
@@ -3086,7 +3053,7 @@ public static partial class Evaluator
         if (expr is Expr.Capture(var captureBody))
         {
             var captureSpan = PreferExpressionSpan(expr.Span, captureBody);
-            var captureR = WithSpan(captureSpan, await EvalCaptureValueAsync(captureBody, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext));
+            var captureR = WithSpan(captureSpan, await EvalCaptureValueAsync(captureBody, ctx, valEnv).ConfigureAwait(false));
             if (captureR.IsError)
                 return SpreadOperandFailure(expr, captureSpan, captureR.Error);
 
@@ -3096,7 +3063,7 @@ public static partial class Evaluator
         if (expr is Expr.AlgorithmExpr(var alg))
         {
             if (alg is Algorithm.Alias)
-                return await EvalAliasSpreadOperandValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                return await EvalAliasSpreadOperandValueAsync(expr, alg, ctx, valEnv).ConfigureAwait(false);
 
             var wired = WireToCaller(ctx, alg);
             var blockSpan = PreferExpressionSpan(expr.Span, wired.Output);
@@ -3104,7 +3071,7 @@ public static partial class Evaluator
             if (ZeroArgumentValueDemandRejection(ZeroArgumentDemandShape.Block, name: null, blockSpan, wired) is { } rejection)
                 return rejection;
 
-            var blockR = await EvalZeroArgumentDemandOutputAsync(wired, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var blockR = await EvalZeroArgumentDemandOutputAsync(wired, ctx, valEnv).ConfigureAwait(false);
             if (blockR.IsError)
                 return SpreadOperandFailure(expr, blockSpan, blockR.Error);
 
@@ -3113,7 +3080,7 @@ public static partial class Evaluator
 
         // The synchronous twin evaluates the operand with plain Eval; the counted
         // twin's value projection is the same value.
-        var outputR = await EvalCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var outputR = await EvalCountedAsync(expr, ctx, valEnv).ConfigureAwait(false);
         if (outputR.IsError)
             return SpreadOperandFailure(expr, expr.Span, outputR.Error);
 
@@ -3127,7 +3094,7 @@ public static partial class Evaluator
         ValEnv valEnv)
     {
         var operand = PeelSpreadLayers(expr, out var layers);
-        var operandR = await EvalSequenceSpreadOperandValueAsync(operand, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var operandR = await EvalSequenceSpreadOperandValueAsync(operand, ctx, valEnv).ConfigureAwait(false);
         if (operandR.IsError) return operandR.Error;
         var opened = OpenSpreadLayers(operandR.Value, layers, expr, ctx, transportView: false);
         return opened.Items;

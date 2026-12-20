@@ -503,17 +503,12 @@ public class MaintainedDocumentationConsistencyTests
             + @"logical operators have no short circuit|`and` (?:cannot|does not) protect a calculation",
             "eager `and`/`or` (superseded 2026-11-22 by the short circuit; only `xor` and comparison chains evaluate every operand)"
         },
-        // Eager `reduce` (superseded 2026-11-23, issue #203): `reduce` evaluates its accumulators on
-        // demand. It demands its collection and then only its last step; the initial value and every
-        // earlier step run only when a later step reads its accumulator. So no current text says that
-        // `reduce` demands or evaluates its initial value before iterating, or its initial value and
-        // every step, and the per-step evaluator operation of the eager loop is gone (the scan is
-        // case-insensitive, so the name covers its Lean and C# spellings).
+        // A reduction completes its initial value, then each step from left to right.
         {
-            @"`?\breduce`?\s+(?:demands|evaluates)\s+its\s+initial\s+value\s+(?:once\s+before|and\s+every)\b|"
-            + @"\bdemands\s+the\s+initial\s+value\s+and\s+every\s+earlier\s+step\b|"
-            + @"(?<![\w?])evalSequenceReduceStepCounted(?:Async)?(?![\w?])",
-            "eager `reduce` (superseded 2026-11-23 by accumulators evaluated on demand: only the steps an accumulator read reaches run)"
+            @"\b(?:lazy\s+`?reduce`?|\bdeferred\s+(?:fold|accumulator)|accumulators?\s+(?:are\s+)?evaluated\s+on\s+demand)\b|"
+            + @"\b(?:demands?|evaluates?)\s+only\s+(?:its|the)\s+last\s+step\b|"
+            + @"(?<![\w?])(?:evalSequenceReduceStepCounted(?:Async)?|reduceInitialDescriptor|NeedSuspension\.applied)(?![\w?])",
+            "superseded lazy accumulator rule"
         },
         // Per-owner merge of meeting names (superseded 2026-11-23, finding lifting-signatures-fe3-sharing-breaks-on-meeting-names):
         // an owner whose own capture or reused enclosing binding names a lifted capture keeps its own order as its head over
@@ -540,13 +535,10 @@ public class MaintainedDocumentationConsistencyTests
             "per-selection full exposure census of the wide completed-module splice (superseded 2026-11-25 by census units)"
         },
         { @"\b(?:an unsettled `filter`|when the run read some list too little)\b", "passive observation of unfinished ordinary data" },
-        // A synchronous fold continued on fresh threads (superseded 2026-11-24, single-thread fold progress, C#-only host
-        // policy of issue #203): a long general `reduce` fold keeps its suspended steps on the heap and runs on the thread
-        // that demands it (FoldTrampoline), so no current text names the fresh-thread continuation or says that the
-        // synchronous route continues a fold's chain on a fresh stack or thread.
+        // A long reduction uses the ordinary callback dispatcher in one loop.
         {
-            @"(?<!\w)FoldContinuationStack(?!\w)|\bcontinues\s+(?:a\s+long\s+chain|its\s+chain)\s+on\s+a\s+fresh\s+(?:stack|thread)\b|\bfold\s+continuation\s+threads?\b",
-            "a synchronous fold continued on fresh threads (superseded 2026-11-24 by heap continuations pumped on the calling thread)"
+            @"(?<!\w)(?:FoldContinuationStack|FoldTrampoline|EnterFoldContinuation|EvalNeedCallbackSupply)(?!\w)|\bfold\s+continuation\s+threads?\b",
+            "retired suspension machinery for reduce"
         },
         // Ledger R-1, the `open` route (2026-11-26): the admitted access of an `open`-PROVIDED local-only member is
         // an input read of a retained cell, recorded where the selection is consumed (an `open` TARGET's path step

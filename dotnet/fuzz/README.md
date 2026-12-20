@@ -1779,11 +1779,11 @@ a fixed 32-probe budget. That search *assumes* monotonicity but never asserts it
 verified by the below/at/above executions the law performs, so a violation surfaces as a mismatch rather
 than as a silently wrong boundary. Nothing allocates from an encoded integer and no unbounded search runs.
 
-**Loop nesting (Q-39)** counts simultaneously active loops. Call depth, fold continuation depth and
+**Loop nesting (Q-39)** counts simultaneously active loops. Call depth and
 steps have separate counters. The new dimension and sources follow the existing entries in their
 decoder tables, preserving every historical canonical payload. The nest in `nested-loops` needs
 three slots. The two inner loops in `sequential-loops` run in turn and share a slot beside the outer
-loop, for a peak of two. In `waiting-fold`, four loops remain active while waiting for their accumulators.
+loop, for a peak of two. In `waiting-fold`, each reducer call runs four nested loops. The calls run in turn.
 A source with one loop has no legal limit one below its boundary and is rejected
 (`loop-nesting-boundary-below-smallest-usable-limit`).
 `MetamorphicLoopNestingBoundaryTests` checks every derived boundary against loop counts written from the
@@ -2977,7 +2977,7 @@ fragment, whose `trace(d)` values would collide with the traced ticks.
 | --- | --- | --- | --- | --- |
 | `callback/map` (property-double) | complete both inputs before either transform | `[[13, 24], 5]` | — / CacheHit | interleaving inputs and transforms gives `[[12, 34], 5]` |
 | `callback/filter` (if-false) | predicate per element, first to last | `[[2, 5], 4]` | — / DeadComputationUntouched | last to first: `[[5], 4]` |
-| `callback/reduce` (wrapper) | complete collection, last step first, then earlier step and initial on demand | `[15, 6]` | — | initial then steps in source order gives `[17, 6]` |
+| `callback/reduce` (wrapper) | complete collection, initial once, then left-to-right steps | `[17, 6]` | — | starting with the last step and reading earlier steps on demand gives `[15, 6]` |
 | `callback/map-fault` | a failing transform ends the run | `DivByZero` | `trace:1, trace:2` / FirstFailureStops | every transform runs: adds `trace:3` |
 | `loop/repeat-rows` | one round: rows left to right, each original cell at its first use | `[(12, 34), 5]` | — / GenericInsideOptimizedLoop | arguments run before the round: `(13, 24)` |
 | `loop/repeat-rows-crossed` | the same with the rows reading the cells crossed | `[(12, 34), 5]` (same) | — / GenericInsideOptimizedLoop | `(23, 14)` (differs) |

@@ -209,12 +209,5 @@ public static partial class Evaluator
         public sealed record ValueArg(Result ResultValue) : PreparedSequenceBuiltinSuffixArg;
 
         public sealed record WholeNumberArg(Decimal128 WholeNumberValue) : PreparedSequenceBuiltinSuffixArg;
-
-        /// <summary>
-        /// A DEFERRED value control (<see cref="SequenceBuiltinSuffixArgDescriptor.Deferred"/>): the
-        /// call item exactly as supplied, undemanded. The builtin demands it itself when its
-        /// execution needs the value (<c>reduce</c>'s <c>initial</c>). Lean: <c>.deferred</c>.
-        /// </summary>
-        public sealed record DeferredArg(VariadicCallItem Item) : PreparedSequenceBuiltinSuffixArg;
     }
 }

@@ -241,7 +241,7 @@ public class SuccessfulTransportPublicationTests
     {
         var binding = Refused();
         var inputs = new FrameReadCountingList<(string, NeedCell)>([("y", binding)]);
-        var caller = Evaluator.EvalCtx.Empty.WithNeedEnv(inputs);
+        var caller = (asyncEngine ? AsyncEvaluationHarness.EmptyAsyncContext() : Evaluator.EvalCtx.Empty).WithNeedEnv(inputs);
         var plan = new Evaluator.InvocationPlan(caller, []);
         var edge = new Expr.DotCall(new Expr.Param("y"), "Algorithm", OutputBundle.Empty);
         _ = new NeedCell(edge, plan, caller.Budget, runtimeProjection: false, default);

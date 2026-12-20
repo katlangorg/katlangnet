@@ -45,8 +45,7 @@ namespace KatLang.AddressInvariantGuards
 
 mutual
 /-- `RV`: every need address the result carries (`Mentions`) is below `n` — a call reference, an
-    argument view, a deferred list position and BOTH cells (position and verdict) of every pending
-    candidate, at any depth of sequence and list values. One arm per `Result` constructor, no
+    argument view at any depth of sequence and list values. One arm per Result constructor, no
     catch-all: a new constructor must be classified here. Structurally recursive (through
     `resultsOk`), so the kernel evaluates it (`decide`). `resultOk_iff` proves the reading exact. -/
 def resultOk (n : Nat) : Result → Bool
@@ -79,9 +78,6 @@ def suspOk (n a : Nat) : NeedSuspension → Bool
     caller.needEnv.all (fun p => decide (p.2 < n)) && values.all (fun p => resultOk n p.2)
   | .collector slice => slice.all (fun b => decide (b < a))
   | .viewTarget source => source.items.all (fun b => decide (b < n))
-  | .applied _ cells caller values _ =>
-    cells.all (fun p => decide (p.1 < n)) && caller.needEnv.all (fun p => decide (p.2 < n)) &&
-      values.all (fun p => resultOk n p.2)
   | .ready v => resultOk n v.1
 
 /-- `StateV`: a completed VALUE. One arm per state and outcome, no catch-all. -/
@@ -172,11 +168,6 @@ theorem suspOk_iff {h : Array NeedCell} {a : Nat} (ha : a < h.size) : (susp : Ne
   | .viewTarget source => by
     simp only [suspOk, SuspV, ValidAddresses, List.all_eq_true, decide_eq_true_eq]
     exact ⟨fun hv => ⟨hv, fun _ e => by cases e⟩, fun hv => hv.1⟩
-  | .applied _ cells caller values _ => by
-    simp only [suspOk, SuspV, ValidSourced, ValidCtx, ValidNeedEnv, VEV, Bool.and_eq_true,
-      List.all_eq_true, decide_eq_true_eq, resultOk_iff_RV]
-    exact ⟨fun hv => ⟨⟨hv.1.1, hv.1.2, hv.2⟩, fun _ e => by cases e⟩,
-      fun hv => ⟨⟨hv.1.1, hv.1.2.1⟩, hv.1.2.2⟩⟩
   | .ready v => by
     simp only [suspOk, SuspV, CRV, resultOk_iff_RV]
     exact ⟨fun hv => ⟨hv, fun _ e => by cases e⟩, fun hv => hv.1⟩
@@ -607,10 +598,6 @@ def readyHolding (r : Result) : EvalState := { needs := #[baseCell, { suspension
 def expressionHolding (r : Result) : EvalState :=
   { needs := #[baseCell, { suspension := .expression (.num 0) emptyCtx [("v", r)] }] }
 
-/-- `CellV.susp`, a deferred application's captured value environment. -/
-def appliedHolding (r : Result) : EvalState :=
-  { needs := #[baseCell, { suspension := .applied (alg [] [] [] [.num 0]) [] emptyCtx [("v", r)] "F" }] }
-
 /-- `CellV.state`, a completed VALUE. -/
 def completedHolding (r : Result) : EvalState :=
   { needs := #[baseCell, { suspension := .expression (.num 0) emptyCtx [], state := .completed (.ok (r, 1)) }] }
@@ -635,7 +622,6 @@ def dataControls (holding : Result → EvalState) : Bool :=
 
 #guard dataControls readyHolding
 #guard dataControls expressionHolding
-#guard dataControls appliedHolding
 #guard dataControls completedHolding
 #guard dataControls activationHolding
 #guard dataControls cacheHolding
@@ -673,14 +659,14 @@ theorem cacheView_not_inv : ¬ Inv (cacheHolding (nestedHandles 1 2)) := by
 
 `fullState none` gives every clause something to check: a Ready payload; an expression suspension
 with its caller tier and captured values, a completed VALUE, a prepared plan supply and both
-recorded links; a collector over earlier cells; a deferred application with its formed supply,
-caller tier and values; two saved activations, two property-cache entries and two alias cells.
+recorded links, a collector over earlier cells, a view target with a retained slice,
+two saved activations, two property-cache entries and two alias cells.
 Every place that stores a Result holds opaque handles under list and
 sequence nesting. `fullState (some p)` changes the ONE address at place `p`: one past the heap
 (4), or, for the collector order, the collector's own address (in range, not earlier). The kernel
 decides each `invOk` (`resultOk` is structural), so through `invOk_iff` the well-formed state is
 an `Inv` state and every single fault is not: dropping the clause that reads `p`, from `invOk` or
-from `Inv`, would let a bad heap pass. The deferred application is the heap's LAST cell, and every
+from the invariant, would let a bad heap pass. The view target is the heap's last cell, and every
 list `invOk` walks itself — a need tier, a supply, a slice, a value environment, the activations,
 the cache entries, the alias cells — carries its fault in its LAST entry (the faulty activation
 value is a shadowed entry, which `VEV` bounds too), so a reading that stops early fails as well. -/
@@ -691,7 +677,7 @@ inductive Place where
   | expressionTier | expressionValue
   | completedValue | planCell | callee | receiver
   | collectorOrder | collectorBound
-  | appliedCell | appliedTier | appliedValue
+  | viewCell
   | activationNeed | activationValue
   | cacheValue | aliasCell
   deriving DecidableEq, Repr
@@ -702,7 +688,7 @@ def addrAt (fault : Option Place) (p : Place) (ok bad : Nat) : Nat :=
 
 def aliasKey : AliasBindingCellKey := { hostMarks := [], componentMarks := [], remainder := "A" }
 
-/-- Four cells (0 Ready, 1 expression, 2 collector, 3 deferred application). -/
+/-- Four cells (0 Ready, 1 expression, 2 collector, 3 view target). -/
 def fullState (fault : Option Place) : EvalState :=
   let pick (p : Place) (ok : Nat) : Nat := addrAt fault p ok 4
   { needs := #[
@@ -714,9 +700,7 @@ def fullState (fault : Option Place) : EvalState :=
         plan := .prepared (.ok [(0, none), (pick .planCell 3, none)]),
         callee := some (pick .callee 3), receiver := some (pick .receiver 2) },
       { suspension := .collector [0, addrAt fault .collectorOrder (pick .collectorBound 1) 2] },
-      { suspension := .applied (alg [] [] [] [.num 0]) [(1, none), (pick .appliedCell 3, none)]
-          (ctxWith [("x", 0), ("y", pick .appliedTier 2)])
-          [("u", .atom 0), ("v", .listValue [.argView (pick .appliedValue 3)])] "F" }],
+      { suspension := .viewTarget (.collector [1, pick .viewCell 2]) }],
     lexicalActivations := #[{ values := [("w", .callRef 1)], needs := [("p", 0)] },
       { values := [("w", .atom 0), ("w", .sequenceValue [.callRef (pick .activationValue 3)])],
         needs := [("p", 1), ("q", pick .activationNeed 3)] }],
@@ -737,7 +721,7 @@ theorem fault_not_inv (p : Place) : ¬ Inv (fullState (some p)) := fun h => by
 /-- Every place, once. -/
 def Place.all : List Place :=
   [.readyRefHandle, .readyViewHandle, .expressionTier, .expressionValue, .completedValue, .planCell,
-    .callee, .receiver, .collectorOrder, .collectorBound, .appliedCell, .appliedTier, .appliedValue,
+    .callee, .receiver, .collectorOrder, .collectorBound, .viewCell,
     .activationNeed, .activationValue, .cacheValue, .aliasCell]
 
 theorem Place.mem_all (p : Place) : p ∈ Place.all := by cases p <;> decide

@@ -96,7 +96,7 @@ KatLang.StageControlCheck.check_ok theorem df3f10102e33d780
 KatLang.StageControlCheck.check_refused theorem 2e15d1eb6f6f6fca
 KatLang.StageControlCheck.check_stateless theorem bbdb966a3c19589f
 KatLang.StageControlCheck.current_refuses theorem b5fc3c179a9065db
-KatLang.StageControlCheck.isCallbackControl def 1ae019753f63c207 3d21729a17c8b5e1
+KatLang.StageControlCheck.isCallbackControl def 1ae019753f63c207 01ba5870ae59ee56
 KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b 02f79d0cd6db09e3
 KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a e33b4958fc4c289e
 KatLang.StageControlCheck.Witness.adapter_refuses theorem 960c2f11014ec66c
@@ -104,7 +104,7 @@ KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
 KatLang.StageControlCheck.Witness.current_fails theorem f8f48170e91c76fd
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c
 KatLang.StageControlCheck.Witness.noSlot def 11c4144a975d1a2b 3051a7f94565a24f
-KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 c79c626ba37fcb19
+KatLang.StageControlCheck.Witness.oracle def 553ddb48cded95a2 7e1c3c1481513097
 '@
 }
 

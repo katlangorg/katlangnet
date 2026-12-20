@@ -217,8 +217,8 @@ public sealed class CompleteCollectionTests
         { "contains([[trace(1)], 2], [1])", "ok true", "trace(1)" },
         { "distinct([[trace(1)], [trace(1)]]).count", "ok 1", "trace(1),trace(1)" },
         { "atoms([[trace(1)], trace(2)])", "ok L[1, 2]", "trace(1),trace(2)" },
-        // `reduce` obtains the complete collection first; its accumulators stay lazy.
-        { "Pick(item, acc) = item\nreduce([trace(1), trace(2)], Pick, 1 / 0)", "ok 2", "trace(1),trace(2)" },
+        // A failing initial follows all input effects, even when the reducer ignores it.
+        { "Pick(item, acc) = item\nreduce([trace(1), trace(2)], Pick, 1 / 0)", "err DivisionByZero", "trace(1),trace(2)" },
         { "[trace(1)] == [trace(2)]", "ok false", "trace(1),trace(2)" },
         { "[1, 1 / 0] == [2, 3]", "err DivisionByZero", "" },
         { "[trace(1), [trace(2)]] != [1, [2]]", "ok false", "trace(1),trace(2)" },

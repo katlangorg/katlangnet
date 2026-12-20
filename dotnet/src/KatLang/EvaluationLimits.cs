@@ -167,9 +167,7 @@ public sealed record EvaluationLimits
     /// <para>Unlike the other per-run ceilings, the default is lower than the hard ceiling
     /// (<see cref="MaxSupportedLoopNesting"/>): a host whose programs legitimately keep more
     /// loops running at once raises the limit explicitly, up to that ceiling. The value is far
-    /// above the nesting ordinary programs reach (a loop inside a loop step is two) and leaves
-    /// room for a lazy <c>reduce</c> whose every step keeps a loop waiting for the preceding
-    /// accumulator.</para>
+    /// above the nesting ordinary programs reach (a loop inside a loop step is two).</para>
     /// </summary>
     public const int DefaultMaxLoopNesting = 1024;
 
@@ -199,7 +197,7 @@ public sealed record EvaluationLimits
     /// <para><b>What counts.</b> A loop counts once from the moment it starts running — when
     /// its first round is about to run — until it has finished: through every round, through
     /// the calculation of its final state, and while it waits for another calculation (a
-    /// nested loop, a call, a host operation, the accumulator of a lazy <c>reduce</c>). A
+    /// nested loop, a call or a host operation). A
     /// <c>repeat</c> of zero rounds runs nothing and never counts. Loops that run one after
     /// another reuse the same allowance: a million rounds of one loop, or a million loops in
     /// sequence, need a limit of one. A run that would start one loop more than the limit

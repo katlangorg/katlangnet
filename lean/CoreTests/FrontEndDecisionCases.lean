@@ -112,9 +112,9 @@ Partition:
 - excluded by exact id, a reviewed Lean/C# disagreement (class and witness in
   `FrontEndDecisionCorpus.ReviewedDriftById`): 0
 - guarded programs: 4779 (16976 scope levels, 153 with a forwarded parameter)
-- name occurrences: 24867 (8683 parameters, 2104 dot-edge fallback names)
+- name occurrences: 24869 (8684 parameters, 2104 dot-edge fallback names)
 - of those names and heads, the same node in the complete pipeline's tree (matched by source span):
-  23827; with no source span to match by (names the parser synthesized, such as the plumbing of an
+  23829; with no source span to match by (names the parser synthesized, such as the plumbing of an
   assignment deconstruction): 1208; with no node of that span and name left there: 0
 - open heads: 168 (9 parameter-owned)
 - clause families: 170 (33 with no lifting signature); skipped, a head with no Lean spelling: 1
@@ -129,7 +129,7 @@ Partition:
 - refused forwards: 33 unavailable sources (19 at closed value operands, 14 from bare-forwarding reports);
   not attributed: 3 bare references whose callee leaves 6 names unbound between them,
   5 bare-forwarding refusals of a pattern's form
-- slot roles: 9678 call nodes, 12386 positions including dot receivers; role shown at 443 slots of 393 programs
+- slot roles: 9679 call nodes, 12386 positions including dot receivers; role shown at 443 slots of 393 programs
   (38 value, including 3 unliftable-family reports; 405 callable: an available lift not made); not shown: 10929 hold no
   role-sensitive reference, 24 stay bare where a requested name is unbound (refused or callable);
   376 receivers outside the argument supply; not read: 0 with no static callee classification, 10 after an inserted spread, 604 of a call
@@ -1973,17 +1973,17 @@ def c311_grouped : Algorithm := (alg ["x"] [] [] [(.capture [.resolve "x", .reso
 def c312_clauses : List CondBranch := [⟨.sequenceValue [.listValue [.bind "a", .bind "b"]], (alg [] [] [] [.resolve "b"])⟩]
 def c312_grouped : Algorithm := (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.resolve "b"])
 #guard groupsAs c312_clauses c312_grouped
--- spec/reduce-accumulators-are-evaluated-on-demand: Pick: (item, acc) -> ordinary (item, acc), opens []
+-- spec/reduce-evaluates-initial-before-first-step: Pick: (item, acc) -> ordinary (item, acc), opens []
 -- the same clauses and result, 1 more:
 --   spec/reduce-empty-collection-demands-initial-once `Pick`
 def c313_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [.resolve "item"])⟩]
 def c313_grouped : Algorithm := (alg ["item", "acc"] [] [] [.resolve "item"])
 #guard groupsAs c313_clauses c313_grouped
--- spec/reduce-demands-only-the-steps-it-needs: R: (item, acc) -> ordinary (item, acc), opens []
+-- spec/reduce-stops-at-first-failing-step: R: (item, acc) -> ordinary (item, acc), opens []
 def c314_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.call (.resolve "if") [(.comparison (.resolve "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), .resolve "item"])])⟩]
 def c314_grouped : Algorithm := (alg ["item", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.resolve "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), .resolve "item"])])
 #guard groupsAs c314_clauses c314_grouped
--- spec/reduce-effects-follow-accumulator-demand: R: (item, acc) -> ordinary (item, acc), opens []
+-- spec/reduce-effects-follow-input-order: R: (item, acc) -> ordinary (item, acc), opens []
 def c315_clauses : List CondBranch := [⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.resolve "item")) (.resolve "acc"))])⟩]
 def c315_grouped : Algorithm := (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.resolve "item")) (.resolve "acc"))])
 #guard groupsAs c315_clauses c315_grouped
@@ -22578,7 +22578,7 @@ def p739_1 : List OwnerLevel := { parameters := ["a", "b"], properties := [] } :
 #guard elaboratesToParameter p739_0 "P" == false
 #guard promotes p739_0 "P" == some false
 
--- spec/reduce-accumulators-are-evaluated-on-demand: Pick(item, acc) = item \n reduce([1, 2], Pick, 1 / 0)
+-- spec/reduce-evaluates-initial-before-first-step: Pick(item, acc) = item \n reduce([1, 2], Pick, 1 / 0)
 def p740_0 : List OwnerLevel := { parameters := [], properties := ["Pick"] } :: prelude
 def p740_1 : List OwnerLevel := { parameters := ["item", "acc"], properties := [] } :: p740_0
 #guard selectOwnedDeclaration p740_1 "item" == .parameter 0
@@ -22591,7 +22591,7 @@ def p740_1 : List OwnerLevel := { parameters := ["item", "acc"], properties := [
 #guard promotes p740_0 "Pick" == some false
 #guard liftingSlotRole (.builtin .reduceBuiltin) 1 true == .callable -- reduce: Pick
 
--- spec/reduce-demands-only-the-steps-it-needs: R(item, acc) = if(item == 1, 1 / 0, item) \n reduce([1, 2], R, 0)
+-- spec/reduce-stops-at-first-failing-step: R(item, acc) = if(item == 1, 1 / 0, item) \n reduce([1, 2], R, 0)
 def p741_0 : List OwnerLevel := { parameters := [], properties := ["R"] } :: prelude
 def p741_1 : List OwnerLevel := { parameters := ["item", "acc"], properties := [] } :: p741_0
 #guard selectOwnedDeclaration p741_1 "if" == .property 2
@@ -22606,7 +22606,7 @@ def p741_1 : List OwnerLevel := { parameters := ["item", "acc"], properties := [
 #guard promotes p741_0 "R" == some false
 #guard liftingSlotRole (.builtin .reduceBuiltin) 1 true == .callable -- reduce: R
 
--- spec/reduce-effects-follow-accumulator-demand: R(item, acc) = tick() * item + acc \n reduce([1, 2], R, 0)
+-- spec/reduce-effects-follow-input-order: R(item, acc) = tick() * item + acc \n reduce([1, 2], R, 0)
 def p742_0 : List OwnerLevel := { parameters := [], properties := ["R"] } :: prelude
 def p742_1 : List OwnerLevel := { parameters := ["item", "acc"], properties := [] } :: p742_0
 #guard selectOwnedDeclaration p742_1 "tick" == .property 2
@@ -56367,18 +56367,22 @@ def p1846_1 : List OwnerLevel := { parameters := ["x", "acc"], properties := [] 
 #guard promotes p1846_0 "Pair" == some false
 #guard liftingSlotRole (.builtin .reduceBuiltin) 1 true == .callable -- reduce: Pair
 
--- tutorial/fence-100: Last(x, acc) = x \n  \n [1, 2, 3].reduce(Last, 1 / 0)
-def p1847_0 : List OwnerLevel := { parameters := [], properties := ["Last"] } :: prelude
+-- tutorial/fence-100: Weight(x, acc) = tick() * x + acc \n  \n [1, 2].reduce(Weight, 0)
+def p1847_0 : List OwnerLevel := { parameters := [], properties := ["Weight"] } :: prelude
 def p1847_1 : List OwnerLevel := { parameters := ["x", "acc"], properties := [] } :: p1847_0
+#guard selectOwnedDeclaration p1847_1 "tick" == .property 2
+#guard elaboratesToParameter p1847_1 "tick" == false
 #guard selectOwnedDeclaration p1847_1 "x" == .parameter 0
 #guard elaboratesToParameter p1847_1 "x" == true
+#guard selectOwnedDeclaration p1847_1 "acc" == .parameter 0
+#guard elaboratesToParameter p1847_1 "acc" == true
 #guard selectOwnedDeclaration p1847_0 "reduce" == .property 1
 #guard elaboratesToParameter p1847_0 "reduce" == false
-#guard selectOwnedDeclaration p1847_0 "Last" == .property 0
-#guard elaboratesToParameter p1847_0 "Last" == false
+#guard selectOwnedDeclaration p1847_0 "Weight" == .property 0
+#guard elaboratesToParameter p1847_0 "Weight" == false
 #guard promotes p1847_0 "reduce" == some false
-#guard promotes p1847_0 "Last" == some false
-#guard liftingSlotRole (.builtin .reduceBuiltin) 1 true == .callable -- reduce: Last
+#guard promotes p1847_0 "Weight" == some false
+#guard liftingSlotRole (.builtin .reduceBuiltin) 1 true == .callable -- reduce: Weight
 
 -- tutorial/fence-102: Reciprocal(x) = 1 / x \n first(map(take([1, 0], 1), Reciprocal))
 def p1848_0 : List OwnerLevel := { parameters := [], properties := ["Reciprocal"] } :: prelude
@@ -62042,9 +62046,9 @@ def specGuardedIds : List String := [
   "spec/list-completes-in-written-order-and-shares",
   "spec/list-completes-before-next-output-row",
   "spec/list-completes-before-pattern-inspection",
-  "spec/reduce-accumulators-are-evaluated-on-demand",
-  "spec/reduce-demands-only-the-steps-it-needs",
-  "spec/reduce-effects-follow-accumulator-demand",
+  "spec/reduce-evaluates-initial-before-first-step",
+  "spec/reduce-stops-at-first-failing-step",
+  "spec/reduce-effects-follow-input-order",
   "spec/reduce-empty-collection-demands-initial-once",
   "spec/map-finishes-input-before-transform",
   "spec/expanded-map-calls-may-skip-indexed-arguments",

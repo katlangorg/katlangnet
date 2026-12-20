@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Eager `reduce`, 2026-12-20.** The [follow-up decision](decision-lineages.md#eager-reduce--2026-12-20) supersedes #203. [HO-02](constitution.md#law-ho-02) requires the full input, then `initial`, then each step in order until the first failure. Q-25 still governs the result boundary.
+
 > **Option E, 2026-12-20.** Resolved the two unnumbered questions about structural list collectors ([VAR-03](constitution.md#law-var-03)) and assignment collectors ([VAR-05](constitution.md#law-var-05)). An ordinary list finishes before inspection. A view collector completes its entire slice on first demand. The separate [unused-assignment root input question](../design/deconstruction-owner-decision-brief-2026-12.md#2-a-root-input-used-only-by-an-unused-assignment) stays open. No numbered question is added or reopened.
 
 > **Audit C, 2026-12-19.** Two unnumbered questions remain for the owner. [COLL-05](constitution.md#law-coll-05) asks which details must accompany a numeric item error. [OP-07](constitution.md#law-op-07) asks whether the named results for degenerate Math inputs bind other implementations. See the [evidence](constitution-review-log.md#audit-c--2026-12-19). No numbered status or total changed.

@@ -503,9 +503,6 @@ end
 @[bp_simp] theorem bnd_susp_collector (xs : List Nat) : bnd n (NeedSuspension.collector xs) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_susp_ready (v : CountedResult) : bnd n (NeedSuspension.ready v) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_susp_view (v : NeedSource Nat) : bnd n (NeedSuspension.viewTarget v) ↔ True := Iff.rfl
-@[bp_simp] theorem bnd_susp_applied (callee : Algorithm) (cells : List (Nat × Option Expr)) (c : EvalCtx)
-    (v : ValEnv) (name : String) :
-    bnd n (NeedSuspension.applied callee cells c v name) ↔ bnd n callee ∧ bnd n cells ∧ bnd n c := Iff.rfl
 
 @[bp_simp] theorem bnd_callable_projected (o : Except Error (Option Algorithm)) :
     bnd n (NeedCallableState.projected o) ↔ bnd n o := Iff.rfl
@@ -539,8 +536,6 @@ end
 @[bp_simp] theorem bnd_terminal_runtime (a : Algorithm) (b : Bool) : bnd n (AliasTerminal.runtime a b) ↔ bnd n a :=
   Iff.rfl
 
-@[bp_simp] theorem bnd_suffix_deferred (i : CallableCallItem) :
-    bnd n (PreparedSequenceBuiltinSuffixArg.deferred i) ↔ bnd n i := Iff.rfl
 @[bp_simp] theorem bnd_suffix_need (a : Nat) :
     bnd n (PreparedSequenceBuiltinSuffixArg.needAlgorithm a) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_suffix_value (r : Result) :

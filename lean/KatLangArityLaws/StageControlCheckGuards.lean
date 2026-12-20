@@ -177,15 +177,15 @@ def binderRun (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
 /-! ## Straight to the consumer, with hand-built controls -/
 
 inductive ConsumerShape where
-  | missing | extra | value | cellUnderNoSlot | wrongFurther | eagerFurther
+  | missing | extra | value | cellUnderNoSlot | wrongFurther | algorithmForValue
   deriving Repr, BEq
 
-def ConsumerShape.all : List ConsumerShape := [.missing, .extra, .value, .cellUnderNoSlot, .wrongFurther, .eagerFurther]
+def ConsumerShape.all : List ConsumerShape := [.missing, .extra, .value, .cellUnderNoSlot, .wrongFurther, .algorithmForValue]
 
 def ConsumerShape.metadata (b : Builtin) : ConsumerShape → SequenceBuiltinMetadata
   | .cellUnderNoSlot => { suffixArgs := [] }
   | .wrongFurther => { suffixArgs := [{ name := slot b }, { name := "further", kind := .wholeNumber }] }
-  | .eagerFurther => { suffixArgs := [{ name := slot b }, { name := "further", kind := .value, deferred := true }] }
+  | .algorithmForValue => { suffixArgs := [{ name := slot b }, { name := "further", kind := .value }] }
   | _ => ownMetadata b
 
 def ConsumerShape.controls (cell : Nat) : ConsumerShape → List PreparedSequenceBuiltinSuffixArg
@@ -193,12 +193,13 @@ def ConsumerShape.controls (cell : Nat) : ConsumerShape → List PreparedSequenc
   | .extra => [.needAlgorithm cell, .needAlgorithm cell]
   | .value => [.value (.atom 7)]
   | .cellUnderNoSlot => [.needAlgorithm cell]
-  | .wrongFurther | .eagerFurther => [.needAlgorithm cell, .value (.atom 7)]
+  | .wrongFurther => [.needAlgorithm cell, .value (.atom 7)]
+  | .algorithmForValue => [.needAlgorithm cell, .needAlgorithm cell]
 
 def ConsumerShape.detail (b : Builtin) : ConsumerShape → String
   | .value => s!"prepared suffix argument 1 ({slot b}) did not match metadata kind algorithm"
   | .wrongFurther => "prepared suffix argument 2 (further) did not match metadata kind whole-number value"
-  | .eagerFurther => "prepared suffix argument 2 (further) did not match metadata kind value"
+  | .algorithmForValue => "prepared suffix argument 2 (further) did not match metadata kind value"
   | _ => "mismatched suffix arguments"
 
 /-- Production's binding answer with its controls replaced. -/

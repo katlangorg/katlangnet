@@ -13,10 +13,9 @@ rows arrive as one sequence value, `()` and `[]` are ordinary values, `map`
 stores the result whole as ONE list element and `reduce` passes it whole as the
 next accumulator, and nothing is spread. For pure, deterministic, total computations,
 `map(L, F)` has the result value `[F(L[0]), F(L[1]), …]`; `reduce([a, b], R, i)`
-has the same result value as `R(b, R(a, i))`. Since November 2026 (issue #203) a
-fold evaluates its ACCUMULATORS ON DEMAND (§ 10): it demands only its last step,
-each step receives ONE deferred accumulator, and a reducer that ignores it skips
-every earlier step and the initial expression. Failures
+has the same result value as the nested calls. The fold evaluates its initial
+value and each step in input order (§ 10), even if the reducer ignores its
+accumulator. Failures
 of the invocation propagate unchanged (an output-less algorithm is still
 `missingOutput`), `filter` keeps its Boolean contract, and a loop step's ROWS
 are still its next state. C#: `CallbackResultBoundaryTests`,
@@ -183,11 +182,8 @@ private def countedReduce (items : List KatLang.Expr) (step : Algorithm) (initia
 #guard okIs (.call (resolve "repeat") [.call (resolve "D") [.num 5], .num 1]) (pair 5 5)
 #guard okIs (.listLiteral [.call (resolve "repeat") [.call (resolve "E") [.num 5], .num 1]]) (.listValue [.sequenceValue []])
 
--- 10. ACCUMULATORS ARE EVALUATED ON DEMAND (lazy `reduce`, November 2026, issue #203;
---     `EvalBody.evalReduceCounted` over `NeedSuspension.applied`). The fold demands its
---     collection whole, then only its LAST step: each step is the ordinary invocation over
---     its already evaluated element and ONE deferred accumulator, whose demand runs the
---     preceding step or evaluates the start. C#: `LazyReduceAccumulatorTests`.
+-- 10. The collection, the initial value and each step finish in that order.
+-- The result of each successful step is the next whole accumulator (EagerReduceTests).
 private def div0 : KatLang.Expr := .binary .div (.num 1) (.num 0)
 private def tick : KatLang.Expr := .call (resolve "tick") []
 private def metaParam (name : String) : KatLang.CallableParameter := { name := name, kind := .metaRef }
@@ -200,7 +196,7 @@ private def metaParam (name : String) : KatLang.CallableParameter := { name := n
 -- Meta(item, meta acc) = item ; Unpack(item, (a, b)) = (item, b) ;
 -- Lit(item, 0) = item / Lit(item, acc) = item + acc ; Head(0, acc) = 0 / Head(item, acc) = item ;
 -- A = Pick
-private def lazyProps : List (String × Algorithm) := [
+private def foldProps : List (String × Algorithm) := [
   ("Pick", alg ["item", "acc"] [] [] [.param "item"]),
   ("Add", alg ["item", "acc"] [] [] [.binary .add (.param "item") (.param "acc")]),
   ("Digits", alg ["item", "acc"] [] [] [.binary .add (.binary .mul (.param "acc") (.num 10)) (.param "item")]),
@@ -229,16 +225,16 @@ private def lazyProps : List (String × Algorithm) := [
   ("A", .alias none [] [] (resolve "Pick"))
 ]
 
-private def lazyRun (row : KatLang.Expr) : EvalOutcome Result :=
-  runResult (.algorithmExpr (algPrivate [] [] lazyProps [row]))
+private def foldRun (row : KatLang.Expr) : EvalOutcome Result :=
+  runResult (.algorithmExpr (algPrivate [] [] foldProps [row]))
 
-private def lazyIs (row : KatLang.Expr) (expected : Result) : Bool :=
-  match lazyRun row with
+private def foldIs (row : KatLang.Expr) (expected : Result) : Bool :=
+  match foldRun row with
   | .ok value => value == expected
   | _ => false
 
-private def lazyFailsWith (row : KatLang.Expr) (check : Error → Bool) : Bool :=
-  match lazyRun row with
+private def foldFailsWith (row : KatLang.Expr) (check : Error → Bool) : Bool :=
+  match foldRun row with
   | .error e => check (innermost e)
   | _ => false
 
@@ -250,68 +246,64 @@ private def isNotAnAlgorithm : Error → Bool
   | .notAnAlgorithm _ => true
   | _ => false
 
--- The issue's table: an ignored accumulator leaves the initial expression and the earlier
--- step unforced; a demanded one fails where it is demanded; the association is the left fold.
-#guard lazyIs (reduceCall [.num 1, .num 2] "Pick" div0) (.atom 2)
-#guard lazyIs (reduceCall [.num 1, .num 2] "Skip" (.num 0)) (.atom 2)
-#guard lazyFailsWith (reduceCall [.num 1, .num 2] "Add" div0) isDivByZero
-#guard lazyIs (reduceCall [.num 1, .num 2, .num 3] "Digits" (.num 0)) (.atom 123)
+-- Ignoring the accumulator cannot skip the initial value or an earlier step.
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Pick" div0) isDivByZero
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Skip" (.num 0)) isDivByZero
+#guard foldFailsWith (.call (resolve "reduce") [.listLiteral [.num 1], .num 42, div0]) isDivByZero
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Add" div0) isDivByZero
+#guard foldIs (reduceCall [.num 1, .num 2, .num 3] "Digits" (.num 0)) (.atom 123)
 -- An empty collection demands the start once and never uses the reducer.
-#guard lazyIs (.listLiteral [reduceCall [] "Pick" tick, tick]) (.listValue [.atom 1, .atom 2])
-#guard lazyFailsWith (reduceCall [] "Pick" div0) isDivByZero
-#guard lazyIs (.call (resolve "reduce") [.listLiteral [], div0, .num 7]) (.atom 7)
+#guard foldIs (.listLiteral [reduceCall [] "Pick" tick, tick]) (.listValue [.atom 1, .atom 2])
+#guard foldFailsWith (reduceCall [] "Pick" div0) isDivByZero
+#guard foldIs (.call (resolve "reduce") [.listLiteral [], div0, .num 7]) (.atom 7)
 -- The collection is demanded whole, before any step and before the start.
-#guard lazyFailsWith (reduceCall [div0, .num 2] "Pick" (.num 0)) isDivByZero
-#guard lazyIs (.listLiteral [reduceCall [tick, tick] "Pick" tick, tick]) (.listValue [.atom 2, .atom 3])
+#guard foldFailsWith (reduceCall [div0, .num 2] "Pick" (.num 0)) isDivByZero
+#guard foldIs (.listLiteral [reduceCall [tick, tick] "Pick" tick, tick]) (.listValue [.atom 2, .atom 4])
 
--- Effects follow actual demand: the step for 2 draws 1 first, so the fold is 1 * 2 + (2 * 1 + 0).
-#guard lazyIs (reduceCall [.num 1, .num 2] "T" (.num 0)) (.atom 4)
--- ... exactly as the nested ordinary calls draw.
-#guard sameOutcome (lazyRun (reduceCall [.num 1, .num 2] "T" (.num 0)))
-  (lazyRun (.call (resolve "T") [.num 2, .call (resolve "T") [.num 1, .num 0]]))
+-- Step one draws 1 and step two draws 2. Written nested calls keep ordinary argument demand.
+#guard foldIs (reduceCall [.num 1, .num 2] "T" (.num 0)) (.atom 5)
+#guard foldIs (.call (resolve "T") [.num 2, .call (resolve "T") [.num 1, .num 0]]) (.atom 4)
 
--- A demanded accumulator is evaluated ONCE: the start draws once however often it is read
--- (`Twice`: (1 + 1) + (1 + 1)), and so does each earlier step (`TT`: 1 + 8 + 8, where the
--- step for 1 is 2 + 3 + 3).
-#guard lazyIs (reduceCall [.num 1, .num 2] "Twice" tick) (.atom 4)
-#guard lazyIs (reduceCall [.num 1, .num 2] "TT" tick) (.atom 17)
-#guard lazyIs (.listLiteral [reduceCall [.num 1, .num 2] "TT" tick, tick]) (.listValue [.atom 17, .atom 4])
+-- Every step and the start run once. TT computes 2 + 1 + 1, then 3 + 4 + 4.
+#guard foldIs (reduceCall [.num 1, .num 2] "Twice" tick) (.atom 4)
+#guard foldIs (reduceCall [.num 1, .num 2] "TT" tick) (.atom 11)
+#guard foldIs (.listLiteral [reduceCall [.num 1, .num 2] "TT" tick, tick]) (.listValue [.atom 11, .atom 4])
 
 -- A demanded earlier step's failure is the fold's failure, under ONE reduce step frame.
-#guard lazyFailsWith (reduceCall [.num 1, .num 2, .num 3] "Late" (.num 0)) isDivByZero
-#guard match lazyRun (reduceCall [.num 1, .num 2, .num 3] "Late" (.num 0)) with
+#guard foldFailsWith (reduceCall [.num 1, .num 2, .num 3] "Late" (.num 0)) isDivByZero
+#guard match foldRun (reduceCall [.num 1, .num 2, .num 3] "Late" (.num 0)) with
   | .error (.withContext _ (.withContext frame inner)) =>
       frame == KatLang.reduceStepContext && (match inner with | .withContext frame2 _ => frame2 != KatLang.reduceStepContext | _ => true)
   | _ => false
 
 -- The accumulator slot is demanded through the ordinary binder: an inspecting pattern and a
 -- literal clause head demand it, a plain binder does not.
-#guard lazyFailsWith (reduceCall [.num 1, .num 2] "Unpack" div0) isDivByZero
-#guard lazyIs (reduceCall [.num 1, .num 2] "Unpack" (.capture [.num 5, .num 6])) (pair 2 6)
-#guard lazyFailsWith (reduceCall [.num 1, .num 2] "Lit" div0) isDivByZero
-#guard lazyIs (reduceCall [.num 1, .num 2] "Lit" (.num 0)) (.atom 3)
-#guard lazyIs (reduceCall [.num 1, .num 2] "Head" div0) (.atom 2)
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Unpack" div0) isDivByZero
+#guard foldIs (reduceCall [.num 1, .num 2] "Unpack" (.capture [.num 5, .num 6])) (pair 2 6)
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Lit" div0) isDivByZero
+#guard foldIs (reduceCall [.num 1, .num 2] "Lit" (.num 0)) (.atom 3)
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Head" div0) isDivByZero
 -- A builtin reducer demands it through its argument roles: `take(element, accumulator)` demands
 -- its count when it binds.
-#guard lazyFailsWith (.call (resolve "reduce") [.listLiteral [.listLiteral [.num 1, .num 2, .num 3]], resolve "take", div0]) isDivByZero
-#guard lazyIs (.call (resolve "reduce") [.listLiteral [.listLiteral [.num 1, .num 2, .num 3]], resolve "take", .num 2])
+#guard foldFailsWith (.call (resolve "reduce") [.listLiteral [.listLiteral [.num 1, .num 2, .num 3]], resolve "take", div0]) isDivByZero
+#guard foldIs (.call (resolve "reduce") [.listLiteral [.listLiteral [.num 1, .num 2, .num 3]], resolve "take", .num 2])
   (.listValue [.atom 1, .atom 2])
 -- An alias of a reducer is its target.
-#guard lazyIs (reduceCall [.num 1, .num 2] "A" div0) (.atom 2)
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "A" div0) isDivByZero
 
 -- Synthetic accumulator slots are VALUE-only. The initial computation's callable identity is
 -- not transferred (the ordinary call passes the callable itself) ...
-#guard lazyIs (.call (resolve "Call") [.num 1, resolve "Inc"]) (.atom 2)
-#guard lazyFailsWith (reduceCall [.num 1] "Call" (resolve "Inc")) isNotAnAlgorithm
+#guard foldIs (.call (resolve "Call") [.num 1, resolve "Inc"]) (.atom 2)
+#guard foldFailsWith (reduceCall [.num 1] "Call" (resolve "Inc")) (fun e => e matches .badArity)
 -- ... nor its written-call plan: a META parameter captures the ordinary call's argument and
 -- refuses the fold's slot, the start's and a step's alike.
-#guard lazyIs (.call (resolve "ViaCap") [.num 1, .call (resolve "Inc") [.num 4]]) (.atom 5)
-#guard lazyFailsWith (reduceCall [.num 1] "ViaCap" (.call (resolve "Inc") [.num 4])) isNotAnAlgorithm
-#guard lazyFailsWith (reduceCall [.num 1] "Meta" (.call (resolve "Inc") [.num 4])) isNotAnAlgorithm
-#guard lazyFailsWith (reduceCall [.num 1, .num 2] "Meta" (.num 0)) isNotAnAlgorithm
+#guard foldIs (.call (resolve "ViaCap") [.num 1, .call (resolve "Inc") [.num 4]]) (.atom 5)
+#guard foldFailsWith (reduceCall [.num 1] "ViaCap" (.call (resolve "Inc") [.num 4])) isNotAnAlgorithm
+#guard foldFailsWith (reduceCall [.num 1] "Meta" (.call (resolve "Inc") [.num 4])) isNotAnAlgorithm
+#guard foldFailsWith (reduceCall [.num 1, .num 2] "Meta" (.num 0)) isNotAnAlgorithm
 
--- A long fold whose reducer uses every accumulator, and one that skips all but its last step.
-#guard lazyIs (reduceCall ((List.range 300).map fun n => KatLang.Expr.num (Int.ofNat n)) "Add" (.num 0)) (.atom 44850)
-#guard lazyIs (reduceCall ((List.range 300).map fun n => KatLang.Expr.num (Int.ofNat n)) "Pick" div0) (.atom 299)
+-- A long fold completes each step whether or not its accumulator is used.
+#guard foldIs (reduceCall ((List.range 300).map fun n => KatLang.Expr.num (Int.ofNat n)) "Add" (.num 0)) (.atom 44850)
+#guard foldIs (reduceCall ((List.range 300).map fun n => KatLang.Expr.num (Int.ofNat n)) "Pick" (.num 0)) (.atom 299)
 
 end KatLangTests.CallbackResultBoundary

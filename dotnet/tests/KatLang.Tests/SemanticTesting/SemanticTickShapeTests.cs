@@ -43,9 +43,9 @@ public class SemanticTickShapeTests
 
     /// <summary>
     /// Recipe 3 records the map and receiver-first selection after list completion.
-    /// Reduce keeps its deferred accumulator. Every case carries the new recipe ID.
+    /// Reduce runs each callback with a completed accumulator. Every case carries the new recipe ID.
     /// </summary>
-    private const string TickBlockDigest = "sha256:59b8992e151a0af8a821041b544e11c32e4082413595d53f0ba7e99dec9cc480";
+    private const string TickBlockDigest = "sha256:229bff2ffb1ffe1ebccedbe8f6303282ac000e1a274e85171f1a3069cf94eff9";
 
     /// <summary>Declaration-reorder members of the block: one per case whose root has two or more declarations.</summary>
     private const int ExpectedReorderMembers = 11;

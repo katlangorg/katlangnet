@@ -1441,7 +1441,7 @@ public static partial class Evaluator
     {
         try
         {
-            var value = FoldTrampoline.InvokeHost(implementation, arguments, budget.CancellationToken);
+            var value = implementation(arguments, budget.CancellationToken);
             return NormalizeHostOperationValue(hostOperation, value, budget, observations);
         }
         catch (Exception error) when (budget.CarriesHostTermination)

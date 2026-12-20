@@ -1,5 +1,7 @@
 # Complete ordinary data in KatLang
 
+> **Follow-up, 2026-12-20.** The [eager fold decision](../constitution/decision-lineages.md#eager-reduce--2026-12-20) supersedes the last-item reducer prediction below. Its failing initial value now gives `DivisionByZero`. This report records the earlier Option E candidate.
+
 ## Decision and predictions
 
 The owner approved Option E for ordinary values, view targets, collectors, root output and resource timing. These predictions were derived from the rules before changing the evaluator at `1ba1e9be`. Each expression is a fresh run. The independent question about inputs used only by an unused assignment remains open.

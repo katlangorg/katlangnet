@@ -154,7 +154,7 @@ argument, so a two-fixed flat callee rejects it
 (`callback_two_fixed_rejects_structured_element`: `map([(1, 2)], Add)` fails
 like `Add((1, 2))`), and the reducer's accumulator is one argument beside the
 element (`callback_accumulator_is_one_ordinary_argument` in the algebra). A production
-`reduce` step passes the accumulator cell still deferred. E-42 records that separate route.
+`reduce` step invokes the reducer with two ready values. E-42 relates this fold to ordinary invocations.
 
 Assignment deconstruction instead opens ONE lone sequence or lone list of the
 whole supply (`loneStructure` characterizes exactly that supply shape). The

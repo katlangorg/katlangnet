@@ -111,8 +111,6 @@ def belowCtx (n : Nat) (ctx : EvalCtx) : Bool :=
 def belowCell (n : Nat) (c : NeedCell) : Bool :=
   (match c.suspension with
     | .expression source caller _ => belowExpr n source && belowCtx n caller
-    | .applied callee cells caller _ _ =>
-        belowAlg n callee && cells.all (fun p => p.2.all (belowExpr n)) && belowCtx n caller
     | _ => true) &&
   (match c.callable with
     | .projected (.ok (some a)) => belowAlg n a

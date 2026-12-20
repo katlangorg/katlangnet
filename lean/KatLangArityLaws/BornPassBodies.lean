@@ -123,16 +123,15 @@ theorem explicitRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows :
 
 set_option maxHeartbeats 4000000 in
 
-omit hrec in
 set_option maxHeartbeats 4000000 in
-theorem reduceChain_spec (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : EvalState → Prop} (_hP : GMono P) (accumulator : Nat)
-      (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ accumulator < h.needs.size ∧ Bd h stepAlg),
-    CSound P (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) (fun a h => a < h.needs.size) := by
+theorem reduceLoop_spec (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
+    ∀ (items : List CountedResult) {P : EvalState → Prop} (_hP : GMono P) (accumulator : Result)
+      (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator ∧ Bd h stepAlg),
+    CSound P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) := by
   intro items
   induction items with
-  | nil => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.chain; bp_tac
-  | cons i rest ih => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.chain; bp_tac
+  | nil => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
+  | cons i rest ih => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
 
 set_option maxHeartbeats 4000000 in
 theorem filterLoop_spec (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
@@ -173,11 +172,11 @@ theorem explicitRowsCollect_app {rec : EvalRec} (hrec : RecOK rec) {rowCtx : Eva
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc ∧ Bd h rows) :
     CSound P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc) (fun xs h => RLV h xs) :=
   fun hP => explicitRowsCollect_spec hrec rowCtx env rows hP acc hreq hP
-theorem reduceChain_app {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
-    {items : List CountedResult} {P : EvalState → Prop} {accumulator : Nat}
-    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ accumulator < h.needs.size ∧ Bd h stepAlg) :
-    CSound P (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) (fun a h => a < h.needs.size) :=
-  fun hP => reduceChain_spec stepAlg ctx env items hP accumulator hreq hP
+theorem reduceLoop_app {rec : EvalRec} (hrec : RecOK rec) {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
+    {items : List CountedResult} {P : EvalState → Prop} {accumulator : Result}
+    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator ∧ Bd h stepAlg) :
+    CSound P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) :=
+  fun hP => reduceLoop_spec hrec stepAlg ctx env items hP accumulator hreq hP
 theorem filterLoop_app {rec : EvalRec} (hrec : RecOK rec) {predicateAlg : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {items : List CountedResult} {P : EvalState → Prop} {index : Nat}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ Bd h predicateAlg) :
@@ -195,7 +194,7 @@ theorem repeatLoop_app {rec : EvalRec} (hrec : RecOK rec) {ctx : EvalCtx} {env :
       (fun xs h => ValidSourced h xs) :=
   fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
 
-attribute [bp_spec] explicitRowsCollect_app reduceChain_app filterLoop_app mapLoop_app
+attribute [bp_spec] explicitRowsCollect_app reduceLoop_app filterLoop_app mapLoop_app
   repeatLoop_app
 
 set_option maxHeartbeats 4000000 in
@@ -518,7 +517,7 @@ theorem EvalBody.evalResolvedCallbackCallCounted_sound (rec : EvalRec) (hrec : R
   unfold EvalBody.evalResolvedCallbackCallCounted; bp_tac
 
 set_option maxHeartbeats 4000000 in
-theorem EvalBody.evalReduceCounted_sound (rec : EvalRec) (hrec : RecOK rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_sound (rec : EvalRec) (hrec : RecOK rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     CSound (CallPre (.evalReduceCounted collection stepAlg start ctx env)) (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) (CallPost (.evalReduceCounted collection stepAlg start ctx env)) := by
   unfold EvalBody.evalReduceCounted; bp_tac
 

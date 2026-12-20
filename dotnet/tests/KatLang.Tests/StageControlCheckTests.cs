@@ -217,8 +217,8 @@ public sealed class StageControlCheckTests
         /// <summary>A valid callback followed by a VALUE control for a declared whole-number slot.</summary>
         WrongFurtherControl,
 
-        /// <summary>A valid callback followed by an eager VALUE control for a declared deferred slot.</summary>
-        EagerFurtherControl,
+        /// <summary>A callback in a further slot declared to hold a value.</summary>
+        AlgorithmForValueControl,
     }
 
     /// <summary>
@@ -237,7 +237,7 @@ public sealed class StageControlCheckTests
             Shape.MissingControl or Shape.ExtraControl => "mismatched suffix arguments",
             Shape.ValueControl => $"prepared suffix argument 1 ({Slot(builtin)}) did not match metadata kind algorithm",
             Shape.WrongFurtherControl => "prepared suffix argument 2 (further) did not match metadata kind whole-number value",
-            Shape.EagerFurtherControl => "prepared suffix argument 2 (further) did not match metadata kind value",
+            Shape.AlgorithmForValueControl => "prepared suffix argument 2 (further) did not match metadata kind value",
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
         return new EvalError.WithContext($"internal sequence metadata for {name} {detail}", new EvalError.BadArity());
@@ -262,9 +262,9 @@ public sealed class StageControlCheckTests
             Shape.WrongFurtherControl => run.BuildOver(
                 builtin, Controls(CallbackControl(callback.Cell), ValueControl(new Result.Atom(7))), collection,
                 Declaring(new(Slot(builtin)), new("further", SequenceBuiltinSuffixArgKind.WholeNumber))),
-            Shape.EagerFurtherControl => run.BuildOver(
-                builtin, Controls(CallbackControl(callback.Cell), ValueControl(new Result.Atom(7))), collection,
-                Declaring(new(Slot(builtin)), new("further", SequenceBuiltinSuffixArgKind.Value, Deferred: true))),
+            Shape.AlgorithmForValueControl => run.BuildOver(
+                builtin, Controls(CallbackControl(callback.Cell), CallbackControl(callback.Cell)), collection,
+                Declaring(new(Slot(builtin)), new("further", SequenceBuiltinSuffixArgKind.Value))),
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 

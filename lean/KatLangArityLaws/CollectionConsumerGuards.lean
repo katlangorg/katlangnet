@@ -13,8 +13,8 @@ evaluator core (`evalFuel`). Each guard checks that the bounded run completes wi
 production run (`runResult`) and pins that outcome, a value or an error.
 
 The programs cover every alternative of a binding (`BoundSequenceBuiltinArguments`) and its failures:
-* ORDINARY: `count`; `reduce` over an empty collection (its deferred start demanded once, its failure the
-  call's) and a non-empty one (a start the reducer never reads stays undemanded); `map` and `filter` stages
+* ORDINARY: count, reduce over empty and nonempty inputs (both evaluate the start),
+  map and filter stages
   and their empty collections. Each ordinary input completes before its consumer.
 * ARGUMENT VIEW: `count` and `last` read the view's cells; `take` refuses the view before its control is
   demanded.
@@ -67,12 +67,12 @@ def invalidTakeCount : Error → Bool :=
 
 #guard valueIs (br [c "count" [list three]]) (.atom 3)
 #guard valueIs (br [c "reduce" [list two, resolve "Add", c "Id" [num 5]]]) (.atom 8)
--- zero items: the deferred start is demanded once and is the value …
+-- Zero items return the start.
 #guard valueIs (br [c "reduce" [list [], resolve "Add", c "Id" [num 5]]]) (.atom 5)
 -- … and its failure is the call's
 #guard failsWith divZero (br [c "reduce" [list [], resolve "Add", resolve "Bad"]])
--- a reducer that never reads its accumulator leaves the deferred start undemanded
-#guard valueIs (br [c "reduce" [list two, resolve "Pick", resolve "Bad"]]) (.atom 2)
+-- The initial failure is observable even when the reducer ignores its accumulator.
+#guard failsWith divZero (br [c "reduce" [list two, resolve "Pick", resolve "Bad"]])
 -- A failing element aborts input construction before any reducer invocation.
 #guard failsWith divZero (br [c "reduce" [list [num 1, resolve "Bad"], resolve "Add", num 0]])
 #guard valueIs (br [c "map" [list two, resolve "Inc"]]) (.listValue [.atom 2, .atom 3])

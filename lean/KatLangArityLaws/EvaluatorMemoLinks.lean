@@ -518,10 +518,6 @@ theorem linkDisc_receiverCell (a : Nat) : LinkDisc (NeedLink.receiverCell a) := 
       | collector sl =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-      | applied _ _ _ _ _ =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-
 
 /-! ## The shared link decoder and its two channels -/
 
@@ -637,9 +633,6 @@ theorem linkDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Coun
     exact LinkDisc.withNestedMissingOutput
       (LinkDisc.bind (linkDisc_mapM _ (fun b => LinkDisc.map _ (hdemand b)) slice)
         (fun _ => linkDisc_pure _))
-  | applied callee cells caller values calleeName =>
-    -- A deferred application is the route's dispatch of its formed supply.
-    exact LinkDisc.map _ (LinkDisc.withNestedMissingOutput (hdispatch _ _ _ _ _ _))
 
 /-- The VALUE completion shell writes only the VALUE state: a frame over its computation. -/
 theorem linkDisc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
@@ -1087,12 +1080,12 @@ theorem link_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; link_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; link_tac_base)
 
-theorem link_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    LinkDisc (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem link_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    LinkDisc (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; link_tac_base
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; link_tac_base
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; link_tac_base
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; link_tac_base
 
 theorem link_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -1193,7 +1186,7 @@ macro "link_tac" : tactic => `(tactic| without_info_trees ((try link_unfold_rec)
   | (with_reducible apply link_outputRowsCollect rec hrec)
   | (with_reducible apply link_explicitRowsCollect rec hrec)
   | (with_reducible apply link_prepareControls rec hrec)
-  | (with_reducible apply link_reduceChain)
+  | (with_reducible apply link_reduceLoop rec hrec)
   | (with_reducible apply link_filterLoop rec hrec)
   | (with_reducible apply link_mapLoop rec hrec)
   | (with_reducible apply link_repeatLoop rec hrec)
@@ -1476,7 +1469,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_linkDisc (rec : EvalRec) (hrec : �
     LinkDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; link_tac
 
-theorem EvalBody.evalReduceCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_linkDisc (rec : EvalRec) (hrec : ∀ c, LinkDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     LinkDisc (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; link_tac
 

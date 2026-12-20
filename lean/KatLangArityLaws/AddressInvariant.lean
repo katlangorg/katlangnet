@@ -18,8 +18,8 @@ invariant-indexed Hoare triple `SoundI`:
 * `Mentions r a` / `RV h r` cover call references and views at any depth, lifted to counted
   results, lists, value environments and every address-bearing auxiliary type of the evaluator.
 * `Inv s`: the collector order; for every stored cell its suspension's references (an expression's
-  caller need tier and values, a collector's slice, a view target's addresses, a Ready payload, a deferred application's
-  formed supply, caller need tier and values), a completed VALUE, a prepared plan supply and the
+  caller need tier and values, a collector's slice, a view target's addresses, a Ready payload),
+  a completed VALUE, a prepared plan supply and the
   recorded `callee` / `receiver` addresses; every saved activation's needs and values; every stored
   property-cache value; every recorded alias cell. `Inv.toStateValid`, `empty_inv`; the executable
   reading `AddressInvariantGuards.invOk` decides it (`invOk_iff`).
@@ -103,7 +103,6 @@ def ItemLV (h : Array NeedCell) (items : List CallableCallItem) : Prop := ∀ x 
 def SuffixV (h : Array NeedCell) : PreparedSequenceBuiltinSuffixArg → Prop
   | .needAlgorithm a => a < h.size
   | .value r => RV h r
-  | .deferred item => ItemV h item
   | _ => True
 
 def SuffixLV (h : Array NeedCell) (xs : List PreparedSequenceBuiltinSuffixArg) : Prop :=
@@ -139,7 +138,6 @@ def SuspV (h : Array NeedCell) : NeedSuspension → Prop
   | .collector slice => ValidAddresses h slice
   | .viewTarget source => ValidAddresses h source.items
   | .ready value => CRV h value
-  | .applied _ cells caller values _ => ValidSourced h cells ∧ ValidCtx h caller ∧ VEV h values
 
 /-- A completed VALUE outcome. -/
 def StateV (h : Array NeedCell) : NeedState → Prop
@@ -216,7 +214,6 @@ theorem SuffixV.mono {x : PreparedSequenceBuiltinSuffixArg} (v : SuffixV h x) : 
   cases x with
   | needAlgorithm a => exact Nat.lt_of_lt_of_le v g
   | value r => exact RV.mono g v
-  | deferred item => exact ItemV.mono g v
   | wholeNumber _ => trivial
 theorem SuffixLV.mono {xs : List PreparedSequenceBuiltinSuffixArg} (v : SuffixLV h xs) : SuffixLV h' xs :=
   fun x m => SuffixV.mono g (v x m)
@@ -239,7 +236,6 @@ theorem SuspV.mono {s : NeedSuspension} (v : SuspV h s) : SuspV h' s := by
   | collector _ => exact ValidAddresses.mono g v
   | viewTarget _ => exact ValidAddresses.mono g v
   | ready _ => exact CRV.mono g v
-  | applied _ cells c vals _ => exact ⟨ValidSourced.mono g v.1, ValidCtx.mono g v.2.1, VEV.mono g v.2.2⟩
 theorem StateV.mono {s : NeedState} (v : StateV h s) : StateV h' s := by
   cases s with
   | completed o => cases o with
@@ -791,7 +787,7 @@ def CallPre : EvalCall → Array NeedCell → Prop
   | .demandSequenceBuiltinCallItemValue item ctx => fun h => ItemV h item ∧ ValidCtx h ctx
   | .bindSequenceBuiltinArguments _ _ args ctx => fun h => RALV h args ∧ ValidCtx h ctx
   | .evalReduceCounted collection _ start ctx env => fun h =>
-      CRLV h collection ∧ start.1 < h.size ∧ ValidCtx h ctx ∧ VEV h env
+      CRLV h collection ∧ RV h start ∧ ValidCtx h ctx ∧ VEV h env
   | .evalFilterCounted _ items _ ctx env => fun h => CRLV h items ∧ ValidCtx h ctx ∧ VEV h env
   | .evalMapCounted collection _ ctx env => fun h => CRLV h collection ∧ ValidCtx h ctx ∧ VEV h env
   | .applyBuiltinCountedSequence _ _ args ctx env => fun h => RALV h args ∧ ValidCtx h ctx ∧ VEV h env

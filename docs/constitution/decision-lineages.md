@@ -1,5 +1,7 @@
 # KatLang decision lineages (companion to issue-ledger.md)
 
+> **Eager `reduce`, 2026-12-20.** The [follow-up decision](decision-lineages.md#eager-reduce--2026-12-20) supersedes #203. [HO-02](constitution.md#law-ho-02) requires the full input, then `initial`, then each step in order until the first failure. Q-25 still governs the result boundary.
+
 > **Demand-driven evaluation: short-circuit `and`/`or` (#202), lazy `reduce` accumulators (#203), lazy collections and pipelines (#204) — 2026-11-26 (history recorded from the issues, their commits and the maintained language rules; owner decisions recorded from the record, none made here; uncommitted over `main` @ `c9116ed6`):** three dated sections are appended at the end of this file, one per issue. No dated entry was rewritten. Four lines that state a superseded rule as surviving or current carry italic dated pointers to them: the surviving semantics of Chain F (prefix `not` and the logical operators) and of Chain L (operand kinds of the logical operators), the surviving semantics of Chain 5 (callback binding for `map`, `filter` and `reduce`), and the COLL-04 correction of 2026-10-10.
 
 > **Inner-property lifetime (INNER-PROPERTY LIFETIME) — 2026-11-21 (history recorded from the owner's follow-up brief and the working tree; uncommitted over `main` @ `5ae82403`):** one dated section is appended at the end of this file. No dated entry was rewritten; the sections that state "exported = one entry per run" (F3 of 2026-09-12 and its successors) are history from this date.
@@ -17046,3 +17048,7 @@ The owner settled the two collecting questions in the [December decision brief](
 - [SEQ-02](constitution.md#law-seq-02) and [COLL-04](constitution.md#law-coll-04) replace #204's incremental list construction and pipeline readers. Finish an ordinary value in order, preserving opaque handles. A binding can still wait. [VAL-07](constitution.md#law-val-07) uses this same rule before the next row. Input gates keep Q-42's schedule.
 - [VAR-03](constitution.md#law-var-03) and [VAR-05](constitution.md#law-var-05) apply the rule to all collecting contexts. Of #207 / Q-84, only selective access to the resulting collected list changes. Preparation, cardinality, ownership, failure sharing, fixed targets, and direct argument-view transport survive. A collected slice is delayed as one calculation.
 - [RUN-03](constitution.md#law-run-03) distinguishes advance reservations for known sizes from exact reservations after dynamic formation. #202, #203, [NEED-07](constitution.md#law-need-07) on retained slices and the property publication laws continue unchanged.
+
+## Eager `reduce` — 2026-12-20
+
+The owner extended Option E to the fold itself, superseding #203. [HO-02](constitution.md#law-ho-02) fixes the order of effects and failures even when a reducer ignores its accumulator. Empty input still skips reducer projection. Ordinary calls retain argument demand, so the [HO-03](constitution.md#law-ho-03) unfolding equation compares values for pure, total, deterministic computations. The ready accumulator remains one complete result (Q-25).

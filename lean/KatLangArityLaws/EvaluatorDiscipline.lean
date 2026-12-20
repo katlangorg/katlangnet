@@ -488,12 +488,12 @@ theorem disc_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; disc_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; disc_tac_base)
 
-theorem disc_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    Disciplined (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem disc_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    Disciplined (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; disc_tac_base
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; disc_tac_base
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; disc_tac_base
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; disc_tac_base
 
 theorem disc_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -621,7 +621,7 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply disc_outputRowsCollect rec hrec)
   | (with_reducible apply disc_explicitRowsCollect rec hrec)
   | (with_reducible apply disc_prepareControls rec hrec)
-  | (with_reducible apply disc_reduceChain)
+  | (with_reducible apply disc_reduceLoop rec hrec)
   | (with_reducible apply disc_filterLoop rec hrec)
   | (with_reducible apply disc_mapLoop rec hrec)
   | (with_reducible apply disc_repeatLoop rec hrec)
@@ -911,7 +911,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_disciplined (rec : EvalRec) (hrec 
     Disciplined (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; disc_tac
 
-theorem EvalBody.evalReduceCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; disc_tac
 

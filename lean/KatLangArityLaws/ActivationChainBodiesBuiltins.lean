@@ -15,7 +15,7 @@ namespace KatLang.ActivationChainWalk
 
 set_option maxHeartbeats 100000000 in
 /-- The body of `evalReduceCounted`: every request meets its contract, and its result is minted. -/
-theorem body_evalReduceCounted_minted (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld} {s : EvalState} (hs : MInv w s)
+theorem body_evalReduceCounted_minted (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld} {s : EvalState} (hs : MInv w s)
     (hc : CallPreM w (.evalReduceCounted collection stepAlg start ctx env)) :
     DialogueMinted (fun v r => CallPostM v (.evalReduceCounted collection stepAlg start ctx env) r) w (body (.evalReduceCounted collection stepAlg start ctx env) s) := by
   dm_tac

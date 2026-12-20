@@ -31,7 +31,7 @@ internal enum MetamorphicResourceDimension
     /// <summary>
     /// <c>while</c>/<c>repeat</c> loops running at once (<c>MaxLoopNesting</c>, Q-39). A loop counts from
     /// its admission to its release, including while it waits for another calculation. This is not call
-    /// depth (<see cref="Depth"/>), a fold's continuation depth or the loop's rounds (<see cref="Steps"/>):
+    /// depth (<see cref="Depth"/>) or the loop's rounds (<see cref="Steps"/>):
     /// each of those has a counter of its own. Appended last, so the dimension byte of every canonical
     /// payload keeps its meaning.
     /// </summary>

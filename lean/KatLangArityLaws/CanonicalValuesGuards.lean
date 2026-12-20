@@ -112,8 +112,7 @@ def cellOk (c : NeedCell) : Bool :=
   (match c.suspension with
     | .expression _ _ values => envOk values
     | .collector _ | .viewTarget _ => true
-    | .ready v => orphanFreeResult v.1
-    | .applied _ _ _ values _ => envOk values) &&
+    | .ready v => orphanFreeResult v.1) &&
   (match c.state with
     | .completed (.ok v) => orphanFreeResult v.1
     | _ => true)

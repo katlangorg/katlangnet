@@ -536,7 +536,6 @@ theorem sim_retainedCellSlice : ∀ (fuel address : Nat),
       | collector slice => exact simOn_pure hD ι _ (some slice)
       | viewTarget src => cases src <;> exact simOn_pure hD ι _ none
       | ready v => exact simOn_pure hD ι _ none
-      | applied callee cells caller values name => exact simOn_pure hD ι _ none
       | expression source caller values =>
         dsimp only [shiftSuspension]
         refine ((sim_transparentRetainedCell ι hans source caller (hQ caller)).mono hD).bind (fun o => ?_)
@@ -611,7 +610,6 @@ theorem settles_run {rec : EvalRec} {n a : Nat} {s : EvalState} (h : Settles rec
     | expression source caller values => exact absurd hs (hne source caller values)
     | collector slice => rfl
     | ready _ | viewTarget _ => rfl
-    | applied callee cells caller values name => rfl
   | @ends n a s t c source caller values o hc hs ho hno =>
     intro m hm
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
@@ -712,20 +710,17 @@ theorem sim_prepareControls (b : Builtin) (ctx : EvalCtx) :
     have hstep : Sim P ι (shiftItem ι.site)
         ((match d.kind with
           | .algorithm => pure (shiftItem ι.site x)
-          | _ => if d.deferred then pure (shiftItem ι.site x)
-                 else recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site x) (shiftCtx ι.site ctx)) : EvalM CallableCallItem)
+          | _ => recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site x) (shiftCtx ι.site ctx)) : EvalM CallableCallItem)
         ((match d.kind with
           | .algorithm => pure x
-          | _ => if d.deferred then pure x else reco.demandSequenceBuiltinCallItemValue x ctx) :
+          | _ => reco.demandSequenceBuiltinCallItemValue x ctx) :
             EvalM CallableCallItem) := by
       cases hk : d.kind
       · exact sim_pure ι _ x
       all_goals
         dsimp only
-        cases hdf : d.deferred
-        · exact sim_demandItem ι hans x ctx
-            (hcov d x List.mem_cons_self (by rw [hk]; nofun) hdf)
-        · exact sim_pure ι _ x
+        exact sim_demandItem ι hans x ctx
+          (hcov d x List.mem_cons_self (by rw [hk]; nofun))
     refine hstep.bind (fun item => ?_)
     rw [prepareSequenceBuiltinSuffixArgItem_shift]
     refine (sim_stateless ι (shiftSuffix ι.site) _ (prepareSequenceBuiltinSuffixArgItem_stateless b d item)).bind

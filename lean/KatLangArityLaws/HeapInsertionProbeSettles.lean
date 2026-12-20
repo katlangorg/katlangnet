@@ -1259,7 +1259,6 @@ theorem BornSusp.mono {s t : EvalState} (h : ActivationPrefix s t) {a : Nat} :
         exact hk k act hkb hact⟩
   | .collector _, _ | .viewTarget _, _ => trivial
   | .ready _, _ => trivial
-  | .applied .., _ => trivial
 
 omit [AliasDomain] in
 theorem lookupAssoc_mem {A : Type} (name : Ident) : ∀ {env : Assoc Ident A} {v : A}, lookupAssoc name env = some v →
@@ -1496,7 +1495,6 @@ theorem walk_settles {rec : EvalRec} (hst : RecStatic rec) (hk : RecKeeps rec) (
         · exact .ends hc hsusp hrun (fun next h => hnext ⟨next, h⟩)
       | collector _ | viewTarget _ => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
       | ready v => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
-      | applied callee cells caller values name => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
 
 /-- **THE WALK IS FUEL-STABLE FOR EVERY EXTRA FUEL** from a state whose cells are born. -/
 theorem fuelStable_of_born {rec : EvalRec} (hst : RecStatic rec) (hk : RecKeeps rec) {s : EvalState}
@@ -1685,7 +1683,7 @@ theorem settles_of_no_residual (rec : EvalRec) : ∀ n a s, residual? rec n a s 
             | some next =>
               exact .hop hc hs hr (settles_of_no_residual rec n next t (by simpa [residual?, hc, hs, hr] using h))
           | incomplete => exact .ends hc hs hr (fun _ he => nomatch he)
-        | collector | ready | applied | viewTarget => exact .stops hc (fun _ _ _ he => by rw [hs] at he; cases he)
+        | collector | ready | viewTarget => exact .stops hc (fun _ _ _ he => by rw [hs] at he; cases he)
 
 /-- At an exhausted bound the extra fuel runs precisely from the first uninspected address, in the state left by
     the last hop. In particular at extra fuel zero the answer is a miss in that state. -/
@@ -1697,7 +1695,7 @@ theorem run_at_residual (rec : EvalRec) : ∀ n a s b t, residual? rec n a s = s
       | none => simp [residual?, hc] at h
       | some c =>
         cases hs : c.suspension with
-        | collector | ready | applied | viewTarget => simp [residual?, hc, hs] at h
+        | collector | ready | viewTarget => simp [residual?, hc, hs] at h
         | expression src caller values =>
           rcases hr : (EvalBody.transparentRetainedCell? rec src caller).runState s with ⟨o, u⟩
           cases o with

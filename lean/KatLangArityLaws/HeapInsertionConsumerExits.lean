@@ -4,17 +4,17 @@ import KatLangArityLaws.RepeatedNameLaws
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore
 
 /-! Every binding exit under an insertion. Recursive answers must now cover ordinary
-callback projection and the counted map and filter loops. No allocation is needed
+callback projection and the counted map, filter and reduce loops. No allocation is needed
 for equality or membership. -/
 
 namespace KatLang.HeapInsertionConsumerExits
 
 open KatLang.HeapInsertion
 open KatLang.PlanAlgorithmBridge (Simulates KeepsOn)
-open KatLang.PlanConservativity (Keeps PushClosed)
-open KatLang.HeapInsertionAllocation (Allocates BodyInsertedAt allocates_pure allocates_bind allocates_readyNeed
-  allocates_allocateNeed allocates_mapM checkStageCallback_shift expectWholeNumber_shift expectWholeNumber_stateless
-  except_map_fuel_iff embed_size)
+open KatLang.PlanConservativity (Keeps)
+open KatLang.HeapInsertionAllocation (Allocates BodyInsertedAt allocates_pure
+  checkStageCallback_shift expectWholeNumber_shift expectWholeNumber_stateless
+  except_map_fuel_iff)
 open KatLang.HeapInsertionBinderExits (SimOn Sim Answers sim_pure sim_error sim_pure_eq
   sim_demandItem sim_mapM_loop sim_stateless simOn_pure simOn_error answers_of)
 
@@ -177,37 +177,6 @@ theorem sim_expectValue (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescrip
           | value v => exact sim_pure ι _ v
           | needAlgorithm _ => exact sim_error ι _ _
           | wholeNumber _ => exact sim_error ι _ _
-          | deferred _ => exact sim_error ι _ _
-        · rw [ite_eq_right hk, ite_eq_right hk]
-          exact sim_error ι _ _
-
-/-- `reduce`'s deferred initial control, read from the shifted controls: the shifted call item, or the same
-    refusal. -/
-theorem sim_expectDeferred (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescriptor)
-    (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) :
-    Sim P ι (shiftItem ι.site)
-      (expectPreparedSequenceBuiltinDeferredSuffixArg b ds (args.map (shiftSuffix ι.site)) index)
-      (expectPreparedSequenceBuiltinDeferredSuffixArg b ds args index) := by
-  unfold expectPreparedSequenceBuiltinDeferredSuffixArg expectPreparedSequenceBuiltinSuffixArgAt
-  rw [List.length_map, ← List.map_drop]
-  by_cases hlen : (ds.length != args.length) = true
-  · rw [ite_eq_left hlen, ite_eq_left hlen]
-    exact sim_error ι _ _
-  · rw [ite_eq_right hlen, ite_eq_right hlen]
-    cases List.drop index ds with
-    | nil => cases List.drop index args <;> exact sim_error ι _ _
-    | cons d ds' =>
-      cases List.drop index args with
-      | nil => exact sim_error ι _ _
-      | cons a as =>
-        dsimp only [List.map]
-        by_cases hk : d.kind = .value
-        · rw [ite_eq_left hk, ite_eq_left hk]
-          cases a with
-          | deferred item => exact sim_pure ι _ item
-          | needAlgorithm _ => exact sim_error ι _ _
-          | wholeNumber _ => exact sim_error ι _ _
-          | value _ => exact sim_error ι _ _
         · rw [ite_eq_right hk, ite_eq_right hk]
           exact sim_error ι _ _
 
@@ -226,23 +195,6 @@ theorem sim_checkStage (b : Builtin) (metadata : SequenceBuiltinMetadata) (contr
       (checkStageCallback b metadata controls) := by
   rw [checkStageCallback_shift]
   exact KatLang.HeapInsertionBinderExits.sim_stateFree ι (StageControlCheck.check_stateless b metadata controls)
-
-/-- `reduce`'s initial VALUE from its demanded call item: the shifted value, or the same report. -/
-theorem sim_demandedValue (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor) (item : CallableCallItem) :
-    Sim P ι (shiftResult ι.site) (demandedSequenceBuiltinValue b d (shiftItem ι.site item))
-      (demandedSequenceBuiltinValue b d item) := by
-  rw [KatLang.HeapInsertionControls.demandedSequenceBuiltinValue_shift]
-  refine sim_stateless ι (shiftResult ι.site) _ ?_
-  unfold demandedSequenceBuiltinValue
-  cases item.value? with
-  | some v => exact ⟨_, fun _ => rfl⟩
-  | none =>
-    dsimp only
-    cases sequenceBuiltinValueDemandErrorWith? (match b with
-        | .reduceBuiltin => reduceInitialRejection
-        | _ => fun _ err => err) item with
-    | some err => exact ⟨_, fun _ => rfl⟩
-    | none => exact ⟨_, fun _ => rfl⟩
 
 end Controls
 
@@ -320,10 +272,9 @@ theorem fixed_avg (σ : Site) (ns : List Int) : FixedOutcome σ (evalAvgCounted 
 
 /-! ## 7. The consumer's exits -/
 
-/-- The requests the consumer `applyBuiltinCountedSequence b metadata args ctx env` makes besides its binder request:
-    the argument-view builtin for a bound view, a cell's VALUE demand (a retained collector's cells, `first`'s and
-    `last`'s position, the application of the materialization `contains` and `distinct` make), and `reduce`'s initial
-    demand, step callback and fold. -/
+/-- After binding, the consumer can read a view or demand cells of a retained slice.
+    It can project a callback and run a map, filter or fold. The initial value of
+    `reduce` was prepared by the binder. -/
 def ConsumerCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx)
     (env : ValEnv) : Prop :=
   (∀ a, Q (.evalArgumentViewBuiltin b a)) ∧ (∀ a, Q (.demandNeedRecursive a)) ∧
@@ -332,7 +283,6 @@ def ConsumerCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuil
     (b = .mapBuiltin → ∀ items mapper, Q (.evalMapCounted items mapper ctx env)) ∧
     (b = .filterBuiltin → ∀ items predicate, Q (.evalFilterCounted 0 items predicate ctx env)) ∧
     (b = .reduceBuiltin →
-      (∀ item, Q (.demandSequenceBuiltinCallItemValue item ctx)) ∧
       (∀ controls, Q (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0)) ∧
       ∀ collection stepAlg start, Q (.evalReduceCounted collection stepAlg start ctx env))
 
@@ -410,7 +360,6 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
 /-- The consumer on every exit including binder errors and fuel exhaustion. -/
 theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (hcalls : ConsumerCalls Q b metadata ctx env)
-    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
     {D : EvalState → Prop}
     (hbind : SimOn D P ι (shiftBound ι.site)
       (recp.bindSequenceBuiltinArguments b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
@@ -437,7 +386,7 @@ theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata :
       by_cases he : input.items.isEmpty = true
       · simp only [he, ↓reduceIte]
         exact simOn_pure_eq htop ι rfl
-      · simp only [he, ↓reduceIte]
+      · simp only [he]
         refine SimOn.bindTo htop (hans _ (hproject (.inr rfl) controls)) (fun f => ?_)
         dsimp only [shiftRet]
         rw [shiftedInput_iterationItems]
@@ -449,7 +398,7 @@ theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata :
       by_cases he : input.items.isEmpty = true
       · simp only [he, ↓reduceIte]
         exact simOn_pure_eq htop ι rfl
-      · simp only [he, ↓reduceIte]
+      · simp only [he]
         refine SimOn.bindTo htop (hans _ (hproject (.inl rfl) controls)) (fun f => ?_)
         dsimp only [shiftRet]
         rw [shiftedInput_iterationItems]
@@ -496,27 +445,18 @@ theorem sim_consumer (hans : Answers Q P ι recp reco) (b : Builtin) (metadata :
         exact makeCollectionListResult_shift ι.site _
     case reduceBuiltin =>
       dsimp only
-      obtain ⟨hitem, hstep, hfold⟩ := hreduce rfl
-      have hinit : ∀ initial, Sim P ι (shiftCounted ι.site)
-          (recp.demandSequenceBuiltinCallItemValue (shiftItem ι.site initial) (shiftCtx ι.site ctx) >>= fun demanded =>
-            demandedSequenceBuiltinValue .reduceBuiltin reduceInitialDescriptor demanded >>= fun value =>
-              pure (value, value.valueCount))
-          (reco.demandSequenceBuiltinCallItemValue initial ctx >>= fun demanded =>
-            demandedSequenceBuiltinValue .reduceBuiltin reduceInitialDescriptor demanded >>= fun value =>
-              pure (value, value.valueCount)) := fun initial =>
-        (sim_demandItem ι hans initial ctx (hitem initial)).bind (fun demanded =>
-          (sim_demandedValue ι _ _ demanded).bind (fun value => sim_pure_eq ι (by rw [valueCount_shift]; rfl)))
-      refine SimOn.bindTo htop (sim_expectDeferred ι _ _ controls 1) (fun initial => ?_)
+      obtain ⟨hstep, hfold⟩ := hreduce rfl
+      refine SimOn.bindTo htop (sim_expectValue ι _ _ controls 1) (fun initial => ?_)
       by_cases he : input.items.isEmpty = true
       · have he' : (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_left he', ite_eq_left he]
-        exact SimOn.weaken (hinit initial) htop
+        exact SimOn.weaken (sim_pure_eq ι (by rw [valueCount_shift]; rfl)) htop
       · have he' : ¬ (input.items.map (shiftResult ι.site)).isEmpty = true := by rw [List.isEmpty_map]; exact he
         rw [ite_eq_right he', ite_eq_right he]
         refine SimOn.bindTo htop (hans _ (hstep controls)) (fun stepAlg => ?_)
         dsimp only [shiftRet]
         rw [shiftedInput_iterationItems]
-        exact SimOn.weaken (hans _ (hfold input.iterationItems stepAlg (initial.need, initial.source?))) htop
+        exact SimOn.weaken (hans _ (hfold input.iterationItems stepAlg initial)) htop
     all_goals
       dsimp only
       rw [List.length_map]
@@ -536,21 +476,17 @@ theorem failure_run (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMet
   show (rec.bindSequenceBuiltinArguments b metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
 
-/-- **THE CONSUMER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionAllocation.BodyInsertedAt`) at every call
-    `applyBuiltinCountedSequence b metadata args ctx env`, on EVERY state of `P`: the binder's failure and all four
-    alternatives of its answer. The premises: the binder request and the consumer's other requests lie in the domain,
-    `P` implies the insertion frame, and `P` survives the consumer's own allocations that a request follows. -/
+/-- The consumer preserves the insertion through all three binding alternatives and
+    a binder failure, given recursive answers for the requests it makes. The consumer
+    itself allocates no cells between requests, so it needs no frame hypothesis. -/
 theorem consumer_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Prop) (base count plan : Nat)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
-    (hcalls : ConsumerCalls Q b metadata ctx env) (hframe : ∀ s, P s → Frame base plan s)
-    :
+    (hcalls : ConsumerCalls Q b metadata ctx env) :
     BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env) (fun _ _ => True) := by
-  intro ι hbase hcount hp recp reco hkeep hrec s hs
+  intro ι _ _ _ recp reco hkeep hrec s hs
   have hans := answers_of hkeep hrec
-  have hplan : ι.plan < ι.base := by rw [hbase, hp]; exact (hframe s hs.1).1
-  have hb : ∀ t, P t → ι.base ≤ t.needs.size := fun t ht => by rw [hbase]; exact (hframe t ht).2.1
-  exact (sim_consumer ι hans b metadata args ctx env hcalls hplan hb (hans _ hQ)).1 s hs.1
+  exact (sim_consumer ι hans b metadata args ctx env hcalls (hans _ hQ)).1 s hs.1
 
 /-- **A COLLECTION BUILTIN'S TWO CALLS**: the binder's fragment, from the states where its retained-collector probe
     is fuel-stable, beside the consumer's, from every state. -/
@@ -558,12 +494,12 @@ theorem collection_bodyInsertedAt (Q : EvalCall → Prop) (P : EvalState → Pro
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hQ : Q (.bindSequenceBuiltinArguments b metadata args ctx))
     (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q b metadata ctx env)
-    (hframe : ∀ s, P s → Frame base plan s) :
+    (hb : ∀ s, P s → base ≤ s.needs.size) :
     BodyInsertedAt Q P base count plan (.bindSequenceBuiltinArguments b metadata args ctx)
         (fun reco s => ProbeFuel reco b args count s) ∧
       BodyInsertedAt Q P base count plan (.applyBuiltinCountedSequence b metadata args ctx env) (fun _ _ => True) :=
-  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx hbinder (fun s hs => (hframe s hs).2.1),
-    consumer_bodyInsertedAt Q P base count plan b metadata args ctx env hQ hcalls hframe⟩
+  ⟨bind_bodyInsertedAt Q P base count plan b metadata args ctx hbinder hb,
+    consumer_bodyInsertedAt Q P base count plan b metadata args ctx env hQ hcalls⟩
 
 /-- **THE CONSUMER OVER THE BINDER'S BODY.** One evaluator step more: the consumer's binder request is answered by
     the binder body over the recursive answers (`HeapInsertionBinderExits.sim_body`), and its other requests by the
@@ -578,11 +514,11 @@ theorem consumer_after_bind (ι : Insertion) (Q Q' : EvalCall → Prop) (P : Eva
     (hbodies : Answers Q' P ι (evalStep recp) (evalStep reco))
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : BinderCalls Q b metadata args ctx) (hcalls : ConsumerCalls Q' b metadata ctx env)
-    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) :
+    (hb : ∀ s, P s → ι.base ≤ s.needs.size) :
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
-  sim_consumer ι hbodies b metadata args ctx env hcalls hplan hb
+  sim_consumer ι hbodies b metadata args ctx env hcalls
     (sim_body ι (answers_of hkeep hrec) hb b metadata args ctx hbinder)
 
 end KatLang.HeapInsertionConsumerExits

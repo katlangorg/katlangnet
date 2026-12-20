@@ -40,7 +40,6 @@ theorem shapeBnd_of_suspension {susp : NeedSuspension} {shape : NeedPlan.CallSha
   | expression e c v => exact shapeBnd_of_callShape h hb.1 hb.2
   | collector _ => cases h
   | ready _ | viewTarget _ => cases h
-  | applied _ _ _ _ _ => cases h
 theorem shapeBnd_of_cell {c : NeedCell} {shape : NeedPlan.CallShape}
     (h : NeedPlan.ofSuspension? c.suspension = some shape) (hb : bnd n c) : shapeBnd n shape :=
   shapeBnd_of_suspension h hb.1

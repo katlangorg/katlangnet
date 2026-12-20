@@ -210,7 +210,6 @@ theorem monotone_projectionSuspended
   cases s with
   | ready _ => exact Lean.Order.PartialOrder.rel_refl
   | collector _ | viewTarget _ => exact Lean.Order.PartialOrder.rel_refl
-  | applied _ _ _ _ _ => exact Lean.Order.PartialOrder.rel_refl
   | expression source caller values =>
     show NeedProjection.suspended (written x) (.expression source caller values) ⊑
       NeedProjection.suspended (written y) (.expression source caller values)
@@ -284,11 +283,6 @@ theorem monotone_suspendedValue
     | missing => exact monotone_const _
   | collector slice =>
     exact monotone_withNestedMissingOutput _ (monotone_demandMaterialize demand hd slice)
-  | applied callee cells caller values calleeName =>
-    -- A deferred application is the route's dispatch of its formed supply.
-    exact monotone_map_evalM _ _ (monotone_withNestedMissingOutput _
-      (monotone_apply _ _ (monotone_apply _ _ (monotone_apply _ _ (monotone_apply _ _
-        (monotone_apply _ _ (monotone_apply _ _ hroute.dispatch)))))))
   | expression e c v =>
     simp only [NeedDemand.suspendedValue]
     cases NeedPlan.callShape? e c v with

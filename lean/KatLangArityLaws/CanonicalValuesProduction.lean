@@ -22,7 +22,7 @@ inputs (`CallPreC c`), returns a canonical result (`CallPostC c`). The named ins
 the observation points of the guarantee:
 
 * a VALUE demand of a cell (`demandNeed_canonical`): what a parameter read, a captured argument, a
-  collector, a view projection or a deferred fold obtains.
+  collector or a view projection obtains.
 * an expression's counted value and its plain value (`evalCounted_canonical`, `eval_canonical`);
 * an explicit spread's supply (`evalSupplySpread_canonical`) and a formed argument supply
   (`formNeedSupply_canonical`: every Ready cell it allocates keeps `CInv`);

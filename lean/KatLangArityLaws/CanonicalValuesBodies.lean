@@ -82,8 +82,8 @@ attribute [cs_lemmas] routeC_rec
 
 /-- **THE COMPLETION WRITE POINT** (`NeedDemand.step`): the outcome a cell completes with is the
     captured outcome of its suspension's computation, canonical by that computation's contract —
-    a Ready payload and a transported position read by `CInv`, an expression by `ev`, a plan and a
-    deferred application by the route's dispatch, a collector as ONE LIST of its slice's values. -/
+    a Ready payload and a transported position read by the invariant, an expression by the
+    evaluator, a plan by the route's dispatch, a collector as one list of its slice's values. -/
 theorem demandStep_canon {ev : Expr → EvalCtx → ValEnv → EvalM CountedResult} {route : NeedPlan.Route}
     {demand : Nat → EvalM CountedResult} {a : Nat}
     (hev : ∀ e ctx env, canon env → CSound (ev e ctx env) (fun r => canon r)) (hr : RouteC route)
@@ -162,14 +162,13 @@ theorem prepareControls_canon {b : Builtin} {ctx : EvalCtx} :
     intro items hitems
     cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; cs_tac)
 
-omit hrec in
-theorem reduceChain_canon {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
-    ∀ (items : List CountedResult) {accumulator : Nat}, canon items →
-      CSound (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) (fun a => canon a) := by
+theorem reduceLoop_canon {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
+    ∀ (items : List CountedResult) {accumulator : Result}, canon items → canon accumulator →
+      CSound (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun a => canon a) := by
   intro items
   induction items with
-  | nil => intro accumulator hitems; unfold EvalBody.evalReduceCounted.chain; cs_tac
-  | cons i rest ih => intro accumulator hitems; unfold EvalBody.evalReduceCounted.chain; cs_tac
+  | nil => intro accumulator hitems hacc; unfold EvalBody.evalReduceCounted.reduceLoop; cs_tac
+  | cons i rest ih => intro accumulator hitems hacc; unfold EvalBody.evalReduceCounted.reduceLoop; cs_tac
 
 theorem filterLoop_canon {predicateAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
     ∀ (items : List CountedResult) {index : Nat}, canon items →
@@ -216,7 +215,7 @@ theorem retainedCellSlice_canon : ∀ (fuel : Nat) {address : Nat},
 end Loops
 
 attribute [cs_spec] outputRowsCollect_canon explicitRowsCollect_canon
-  prepareControls_canon reduceChain_canon filterLoop_canon mapLoop_canon
+  prepareControls_canon reduceLoop_canon filterLoop_canon mapLoop_canon
   repeatLoop_canon terminalAccess_canon retainedCellSlice_canon
 
 /-! ## The bodies -/
@@ -480,7 +479,7 @@ theorem bindSequenceBuiltinArguments_canon (b : Builtin) (metadata : SequenceBui
     CSound (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) (CallPostC (.bindSequenceBuiltinArguments b metadata args ctx)) := by
   unfold EvalBody.bindSequenceBuiltinArguments; cs_tac
 
-theorem evalReduceCounted_canon (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv)
+theorem evalReduceCounted_canon (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.evalReduceCounted collection stepAlg start ctx env)) :
     CSound (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) (CallPostC (.evalReduceCounted collection stepAlg start ctx env)) := by
   unfold EvalBody.evalReduceCounted; cs_tac

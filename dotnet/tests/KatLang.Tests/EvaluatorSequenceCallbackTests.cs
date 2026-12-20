@@ -573,9 +573,7 @@ public class EvaluatorSequenceCallbackTests
     [Fact]
     public void Eval_Reduce_DotCallOrdinaryValueWithMissingArgument_ReportsFixedArity()
     {
-        // The missing-initial hint is specific to the common X.reduce(F)
-        // mistake where F is visibly a parameterized reducer. An ordinary
-        // value is not misdescribed as an unevaluable initial accumulator.
+        // Both dotted and plain calls report the fixed arity before reading any argument.
         var result = EvalFull("Values = 1, 2, 3\nValues.reduce(0)");
         if (result.IsOk)
             Assert.Fail($"Expected evaluation failure but got: {result.Value}");

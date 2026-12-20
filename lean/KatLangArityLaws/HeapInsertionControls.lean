@@ -107,12 +107,8 @@ theorem prepareSequenceBuiltinSuffixArgItem_shift (b : Builtin) (d : SequenceBui
   cases hk : d.kind with
   | algorithm => rfl
   | value =>
-    simp only
-    cases d.deferred
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [demandedSequenceBuiltinValue_shift, map_bind_left, map_bind']
-      rfl
-    · rfl
+    rw [demandedSequenceBuiltinValue_shift, map_bind_left, map_bind']
+    rfl
   | wholeNumber =>
     simp only [hv, sequenceBuiltinValueDemandError?_shift]
     cases item.value? with
@@ -133,14 +129,11 @@ theorem prepareSequenceBuiltinSuffixArgItem_stateless (b : Builtin) (d : Sequenc
   cases d.kind with
   | algorithm => exact ⟨_, fun _ => rfl⟩
   | value =>
-    cases d.deferred
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      cases item.value? with
-      | some v => exact ⟨_, fun _ => rfl⟩
-      | none =>
-        simp only
-        split <;> exact ⟨_, fun s => by rw [EvalM.bind_runState]; rfl⟩
-    · exact ⟨_, fun _ => rfl⟩
+    cases item.value? with
+    | some v => exact ⟨_, fun _ => rfl⟩
+    | none =>
+      simp only
+      split <;> exact ⟨_, fun s => by rw [EvalM.bind_runState]; rfl⟩
   | wholeNumber =>
     cases item.value? with
     | some v => simp only; split <;> exact ⟨_, fun _ => rfl⟩
@@ -153,14 +146,14 @@ theorem prepareControls_cons (rec : EvalRec) (b : Builtin) (ctx : EvalCtx)
     EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx (d :: ds) (x :: xs) =
       ((match d.kind with
         | .algorithm => pure x
-        | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx) :
+        | _ => rec.demandSequenceBuiltinCallItemValue x ctx) :
           EvalM CallableCallItem) >>= fun item =>
       prepareSequenceBuiltinSuffixArgItem b d item >>= fun prepared =>
       EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx ds xs >>= fun tail =>
       pure (prepared :: tail) := by
   rw [EvalBody.bindSequenceBuiltinArguments.prepareControls]
-  rcases d with ⟨name, kind, deferred⟩
-  cases kind <;> cases deferred <;> rfl
+  rcases d with ⟨name, kind⟩
+  cases kind <;> rfl
 
 theorem map_runState_of {α β : Type} {f : α → β} {m : EvalM α} {s s' : EvalState} {a : α}
     (h : m.runState s = (.ok a, s')) : (f <$> m).runState s = (.ok (f a), s') := by
@@ -181,7 +174,7 @@ theorem bind_runState_ok_inv {α β : Type} {m : EvalM α} {f : α → EvalM β}
     descriptor with its supplied item and select its strict value and whole-number slots. -/
 def CoversControlDemands (D : CallableCallItem → Prop) (ds : List SequenceBuiltinSuffixArgDescriptor)
     (xs : List CallableCallItem) : Prop :=
-  ∀ d x, (d, x) ∈ ds.zip xs → d.kind ≠ .algorithm → d.deferred = false → D x
+  ∀ d x, (d, x) ∈ ds.zip xs → d.kind ≠ .algorithm → D x
 
 /-- **Control preparation over shifted call items**, from the plan-side answers to the control demands: whenever
     each completed demand from a state of `D` reaches a state of `D` and is answered on the plan side with the
@@ -223,15 +216,12 @@ theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (c
     subst hpo ht
     have hstep : D t ∧ ((match d.kind with
         | .algorithm => pure (shiftItem σ x)
-        | _ => if d.deferred then pure (shiftItem σ x)
-               else recp.demandSequenceBuiltinCallItemValue (shiftItem σ x) (shiftCtx σ ctx)) :
+        | _ => recp.demandSequenceBuiltinCallItemValue (shiftItem σ x) (shiftCtx σ ctx)) :
           EvalM CallableCallItem).runState (T s) = (.ok (shiftItem σ item), T t) := by
       cases hk : d.kind <;> simp only [hk] at hitem ⊢
       · cases hitem; exact ⟨hD, rfl⟩
       all_goals
-        cases hdf : d.deferred <;> simp only [hdf, Bool.false_eq_true, ↓reduceIte] at hitem ⊢
-        · exact hdemand d x List.mem_cons_self (by simp [hk]) hdf s item t hD hitem
-        · cases hitem; exact ⟨hD, rfl⟩
+        exact hdemand d x List.mem_cons_self (by simp [hk]) s item t hD hitem
     obtain ⟨hDt, hstep⟩ := hstep
     obtain ⟨hD'', htail'⟩ := prepareControls_shift σ recp reco b ctx D T ds xs t t'' tail
       (fun d' x' hm => hdemand d' x' (List.mem_cons_of_mem _ hm)) hDt htail
@@ -243,12 +233,11 @@ theorem prepareControls_shift (σ : Site) (recp reco : EvalRec) (b : Builtin) (c
     rw [EvalM.bind_runState, htail']
     rfl
 
-/-- A cell the retained-collector probe passes over without reading further: a Ready cell, an applied cell, or a
+/-- A cell the retained-collector probe passes over without reading further: a Ready cell, a view target, or a
     written expression that is no static alias path read or has no caller owner. A collector is the probe's hit. -/
 def ProbeInert : NeedSuspension → Prop
   | .ready _ => True
   | .viewTarget _ => True
-  | .applied .. => True
   | .expression source caller _ => Expr.staticAliasPath? source = none ∨ caller.callStack = []
   | .collector _ => False
 
@@ -257,7 +246,6 @@ theorem probeInert_shift (σ : Site) {susp : NeedSuspension} (h : ProbeInert sus
   cases susp with
   | ready v => trivial
   | viewTarget src => cases src <;> trivial
-  | applied callee cells caller values name => trivial
   | expression source caller values => exact h
   | collector slice => exact h
 
@@ -280,7 +268,6 @@ theorem retainedCellSlice_inert (rec : EvalRec) (fuel address : Nat) (s : EvalSt
       cases hs : c.suspension with
       | ready v => rfl
       | viewTarget _ => rfl
-      | applied callee cells caller values name => rfl
       | collector slice => rw [hs] at hi; exact absurd hi id
       | expression source caller values =>
         rw [hs] at hi

@@ -570,10 +570,6 @@ theorem pubDisc_receiverCell (a : Nat) : PubDisc (NeedLink.receiverCell a) := by
       | collector sl =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-      | applied _ _ _ _ _ =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-
 
 /-! ## The shared link decoder and its two channels -/
 
@@ -689,9 +685,6 @@ theorem pubDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Count
     exact PubDisc.withNestedMissingOutput
       (PubDisc.bind (pubDisc_mapM _ (fun b => PubDisc.map _ (hdemand b)) slice)
         (fun _ => pubDisc_pure _))
-  | applied callee cells caller values calleeName =>
-    -- A deferred application is the route's dispatch of its formed supply.
-    exact PubDisc.map _ (PubDisc.withNestedMissingOutput (hdispatch _ _ _ _ _ _))
 
 /-- The VALUE completion shell writes only the VALUE state: a frame over its computation. -/
 theorem pubDisc_step (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
@@ -1140,12 +1133,12 @@ theorem pub_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pub_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pub_tac_base)
 
-theorem pub_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    PubDisc (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem pub_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    PubDisc (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; pub_tac_base
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; pub_tac_base
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; pub_tac_base
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; pub_tac_base
 
 theorem pub_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -1247,7 +1240,7 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pub_outputRowsCollect rec hrec hres)
   | (with_reducible apply pub_explicitRowsCollect rec hrec hres)
   | (with_reducible apply pub_prepareControls rec hrec hres)
-  | (with_reducible apply pub_reduceChain)
+  | (with_reducible apply pub_reduceLoop rec hrec hres)
   | (with_reducible apply pub_filterLoop rec hrec hres)
   | (with_reducible apply pub_mapLoop rec hrec hres)
   | (with_reducible apply pub_repeatLoop rec hrec hres)
@@ -1530,7 +1523,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_pubDisc (rec : EvalRec) (hrec : �
     PubDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; pub_tac
 
-theorem EvalBody.evalReduceCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     PubDisc (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; pub_tac
 

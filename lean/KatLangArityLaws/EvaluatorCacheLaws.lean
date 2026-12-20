@@ -789,12 +789,12 @@ theorem pres_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pres_tac_mid)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; pres_tac_mid)
 
-theorem pres_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    Preserves R (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem pres_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    Preserves R (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; pres_tac_mid
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; pres_tac_mid
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; pres_tac_mid
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; pres_tac_mid
 
 theorem pres_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -885,7 +885,7 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_outputRowsCollect rec hrec)
   | (with_reducible apply pres_explicitRowsCollect rec hrec)
   | (with_reducible apply pres_prepareControls rec hrec)
-  | (with_reducible apply pres_reduceChain)
+  | (with_reducible apply pres_reduceLoop rec hrec)
   | (with_reducible apply pres_filterLoop rec hrec)
   | (with_reducible apply pres_mapLoop rec hrec)
   | (with_reducible apply pres_repeatLoop rec hrec)
@@ -1151,7 +1151,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_pres (rec : EvalRec) (hrec : ∀ c
     Preserves R (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; pres_tac
 
-theorem EvalBody.evalReduceCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     Preserves R (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; pres_tac
 

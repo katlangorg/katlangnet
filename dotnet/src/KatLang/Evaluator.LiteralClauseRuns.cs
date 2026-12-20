@@ -319,7 +319,7 @@ public static partial class Evaluator
         var cell = 0;
         do
         {
-            var demanded = await supply[cell].DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+            var demanded = await supply[cell].DemandAsync().ConfigureAwait(false);
             if (demanded.IsError) return walk.Failure(demanded.Error);
             cell = walk.Advance(demanded.Value.Value);
         }

@@ -5,13 +5,9 @@ using KatLang.Tests.AsyncEvaluation;
 namespace KatLang.Tests;
 
 /// <summary>
-/// Long general <c>reduce</c> folds in a fresh child process (single-thread fold progress, November 2026;
-/// <see cref="FoldTrampoline"/>), so a regression that overflows the host stack fails this test instead of killing
-/// the test host. The child runs every fold on ONE 1 MiB thread — the stack of a browser worker — and requires the
-/// issue's programs to complete there through both engine entry points, at lengths that nested steps could never
-/// reach: a fold's chain keeps a bounded part of the host stack and continues on the heap, pumped on the calling
-/// thread. Listed in the Release stack-suite job (<c>scripts/validate-stack-suites.ps1</c>): frame sizes depend on
-/// the configuration.
+/// Both engine entry points must complete long folds on a 1 MiB calling thread.
+/// The child process isolates a possible stack overflow from the test host.
+/// The Release stack suite exercises the same programs.
 /// </summary>
 public sealed class ReduceFoldStackProcessTests
 {
@@ -48,7 +44,6 @@ public sealed class ReduceFoldStackProcessTests
         AstStructuralDepthProcessTests.RunOnThreadWithStack(OneMiB, () =>
         {
             var calling = Environment.CurrentManagedThreadId;
-            var waits = FoldTrampoline.StalledPumps;
 
             // Program A through KatLangEngine.Run, program B through the Playground's RunAsync call shape.
             Success(KatLangEngine.Run("R(item, acc) = if(item > acc, item, acc)\nreduce(range(1, 100000), R, 0)"), "100000");
@@ -73,13 +68,11 @@ public sealed class ReduceFoldStackProcessTests
                 return run;
             }), "200010000");
 
-            // Genuine recursion inside a step that runs on the heap keeps its ordinary checks: a structured
-            // failure, never an overflow, as no twin hops off the pumping thread.
+            // Genuine recursion inside a step must still fail with a structured error.
             var recursion = KatLangEngine.Run("Deep(n) = Deep(n + 1) + 1\nR(item, acc) = if(item == 1, Deep(0), acc + item)\nreduce(range(1, 20000), R, 0)");
             var failure = Assert.IsType<RunResult.EvalFailure>(recursion);
             Assert.Contains(failure.Errors, static error => error.Code is KatLangErrorCode.EvaluationDepthExceeded or KatLangErrorCode.EvaluationStackExhausted);
 
-            Assert.Equal(waits, FoldTrampoline.StalledPumps);
             File.WriteAllText(Environment.GetEnvironmentVariable(Marker)!, "reduce-fold-stack-ok");
         });
     }

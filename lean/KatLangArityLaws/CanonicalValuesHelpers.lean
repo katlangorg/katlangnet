@@ -574,7 +574,6 @@ theorem canon_ofSuspension_values {susp : NeedSuspension} {shape : NeedPlan.Call
   | expression e caller values => exact canon_callShape_values hs h
   | collector _ | viewTarget _ => cases hs
   | ready _ => cases hs
-  | applied _ _ _ _ _ => cases hs
 
 theorem canon_shapeAt_values {h : Array NeedCell} {a : Nat} {shape : NeedPlan.CallShape}
     (hs : NeedPlan.shapeAt? h a = some shape) (v : CellsC h) : canon shape.values := by

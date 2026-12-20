@@ -159,15 +159,12 @@ def brReduceEmpty (initial : KatLang.Expr) : KatLang.Expr :=
 -- `reduce([1, 2], Add, Id(5))` is 8: one context for the initial, one per reducer call.
 #guard brSucceedsWith [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", brCall "Id" [num 5]]] (.atom 8)
 #guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", brCall "Id" [num 5]]] == 3
--- A non-empty reduce whose reducer reads its accumulator fails with the initial's own failure,
--- demanded ONCE by the step that reaches the start (lazy `reduce`, November 2026): both reducer
--- calls are entered first — the step for 2, then the step for 1 its accumulator read demands.
+-- A failed start stops before either reducer invocation, including a reducer that ignores it.
 #guard brFails innermostIsDivByZero [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]]
-#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]] == 4
--- A reducer that never reads its accumulator never demands the initial: ONE reducer call, the
--- step for the last element, and `Bad` is not read.
-#guard brSucceedsWith [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", resolve "Bad"]] (.atom 2)
-#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", resolve "Bad"]] == 1
+#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Add", resolve "Bad"]] == 2
+#guard brFails innermostIsDivByZero [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", resolve "Bad"]]
+#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", resolve "Bad"]] == 2
+#guard brContexts [brCall "reduce" [.listLiteral [num 1, num 2], resolve "Pick", brCall "Id" [num 5]]] == 3
 
 /-- `reduce([], Keep, reduce([], Keep, … Id(1) / 0))`, `depth` levels deep. -/
 def brNestedInitial : Nat -> KatLang.Expr

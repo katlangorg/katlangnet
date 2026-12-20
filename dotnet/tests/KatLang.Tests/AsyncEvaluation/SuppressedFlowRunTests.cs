@@ -94,7 +94,7 @@ public class SuppressedFlowRunTests
     private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(60);
 
     // The guard of a row that does deep work of its own (a recursion of 120 levels across stack
-    // hops, a fold of 3,000 suspended steps across fresh threads), which a loaded machine slows.
+    // hops or a fold of 3,000 steps), which a loaded machine slows.
     private static readonly TimeSpan DeepWorkGuard = TimeSpan.FromMinutes(5);
 
     private const string Capture = "Capture(meta operation) = operation\nId(x) = x\n";
@@ -549,52 +549,35 @@ public class SuppressedFlowRunTests
         Assert.Equal(1, host.WaitCalls);
     }
 
-    // ── The synchronous route: a fold continued on the heap ─────────────────────────────────────
-
-    /// <summary>
-    /// The synchronous route never suspends, but a long lazy <c>reduce</c> continues its chain of
-    /// accumulators on the heap, pumped on the calling thread (<see cref="FoldTrampoline"/>). The start of
-    /// this fold is reached in such a segment and re-enters <c>R</c>'s argument, which the same flow is
-    /// still computing: the segment runs under the demander's context, so that demand is a cycle, never a
-    /// wait for the computation the pump itself belongs to. The pump restores flow while it runs, so a
-    /// host that suppressed it gets the same answer.
-    /// </summary>
+    // The initial value re-enters the computation that is evaluating it. The current
+    // demand must remain visible even when the host suppresses execution-context flow.
     [Theory]
     [InlineData(Flow.Normal)]
     [InlineData(Flow.Suppressed)]
-    public async Task ACycleReachedOnAFoldsHeapContinuation_IsADemandCycle(Flow flow)
+    public async Task ACycleInTheInitialValue_IsADemandCycle(Flow flow)
     {
         const string source = Capture
             + "Add(item, acc) = Id(item) + acc\n"
             + "R = Capture(Id(reduce(range(1, 3000), Add, R.Invoke())))\nR.Invoke()";
         SourceProvenance.ParseValid(source);
-        var pumpsBefore = FoldTrampoline.Pumps;
-        var waitsBefore = FoldTrampoline.StalledPumps;
 
         var result = await HostFlow.OnHostThread(flow, () => KatLangEngine.Run(source)).WaitAsync(DeepWorkGuard);
 
         AssertDemandCycle(result);
-        // Three thousand suspended steps exceed the host stack's allowance: the start ran in a pumped segment.
-        Assert.True(FoldTrampoline.Pumps > pumpsBefore);
-        Assert.Equal(waitsBefore, FoldTrampoline.StalledPumps);
     }
 
     [Theory]
     [InlineData(Flow.Normal)]
     [InlineData(Flow.Suppressed)]
-    public async Task ALongFoldWithoutACycle_CompletesOnTheHeap(Flow flow)
+    public async Task ALongFoldWithoutACycle_CompletesInEitherFlow(Flow flow)
     {
         const string source = Capture
             + "Add(item, acc) = Id(item) + acc\n"
             + "R = Capture(Id(reduce(range(1, 3000), Add, 0)))\nR.Invoke()";
         SourceProvenance.ParseValid(source);
-        var pumpsBefore = FoldTrampoline.Pumps;
-        var waitsBefore = FoldTrampoline.StalledPumps;
 
         var result = await HostFlow.OnHostThread(flow, () => KatLangEngine.Run(source)).WaitAsync(DeepWorkGuard);
 
         AssertValue(result, 3000 * 3001 / 2);
-        Assert.True(FoldTrampoline.Pumps > pumpsBefore);
-        Assert.Equal(waitsBefore, FoldTrampoline.StalledPumps);
     }
 }

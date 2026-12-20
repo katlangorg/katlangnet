@@ -608,9 +608,6 @@ theorem actDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Count
     exact ActDisc.withNestedMissingOutput
       (ActDisc.bind (actDisc_mapM _ (fun b => ActDisc.map _ (hdemand b)) slice)
         (fun _ => actDisc_pure _))
-  | applied callee cells caller values calleeName =>
-    -- A deferred application is the route's dispatch of its formed supply.
-    exact ActDisc.map _ (ActDisc.withNestedMissingOutput (hdispatch _ _ _ _ _ _))
 
 /-- The VALUE shell marks only a suspended cell. Both ordinary exits publish, including when
     the computation failed. An incomplete inner result propagates without that final write. -/
@@ -1077,13 +1074,12 @@ theorem act_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; act_tac_base)
 
-omit hrec in
-theorem act_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    ActDisc (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem act_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    ActDisc (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; act_tac_base
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; act_tac_base
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; act_tac_base
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; act_tac_base
 
 theorem act_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -1181,7 +1177,7 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | (with_reducible apply act_outputRowsCollect rec hrec)
   | (with_reducible apply act_explicitRowsCollect rec hrec)
   | (with_reducible apply act_prepareControls rec hrec)
-  | (with_reducible apply act_reduceChain)
+  | (with_reducible apply act_reduceLoop rec hrec)
   | (with_reducible apply act_filterLoop rec hrec)
   | (with_reducible apply act_mapLoop rec hrec)
   | (with_reducible apply act_repeatLoop rec hrec)
@@ -1464,7 +1460,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_actDisc (rec : EvalRec) (hrec : �
     ActDisc (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; act_tac
 
-theorem EvalBody.evalReduceCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     ActDisc (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; act_tac
 
@@ -1746,13 +1742,13 @@ theorem step_incomplete_leaves_mark (ev : Expr → EvalCtx → ValEnv → EvalM 
   exact hnm.idle hc (by rw [hs]; intro h; cases h) ha hactive
 
 /-- The completion premise of `body_step_noNewMarks` is required even when every recursive answer
-    preserves `NoNewMarks`: on a suspended deferred application, an incomplete recursive answer
+    preserves the marks. On a suspended expression, an incomplete recursive answer
     causes `evalStep` for `demandNeedRecursive` to return `.incomplete` with the cell marked
     `evaluating`, violating `NoNewMarks`. -/
 theorem body_step_incomplete_breaks_noNewMarks {s : EvalState} {a : Nat} {cell : NeedCell}
     (hc : s.needs[a]? = some cell) (hs : cell.state = .suspended)
-    {callee : Algorithm} {cells : List NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv} {name : String}
-    (happ : cell.suspension = .applied callee cells ctx env name) :
+    {ctx : EvalCtx} {env : ValEnv}
+    (hexpr : cell.suspension = .expression (.num 0) ctx env) :
     let oracle : EvalRec := fun _ => ⟨fun st => (.incomplete, st)⟩
     let marked := { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) }
     (∀ c, Preserves (fun u v => NoNewMarks u.needs v.needs) (oracle c)) ∧
@@ -1765,8 +1761,7 @@ theorem body_step_incomplete_breaks_noNewMarks {s : EvalState} {a : Nat} {cell :
   have hstep : (evalStep oracle (.demandNeedRecursive a)).runState s = (.incomplete, marked) := by
     change (NeedDemand.step (oracle.evalSuppliedAt a) oracle.planRoute oracle.demandNeedRecursive a).runState s = _
     refine NeedControl.Memo.suspended_incomplete _ _ _ a s marked cell hc hs ?_
-    simp only [NeedDemand.suspendedValue, happ, map_run, withNestedMissingOutput, bind_run,
-      evalAttempt_run, EvalRec.planRoute, EvalRec.evalSuppliedCallCounted, oracle]
+    simp only [NeedDemand.suspendedValue, hexpr, NeedPlan.callShape?, map_run, EvalRec.evalSuppliedAt, oracle]
     rfl
   have hmark : marked.needs[a]? = some { cell with state := .evaluating } := by
     simp [marked, Array.getElem?_modify, hc]

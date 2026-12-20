@@ -473,8 +473,6 @@ theorem suspC_expression (e : Expr) (caller : EvalCtx) (values : ValEnv) :
 theorem suspC_collector (slice : List Nat) : SuspC (.collector slice) = True := rfl
 theorem suspC_ready (value : CountedResult) : SuspC (.ready value) = canon value := rfl
 theorem suspC_target (source : NeedSource Nat) : SuspC (.viewTarget source) = True := rfl
-theorem suspC_applied (callee : Algorithm) (cells : List (Nat × Option Expr)) (caller : EvalCtx)
-    (values : ValEnv) (name : String) : SuspC (.applied callee cells caller values name) = canon values := rfl
 theorem stateC_suspended : StateC .suspended = True := rfl
 theorem stateC_evaluating : StateC .evaluating = True := rfl
 theorem stateC_completed_ok (r : CountedResult) : StateC (.completed (.ok r)) = canon r := rfl
@@ -484,7 +482,6 @@ theorem spreadSupplyC_cells (cells : List (Nat × Option Expr)) : SpreadSupplyC 
 theorem spreadOpeningC_items (values : List Result) : SpreadOpeningC (.items values) = canon values := rfl
 theorem spreadOpeningC_view (plan : Nat) : SpreadOpeningC (.view plan) = True := rfl
 theorem suffixC_value (r : Result) : SuffixC (.value r) = canon r := rfl
-theorem suffixC_deferred (item : CallableCallItem) : SuffixC (.deferred item) = canon item := rfl
 theorem suffixC_needAlgorithm (a : Nat) : SuffixC (.needAlgorithm a) = True := rfl
 theorem suffixC_wholeNumber (n : Int) : SuffixC (.wholeNumber n) = True := rfl
 
@@ -573,10 +570,6 @@ theorem SuspC.expr_values {s : NeedSuspension} {e : Expr} {caller : EvalCtx} {va
 theorem SuspC.ready {s : NeedSuspension} {r : CountedResult} (hs : s = .ready r) (v : SuspC s) :
     canon r := by
   subst hs; exact v
-theorem SuspC.applied_values {s : NeedSuspension} {callee : Algorithm} {cells : List (Nat × Option Expr)}
-    {caller : EvalCtx} {vals : ValEnv} {name : String}
-    (hs : s = .applied callee cells caller vals name) (v : SuspC s) : canon vals := by
-  subst hs; exact v
 theorem StateC.completed {s : NeedState} {o : Except Error CountedResult} (hs : s = .completed o)
     (v : StateC s) : canon o := by
   subst hs
@@ -602,15 +595,13 @@ theorem CellsC.susp_map {h : Array NeedCell} {i : Nat} {s : NeedSuspension}
     subst e
     exact (v i c hc).susp
 
-attribute [cs_fwd] CellsC.get ActsC.get CacheC.lookup SuspC.expr_values SuspC.ready SuspC.applied_values
+attribute [cs_fwd] CellsC.get ActsC.get CacheC.lookup SuspC.expr_values SuspC.ready
   StateC.completed StateC.completed_ok CellsC.susp_map canon_list_items canon_seq_items
   canon_of_eq_some canon_of_eq_ok canon_of_some canon_of_ok canon_fst canon_snd canon_head canon_tail
 
 theorem SuspC.of_ready {v : CountedResult} (h : canon v) : SuspC (.ready v) := h
 theorem SuspC.of_expression {e : Expr} {caller : EvalCtx} {vals : ValEnv} (h : canon vals) :
     SuspC (.expression e caller vals) := h
-theorem SuspC.of_applied {callee : Algorithm} {cells : List (Nat × Option Expr)} {caller : EvalCtx}
-    {vals : ValEnv} {name : String} (h : canon vals) : SuspC (.applied callee cells caller vals name) := h
 theorem SuspC.of_collector {slice : List Nat} : SuspC (.collector slice) := trivial
 
 theorem canon_pair {α β : Type} [Canonical α] [Canonical β] {a : α} {b : β} (ha : canon a) (hb : canon b) :
@@ -618,7 +609,7 @@ theorem canon_pair {α β : Type} [Canonical α] [Canonical β] {a : α} {b : β
 
 attribute [cs_fwd] canon_mem
 attribute [cs_lemmas] canon_pair canon_mem
-attribute [cs_lemmas] canon_trivial SuspC.of_ready SuspC.of_expression SuspC.of_applied SuspC.of_collector
+attribute [cs_lemmas] canon_trivial SuspC.of_ready SuspC.of_expression SuspC.of_collector
 attribute [cs_lemmas] CellsC.push CellsC.push_as CellsC.modify ActsC.push ActsC.get? CacheC.insert CacheC.lookup?
   StateC.of_outcome canon_atom canon_str canon_bool canon_callRef canon_argView canon_normalize canon_list canon_emptySequence canon_nil canon_cons canon_append
   canon_reverse canon_take canon_drop canon_dropLast canon_filter canon_singleton canon_fst canon_snd
@@ -628,10 +619,10 @@ macro_rules
   | `(tactic| cs_simp $[$loc]?) => `(tactic| simp only [canon_trivial_eq, canon_default, canon_prod, canon_cons_iff,
       canon_nil_eq, canon_some_iff, canon_none_eq, canon_ok_iff, canon_error_eq, canon_append_iff,
       canon_reverse_iff, canon_evalState, cinv_iff, canon_cell, cellC_iff, canon_susp, canon_needState,
-      suspC_expression, suspC_collector, suspC_target, suspC_ready, suspC_applied, stateC_suspended,
+      suspC_expression, suspC_collector, suspC_target, suspC_ready, stateC_suspended,
       stateC_evaluating, stateC_completed_ok, stateC_completed_error, canon_spreadSupply,
       spreadSupplyC_items, spreadSupplyC_cells, canon_spreadOpening, spreadOpeningC_items,
-      spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred,
+      spreadOpeningC_view, canon_suffix, suffixC_value,
       suffixC_needAlgorithm, suffixC_wholeNumber, canon_item, canon_prepared, canon_preparedInput, canon_collectedInput,
       canon_bound_ordinary, canon_bound_argumentView, canon_bound_retainedSlice,
       canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,

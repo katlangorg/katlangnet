@@ -32,7 +32,7 @@ public class InternalClosedHierarchyTests
         (typeof(FilterCountSourcePlan), ["Generic", "DirectRange"]),
         (typeof(PreEvaluationAstViolation),
             ["ExplicitParametersWithoutOutput", "ConditionalBranchArityMismatch", "ConditionalBranchOutputArityMismatch", "SingletonSequencePattern", "MultipleCollectingCaptures", "RepeatedNameIncludesCollecting", "CollectingClauseBinder", "InvalidMetaParameter", "MetaClauseBinder", "AliasTargetNotStaticPath", "AliasCycle", "DeclarationConflict", "DuplicateProperty"]),
-        (PreparedSequenceBuiltinSuffixArgType, ["AlgorithmArg", "DeferredArg", "ValueArg", "WholeNumberArg"]),
+        (PreparedSequenceBuiltinSuffixArgType, ["AlgorithmArg", "ValueArg", "WholeNumberArg"]),
         (typeof(CallableBindingNode), ["CaptureBindingNode", "CollectingCaptureBindingNode", "SequenceValueBindingNode", "ListValueBindingNode", "UnpackingBindingNode"]),
     ];
 

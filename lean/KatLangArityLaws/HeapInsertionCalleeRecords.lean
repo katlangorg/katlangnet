@@ -501,9 +501,6 @@ theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
       | collector sl =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
-      | applied _ _ _ _ _ =>
-        apply hother (.illegalInEval "not a link")
-        simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
 
 
 /-! ## The shared link decoder and its two channels -/
@@ -621,9 +618,6 @@ theorem disc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM CountedR
     exact Disc.withNestedMissingOutput
       (Disc.bind (disc_mapM _ (fun b => Disc.map _ (hdemand b)) slice)
         (fun _ => disc_pure _))
-  | applied callee cells caller values calleeName =>
-    -- A deferred application is the route's dispatch of its formed supply.
-    exact Disc.map _ (Disc.withNestedMissingOutput (hdispatch _ _ _ _ _ _))
 
 /-- The VALUE completion shell writes only the VALUE state: two frames around its computation, which records
     at the shell's own cell `a` when it executes a plan on the `.Algorithm` route. -/
@@ -1079,13 +1073,12 @@ theorem cr_prepareControls (b : Builtin) (ctx : EvalCtx)
   | nil => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; cr_tac_base)
   | cons d rest ih => cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; cr_tac_base)
 
-omit hrec in
-theorem cr_reduceChain (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (items : List CountedResult) (accumulator : Nat) :
-    Disc R (EvalBody.evalReduceCounted.chain stepAlg ctx env accumulator items) := by
+theorem cr_reduceLoop (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
+    (items : List CountedResult) (accumulator : Result) :
+    Disc R (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) := by
   induction items generalizing accumulator with
-  | nil => unfold EvalBody.evalReduceCounted.chain; cr_tac_base
-  | cons i rest ih => unfold EvalBody.evalReduceCounted.chain; cr_tac_base
+  | nil => unfold EvalBody.evalReduceCounted.reduceLoop; cr_tac_base
+  | cons i rest ih => unfold EvalBody.evalReduceCounted.reduceLoop; cr_tac_base
 
 theorem cr_filterLoop (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (index : Nat) (items : List CountedResult) :
@@ -1183,7 +1176,7 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply cr_outputRowsCollect rec hrec)
   | (with_reducible apply cr_explicitRowsCollect rec hrec)
   | (with_reducible apply cr_prepareControls rec hrec)
-  | (with_reducible apply cr_reduceChain)
+  | (with_reducible apply cr_reduceLoop rec hrec)
   | (with_reducible apply cr_filterLoop rec hrec)
   | (with_reducible apply cr_mapLoop rec hrec)
   | (with_reducible apply cr_repeatLoop rec hrec)
@@ -1468,7 +1461,7 @@ theorem EvalBody.bindSequenceBuiltinArguments_disc (rec : EvalRec) (hrec : ∀ c
     Disc R (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) := by
   unfold EvalBody.bindSequenceBuiltinArguments; cr_tac
 
-theorem EvalBody.evalReduceCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) :
+theorem EvalBody.evalReduceCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (collection : List CountedResult) (stepAlg : Algorithm) (start : Result) (ctx : EvalCtx) (env : ValEnv) :
     Disc R (EvalBody.evalReduceCounted rec collection stepAlg start ctx env) := by
   unfold EvalBody.evalReduceCounted; cr_tac
 

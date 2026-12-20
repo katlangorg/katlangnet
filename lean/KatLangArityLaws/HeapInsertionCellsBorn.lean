@@ -306,21 +306,17 @@ instance instBndOption {α : Type} [Bnd α] : Bnd (Option α) :=
 instance instBndExcept {α : Type} [Bnd α] : Bnd (Except Error α) :=
   ⟨fun n o => ∀ x, o = .ok x → bnd n x, fun h _ hx x he => Bnd.mono h x (hx x he)⟩
 
-/-- A stored suspension: an expression with the caller context it captured, a deferred application's
-    callee, written cells and caller. A collector or view target holds addresses. -/
+/-- A stored expression captures its code and caller context. -/
 def bndSusp (n : Nat) : NeedSuspension → Prop
   | .expression source caller _ => bnd n source ∧ bnd n caller
   | .collector _ => True
   | .ready _ | .viewTarget _ => True
-  | .applied callee cells caller _ _ => bnd n callee ∧ bnd n cells ∧ bnd n caller
 instance instBndSusp : Bnd NeedSuspension :=
   ⟨bndSusp, fun h x hx => by
     cases x with
     | expression source caller _ => exact ⟨Bnd.mono h source hx.1, Bnd.mono h caller hx.2⟩
     | collector => trivial
-    | ready | viewTarget => trivial
-    | applied callee cells caller _ _ =>
-      exact ⟨Bnd.mono h callee hx.1, Bnd.mono h cells hx.2.1, Bnd.mono h caller hx.2.2⟩⟩
+    | ready | viewTarget => trivial⟩
 
 /-- A published CALLABLE identity. -/
 def bndCallable (n : Nat) : NeedCallableState → Prop
@@ -355,14 +351,8 @@ instance instBndItem : Bnd CallableCallItem :=
   ⟨fun n i => bnd n i.source? ∧ bnd n i.callable?,
    fun h _ hx => ⟨Bnd.mono h _ hx.1, Bnd.mono h _ hx.2⟩⟩
 
-def bndSuffix (n : Nat) : PreparedSequenceBuiltinSuffixArg → Prop
-  | .deferred item => bnd n item
-  | _ => True
 instance instBndSuffix : Bnd PreparedSequenceBuiltinSuffixArg :=
-  ⟨bndSuffix, fun h x hx => by
-    cases x with
-    | deferred i => exact Bnd.mono h i hx
-    | _ => trivial⟩
+  ⟨fun _ _ => True, fun _ _ _ => trivial⟩
 
 def bndBound (n : Nat) : BoundSequenceBuiltinArguments → Prop
   | .ordinary _ controls => bnd n controls
@@ -659,7 +649,6 @@ theorem bornSusp_of_valid {s : EvalState} (vs : Inv s) {susp : NeedSuspension}
     exact bornSusp_fresh hv.1 (fun i act h => (vs.activations i act h).1) hb.1 hb.2
   | collector _ => trivial
   | ready _ | viewTarget _ => trivial
-  | applied _ _ _ _ _ => trivial
 
 /-- A push of such a cell keeps the state reached, given E-5's invariant of the pushed state. -/
 theorem reached_push {s : EvalState} (hs : Reached s) (role : NeedInvocationRole) (susp : NeedSuspension)
