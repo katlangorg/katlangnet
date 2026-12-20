@@ -1,4 +1,4 @@
-import KatLangArityLaws.ActivationChainBinder
+import KatLangArityLaws.ActivationChainViewTargets
 
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorDialogue KatLang.ActivationChainMinting
   KatLang.ActivationChainDialogues
@@ -18,7 +18,7 @@ set_option maxHeartbeats 40000000 in
 theorem body_evalNeedUserSupply_minted (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) {w : MintWorld} {s : EvalState} (hs : MInv w s)
     (hc : CallPreM w (.evalNeedUserSupply callee cells ctx env)) :
     DialogueMinted (fun v r => CallPostM v (.evalNeedUserSupply callee cells ctx env) r) w (body (.evalNeedUserSupply callee cells ctx env) s) := by
-  dm_tac
+  dm_tac <;> exact viewTargets_minted
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `evalNeedFamilySupply`: every request meets its contract, and its result is minted. -/
@@ -39,14 +39,14 @@ set_option maxHeartbeats 40000000 in
 theorem body_runNeedStepSlots_minted (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) {w : MintWorld} {s : EvalState} (hs : MInv w s)
     (hc : CallPreM w (.runNeedStepSlots step ctx env cells stepName)) :
     DialogueMinted (fun v r => CallPostM v (.runNeedStepSlots step ctx env cells stepName) r) w (body (.runNeedStepSlots step ctx env cells stepName) s) := by
-  dm_tac
+  dm_tac <;> exact viewTargets_minted
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `runNeedWhileRound`: every request meets its contract, and its result is minted. -/
 theorem body_runNeedWhileRound_minted (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String) {w : MintWorld} {s : EvalState} (hs : MInv w s)
     (hc : CallPreM w (.runNeedWhileRound step ctx env cells stepName)) :
     DialogueMinted (fun v r => CallPostM v (.runNeedWhileRound step ctx env cells stepName) r) w (body (.runNeedWhileRound step ctx env cells stepName) s) := by
-  dm_tac
+  dm_tac <;> exact viewTargets_minted
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `whileLoop`: every request meets its contract, and its result is minted. -/

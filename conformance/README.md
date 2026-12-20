@@ -45,7 +45,7 @@ A check containing only `text` verifies output with default host settings. Inclu
 
 Optional expectations apply wherever they appear:
 
-- Each `probes` entry contains a `source` program and an `expectedNeutral` string. Compare the observed result as `ok raw=<raw> n=<emitted count>` or `err <category>`.
+- Each `probes` entry contains a `source` program and an `expectedNeutral` string. Compare the observed result as `ok raw=<raw> n=<emitted count>` or `err <category>`. A probe may carry its own `leanExclusionReason` when the integer model or prelude cannot represent that program. Surface runners still execute every probe. A parent case's exclusion never exempts a probe.
 - `expectedCachePublications` maps case-sensitive binding names to the number of entries published by the completed run, including runs that end in an evaluation error. Check the counts and their total. A zero watches an unpublished name, an empty object requires zero publications, and an absent field requests no cache observation.
 
 `notes` provides maintainer context. `includeInGeneratorPrompt` selects examples for the two generator prompts. `leanExclusionReason` explains a limit of the Lean comparison. Surface runners still execute those cases, including decimal arithmetic and parser diagnostics. The .NET adapter derives Lean inputs from the elaborated source. Any exceptional `leanProgramOverride` requires a `leanOverrideReason`.

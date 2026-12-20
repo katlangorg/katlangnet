@@ -42,19 +42,10 @@ public class SemanticTickShapeTests
     ];
 
     /// <summary>
-    /// SHA-256 over <see cref="SemanticPathCoverageTests.CanonicalLine"/> of every tick case, in corpus order,
-    /// recorded when the block was added. A change means an existing tick id now renders a different program or
-    /// expectation, which needs a recipe-version bump instead.
-    /// <para>Re-recorded in November 2026 for a LANGUAGE change, not a recipe change: issue #203 made
-    /// <c>reduce</c> evaluate its accumulators on demand, so <c>sys/tick/callback/reduce</c> renders the same
-    /// program with the expectation of the new semantics (its former expectation is now its rejected reading).
-    /// No other tick case changed.</para>
-    /// <para>Re-recorded again in November 2026 for issue #204 (lists evaluated on demand):
-    /// <c>sys/tick/callback/map</c> and <c>sys/tick/select/receiver-first</c> render the same programs with
-    /// the expectations of the new semantics (each former expectation is now the shape's rejected reading).
-    /// No other tick case changed.</para>
+    /// Recipe 3 records the map and receiver-first selection after list completion.
+    /// Reduce keeps its deferred accumulator. Every case carries the new recipe ID.
     /// </summary>
-    private const string TickBlockDigest = "sha256:b452f07b510f89e0c8d8cdad8fd59b3cdfc08fe5b125d36a2f7264e8a44e787a";
+    private const string TickBlockDigest = "sha256:59b8992e151a0af8a821041b544e11c32e4082413595d53f0ba7e99dec9cc480";
 
     /// <summary>Declaration-reorder members of the block: one per case whose root has two or more declarations.</summary>
     private const int ExpectedReorderMembers = 11;
@@ -232,9 +223,7 @@ public class SemanticTickShapeTests
             var semanticCase = SemanticCorpus.TickShapeBuilder(index, alternative: false).Build();
             Assert.Contains(semanticCase.CaseId, included);
             var fragment = SemanticTickShapes.Build(shape, new SemanticGrammar.Gen(SemanticChooser.Systematic(0)), alternative: false);
-            // A shape's row is a written list, read when the run's output is: its host events are
-            // the fragment's late events (SemanticFragment.LateEvents).
-            var events = fragment.Events.Concat(fragment.LateEvents).ToList();
+            var events = fragment.Events;
             if (fragment.Failing)
             {
                 Assert.NotEmpty(events);

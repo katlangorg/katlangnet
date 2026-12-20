@@ -256,8 +256,7 @@ theorem rootRun_shape (e : Expr) (rootRows : RootRowInputs) :
   by_cases ha : ∃ a, e = .algorithmExpr a
   · obtain ⟨a, rfl⟩ := ha
     by_cases hz : Algorithm.acceptsZeroSuppliedArguments (wireToCaller { callStack := [preludeAlg] } a) = true
-    -- The root call is the ONE run-value call `evalRunValue` (issue #204: the root's output assembled,
-    -- then materialized, inside that call), followed by the export check.
+    -- evalRunValue completes the root rows. Export checks the resulting value.
     · exact .inr ⟨.evalRunValue (.algorithmExpr a) { callStack := [preludeAlg] } [], exportRunValue,
         fun rec => by simp only [rootRun, hz, ite_true]; rfl⟩
     -- A root with a missing input (Q-42): no call, or the one call of its earlier rows.

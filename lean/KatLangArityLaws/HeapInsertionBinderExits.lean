@@ -1,99 +1,21 @@
-import KatLangArityLaws.HeapInsertionPendingStages
+import KatLangArityLaws.HeapInsertionAllocation
 import KatLangArityLaws.MemberSettled
 
 open KatLang KatLang.CallPlan KatLang.EvaluatorCore
-
-/-!
-# The binder's exits under the heap insertion (ledger E-18.11, E-33)
-
-`HeapInsertionPendingCandidates.lean` proves the binder `EvalBody.bindSequenceBuiltinArguments` on its pending exit,
-forward only, given matching probe misses. This module proves the binder on EVERY exit, in `BodyInserted`'s own
-relation:
-* the retained slice, the argument view (bound or refused), the pending list, the ordinary preparation;
-* the arity refusal, a missing value and every failure of a demand or a control;
-* completion in BOTH directions: the plan side's run is incomplete exactly when production's is.
-
-The retained-collector probe that `count`, `first`, `last` and `take` make is followed through
-`EvalBody.transparentRetainedCell?` and `EvalBody.staticReferenceTerminal`. A name goes through its lookup request. A
-member path goes through the static selection `staticPathSelectWith` and the value-target request.
-
-* **§1.** `SimOn D P ι f mp mo`, `Simulates` with the preservation `KeepsOn`, and its closure under `pure`, errors,
-  `>>=`, `<$>` and `evalAttempt` (`SimOn.attempt`).
-* **§2. The primitives.** The captured parameter read (`sim_capturedParameterActivation`) and the cell lookup
-  (`sim_parameterNeedAddress`).
-* **§3. The probe.**
-  * The hop (`sim_transparentRetainedCell`).
-  * The walk at EQUAL fuel (`sim_retainedCellSlice`).
-  * **The probe exactly** (`sim_retainedSliceWith`). With no fuel premise, the plan side's probe of the shifted
-    cell is production's walk with `ι.cells.length` more fuel (`retainedSliceWith`), because the plan side fuels the
-    walk by its own, larger heap.
-  * The probe itself (`sim_retainedSliceAt`), from the states where that walk is `FuelStable`, that is, where it
-    answers the same with the extra fuel.
-  * A walk that ENDS within the heap's size (`Settles`) is fuel-stable for every extra fuel
-    (`fuelStable_of_settles`).
-* **§4. The binder's other steps.** The collection demand (`sim_demandItem`), the controls (`sim_prepareControls`)
-  and the ordinary preparation. The latter covers lazy discovery and forcing in `collectionPositions`
-  (`sim_collectionPositions`) and `prepareSequenceBuiltinInput` (`sim_prepareInput`).
-* **§5. The binder.**
-  * `body_eq` and `body_arity` restate the binder after and before its arity gate.
-  * `sim_afterProbe` covers every exit after a miss.
-  * **THE BINDER EXACTLY** (`sim_body_exact`). With no fuel premise, the plan side's binder is production's binder
-    whose probe has the extra fuel.
-  * **THE BINDER** (`sim_body`), from the states of `P` where the probe is fuel-stable (`ProbeFuel`).
-  * **ITS FRAGMENT OF `BodyInserted`** (`bind_bodyInsertedAt`) at every call `bindSequenceBuiltinArguments …`, on
-    those states. It holds on every state of `P` for a builtin that does not probe
-    (`bind_bodyInsertedAt_noProbe`) and on the states where every probing walk settles
-    (`bind_bodyInsertedAt_settles`).
-
-THE PREMISES of the fragment:
-* the recursive answers that `BodyInsertedAt` supplies (`Answers`);
-* the call's requests in the domain (`BinderCalls`);
-* `P` placing the insertion base within the heap.
-
-For a builtin that probes, the remaining premise is that the probe's reference reads lie in the domain
-(`ProbeCalls`).
-
-For a member path headed by a name, `lookupLexicalPropertyRaw_shift` proves that its lexical selection, including
-the full `open` walk, is invariant under shifting the context's need addresses.
-
-THE FUEL PREMISE IS NECESSARY. `HeapInsertionBinderExitsGuards.not_bodyInsertedAt` refutes the fragment over every
-state of the domain:
-* a counter oracle meets both answer premises;
-* production's walk runs out of fuel at the heap's size and misses, then fails on the collection demand;
-* the plan side's larger fuel reaches a collector and binds the slice.
-
-At that state the walk is not fuel-stable (`not_fuelStable`).
-
-NOT proved here:
-* that production keeps every probing walk fuel-stable. `HeapInsertionProbeSettles.lean` proves it on every state
-  whose cells are born (`probeFuel_of_born`, `bind_bodyInsertedAt_born`), at every production retained-slice exit
-  (`retained_exit_settles`) and at the binder entries of public runs certified by `public_entry_settles`. For a miss
-  at the original fuel limit, `distinguishes_iff` gives the remaining condition. `HeapInsertionCellsBorn.lean`
-  carries born cells from a builtin call over written arguments to its binder (`builtin_call_binder_born`) and
-  states the per-body obligation of the other calls, which `BornPassProduction.lean` proves on every call: at every
-  reached binder of every public run the walk settles within the entry heap's size and is fuel-stable
-  (`BornPass.public_probe_fuelStable`);
-* `P` preserved by production runs. `HeapInsertionInvariant.lean` states the invariant `Framed base plan`, proves
-  `base ≤ size` for it, proves that this binder's body keeps it whenever its recursive answers do
-  (`collection_bodyKeepsAt`), and reduces its preservation on production runs to that of
-  `Unrecorded plan`, which stays open;
-* the consumer `EvalBody.applyBuiltinCountedSequence`, which `HeapInsertionConsumerExits.lean` proves on every exit
-  (`consumer_bodyInsertedAt`) and composes with this binder (`consumer_after_bind`).
-
-The shift tables (`shiftBound`, `historicalShiftBound`), the frozen layers and the numeric materialization path
-(`HeapInsertionPrivatePaths.lean`) are unchanged.
--/
+/-! The three binding exits under heap insertion. Retained slices are probed before
+the collection demand. Ordinary data enters preparation directly. The probe's fuel
+stability and recursive answer hypotheses remain explicit. -/
 
 namespace KatLang.HeapInsertionBinderExits
 
 open KatLang.HeapInsertion
 open KatLang.PlanAlgorithmBridge (Simulates KeepsOn embedCell_suspension)
 open KatLang.PlanConservativity (Keeps)
-open KatLang.HeapInsertionPendingCandidates (CoversControlDemands collectSequenceCallableCallItems_shift
+open KatLang.HeapInsertionControls (CoversControlDemands collectSequenceCallableCallItems_shift
   prepareSequenceBuiltinSuffixArgItem_shift prepareSequenceBuiltinSuffixArgItem_stateless prepareControls_cons
-  sequenceBuiltinValueDemandError?_shift pendingStageCandidates?_shift operandDescription_shift
+  sequenceBuiltinValueDemandError?_shift operandDescription_shift
   singleAtomicNumber?_shift)
-open KatLang.HeapInsertionPendingStages (BodyInsertedAt embed_size)
+open KatLang.HeapInsertionAllocation (BodyInsertedAt embed_size)
 
 /-! ## 1. Simulation at one insertion, with completion in both directions -/
 
@@ -612,6 +534,7 @@ theorem sim_retainedCellSlice : ∀ (fuel address : Nat),
       rw [embedCell_suspension]
       cases cell.suspension with
       | collector slice => exact simOn_pure hD ι _ (some slice)
+      | viewTarget src => cases src <;> exact simOn_pure hD ι _ none
       | ready v => exact simOn_pure hD ι _ none
       | applied callee cells caller values name => exact simOn_pure hD ι _ none
       | expression source caller values =>
@@ -687,7 +610,7 @@ theorem settles_run {rec : EvalRec} {n a : Nat} {s : EvalState} (h : Settles rec
     cases hs : c.suspension with
     | expression source caller values => exact absurd hs (hne source caller values)
     | collector slice => rfl
-    | ready v => rfl
+    | ready _ | viewTarget _ => rfl
     | applied callee cells caller values name => rfl
   | @ends n a s t c source caller values o hc hs ho hno =>
     intro m hm
@@ -811,28 +734,7 @@ theorem sim_prepareControls (b : Builtin) (ctx : EvalCtx) :
       (fun tail => ?_)
     exact sim_pure ι _ (p :: tail)
 
-/-! ### The ordinary preparation's position reads -/
-
-variable (hd : ∀ a, Q (.demandNeedRecursive a))
-include hd
-
-/-- One position read (`forcePosition`): a deferred item's cell demanded on the plan side at its shifted address. -/
-theorem sim_forcePosition (v : Result) :
-    Sim P ι (shiftResult ι.site) (forcePosition recp.demandNeedRecursive (shiftResult ι.site v))
-      (forcePosition reco.demandNeedRecursive v) := by
-  cases v with
-  | deferred cell =>
-    exact SimOn.nested ((hans _ (hd cell)).map (fun r => rfl))
-  | atom n => exact sim_pure ι _ _
-  | str x => exact sim_pure ι _ _
-  | bool x => exact sim_pure ι _ _
-  | sequenceValue rs => exact sim_pure ι _ _
-  | listValue rs => exact sim_pure ι _ _
-  | callRef a => exact sim_pure ι _ _
-  | argView a => exact sim_pure ι _ _
-  | pendingList cs => exact sim_pure ι _ _
-
-omit hans hd in
+omit hans in
 theorem normalize_shift (σ : Site) : ∀ r : Result, (shiftResult σ r).normalize = shiftResult σ r.normalize
   | .sequenceValue rs => by
     have hm : (rs.map (shiftResult σ)).map Result.normalize = (rs.map Result.normalize).map (shiftResult σ) := by
@@ -861,11 +763,9 @@ theorem normalize_shift (σ : Site) : ∀ r : Result, (shiftResult σ r).normali
   | .bool _ => by simp only [shiftResult, Result.normalize]
   | .callRef _ => by simp only [shiftResult, Result.normalize]
   | .argView _ => by simp only [shiftResult, Result.normalize]
-  | .deferred _ => by simp only [shiftResult, Result.normalize]
-  | .pendingList _ => by simp only [shiftResult, Result.normalize]
 termination_by r => sizeOf r
 
-omit hans hd in
+omit hans in
 theorem asBool?_shift (σ : Site) (r : Result) : (shiftResult σ r).asBool? = r.asBool? := by
   cases r with
   | sequenceValue rs =>
@@ -875,60 +775,7 @@ theorem asBool?_shift (σ : Site) (r : Result) : (shiftResult σ r).asBool? = r.
     cases (Result.sequenceValue rs).normalize <;> rfl
   | _ => rfl
 
-omit hans hd in
-theorem verdict_shift (σ : Site) (r : Result) : LazyList.verdict (shiftResult σ r) = LazyList.verdict r := by
-  unfold LazyList.verdict booleanRequiredMessage
-  rw [asBool?_shift, operandDescription_shift]
-
-omit hans hd in
-theorem sim_verdict (r : Result) : Sim P ι id (LazyList.verdict r) (LazyList.verdict r) := by
-  unfold LazyList.verdict
-  cases r.asBool? with
-  | some x => exact sim_pure ι id x
-  | none => exact sim_error ι id _
-
-/-- **Position discovery of a pending list** on the shifted candidates: each verdict cell demanded and each accepted
-    position visited at its shifted address, the limit counted the same, the same stop. -/
-theorem sim_discover (vp vo : Nat → EvalM Result)
-    (hv : ∀ a, Sim P ι (shiftResult ι.site) (vp (ι.site.addr a)) (vo a)) :
-    ∀ (cs : List (Nat × Nat)) (limit : Option Nat),
-      Sim P ι (List.map (shiftResult ι.site))
-        (LazyList.discover recp.demandNeedRecursive vp limit (shiftCandidates ι.site cs))
-        (LazyList.discover reco.demandNeedRecursive vo limit cs)
-  | [], limit => by
-    show Sim P ι _ (LazyList.discover recp.demandNeedRecursive vp limit []) _
-    rw [LazyList.discover, LazyList.discover]
-    exact sim_pure ι _ []
-  | (cell, verdictCell) :: rest, limit => by
-    show Sim P ι _ (LazyList.discover recp.demandNeedRecursive vp limit
-      ((ι.site.addr cell, ι.site.addr verdictCell) :: shiftCandidates ι.site rest)) _
-    rw [LazyList.discover, LazyList.discover]
-    by_cases hl : (limit == some 0) = true
-    · simp only [hl, ↓reduceIte]
-      exact sim_pure ι _ []
-    · simp only [hl, Bool.false_eq_true, ↓reduceIte]
-      refine (hans _ (hd verdictCell)).bind (fun r => ?_)
-      show Sim P ι _ (LazyList.verdict (shiftResult ι.site r.1) >>= _) (LazyList.verdict r.1 >>= _)
-      rw [verdict_shift]
-      refine (sim_verdict ι r.1).bind (fun x => ?_)
-      cases x with
-      | true =>
-        refine (hv cell).bind (fun item => ?_)
-        refine (sim_discover vp vo hv rest _).bind (fun tail => ?_)
-        exact sim_pure ι _ (item :: tail)
-      | false => exact sim_discover vp vo hv rest limit
-
-theorem sim_positions (limit : Option Nat) (cs : List (Nat × Nat)) :
-    Sim P ι (List.map (shiftResult ι.site)) (LazyList.positions recp.demandNeedRecursive limit (shiftCandidates ι.site cs))
-      (LazyList.positions reco.demandNeedRecursive limit cs) :=
-  sim_discover ι hans hd _ _ (fun a => sim_pure ι _ (Result.deferred a)) cs limit
-
-theorem sim_values (cs : List (Nat × Nat)) :
-    Sim P ι (List.map (shiftResult ι.site)) (LazyList.values recp.demandNeedRecursive (shiftCandidates ι.site cs))
-      (LazyList.values reco.demandNeedRecursive cs) :=
-  sim_discover ι hans hd _ _ (fun a => sim_forcePosition ι hans hd (Result.deferred a)) cs none
-
-omit hans hd in
+omit hans in
 theorem projectionItems_shift (σ : Site) (r : Result) :
     (shiftResult σ r).projectionItems = r.projectionItems.map (shiftResult σ) := by
   cases r with
@@ -936,14 +783,7 @@ theorem projectionItems_shift (σ : Site) (r : Result) :
   | listValue rs => exact shiftResults_eq_map σ rs
   | _ => rfl
 
-theorem sim_discoveredPositions (limit : Option Nat) (v : Result) :
-    Sim P ι (List.map (shiftResult ι.site)) (discoveredPositions recp.demandNeedRecursive limit (shiftResult ι.site v))
-      (discoveredPositions reco.demandNeedRecursive limit v) := by
-  cases v with
-  | pendingList cs => exact sim_positions ι hans hd limit cs
-  | _ => exact sim_pure_eq ι (projectionItems_shift ι.site _)
-
-omit hans hd in
+omit hans in
 /-- A loop of simulating steps (`List.mapM`'s accumulator loop) over the images of production's elements. -/
 theorem sim_mapM_loop {α β γ δ : Type} {f : γ → δ} (h : α → β) (gp : β → EvalM δ) (go : α → EvalM γ)
     (hstep : ∀ x, Sim P ι f (gp (h x)) (go x)) :
@@ -957,31 +797,6 @@ theorem sim_mapM_loop {α β γ δ : Type} {f : γ → δ} (h : α → β) (gp :
     show Sim P ι (List.map f) (gp (h x) >>= fun b => List.mapM.loop gp (xs.map h) (b :: acc.map f))
       (go x >>= fun b => List.mapM.loop go xs (b :: acc))
     exact (hstep x).bind fun b => sim_mapM_loop h gp go hstep xs (b :: acc)
-
-theorem sim_forceLevel (v : Result) :
-    Sim P ι (shiftResult ι.site) (forceLevel recp.demandNeedRecursive (shiftResult ι.site v))
-      (forceLevel reco.demandNeedRecursive v) := by
-  cases v with
-  | listValue items =>
-    show Sim P ι _ (Result.listValue <$> (shiftResults ι.site items).mapM (forcePosition recp.demandNeedRecursive)) _
-    rw [shiftResults_eq_map]
-    refine (sim_mapM_loop ι (shiftResult ι.site) _ _ (fun x => sim_forcePosition ι hans hd x) items []).map
-      (fun rs => ?_)
-    rw [shiftResult, shiftResults_eq_map]
-  | pendingList cs => exact (sim_values ι hans hd cs).map (fun rs => by rw [shiftResult, shiftResults_eq_map])
-  | _ => exact sim_pure ι _ _
-
-/-- **The one-level collection view the ordinary binding reads** (`collectionPositions`): a position builtin's
-    discovered positions, a strict builtin's forced level, each read at the shifted cells. -/
-theorem sim_collectionPositions (b : Builtin) (v : Result) :
-    Sim P ι (List.map (shiftResult ι.site)) (collectionPositions recp.demandNeedRecursive b (shiftResult ι.site v))
-      (collectionPositions reco.demandNeedRecursive b v) := by
-  unfold collectionPositions
-  cases b.readsPositions
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact (sim_forceLevel ι hans hd v).map (fun r => projectionItems_shift ι.site r)
-  · simp only [↓reduceIte]
-    exact sim_discoveredPositions ι hans hd _ v
 
 end Steps
 
@@ -1075,10 +890,7 @@ def afterProbe (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata
       return .argumentView a
     else
       .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
-  if let some candidates := pendingStageCandidates? b collectionValue then
-    let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs controlItems
-    return .pendingCandidates candidates suffixArgs
-  let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
+  let collectionValues := builtinCollectionItems collectionValue
   let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
   let preparedInput <- prepareSequenceBuiltinInput b metadata collected
   let suffixArgs <- EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs controlItems
@@ -1145,45 +957,31 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
   (hans : Answers Q P ι recp reco)
 include hans
 
-/-- The binder after a value is in hand, for a value that is no argument view: a pending list a stage keeps, or the
-    ordinary preparation. -/
+/-- An ordinary collection enters preparation with the same items shifted. -/
 theorem sim_afterValue (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (ctx : EvalCtx) (rest : List CallableCallItem)
     (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
     (v : Result) :
     Sim P ι (shiftBound ι.site)
-      (match pendingStageCandidates? b (shiftResult ι.site v) with
-        | some candidates => do
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) metadata.suffixArgs (rest.map (shiftItem ι.site))
-          pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
-        | _ => do
-          let collectionValues ← collectionPositions recp.demandNeedRecursive b (shiftResult ι.site v)
+      (do
+          let collectionValues := builtinCollectionItems (shiftResult ι.site v)
           let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
           let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls recp b (shiftCtx ι.site ctx) metadata.suffixArgs (rest.map (shiftItem ι.site))
           pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs))
-      (match pendingStageCandidates? b v with
-        | some candidates => do
-          let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs rest
-          pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
-        | _ => do
-          let collectionValues ← collectionPositions reco.demandNeedRecursive b v
+      (do
+          let collectionValues := builtinCollectionItems v
           let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
           let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls reco b ctx metadata.suffixArgs rest
           pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs)) := by
-  rw [pendingStageCandidates?_shift]
-  cases pendingStageCandidates? b v with
-  | some cs =>
-    exact (sim_prepareControls ι hans b ctx _ _ hQc).bind
-      (fun controls => sim_pure ι (shiftBound ι.site) (.pendingCandidates cs controls))
-  | none =>
-    exact (sim_collectionPositions ι hans hd b v).bind (fun items =>
-      (sim_prepareInput ι b metadata items).bind (fun input =>
-        (sim_prepareControls ι hans b ctx _ _ hQc).bind (fun controls =>
-          sim_pure ι (shiftBound ι.site) (.ordinary input controls))))
+  unfold builtinCollectionItems
+  rw [projectionItems_shift]
+  exact (sim_prepareInput ι b metadata v.projectionItems).bind (fun input =>
+    (sim_prepareControls ι hans b ctx _ _ hQc).bind (fun controls =>
+      sim_pure ι (shiftBound ι.site) (.ordinary input controls)))
 
 /-- **The binder after a probe miss** (`afterProbe`), every exit: the collection demand (its failure or incomplete
     run on both sides), a missing value's refusal, an argument view (bound, or refused by a builtin that reads none),
-    a pending list a stage keeps, and the ordinary preparation. -/
+    and ordinary preparation. -/
 theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (ctx : EvalCtx) (ci : CallableCallItem) (rest : List CallableCallItem)
     (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx))
@@ -1222,8 +1020,6 @@ theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
     | sequenceValue rs => exact hafter (.sequenceValue rs)
     | listValue rs => exact hafter (.listValue rs)
     | callRef c => exact hafter (.callRef c)
-    | deferred c => exact hafter (.deferred c)
-    | pendingList cs => exact hafter (.pendingList cs)
 
 end Binder
 
@@ -1295,7 +1091,7 @@ theorem sim_retainedSliceWith (hQ : ∀ caller, ProbeCalls Q caller) (address : 
 
 /-- **THE BINDER, EXACTLY** (arity passed): with no fuel premise, the plan side's binder on the shifted call is
     production's binder whose probe is given the inserted cells' count more fuel, its binding shifted — the retained
-    slice, the argument view, the pending list, the ordinary preparation and every failure, with an incomplete run
+    slice, the argument view, the ordinary preparation and every failure, with an incomplete run
     on exactly one side never. -/
 theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (ci : CallableCallItem)
@@ -1390,7 +1186,7 @@ theorem bind_bodyInsertedAt_badArity (Q : EvalCall → Prop) (P : EvalState → 
   intro ι _ _ _ recp reco _ _ s hs
   exact (sim_body_arity ι (recp := recp) (reco := reco) b metadata args ctx h (P := P)).1 s hs.1
 
-/-- **THE BINDER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionPendingStages.BodyInsertedAt`) at every call
+/-- **THE BINDER'S FRAGMENT OF `BodyInserted`** (`HeapInsertionAllocation.BodyInsertedAt`) at every call
     `bindSequenceBuiltinArguments b metadata args ctx`: from the states of `P` where production's probe is
     fuel-stable for the inserted cells' count. The premises: the call's requests lie in the domain
     (`BinderCalls`) and `P` places the insertion site within the heap. -/

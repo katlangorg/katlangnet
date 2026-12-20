@@ -384,8 +384,8 @@ def familyListPatternCollectsTheTail : Bool :=
   spIs props (.listValue []) (.call (resolve "Tail") [.listLiteral []]) &&
   -- Tail(['a']) is [] from an empty collecting slice.
   spIs props (.listValue []) (.call (resolve "Tail") [.listLiteral [spLit "a"]]) &&
-  -- Tail([1 / 0, 'b']) is ['b']: binding the unused head leaves that position undemanded.
-  spIs props (.listValue [.str "b"])
+  -- Building the argument demands the head even though the body ignores it.
+  spFails props innermostIsDivByZero
     (.call (resolve "Tail") [.listLiteral [.binary .div (num 1) (num 0), spLit "b"]]) &&
   -- Tail(('a', 'b')) is NoMatchingBranch: one argument, and no list pattern matches a sequence.
   spFails props (innermostIsNoMatchingBranch "Tail") (.call (resolve "Tail") [.capture [spLit "a", spLit "b"]]) &&
@@ -465,11 +465,10 @@ def nestedCollectorFallbackAndFailurePropagation : Bool :=
   -- Neither structural clause matches: the catch-all does.
   spIs props (.str "fallback") (.call (resolve "Deep") [num 7]) &&
   spIs props (.str "fallback") (.call (resolve "Deep") [.capture [spLit "pair", num 7]]) &&
-  -- An element only a plain binder takes is never demanded by matching.
-  spIs props (.listValue [.atom 9])
+  -- A plain binder cannot hide a failure in a nested ordinary list.
+  spFails props innermostIsDivByZero
     (.call (resolve "Deep") [.capture [spLit "none", .listLiteral [.binary .div (num 1) (num 0), num 9]]]) &&
-  -- A DEMANDED field's failure propagates and is never a non-match: the literal `0`
-  -- demands the first list position, so the catch-all is not tried.
+  -- A failed input aborts dispatch before the literal or catch-all can match.
   spIs props (.listValue [.atom 2, .atom 3]) (.call (resolve "Lit") [.listLiteral [num 0, num 2, num 3]]) &&
   spIs props (.str "other") (.call (resolve "Lit") [.listLiteral [num 1, num 2]]) &&
   spFails props innermostIsDivByZero

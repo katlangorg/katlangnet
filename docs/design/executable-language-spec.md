@@ -64,7 +64,7 @@ summed into one total.
 |---|---|---|
 | Other implementations | Read every [shared feature file](../../conformance/README.md) directly | a runner reports the case ID and failed expectation |
 | C# engine | `LanguageSpecRunnerTests` runs every case + probe through `Parser.Parse` / `Evaluator.RunCounted` / `KatLangEngine.Run` (via `SemanticExplorerHarness`) | test failure |
-| Lean model | generated `lean/LanguageSpecCases.lean`: one `#guard obs case_x == "<canonical neutral>"` per Lean-guarded case | `lake build LanguageSpecCases` failure |
+| Lean model | Generated `lean/LanguageSpecCases.lean` checks each comparable main case and each comparable standalone probe against its canonical neutral observation | `lake build LanguageSpecCases` failure |
 | tutorial.md (linked) | `<!-- spec:case-id -->` markers before fences; `TutorialSpecTests` verifies source + expected output against the case | test failure |
 | tutorial.md (all result claims) | `TutorialResultSweepTests` executes every fence followed by a `**Result(s):**` claim through `KatLangEngine.Run` and display-matches the claim (section 6a) | test failure |
 | tutorial.md (playground links) | `TutorialPlaygroundLinkTests` requires every fence to be followed by `[Open in Playground](https://katlang.org/#1/…)`, the code link of its exact source (section 6a) | test failure |
@@ -95,7 +95,7 @@ Every case is in exactly one of three partitions (identity enforced by
   source is not automatically Lean-comparable: Decimal128 precision/range can
   diverge from unbounded `Int` before the result is observed.
 
-Shared surface runners execute the probes as standalone programs. The Lean artifact counts them separately and guards the main programs.
+Surface runners execute every probe as a standalone program. Independently of the parent case's partition, the writer cleanly parses each comparable probe, passes its elaborated root through `LeanAstEncoder`, includes the row-input facts and guards its hand-written `expectedNeutral` (value and emitted count or error category). A probe outside the model carries its own nonblank `leanExclusionReason`. Examples include Decimal128 quantum and signed-zero distinctions in written declarations and unmodeled native Math members. The inline probes have a separate `specProbeIds` count. The other corpora that import named case definitions continue to use the main programs.
 
 Counts are never maintained by hand. The generated Lean artifacts embed an id
 list plus `#guard <list>.length == N` where the list is built by the emission

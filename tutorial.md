@@ -1413,20 +1413,31 @@ F(([10, 20], 30))
 | `[x]` | a list of exactly one element |
 | `[x, y]` | a list of exactly two elements |
 
-### Lists Are Calculated on Demand
+### When a List Is Calculated
 
-A list does not calculate its items when it is written. Each item is calculated the first time something reads it, and at most once:
+Defining a list can wait. If you never use `Unused`, its division never runs.
 
-<!-- spec:lazy-list-selection-reads-only-the-selected-position -->
+```
+Unused = [1 / 0]
+7
+```
+
+**Result:** `7`
+
+[Open in Playground](https://katlang.org/#1/9o5Q2TCAAbpunrlBb)
+
+Once a calculation needs the list, it finishes every item in order, including the items of nested lists. That happens before selection, even if you only ask for the first item.
+
+<!-- spec:list-completes-before-selection -->
 ```
 [10, 1 / 0][0]
 ```
 
-**Result:** `10`
+**Result:** error — division by zero.
 
 [Open in Playground](https://katlang.org/#1/4i9WsWzThoM)
 
-Selection reads only the item it names, so the division by zero is never calculated. Counting a written list reads no item at all, because its length is known: `[10, 1 / 0].count` is `2`. A spread in a list is different: the list needs it to know its length, so the spread runs as soon as the list is built, and `[(1 / 0)*].count` is an error. Displaying a list reads every item, so a list whose item fails makes the program fail:
+Counting the list also needs it to finish. So does spreading it into a call, matching a pattern against it, or returning it as output.
 
 ```
 [1, 1 / 0]
@@ -1436,7 +1447,7 @@ Selection reads only the item it names, so the division by zero is never calcula
 
 [Open in Playground](https://katlang.org/#1/6jFpWCe7)
 
-A sequence is different: computing `(10, 1 / 0)` computes both of its items, so `(10, 1 / 0)[0]` is an error.
+A sequence follows the same rule. Computing `(10, 1 / 0)` computes both items, so `(10, 1 / 0)[0]` fails too. A property shares its completed result. With `L = [tick(), tick()]`, the rows `L, tick()` give `[1, 2]` then `3`. Both items finish before the next row starts.
 
 ### Lists or Sequences?
 
@@ -1878,29 +1889,56 @@ Last(x, acc) = x
 
 Only reducer calls and `initial` can be skipped: `reduce` reads its whole collection before the first call, so an element that fails still makes the fold fail. The `reduce` of an empty collection is `initial` itself.
 
-### Pipelines Read Only What They Need
+### Each Stage Finishes in Order
 
-Like a written list, the list that `map`, `filter`, or `take` returns calculates its items only when they are read. `map` runs its callback only for the items that are read, and `filter` looks for matches only as far as its reader needs:
+A map finishes its input and then runs its calculation for every item in order. Even if you ask for the first result, a later item can make the map fail.
 
-<!-- spec:lazy-map-runs-its-mapper-only-for-the-positions-read -->
+<!-- spec:map-completes-before-first -->
 ```
 [1, 2].map{if(n == 1, 10, 1 / 0)}.first
 ```
 
-**Result:** `10`
+**Result:** error — division by zero.
 
 [Open in Playground](https://katlang.org/#1/-wMBMGtfUNDn2vQNbee00)
 
-<!-- spec:lazy-filter-discovers-only-the-matches-it-needs -->
+To limit the work, choose the inputs first. Here only the number 1 reaches `Reciprocal`.
+
+```
+Reciprocal(x) = 1 / x
+first(map(take([1, 0], 1), Reciprocal))
+```
+
+**Result:** `1`
+
+[Open in Playground](https://katlang.org/#1/-EUnFN3SNyAsuwejWLPwboJbALwqaLTJ6rXuCM)
+
+A filter also finishes before the next stage. It tests the zero even after the first number has passed.
+
+<!-- spec:filter-completes-before-take -->
 ```
 [1, 0].filter{1 / n > 0}.take(1)
 ```
 
-**Result:** `[1]`
+**Result:** error — division by zero.
 
 [Open in Playground](https://katlang.org/#1/--MXU0d1K-1UCAMpaoquc)
 
-Operations that need every item read them all, in order: adding them up with `sum`, opening the list with `*`, comparing with `==`, and displaying a result.
+Taking the first two inputs and filtering them can give fewer than two matches. For example, only 4 passes in `[1, 4, 6].take(2).filter{n > 2}`. Filtering all three inputs and then taking two gives `[4, 6]`.
+
+To stop testing at the first match, use a [loop](#loops). Here the index advances while the current item is at most 2. The bounds check comes first so the search also works when there is no match.
+
+```
+Data = [1, 4, 6]
+Search(i) = i + 1, i < Data.count and Data[i] <= 2
+Search(0).while
+```
+
+**Result:** `1`
+
+[Open in Playground](https://katlang.org/#1/_WIWypaFDydsLfvRKd9Ksh5qlPCg39L-RlNS9Ohp3xq-F8_)
+
+The answer is the zero-based index of 4. With no match the index reaches `Data.count`. This loop can skip later tests, but calculating the input list still finishes all its items.
 
 ### Flattening with `atoms`
 
@@ -3383,7 +3421,7 @@ firstArg
 
 [Open in Playground](https://katlang.org/#1/_KIyadNd_-itdgixdjZ2QdpMlezDd3deu-cUZYQhDTMqzK)
 
-Nothing is computed until one of the names is used. `firstArg` computes only the first argument. `others` is a list of the remaining arguments, each still waiting to be computed: `others[0]` computes the second one and reports its division by zero, exactly as `V[1]` does. An argument that is itself a sequence or a list stays one item. A plain definition such as `saved = V` keeps the view, and `all = [V]` makes a list whose one element is the view.
+The assignment prepares nothing until you read a name. Reading `firstArg` needs only the first argument. The list `others` can wait. When you need it, even for `others.count` or `others[0]`, it computes **all** remaining arguments in order. Here it reports division by zero. A sequence or list argument stays one item. A plain definition such as `saved = V` keeps the view, and `all = [V]` makes a list whose one element is the view.
 
 ### Calling a Captured Call's Algorithm
 
@@ -3702,7 +3740,8 @@ Operations that produce a collection (`range`, `filter`, `map`, `order`, `orderD
 | The branches of `if` | Only the chosen branch |
 | The clauses of a conditional algorithm | From the top, each clause's patterns inspect what they test; only the chosen clause's body runs |
 | The right operand of `and` and `or` | Only when the left operand does not decide the result |
-| The items of a list | When something reads them; counting a written list reads none |
+| The items of a list | All in order when the list is calculated, before counting it or selecting an item |
+| A map or filter | After its input finishes, in order, before the next stage |
 | The items of a sequence | All of them, when the sequence is computed |
 | The accumulator of `reduce` | When the reducer reads it; the collection itself is read first |
 | A step of `while` | Its condition first, and its other outputs only when the condition is `true` |

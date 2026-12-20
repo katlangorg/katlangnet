@@ -1,54 +1,17 @@
 import KatLangArityLaws.HeapInsertionConsumerExits
-import KatLangArityLaws.HeapInsertionPendingStagesGuards
+import KatLangArityLaws.HeapInsertionAllocationGuards
 
 open KatLang KatLang.HeapInsertion
-open KatLang.PlanAlgorithmBridge (Simulates)
-open KatLang.PlanConservativity (Keeps)
-
-/-!
-# Guards: the consumer's exits under the heap insertion (ledger E-18.11, E-33)
-
-`HeapInsertionConsumerExits.lean` proves that the consumer `applyBuiltinCountedSequence` simulates itself under the
-insertion on every exit (`sim_consumer`, `consumer_bodyInsertedAt`). These guards run the compiled production
-consumer, binder included, on a call from a production state and on the SHIFTED call from that state's embedding,
-with one inserted cell at each base up to the entry heap's size (plan cell 0, `HeapInsertionPendingCandidates`'s
-`insertionAt`). `insertedStep` decides the per-body insertion equation (the plan side's outcome is production's with
-its value shifted, its final state production's embedded) and the relation `insertedB` at the final states.
-
-* THE ORDINARY ALTERNATIVE. Lazy `map` and `filter` over a known list holding a position and a value: the position
-  keeps its cell and the value gets a fresh Ready cell; an empty
-  collection allocates nothing. `contains` and `distinct` materialize a lazy item (three cells: source, empty path,
-  application); `distinct` over call references keeps the shifted references apart. `first` and `last` demand one
-  position, `take` returns a shifted position, and `skip` returns the suffix. `count` and the numeric builtins return
-  numbers or lists of numbers.
-* THE ARGUMENT VIEW: `count`, `first` and `last` over the view of a real call, whose supply is allocated on demand.
-* THE RETAINED SLICE: `count`, `first`, `last` and `take` over a collector's shifted slice.
-* THE BINDER'S FAILURE: the arity refusal, and a failing collection demand recorded in its cell.
-* `reduce`: an empty collection and a nonempty one.
-* THE LIMIT OF THE PLAIN RELATION. When a position holds a lazy value, the MATERIALIZER's nested path names that
-  position as data. At a base at or below it the plan side's path holds the shifted number while `embed` keeps
-  production's, so the final states are not related although the outcomes agree. The consumer's own allocation (an
-  empty path) is not the cause: the materializer is a recursive answer, which `BodyInserted` assumes, and whose
-  relation is `HeapInsertionPrivatePaths.embedPaths`. `HeapInsertionPrivatePathsConsumerGuards` relates the same call's
-  final states by `embedPaths` with the records born under the consumer.
-* THE ADMISSIBILITY WITNESS (kernel). A domain of three-cell states meets every premise of
-  `consumer_bodyInsertedAt` but `ConsumerAdmissible` (`w_frame`, `not_admissible`). Production's oracle answers every
-  demand `1`; the plan side's answers `1` from the plan side of every state of the domain and `2` elsewhere, so both
-  answer premises hold (`w_keeps`, `w_simulates`). `contains` then materializes its lazy item OUTSIDE the domain,
-  where the answers differ: production finds the searched `1`, the plan side does not
-  (`not_bodyInsertedAt_inadmissible`).
-
-The states are compared by their printed form, as in `HeapInsertion.insertedB`.
--/
+/-! A complete nested input needs no auxiliary heap records. Compare results and states for
+every insertion site, including reference equality, retained slices, failed demands and folds. -/
 
 namespace KatLang.HeapInsertionConsumerExitsGuards
 
 open KatLang.HeapInsertionConsumerExits
-open KatLang.HeapInsertionPendingCandidates.Witness (planCell insertionAt)
-open KatLang.HeapInsertionPendingStages (BodyInsertedAt embed_size)
+open KatLang.HeapInsertionControls.Witness (planCell insertionAt)
 
-open KatLang.HeapInsertionPendingCandidatesGuards (metadataOf)
-open KatLang.HeapInsertionPendingStagesGuards (producedStep plannedStep insertedStep)
+open KatLang.HeapInsertionAllocationGuards (metadataOf)
+open KatLang.HeapInsertionAllocationGuards (producedStep plannedStep insertedStep)
 
 /-- The binder's answer before insertion. -/
 def producedBind (b : Builtin) (st : EvalState) (as : List ResolvedArgumentAlgorithm) :
@@ -74,18 +37,13 @@ def okValue (v : Result) : String := reprStr (EvalOutcome.ok (v, 1) : EvalOutcom
 
 /-! ## The ordinary alternative -/
 
-/-- The position 1 (`7`), the collection 2 holding `[position 1, 5]`, a callback cell 3. -/
-def itemsHeap : EvalState := heapOf [ready (.atom 7), ready (.listValue [.deferred 1, .atom 5]), ready (.atom 0)]
+def itemsHeap : EvalState := heapOf [ready (.atom 7), ready (.listValue [.atom 7, .atom 5]),
+  { suspension := .expression (.algorithmExpr (KatLang.alg ["x"] [] [] [.boolLiteral true])) EvalCtx.empty [] }]
 
--- `map`: the position's cell 1 is kept, the value 5 gets the Ready cell 5; the mapped cells are 4 and 6. On the plan
--- side every cell from 1 on moves up by one.
 #guard reprStr (producedStep .mapBuiltin itemsHeap (cellArgs [2, 3])).1 ==
-  okValue (.listValue [.deferred 4, .deferred 6])
-#guard reprStr (plannedStep (insertionAt 1) .mapBuiltin itemsHeap (cellArgs [2, 3])).1 ==
-  okValue (.listValue [.deferred 5, .deferred 7])
--- `filter`: the source 4, then per item its cell, marker and verdict: (1, 6) and (7, 9).
-#guard reprStr (producedStep .filterBuiltin itemsHeap (cellArgs [2, 3])).1 == okValue (.pendingList [(1, 6), (7, 9)])
-#guard (producedStep .filterBuiltin itemsHeap (cellArgs [2, 3])).2.needs.size == 10
+  okValue (.listValue [.bool true, .bool true])
+#guard reprStr (producedStep .filterBuiltin itemsHeap (cellArgs [2, 3])).1 ==
+  okValue (.listValue [.atom 7, .atom 5])
 #guard (insertionBases itemsHeap).all fun base => [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   insertedStep (insertionAt base) b itemsHeap (cellArgs [2, 3])
 
@@ -96,18 +54,17 @@ def emptyHeap : EvalState := heapOf [ready (.listValue []), ready (.atom 0)]
     (producedStep b emptyHeap (cellArgs [1, 2])).2.needs.size == 3 &&
     (insertionBases emptyHeap).all fun base => insertedStep (insertionAt base) b emptyHeap (cellArgs [1, 2])
 
-/-- The position 1 (`7`), the collection 2 holding the lazy item `[position 1]` and `3`, the searched value 3. -/
-def lazyHeap : EvalState :=
-  heapOf [ready (.atom 7), ready (.listValue [.listValue [.deferred 1], .atom 3]), ready (.listValue [.atom 7])]
+/-- A completed nested item and a search value equal to it. -/
+def nestedHeap : EvalState :=
+  heapOf [ready (.atom 7), ready (.listValue [.listValue [.atom 7], .atom 3]), ready (.listValue [.atom 7])]
 
--- `contains` and `distinct` materialize the lazy item: source 4, empty path 5, application 6.
-#guard reprStr (producedStep .containsBuiltin lazyHeap (cellArgs [2, 3])).1 == okValue (.bool true)
-#guard (producedStep .containsBuiltin lazyHeap (cellArgs [2, 3])).2.needs.size == 7
-#guard reprStr (producedStep .distinctBuiltin lazyHeap (cellArgs [2])).1 ==
+#guard reprStr (producedStep .containsBuiltin nestedHeap (cellArgs [2, 3])).1 == okValue (.bool true)
+#guard (producedStep .containsBuiltin nestedHeap (cellArgs [2, 3])).2.needs.size == 4
+#guard reprStr (producedStep .distinctBuiltin nestedHeap (cellArgs [2])).1 ==
   okValue (.listValue [.listValue [.atom 7], .atom 3])
-#guard (insertionBases lazyHeap).all fun base =>
-  insertedStep (insertionAt base) .containsBuiltin lazyHeap (cellArgs [2, 3]) &&
-    insertedStep (insertionAt base) .distinctBuiltin lazyHeap (cellArgs [2])
+#guard (insertionBases nestedHeap).all fun base =>
+  insertedStep (insertionAt base) .containsBuiltin nestedHeap (cellArgs [2, 3]) &&
+    insertedStep (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [2])
 
 -- `distinct` over call references: the shift keeps them apart (cell 2 becomes 3 at base 2).
 def refHeap : EvalState := heapOf [ready (.listValue [.callRef 1, .callRef 2, .callRef 1]), ready (.atom 0)]
@@ -116,18 +73,17 @@ def refHeap : EvalState := heapOf [ready (.listValue [.callRef 1, .callRef 2, .c
   okValue (.listValue [.callRef 1, .callRef 3])
 #guard (insertionBases refHeap).all fun base => insertedStep (insertionAt base) .distinctBuiltin refHeap (cellArgs [1])
 
--- `first` and `last` demand one position.
-def posHeap : EvalState := heapOf [ready (.atom 7), ready (.atom 8), ready (.listValue [.deferred 1, .deferred 2])]
+def posHeap : EvalState := heapOf [ready (.atom 7), ready (.atom 8), ready (.listValue [.atom 7, .atom 8])]
 #guard reprStr (producedStep .firstBuiltin posHeap (cellArgs [3])).1 == okValue (.atom 7)
 #guard reprStr (producedStep .lastBuiltin posHeap (cellArgs [3])).1 == okValue (.atom 8)
 #guard (insertionBases posHeap).all fun base => [Builtin.firstBuiltin, .lastBuiltin].all fun b =>
   insertedStep (insertionAt base) b posHeap (cellArgs [3])
 
--- `take` keeps the deferred position. Skipping two drops it and leaves the final item.
-def takeHeap : EvalState := heapOf [ready (.atom 7), ready (.listValue [.deferred 1, .atom 5, .atom 9]), ready (.atom 2)]
-#guard reprStr (producedStep .takeBuiltin takeHeap (cellArgs [2, 3])).1 == okValue (.listValue [.deferred 1, .atom 5])
+-- take preserves the reference. Skipping two drops it and leaves the final item.
+def takeHeap : EvalState := heapOf [ready (.atom 7), ready (.listValue [.callRef 1, .atom 5, .atom 9]), ready (.atom 2)]
+#guard reprStr (producedStep .takeBuiltin takeHeap (cellArgs [2, 3])).1 == okValue (.listValue [.callRef 1, .atom 5])
 #guard reprStr (plannedStep (insertionAt 1) .takeBuiltin takeHeap (cellArgs [2, 3])).1 ==
-  okValue (.listValue [.deferred 2, .atom 5])
+  okValue (.listValue [.callRef 2, .atom 5])
 #guard reprStr (producedStep .skipBuiltin takeHeap (cellArgs [2, 3])).1 == okValue (.listValue [.atom 9])
 #guard reprStr (producedStep .countBuiltin takeHeap (cellArgs [2])).1 == okValue (.atom 3)
 #guard (insertionBases takeHeap).all fun base =>
@@ -210,106 +166,6 @@ def reduceHeap : EvalState :=
   insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [1, 2, 3]) &&
     insertedStep (insertionAt base) .reduceBuiltin reduceHeap (cellArgs [4, 2, 3])
 
-/-! ## The limit of the plain relation: a nested materialization path -/
-
-/-- The position 1 holds the lazy `[position 2]`; the collection 3 holds `[[position 1]]`. -/
-def nestedHeap : EvalState :=
-  heapOf [ready (.listValue [.deferred 2]), ready (.atom 7), ready (.listValue [.listValue [.deferred 1]])]
-
--- The outcomes agree at every base; the final states are related only when the base lies above position 1, which
--- the materializer's nested path names as data.
-#guard reprStr (producedStep .distinctBuiltin nestedHeap (cellArgs [3])).1 ==
-  okValue (.listValue [.listValue [.listValue [.atom 7]]])
-#guard (insertionBases nestedHeap).all fun base =>
-  reprStr (plannedStep (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [3])).1 ==
-    reprStr (shiftOutcome (shiftCounted (insertionAt base).site) (producedStep .distinctBuiltin nestedHeap (cellArgs [3])).1)
-#guard !insertedStep (insertionAt 1) .distinctBuiltin nestedHeap (cellArgs [3])
-#guard [2, 3, 4].all fun base => insertedStep (insertionAt base) .distinctBuiltin nestedHeap (cellArgs [3])
-
-/-! ## The admissibility witness (kernel) -/
-
-def wBound : BoundSequenceBuiltinArguments := .ordinary { items := [.listValue [.deferred 1]] } [.value (.atom 1)]
-
-def wCall : EvalCall := .applyBuiltinCountedSequence .containsBuiltin (metadataOf .containsBuiltin) [] EvalCtx.empty []
-
-def ι₁ : Insertion := insertionAt 1
-
-/-- Production's oracle: the binder answers `wBound` (the lazy item `[position 1]`, the searched value `1`), every
-    demand answers `1`, and every other request fails. -/
-def recO : EvalRec := fun c =>
-  match c with
-  | .bindSequenceBuiltinArguments .. => (pure wBound : EvalM BoundSequenceBuiltinArguments)
-  | .demandNeedRecursive _ => (pure (.atom 1, 1) : EvalM CountedResult)
-  | _ => EvalM.error .badArity
-
-/-- The plan side's oracle: the shifted binding; a demand answers `1` from a four-cell heap (the plan side of every
-    state of the domain) and `2` from any other. -/
-def recP : EvalRec := fun c =>
-  match c with
-  | .bindSequenceBuiltinArguments .. => (pure (shiftBound ι₁.site wBound) : EvalM BoundSequenceBuiltinArguments)
-  | .demandNeedRecursive _ => (do
-      let s ← get
-      if s.needs.size = 4 then pure (.atom 1, 1) else pure (.atom 2, 1) : EvalM CountedResult)
-  | _ => EvalM.error .badArity
-
-/-- The domain: three cells, no callee record for the plan cell. -/
-def W (s : EvalState) : Prop := s.needs.size = 3 ∧ (s.needs[0]?).bind NeedCell.callee = none
-
-def w0 : EvalState := heapOf [ready (.atom 7), ready (.atom 0)]
-
-/-- The domain implies the insertion frame. -/
-theorem w_frame (s : EvalState) (h : W s) : Frame 1 0 s := ⟨by decide, by rw [h.1]; decide, h.2⟩
-
-/-- The materialization leaves the domain: `ConsumerAdmissible` is the one premise that fails. -/
-theorem not_admissible : ¬ ConsumerAdmissible W := fun h =>
-  absurd (h.materialize w0 (.listValue [.deferred 1]) ⟨rfl, rfl⟩ rfl).1 (by decide)
-
-/-- Production's oracle writes nothing. -/
-theorem w_keeps (c : EvalCall) : Keeps W (recO c) := by
-  intro s hs _
-  cases c
-  all_goals exact hs
-
-/-- The two oracles meet `BodyInserted`'s premise from every state of the domain. -/
-theorem w_simulates (c : EvalCall) :
-    Simulates W (embed ι₁) (fun o₁ o₂ => o₂ = EvalOutcome.map (shiftRet ι₁.site c) o₁) (recP (shiftCall ι₁.site c))
-      (recO c) := by
-  cases c
-  case bindSequenceBuiltinArguments b md args ctx =>
-    intro s _
-    exact ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, rfl⟩⟩
-  case demandNeedRecursive a =>
-    intro s hs
-    have hsize : (embed ι₁ s).needs.size = 4 := by
-      rw [embed_size ι₁ s (by rw [hs.1]; decide), hs.1]; rfl
-    have hrun : (recP (shiftCall ι₁.site (.demandNeedRecursive a))).runState (embed ι₁ s) =
-        (.ok (.atom 1, 1), embed ι₁ s) := by
-      show (get >>= fun st => if st.needs.size = 4 then pure (Result.atom 1, 1) else pure (Result.atom 2, 1) :
-        EvalM CountedResult).runState (embed ι₁ s) = _
-      rw [EvalM.bind_runState]
-      show (if (embed ι₁ s).needs.size = 4 then pure (Result.atom 1, 1) else pure (Result.atom 2, 1) :
-        EvalM CountedResult).runState (embed ι₁ s) = _
-      rw [hsize]
-      rfl
-    rw [hrun]
-    exact ⟨⟨fun h => (nomatch h), fun h => (nomatch h)⟩, fun _ => ⟨rfl, rfl⟩⟩
-  all_goals exact (KatLang.HeapInsertionBinderExits.sim_error ι₁ _ .badArity).1
-
-theorem prod_outcome : ((evalStep recO wCall).runState w0).1 = .ok (.bool true, 1) := by rfl
-
-theorem plan_outcome : ((evalStep recP (shiftCall ι₁.site wCall)).runState (embed ι₁ w0)).1 = .ok (.bool false, 1) := by
-  rfl
-
-/-- **THE ADMISSIBILITY PREMISE CANNOT BE DROPPED.** Over this domain the consumer's fragment of `BodyInserted` fails
-    at `contains`'s call, although every other premise of `consumer_bodyInsertedAt` holds. -/
-theorem not_bodyInsertedAt_inadmissible : ¬ BodyInsertedAt (fun _ => True) W 1 1 0 wCall (fun _ _ => True) := by
-  intro h
-  have hrun := (h ι₁ rfl rfl rfl recP recO (fun c _ => w_keeps c) (fun c _ => w_simulates c) w0
-    ⟨⟨rfl, rfl⟩, trivial⟩).2 (by rw [prod_outcome]; nofun)
-  have e := hrun.1
-  rw [prod_outcome, plan_outcome] at e
-  nomatch e
-
 /-! ## Axiom footprints -/
 
 /-- info: 'KatLang.HeapInsertionConsumerExits.sim_consumer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -323,8 +179,5 @@ theorem not_bodyInsertedAt_inadmissible : ¬ BodyInsertedAt (fun _ => True) W 1 
 
 /-- info: 'KatLang.HeapInsertionConsumerExits.shiftResult_injective' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerExits.shiftResult_injective
-
-/-- info: 'KatLang.HeapInsertionConsumerExitsGuards.not_bodyInsertedAt_inadmissible' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionConsumerExitsGuards.not_bodyInsertedAt_inadmissible
 
 end KatLang.HeapInsertionConsumerExitsGuards

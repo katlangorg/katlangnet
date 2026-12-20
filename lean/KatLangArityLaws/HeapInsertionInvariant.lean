@@ -8,7 +8,7 @@ open KatLang KatLang.CallPlan KatLang.EvaluatorCore
 # The state invariant of the heap insertion, and what production keeps of it (ledger E-18.11)
 
 The `.Algorithm` bridges (`PlanAlgorithmBridge.lean`) and the collection-builtin fragments of the per-body
-insertion obligation (`HeapInsertionBinderExits.lean`, `HeapInsertionPendingStages.lean`,
+insertion obligation (`HeapInsertionBinderExits.lean`, `HeapInsertionAllocation.lean`,
 `HeapInsertionConsumerExits.lean`) are stated relative to an invariant `P` of the production state, of which
 they ask:
 
@@ -66,8 +66,7 @@ NOT proved here, and not a consequence: that a production run from a reachable f
 answers return. Keeping `Framed` alone places no restriction on those values (ledger E-18.3, E-18.4;
 `HeapInsertionInvariantGuards.lean` refutes the state-only form at the link VALUE). The per-body keeping
 statement of § 5 is conditional on the recursive answers; only § 4 is a whole-run theorem. The retained-collector
-probe's fuel bound (`HeapInsertionProbeSettles.lean`) and the numeric private paths
-(`HeapInsertionPrivatePaths.lean`) are separate premises and are unchanged.
+probe's fuel bound (`HeapInsertionProbeSettles.lean`) is a separate premise.
 -/
 
 namespace KatLang.HeapInsertionInvariant
@@ -82,9 +81,8 @@ open KatLang.EvaluatorDialogue
 open KatLang.HeapInsertionCellsBorn (Contract Asks override override_at override_off asks_or_stops PublicEntry
   public_entry)
 open KatLang.HeapInsertionBinderExits (BinderCalls ProbeFuel isIncomplete_eq_false)
-open KatLang.HeapInsertionConsumerExits (ConsumerAdmissible ConsumerCalls collection_bodyInsertedAt)
-open KatLang.HeapInsertionPendingStages (BodyInsertedAt)
-open KatLang.RecursiveMapWholeRead (matAlloc)
+open KatLang.HeapInsertionConsumerExits (ConsumerCalls collection_bodyInsertedAt)
+open KatLang.HeapInsertionAllocation (BodyInsertedAt)
 
 /-! ## 1. The relation that tracks callee records -/
 
@@ -296,13 +294,6 @@ theorem framed_iff_unrecorded {W : Nat → Prop} {base plan : Nat} {s t : EvalSt
 theorem framed_push {base plan : Nat} {s : EvalState} (c : NeedCell) (hc : c.callee = none)
     (hs : Framed base plan s) : Framed base plan { s with needs := s.needs.push c } :=
   framed_of_recorded (W := fun _ => False) hs (RecHeapKept.push _ _ c hc) (fun h => h)
-
-/-- **The invariant survives the consumer's own allocations**: the three cells of a top-level materialization. -/
-theorem consumerAdmissible_framed (base plan : Nat) : ConsumerAdmissible (Framed base plan) where
-  materialize s v hs _ := by
-    refine framed_of_recorded (W := fun _ => False) hs ?_ (fun h => h)
-    rw [KatLang.HeapInsertionPrivatePaths.matAlloc_needs]
-    exact (RecHeapKept.push _ _ _ rfl).trans ((RecHeapKept.push _ _ _ rfl).trans (RecHeapKept.push _ _ _ rfl))
 
 /-- A cell that holds a callee record without being a written invocation. -/
 def strayCell : NeedCell := { suspension := .ready (.atom 0, 1), callee := some 0 }
@@ -652,7 +643,7 @@ theorem collection_bodyInsertedAt_framed (Q : EvalCall → Prop) (base count pla
       BodyInsertedAt Q (Framed base plan) base count plan (.applyBuiltinCountedSequence b metadata args ctx env)
         (fun _ _ => True) :=
   collection_bodyInsertedAt Q (Framed base plan) base count plan b metadata args ctx env hQ hbinder hcalls
-    (fun _ hs => hs.frame) (consumerAdmissible_framed base plan)
+    (fun _ hs => hs.frame)
 
 /-- The binder's fragment at the invariant on every born state, for the evaluator's own recursive answers
     (`HeapInsertionProbeSettles.bind_bodyInsertedAt_production`): no fuel selection remains. -/

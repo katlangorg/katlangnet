@@ -30,16 +30,12 @@ Two kinds of evidence, complementing (never replacing) the universal theorems of
   clause-by-clause executable reading of `Inv` (every address a cell, activation, cache entry or
   alias cell holds is below the heap size; collector members precede their collector).
 * **The reading is exact** (kernel theorems `resultOk_iff`, `invOk_iff`): `resultOk n r` holds
-  exactly when every address `Mentions r` names is below `n` — call references, argument views,
-  deferred list positions and both cells of every pending candidate, at any depth of sequence and
-  list values — and `invOk s` holds exactly when `Inv s` does, clause by clause, so every final
-  state that passes `invOk` is an `Inv` state (`invOk_sound`). `fullState_inv` and `fault_not_inv`
-  decide, in the kernel, a state that populates every clause with nested deferred positions or
-  pending candidates in each result-bearing field, and one single-address fault per clause.
-  Lazy-collection controls put in-range and out-of-range positions and candidates, nested in lists
-  and sequences, in every place an `Inv` state stores a `Result` and in a real final state; whole
-  runs that retain deferred positions and pending lists pass. The negative controls
-  (`readyDeferred_not_inv`, `activationPendingPosition_not_inv`, `cachePendingVerdict_not_inv`)
+  exactly when every address Mentions r names is below n. These are call references and
+  argument views at any depth of sequences and lists. invOk s holds exactly when Inv s does,
+  clause by clause. fullState_inv and fault_not_inv decide a state that populates every clause
+  with nested handles in each result-bearing field and a single-address fault per clause.
+  The negative controls
+  (`readyRefPayload_not_inv`, `activationRef_not_inv`, `cacheView_not_inv`)
   are states outside `Inv` that the former catch-all `| _ => true` reading of results accepted.
 -/
 
@@ -56,8 +52,6 @@ mutual
 def resultOk (n : Nat) : Result → Bool
   | .callRef a => decide (a < n)
   | .argView a => decide (a < n)
-  | .deferred a => decide (a < n)
-  | .pendingList cs => cs.all fun c => decide (c.1 < n) && decide (c.2 < n)
   | .sequenceValue xs => resultsOk n xs
   | .listValue xs => resultsOk n xs
   | .atom _ | .str _ | .bool _ => true
@@ -84,6 +78,7 @@ def suspOk (n a : Nat) : NeedSuspension → Bool
   | .expression _ caller values =>
     caller.needEnv.all (fun p => decide (p.2 < n)) && values.all (fun p => resultOk n p.2)
   | .collector slice => slice.all (fun b => decide (b < a))
+  | .viewTarget source => source.items.all (fun b => decide (b < n))
   | .applied _ cells caller values _ =>
     cells.all (fun p => decide (p.1 < n)) && caller.needEnv.all (fun p => decide (p.2 < n)) &&
       values.all (fun p => resultOk n p.2)
@@ -119,7 +114,7 @@ def invOk (s : EvalState) : Bool :=
   s.aliasCells.all (fun p => decide (p.2 < n))
 
 /-- `resultOk` decides `Mentions`: it holds exactly when every address the result mentions is below
-    `n`, for every `Result` — deferred positions and pending candidates included. -/
+    n, including both kinds of run-owned handle. -/
 theorem resultOk_iff (n : Nat) : (r : Result) → (resultOk n r = true ↔ ∀ a, Mentions r a → a < n)
   | .callRef b => by
     simp only [resultOk, decide_eq_true_eq]
@@ -127,15 +122,6 @@ theorem resultOk_iff (n : Nat) : (r : Result) → (resultOk n r = true ↔ ∀ a
   | .argView b => by
     simp only [resultOk, decide_eq_true_eq]
     exact ⟨fun h a m => by cases m; exact h, fun h => h b (.argView b)⟩
-  | .deferred b => by
-    simp only [resultOk, decide_eq_true_eq]
-    exact ⟨fun h a m => by cases m; exact h, fun h => h b (.deferred b)⟩
-  | .pendingList cs => by
-    simp only [resultOk, List.all_eq_true, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨fun h a m => ?_, fun h c hc => ⟨h _ (.pendingPosition hc), h _ (.pendingVerdict hc)⟩⟩
-    cases m with
-    | pendingPosition hc => exact (h _ hc).1
-    | pendingVerdict hc => exact (h _ hc).2
   | .sequenceValue xs => by
     have ih : ∀ x ∈ xs, (resultOk n x = true ↔ ∀ a, Mentions x a → a < n) := fun x _ => resultOk_iff n x
     simp only [resultOk, resultsOk_eq_all, List.all_eq_true]
@@ -183,6 +169,9 @@ theorem suspOk_iff {h : Array NeedCell} {a : Nat} (ha : a < h.size) : (susp : Ne
     refine ⟨fun hs => ⟨fun b hb => Nat.lt_trans (hs b hb) ha, fun _ e => ?_⟩, fun hv => hv.2 slice rfl⟩
     cases e
     exact hs
+  | .viewTarget source => by
+    simp only [suspOk, SuspV, ValidAddresses, List.all_eq_true, decide_eq_true_eq]
+    exact ⟨fun hv => ⟨hv, fun _ e => by cases e⟩, fun hv => hv.1⟩
   | .applied _ cells caller values _ => by
     simp only [suspOk, SuspV, ValidSourced, ValidCtx, ValidNeedEnv, VEV, Bool.and_eq_true,
       List.all_eq_true, decide_eq_true_eq, resultOk_iff_RV]
@@ -477,15 +466,13 @@ open KatLang.CallReferenceGuards KatLang.ArgumentViewGuards
 /-! ### The stored payloads, supplies and links those runs leave (observed, then `invOk`) -/
 
 /-- The result carries a call reference or an argument view, at any depth of sequence and list
-    values. Deferred positions and pending candidates are observed by the lazy-collection guards
-    below (`twoDeferred`, `threeCandidates`). One arm per `Result` constructor, no catch-all: a new
+    values. One arm per Result constructor, no catch-all. A new
     constructor must be classified here. -/
 def mentionsAny : Result → Bool
   | .callRef _ => true
   | .argView _ => true
   | .sequenceValue xs => xs.attach.any fun ⟨x, _⟩ => mentionsAny x
   | .listValue xs => xs.attach.any fun ⟨x, _⟩ => mentionsAny x
-  | .deferred _ | .pendingList _ => false
   | .atom _ | .str _ | .bool _ => false
 
 def count (s : EvalState) (p : NeedCell → Bool) : Nat := (s.needs.toList.filter p).length
@@ -514,13 +501,10 @@ def observes (rows : List Expr) (v : Result) (obs : EvalState → Bool) : Bool :
 -- The plan supply re-read across an intervening evaluation: still ONE prepared supply.
 #guard observes [add (.index (args R) [.num 0]) (.index (args R) [.num 0])] (.atom 10)
   fun s => count s prepared == 1
--- `L = [R, R.Arguments]` (lazy collections, issue #204): counting the list reads no position, so
--- neither the reference nor the view is stored anywhere.
-#guard observes [dot (.resolve "L") "count"] (.atom 2) fun s => cacheRefs s == 0 && count s completedRef == 0
--- `distinct(L)` reads both positions: their completed cells hold the reference and the view. The
--- cache holds `R`'s reference; `L`'s cached list holds its position cells, not their values.
+-- Both uses complete L. The cache holds R and the list containing R and its view.
+#guard observes [dot (.resolve "L") "count"] (.atom 2) fun s => cacheRefs s == 2 && count s completedRef == 2
 #guard observes [dot (callF "distinct" [.resolve "L"]) "count"] (.atom 2)
-  fun s => cacheRefs s == 1 && count s completedRef == 4
+  fun s => cacheRefs s == 2 && count s completedRef == 3
 -- `R.Algorithm(3)`: a recorded callee cell; `AR(4)`: a recorded callee, receiver and alias cell.
 #guard observes [.call (AlgorithmProjectionGuards.algorithm R) [.num 3]] (.atom 9)
   fun s => count s (fun c => c.callee.isSome) == 1
@@ -603,35 +587,16 @@ theorem incomplete_core_empty :
 #guard invOk HeapAddressValidityGuards.oneReady
 #guard !invOk badPlan
 
-/-! ## Lazy-collection addresses: deferred positions and pending candidates
+/-! ## Projection and opaque handle addresses -/
 
-`Mentions` names a deferred list position (`deferred`) and both cells of every pending candidate
-(`pendingPosition`, `pendingVerdict`), at any depth of sequence and list values. `resultOk` reads
-each of them (`resultOk_iff`). The former reading ended in a catch-all `| _ => true`, which
-accepted every deferred position and every pending list whatever its addresses, so `invOk` passed
-states outside `Inv`: the negative controls below are such states. -/
+#guard suspOk 2 1 (.viewTarget (.cell 1)) && !suspOk 2 1 (.viewTarget (.cell 2))
+#guard suspOk 2 1 (.viewTarget (.collector [1, 0])) && !suspOk 2 1 (.viewTarget (.collector [1, 2]))
+#guard suspOk 0 0 (.viewTarget (.collector []))
 
--- Direct forms: in range, and one past the heap. Each candidate cell is checked, not only the first
--- candidate; the empty pending list and the scalars mention nothing.
-#guard resultOk 2 (.deferred 1) && !resultOk 2 (.deferred 2)
-#guard resultOk 2 (.pendingList [(0, 1), (1, 0)])
-#guard !resultOk 2 (.pendingList [(0, 1), (2, 0)]) && !resultOk 2 (.pendingList [(0, 1), (1, 2)])
-#guard resultOk 0 (.pendingList []) && resultOk 0 (.atom 5) && resultOk 0 (.str "s") && resultOk 0 (.bool true)
+def nestedRef (a : Nat) : Result := .listValue [.atom 1, .sequenceValue [.str "s", .callRef a]]
 
-/-- A deferred position `a` inside a sequence inside a list. -/
-def nestedDeferred (a : Nat) : Result := .listValue [.atom 1, .sequenceValue [.str "s", .deferred a]]
-
-/-- A pending list inside a list inside a sequence: the candidate `(0, 1)`, then `(p, v)`. -/
-def nestedPending (p v : Nat) : Result :=
-  .sequenceValue [.bool true, .listValue [.atom 3, .pendingList [(0, 1), (p, v)]]]
-
-#guard resultOk 2 (nestedDeferred 1) && !resultOk 2 (nestedDeferred 2)
-#guard resultOk 2 (nestedPending 1 0) && !resultOk 2 (nestedPending 2 0) && !resultOk 2 (nestedPending 1 2)
-
-/-! ### Retained states: every `Inv` clause that stores a `Result`
-
-Each state has a two-cell heap, so address 1 is in range and 2 is not; the payload is the only
-place where the controls differ. -/
+def nestedHandles (p v : Nat) : Result :=
+  .sequenceValue [.bool true, .listValue [.atom 3, .callRef p, .argView v]]
 
 def baseCell : NeedCell := { suspension := .ready (.atom 0, 1) }
 
@@ -662,48 +627,47 @@ def cacheKey : ZeroArgPropertyCacheKey :=
 def cacheHolding (r : Result) : EvalState :=
   { needs := #[baseCell, baseCell], zeroArgPropertyCache := [(cacheKey, (r, 1))] }
 
-/-- In range the place keeps `invOk`; a position, a candidate position or a candidate verdict one
-    past the heap breaks it. -/
-def lazyControls (holding : Result → EvalState) : Bool :=
-  invOk (holding (nestedDeferred 1)) && invOk (holding (nestedPending 1 0)) &&
-  !invOk (holding (nestedDeferred 2)) && !invOk (holding (nestedPending 2 0)) &&
-  !invOk (holding (nestedPending 1 2))
+/-- Every captured location must check every nested handle. -/
+def dataControls (holding : Result → EvalState) : Bool :=
+  invOk (holding (nestedRef 1)) && invOk (holding (nestedHandles 1 0)) &&
+  !invOk (holding (nestedRef 2)) && !invOk (holding (nestedHandles 2 0)) &&
+  !invOk (holding (nestedHandles 1 2))
 
-#guard lazyControls readyHolding
-#guard lazyControls expressionHolding
-#guard lazyControls appliedHolding
-#guard lazyControls completedHolding
-#guard lazyControls activationHolding
-#guard lazyControls cacheHolding
+#guard dataControls readyHolding
+#guard dataControls expressionHolding
+#guard dataControls appliedHolding
+#guard dataControls completedHolding
+#guard dataControls activationHolding
+#guard dataControls cacheHolding
 
 /-! ### Negative controls: states the former catch-all accepted are not `Inv` (kernel) -/
 
-/-- A Ready payload naming the deferred position 2 of a two-cell heap. -/
-theorem readyDeferred_not_inv : ¬ Inv (readyHolding (nestedDeferred 2)) := by
+/-- A Ready payload naming a missing call reference. -/
+theorem readyRefPayload_not_inv : ¬ Inv (readyHolding (nestedRef 2)) := by
   intro h
   have := (h.cells 1 _ rfl).susp 2
-    (.list (x := .sequenceValue [.str "s", .deferred 2]) (by simp) (.seq (by simp) (.deferred 2)))
+    (.list (x := .sequenceValue [.str "s", .callRef 2]) (by simp) (.seq (by simp) (.callRef 2)))
   simp [readyHolding] at this
 
-/-- A saved activation's value holding the pending candidate `(2, 0)`: its POSITION dangles. -/
-theorem activationPendingPosition_not_inv : ¬ Inv (activationHolding (nestedPending 2 0)) := by
+/-- A missing call reference in an activation. -/
+theorem activationRef_not_inv : ¬ Inv (activationHolding (nestedHandles 2 0)) := by
   intro h
   have := (h.activations 0 _ rfl).2 _ (List.mem_singleton_self _) 2
-    (.seq (x := .listValue [.atom 3, .pendingList [(0, 1), (2, 0)]]) (by simp)
-      (.list (by simp) (.pendingPosition (cs := [(0, 1), (2, 0)]) (c := (2, 0)) (by simp))))
+    (.seq (x := .listValue [.atom 3, .callRef 2, .argView 0]) (by simp)
+      (.list (by simp) (.callRef 2)))
   simp [activationHolding] at this
 
-/-- A property-cache entry holding the pending candidate `(1, 2)`: its VERDICT dangles. -/
-theorem cachePendingVerdict_not_inv : ¬ Inv (cacheHolding (nestedPending 1 2)) := by
+/-- A missing view address in the cache. -/
+theorem cacheView_not_inv : ¬ Inv (cacheHolding (nestedHandles 1 2)) := by
   intro h
   have := h.cache _ (List.mem_singleton_self _) 2
-    (.seq (x := .listValue [.atom 3, .pendingList [(0, 1), (1, 2)]]) (by simp)
-      (.list (by simp) (.pendingVerdict (cs := [(0, 1), (1, 2)]) (c := (1, 2)) (by simp))))
+    (.seq (x := .listValue [.atom 3, .callRef 1, .argView 2]) (by simp)
+      (.list (by simp) (.argView 2)))
   simp [cacheHolding] at this
 
-#guard !invOk (readyHolding (nestedDeferred 2))
-#guard !invOk (activationHolding (nestedPending 2 0))
-#guard !invOk (cacheHolding (nestedPending 1 2))
+#guard !invOk (readyHolding (nestedRef 2))
+#guard !invOk (activationHolding (nestedHandles 2 0))
+#guard !invOk (cacheHolding (nestedHandles 1 2))
 
 /-! ### One fault per clause: every clause of `invOk` and `Inv` is needed (kernel)
 
@@ -711,7 +675,7 @@ theorem cachePendingVerdict_not_inv : ¬ Inv (cacheHolding (nestedPending 1 2)) 
 with its caller tier and captured values, a completed VALUE, a prepared plan supply and both
 recorded links; a collector over earlier cells; a deferred application with its formed supply,
 caller tier and values; two saved activations, two property-cache entries and two alias cells.
-Every place that stores a `Result` holds deferred positions or pending candidates under list and
+Every place that stores a Result holds opaque handles under list and
 sequence nesting. `fullState (some p)` changes the ONE address at place `p`: one past the heap
 (4), or, for the collector order, the collector's own address (in range, not earlier). The kernel
 decides each `invOk` (`resultOk` is structural), so through `invOk_iff` the well-formed state is
@@ -723,7 +687,7 @@ value is a shadowed entry, which `VEV` bounds too), so a reading that stops earl
 
 /-- The places `invOk` reads an address (`fullState`). -/
 inductive Place where
-  | readyPosition | readyVerdict
+  | readyRefHandle | readyViewHandle
   | expressionTier | expressionValue
   | completedValue | planCell | callee | receiver
   | collectorOrder | collectorBound
@@ -742,29 +706,28 @@ def aliasKey : AliasBindingCellKey := { hostMarks := [], componentMarks := [], r
 def fullState (fault : Option Place) : EvalState :=
   let pick (p : Place) (ok : Nat) : Nat := addrAt fault p ok 4
   { needs := #[
-      { suspension := .ready (.sequenceValue [.atom 1, .listValue [.deferred (pick .readyPosition 1),
-          .pendingList [(0, 1), (2, pick .readyVerdict 3)]]], 1) },
+      { suspension := .ready (.sequenceValue [.atom 1, .listValue [.callRef (pick .readyRefHandle 1),
+          .argView (pick .readyViewHandle 3)]], 1) },
       { suspension := .expression (.num 0) (ctxWith [("x", 0), ("y", pick .expressionTier 3)])
-          [("u", .atom 0), ("v", .listValue [.pendingList [(0, 3), (pick .expressionValue 2, 0)]])],
-        state := .completed (.ok (.sequenceValue [.deferred 0, .deferred (pick .completedValue 3)], 1)),
+          [("u", .atom 0), ("v", .listValue [.argView (pick .expressionValue 2)])],
+        state := .completed (.ok (.sequenceValue [.callRef 0, .callRef (pick .completedValue 3)], 1)),
         plan := .prepared (.ok [(0, none), (pick .planCell 3, none)]),
         callee := some (pick .callee 3), receiver := some (pick .receiver 2) },
       { suspension := .collector [0, addrAt fault .collectorOrder (pick .collectorBound 1) 2] },
       { suspension := .applied (alg [] [] [] [.num 0]) [(1, none), (pick .appliedCell 3, none)]
           (ctxWith [("x", 0), ("y", pick .appliedTier 2)])
-          [("u", .atom 0), ("v", .listValue [.pendingList [(1, 0), (1, pick .appliedValue 3)]])] "F" }],
-    lexicalActivations := #[{ values := [("w", .deferred 1)], needs := [("p", 0)] },
-      { values := [("w", .atom 0), ("w", .sequenceValue [.deferred (pick .activationValue 3)])],
+          [("u", .atom 0), ("v", .listValue [.argView (pick .appliedValue 3)])] "F" }],
+    lexicalActivations := #[{ values := [("w", .callRef 1)], needs := [("p", 0)] },
+      { values := [("w", .atom 0), ("w", .sequenceValue [.callRef (pick .activationValue 3)])],
         needs := [("p", 1), ("q", pick .activationNeed 3)] }],
-    zeroArgPropertyCache := [(cacheKey, (.deferred 2, 1)),
-      ({ cacheKey with propertyName := "Q" }, (.listValue [.pendingList [(pick .cacheValue 3, 0)]], 1))],
+    zeroArgPropertyCache := [(cacheKey, (.callRef 2, 1)),
+      ({ cacheKey with propertyName := "Q" }, (.listValue [.argView (pick .cacheValue 3)], 1))],
     aliasCells := [(aliasKey, 0), (aliasKey, pick .aliasCell 3)] }
 
-/-- The well-formed state populates every `Inv` clause and holds a deferred position or a pending
-    candidate in each result-bearing field. -/
+/-- A well-formed state with nested handles in its result-bearing fields. -/
 theorem fullState_inv : Inv (fullState none) := invOk_sound (by decide)
 
-/-- Every single fault breaks `Inv`: a deferred position, a pending candidate's position or verdict,
+/-- Every single fault breaks Inv. The cases include an out-of-range reference or view,
     a need tier entry, a supply or plan cell, a recorded link, an alias cell one past the heap, or a
     collector member that does not precede its collector. -/
 theorem fault_not_inv (p : Place) : ¬ Inv (fullState (some p)) := fun h => by
@@ -773,7 +736,7 @@ theorem fault_not_inv (p : Place) : ¬ Inv (fullState (some p)) := fun h => by
 
 /-- Every place, once. -/
 def Place.all : List Place :=
-  [.readyPosition, .readyVerdict, .expressionTier, .expressionValue, .completedValue, .planCell,
+  [.readyRefHandle, .readyViewHandle, .expressionTier, .expressionValue, .completedValue, .planCell,
     .callee, .receiver, .collectorOrder, .collectorBound, .appliedCell, .appliedTier, .appliedValue,
     .activationNeed, .activationValue, .cacheValue, .aliasCell]
 
@@ -782,15 +745,13 @@ theorem Place.mem_all (p : Place) : p ∈ Place.all := by cases p <;> decide
 -- The compiled reading agrees on the well-formed state and on every fault.
 #guard invOk (fullState none) && Place.all.all fun p => !invOk (fullState (some p))
 
-/-! ### Production: the lazy-collection addresses whole runs retain (executed) -/
+/-! ### Completed values retained by production -/
 
-private def twoDeferred : Result → Bool
-  | .listValue [.deferred _, .deferred _] => true
+private def twoHandles : Result → Bool
+  | .listValue [.callRef _, .argView _] => true
   | _ => false
 
-private def threeCandidates : Result → Bool
-  | .pendingList [_, _, _] => true
-  | _ => false
+private def filteredPair (v : Result) : Bool := v == .listValue [.atom 2, .atom 3]
 
 private def completedWith (p : Result → Bool) (c : NeedCell) : Bool :=
   match c.state with
@@ -806,51 +767,43 @@ private def filteredList : Expr :=
   let keep := Expr.algorithmExpr (alg ["n"] [] [] [.comparison (.param "n") [{ op := .gt, operand := .num 1 }]])
   .dotCall (.listLiteral [.num 1, .num 2, .num 3]) "filter" (some [keep])
 
-/-- `Kept = [1, 2, 3].filter{n > 1}` (a stored pending list) and `CountXs(xs) = xs.count` (names
+/-- `Kept = [1, 2, 3].filter{n > 1}` (a completed list) and `CountXs(xs) = xs.count` (names
     unused by `fixtures`). -/
-def lazyFixtures : List (Ident × Algorithm) :=
+def dataFixtures : List (Ident × Algorithm) :=
   [("Kept", alg [] [] [] [filteredList]),
    ("CountXs", alg ["xs"] [] [] [.dotCall (.param "xs") "count" (some [])])]
 
-def lazyProgram (rows : List Expr) : Expr := CallReferenceGuards.program (fixtures ++ lazyFixtures) rows
+def dataProgram (rows : List Expr) : Expr := CallReferenceGuards.program (fixtures ++ dataFixtures) rows
 
 /-- Check the public result, the specified retained values and the final heap bounds. -/
-def lazyObserves (rows : List Expr) (v : Result) (retains : EvalState → Bool) : Bool :=
-  match stateOf (lazyProgram rows) with
+def dataObserves (rows : List Expr) (v : Result) (retains : EvalState → Bool) : Bool :=
+  match stateOf (dataProgram rows) with
   | some (r, s) => r == v && retains s && invOk s
   | none => false
 
--- `L = [R, R.Arguments]`, counted directly and through `distinct`: its list of two deferred
--- positions, as the completed VALUE of the cell reading `L` and in the cache entry.
-#guard lazyObserves [dot (.resolve "L") "count"] (.atom 2) (cachedAndCompleted "L" twoDeferred)
-#guard lazyObserves [dot (callF "distinct" [.resolve "L"]) "count"] (.atom 2) (cachedAndCompleted "L" twoDeferred)
--- `Kept.count`: its pending list of three candidates (six addresses), as the completed VALUE of the
--- cell reading `Kept` and in the cache entry.
-#guard lazyObserves [.dotCall (.resolve "Kept") "count" (some [])] (.atom 2) (cachedAndCompleted "Kept" threeCandidates)
--- `Kept` read whole: one Ready cell holds the pending list as its payload and as its completed VALUE.
-#guard lazyObserves [.resolve "Kept"] (.listValue [.atom 2, .atom 3]) fun s =>
-  cachedAndCompleted "Kept" threeCandidates s && s.needs.any fun c =>
-    match c.suspension with
-    | .ready (r, _) => threeCandidates r && completedWith (· == r) c
-    | _ => false
--- A pending list supplied to the parameter `xs` of `CountXs`: the completed VALUE of its argument
--- cell, no cache entry.
-#guard lazyObserves [callF "CountXs" [filteredList]] (.atom 2) fun s =>
-  s.needs.any (completedWith threeCandidates) && !(s.zeroArgPropertyCache.any fun p => threeCandidates p.2.1)
+-- Both opaque handles survive an ordinary list construction.
+#guard dataObserves [dot (.resolve "L") "count"] (.atom 2) (cachedAndCompleted "L" twoHandles)
+#guard dataObserves [dot (callF "distinct" [.resolve "L"]) "count"] (.atom 2) (cachedAndCompleted "L" twoHandles)
+#guard dataObserves [.dotCall (.resolve "Kept") "count" (some [])] (.atom 2) (cachedAndCompleted "Kept" filteredPair)
+#guard dataObserves [.resolve "Kept"] (.listValue [.atom 2, .atom 3]) fun s =>
+  s.zeroArgPropertyCache.any fun (key, r, _) => key.propertyName == "Kept" && filteredPair r
+-- A supplied result is recorded on the original cell.
+#guard dataObserves [callF "CountXs" [filteredList]] (.atom 2) fun s =>
+  s.needs.any (completedWith filteredPair) && !(s.zeroArgPropertyCache.any fun p => filteredPair p.2.1)
 
 /-- `invOk` of the final state of `Kept.count` extended by one more Ready payload `r` (`r` receives
     the size of that final heap, the address of the new cell); `none` if the run fails. -/
 def keptCountWith (r : Nat → Result) : Option Bool :=
-  (stateOf (lazyProgram [.dotCall (.resolve "Kept") "count" (some [])])).map fun (_, s) =>
+  (stateOf (dataProgram [.dotCall (.resolve "Kept") "count" (some [])])).map fun (_, s) =>
     invOk ((readyNeed (r s.needs.size, 1)).runState s).2
 
 -- On that real final state, the appended payload's addresses decide `invOk`: the new cell's own
--- address is in range; one past it is not, as a position, a candidate position or a verdict.
-#guard keptCountWith (fun n => .listValue [.deferred n]) == some true
-#guard keptCountWith (fun n => .sequenceValue [.pendingList [(n, 0), (0, n)]]) == some true
-#guard keptCountWith (fun n => .listValue [.deferred (n + 1)]) == some false
-#guard keptCountWith (fun n => .sequenceValue [.pendingList [(n + 1, 0)]]) == some false
-#guard keptCountWith (fun n => .sequenceValue [.pendingList [(0, n + 1)]]) == some false
+-- address is in range and one past it is outside.
+#guard keptCountWith (fun n => .listValue [.callRef n]) == some true
+#guard keptCountWith (fun n => .sequenceValue [.argView n, .callRef n]) == some true
+#guard keptCountWith (fun n => .listValue [.callRef (n + 1)]) == some false
+#guard keptCountWith (fun n => .sequenceValue [.argView (n + 1), .callRef 0]) == some false
+#guard keptCountWith (fun n => .sequenceValue [.argView 0, .callRef (n + 1)]) == some false
 
 /-! ## Axiom audit -/
 

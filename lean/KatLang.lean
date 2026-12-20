@@ -743,22 +743,6 @@ inductive Builtin where
   | ifBuiltin | whileBuiltin | repeatBuiltin | atomsBuiltin | rangeBuiltin | filterBuiltin | mapBuiltin | orderBuiltin | orderDescBuiltin | countBuiltin | containsBuiltin | firstBuiltin | lastBuiltin | distinctBuiltin | takeBuiltin | skipBuiltin | minBuiltin | maxBuiltin | sumBuiltin | avgBuiltin | reduceBuiltin
   -- `tick()`: the zero-argument run-local diagnostic counter (`EvalState.tickCounter`, `runTick`).
   | tickBuiltin
-  -- INTERNAL PIPELINE STEPS (lazy collections, issue #204, November 2026). No name in any scope
-  -- resolves to one of these (they are absent from `preludeAlg`), and no written call reaches
-  -- them: each is the callee of a DEFERRED APPLICATION (`NeedSuspension.applied`) that a lazy
-  -- stage allocates for ONE position, so its VALUE is computed on first demand and memoized
-  -- by the ordinary need-cell protocol (`LazyList` below, `applyBuiltinCounted`).
-  -- * `mappedBuiltin [item, mapper]`: one `map` position — the source item's VALUE, then the
-  --   mapper's projection (on first use), then the ordinary callback invocation.
-  -- * `keptBuiltin [predicate, item, marker, source, offset]`: one `filter` VERDICT.
-  -- * `takenBuiltin [limit, own, source, offset]`: one `take` VERDICT over a pending list.
-  -- * `materializedBuiltin [value, path]`: the fully materialized form of a value. Its `path` is
-  --   evaluator-owned data, the numeric addresses of the positions being materialized; the only
-  --   allocation of its applications is `materializeVia`'s.
-  -- Only the evaluator allocates their applications. Both admission checks (`checkProgramAdmission`,
-  -- `checkAlgorithmAdmission`) refuse a host-built tree that holds any of the four anywhere, called
-  -- or not (`internalOperationViolation?`).
-  | mappedBuiltin | keptBuiltin | takenBuiltin | materializedBuiltin
   deriving Repr, BEq, DecidableEq
 
 inductive SequenceBuiltinSuffixArgKind where
@@ -935,11 +919,6 @@ def builtinDisplayName : Builtin -> String
   | .avgBuiltin => "avg"
   | .reduceBuiltin => "reduce"
   | .tickBuiltin => "tick"
-  -- The internal pipeline steps have no source name; these texts only describe them.
-  | .mappedBuiltin => "map element"
-  | .keptBuiltin => "filter verdict"
-  | .takenBuiltin => "take verdict"
-  | .materializedBuiltin => "materialized value"
 
 /-- THE ONE AUTHORITATIVE BUILTIN SIGNATURE (META-S3-3, October 2026): a builtin's ordinary
     parameter patterns, read by its runtime arity (`builtinAcceptsArity`), the META binding of
@@ -963,11 +942,6 @@ def builtinSignature (b : Builtin) : List ParameterPattern :=
       | .rangeBuiltin => fixed ["start", "stop"]
       -- `tick()` declares no parameter: its only accepted call supplies nothing.
       | .tickBuiltin => []
-      -- The internal pipeline steps: the fixed supply each deferred application is formed with.
-      | .mappedBuiltin => fixed ["item", "mapper"]
-      | .keptBuiltin => fixed ["predicate", "item", "marker", "source", "offset"]
-      | .takenBuiltin => fixed ["limit", "own", "source", "offset"]
-      | .materializedBuiltin => fixed ["value", "path"]
       | _ => []
 
 /-- Whether a builtin's signature declares a META parameter (META-S3-3): such a builtin binds
@@ -2013,24 +1987,6 @@ inductive Result where
   -- ordering), equal only to itself (`Result.beq`), and never leaves its run
   -- (`containsCallRef`). C#: `Result.CallReference` with `IsArgumentView`.
   | argView : Nat -> Result
-  -- DEFERRED LIST ITEM (lazy collections, issue #204, November 2026): one POSITION of a list
-  -- whose value is the VALUE of the need cell at this address, not yet read into the list.
-  -- It occurs as a direct item of a `listValue` and in the Ready cell for a position bound by
-  -- a structural pattern or by assignment deconstruction of a list or argument view.
-  -- Taking an item out of a list reads the position (`forcePosition`, one memoized VALUE demand
-  -- of the cell), and a Ready cell holding one IS that position
-  -- (`NeedDemand.suspendedValue`). The list's cardinality and kind never depend on it.
-  -- C#: a `Result.ListValue` position that is still a `NeedCell`.
-  | deferred : Nat -> Result
-  -- PENDING LIST (lazy collections, issue #204): a list value whose positions are not yet
-  -- discovered — the result of `filter`, and of `map` / `take` over one. Each CANDIDATE is a
-  -- position cell paired with the VERDICT cell that decides whether the candidate belongs to
-  -- the list (a Boolean VALUE, memoized: a `filter` predicate's result for that candidate, or a
-  -- `take` quota check). Discovery (`LazyList.discover`) demands the verdicts in candidate
-  -- order and stops at the requested position, at exhaustion or at the first failure, which
-  -- stays memoized in its verdict cell. It is a LIST value (one value, never a sequence).
-  -- C#: `Result.ListValue` over a scanning source.
-  | pendingList : List (Nat × Nat) -> Result
 
 /-- The `Repr` printer of `Result`: total, the derived one written out (§ Total `Repr`
     printers). -/
@@ -2044,8 +2000,6 @@ def reprResultPrec : Result → Nat → Std.Format
       [reprFormatList (a.map (fun r => reprResultPrec r 0))] prec
   | .callRef a, prec => reprCtorFormat "KatLang.Result.callRef" [reprArg a] prec
   | .argView a, prec => reprCtorFormat "KatLang.Result.argView" [reprArg a] prec
-  | .deferred a, prec => reprCtorFormat "KatLang.Result.deferred" [reprArg a] prec
-  | .pendingList a, prec => reprCtorFormat "KatLang.Result.pendingList" [reprArg a] prec
 termination_by r => sizeOf r
 decreasing_by all_goals (have := List.sizeOf_lt_of_mem ‹_ ∈ _›; simp only [Result.sequenceValue.sizeOf_spec, Result.listValue.sizeOf_spec]; omega)
 
@@ -2071,11 +2025,6 @@ mutual
     | .listValue xs, .listValue ys => Result.beqList xs ys
     | .callRef a, .callRef b => a == b
     | .argView a, .argView b => a == b
-    -- Lazy forms compare by the cells they name: no evaluator work is done here. The
-    -- evaluator's own equality materializes both operands first (`materializeVia`), so it
-    -- never compares one.
-    | .deferred a, .deferred b => a == b
-    | .pendingList xs, .pendingList ys => xs == ys
     | _, _ => false
 
   /-- `List`'s elementwise `==` over `Result.beq` (the derived comparison's list fields). -/
@@ -2103,8 +2052,6 @@ namespace Result
     | listValue rs => listValue (rs.map normalize)
     | callRef a => callRef a
     | argView a => argView a
-    | deferred a => deferred a
-    | pendingList cs => pendingList cs
 
   /-- Language-level atom collection for the `atoms` builtin: recursively
       collect numeric atoms depth-first, left-to-right, through BOTH sequence
@@ -2124,8 +2071,6 @@ namespace Result
     | callRef _ => []
     | argView _ => []
     -- `atoms` materializes its argument first, so it never reads a lazy form.
-    | deferred _ => []
-    | pendingList _ => []
 
   /-- Host-boundary numeric flattening used by `runFlat`: the numeric atoms
       reachable through sequence AND exact list boundaries, so collection-
@@ -2145,9 +2090,6 @@ namespace Result
     | listValue rs => rs.flatMap hostAtoms
     | callRef _ => []
     | argView _ => []
-    -- A run result is materialized before it leaves the run, so it holds no lazy form.
-    | deferred _ => []
-    | pendingList _ => []
 
   /-- Canonical text of a Boolean value: lowercase `true` / `false`, the same
       spelling as the literals. C#: `ValueTextRenderer.FormatBool`. -/
@@ -2192,8 +2134,6 @@ namespace Result
     | listValue _ => none   -- lists never coerce to numbers, not even `[5]`
     | callRef _ => none     -- a call reference is no number
     | argView _ => none     -- nor is an argument view
-    | deferred _ => none    -- a deferred item is read before it is used
-    | pendingList _ => none -- a pending list is a list
 
   /-- Top-level items of a MULTI-ITEM counted result: a sequence value's items;
       any other value is itself. This is not an opening operation — call
@@ -2217,16 +2157,13 @@ namespace Result
     | listValue rs => [listValue rs]
     | callRef a => [callRef a]
     | argView a => [argView a]
-    | deferred a => [deferred a]
-    | pendingList cs => [pendingList cs]
 
   /-- Immediate positions of a stored value. A sequence or exact list exposes
-      its elements as stored, including nested collections and deferred items.
+      its elements as stored, including nested collections.
       An empty collection has no positions. Every other constructor contributes
       the value itself, including an empty string or an internal handle.
       Selection (`select?`), spread (`spreadItems`) and post-binding collection
       inspection (`builtinCollectionItems`) share this pure operation.
-      Evaluator consumers handle pending-list discovery and position demand separately.
       C#: `Result.ProjectionItems`. -/
   def projectionItems : Result -> List Result
     | sequenceValue rs => rs
@@ -2332,23 +2269,6 @@ namespace Result
     def anyContainsCallRef : List Result -> Bool
       | [] => false
       | r :: rs => containsCallRef r || anyContainsCallRef rs
-  end
-
-  mutual
-    /-- Whether a value holds a LAZY form at any depth (issue #204): a deferred list item or a
-        pending list. A value without one is CONCRETE: materializing it is the identity and
-        allocates nothing (`materializeVia`). C#: `Evaluator.ContainsLazyList`. -/
-    def isLazy : Result -> Bool
-      | deferred _ => true
-      | pendingList _ => true
-      | sequenceValue rs => anyIsLazy rs
-      | listValue rs => anyIsLazy rs
-      | _ => false
-
-    /-- Whether some value of a list holds a lazy form. -/
-    def anyIsLazy : List Result -> Bool
-      | [] => false
-      | r :: rs => isLazy r || anyIsLazy rs
   end
 end Result
 
@@ -2507,9 +2427,26 @@ inductive NeedState where
   | completed (outcome : Except Error CountedResult)
   deriving Repr
 
+/-- What one top-level pattern of a level is bound from: one supplied cell, the exact slice
+    a collecting binding collects, or nothing (an unreachable position, `badArity`). -/
+inductive NeedSource (α : Type) where
+  | cell (value : α)
+  | collector (slice : List α)
+  | missing
+  deriving Repr, BEq
+
+/-- The supplied cells a source covers, in order. -/
+def NeedSource.items {α : Type} : NeedSource α -> List α
+  | .cell value => [value]
+  | .collector slice => slice
+  | .missing => []
+
 inductive NeedSuspension where
   | expression (source : Expr) (caller : EvalCtx) (values : ValEnv)
   | collector (slice : List Nat)
+  -- A deconstruction target has only a VALUE channel. Its source is an original
+  -- cell or an exact slice, never a re-suppliable collecting parameter.
+  | viewTarget (source : NeedSource Nat)
   -- Produced data is a calculation value and carries no callable identity.
   | ready (value : CountedResult)
   -- A DEFERRED APPLICATION (lazy `reduce` accumulators, November 2026): a RESOLVED callee over an
@@ -3586,8 +3523,8 @@ inductive DeclarationField where
 
 /-- WHICH DIFFERENCE IS REPORTED when a tree holds several: the lowest rank, and within a rank the
     first in admission order (`declarationConflict?`). A differing alias target outranks everything;
-    then an alias's other parts; then a declaration's own declarations; then — after the internal
-    operation rule (`internalOperationRank`) — its own `open` targets; then its variant, parameters,
+    then an alias's other parts, a declaration's own declarations,
+    its own `open` targets and finally its variant, parameters,
     output rows or branches. C#: `WrittenDeclarations.Rank`. -/
 def DeclarationField.rank : DeclarationField → Nat
   | .aliasTarget .. => 0
@@ -3596,22 +3533,6 @@ def DeclarationField.rank : DeclarationField → Nat
   | .opens => 3
   | .kind .. | .parameters | .output | .branches => 4
 
-/-- THE PLACE OF THE INTERNAL OPERATION RULE among the parts of the one declaration rule: a
-    difference of a lower rank is reported before a held internal operation, every other one after
-    it (`checkProgramAdmission`). -/
-def internalOperationRank : Nat := 3
-
-/-- THE INTERNAL OPERATIONS of the evaluator's own pipeline, which no submitted tree may hold
-    (`internalOperationViolation?`): the materializer (`Builtin.materializedBuiltin`), the map element
-    step (`mappedBuiltin`), the filter verdict step (`keptBuiltin`) and the take verdict step
-    (`takenBuiltin`), in the order the rule reads them. -/
-inductive InternalOperation where
-  | materializer
-  | mapElement
-  | filterVerdict
-  | takeVerdict
-  deriving Repr, BEq, DecidableEq
-
 /-- THE ADMISSION VIOLATIONS: one constructor per refusal of the public admission check
     (`checkProgramAdmission`, `checkAlgorithmAdmission`), the closed set its result ranges over
     (`Except AdmissionViolation Unit`). The check decides; the admission boundary, the two `EvalM`
@@ -3619,24 +3540,16 @@ inductive InternalOperation where
     translates its first violation to the evaluator's error through ONE function,
     `AdmissionViolation.toError`. A payload is what that error reports: a host token, the differing
     part of a declaration conflict (`DeclarationField`), the repeated name of a duplicate property,
-    the held internal operation, the label and the two counts of a clause-family arity mismatch, and
+    the label and the two counts of a clause-family arity mismatch, and
     the written name of an alias target (`openExprName`).
 
-    Three cases are Lean-only. The two host-token cases, `hostMisplaced` and `hostIncoherent`, check
+    Two cases are Lean-only. The host-token cases, `hostMisplaced` and `hostIncoherent`, check
     the input contract of host scope tokens (`PropertyIdentity.host`), which the C# encoder supplies
     by object reference (`LeanAstEncoder`); a C# host scope is an object, so C# has no such check.
-    The internal operation case, `internalOperation`, refuses a tree that holds an internal pipeline
-    step (`internalOperationViolation?`). The applications of those steps are the
-    evaluator's own (`materializeVia`, `LazyList`), and no C# tree can name one: C# materializes a
-    value in `Evaluator.MaterializeValue` and computes a lazy position in its lazy-list stages
-    (`Evaluator.LazyList`), not through a builtin.
     The declaration conflict case, `declarationConflict` (owner decision of 2026-12-10, option B-2),
     refuses a tree in which two occurrences of one declaration identity are not one written
     declaration (`declarationViolation?`); C# refuses it too
-    (`PreEvaluationAstViolation.DeclarationConflict`, `WrittenDeclarations`). The admission checks
-    report a conflict whose part ranks below
-    `internalOperationRank` before the internal operation rule and every other one after it
-    (`AdmissionViolation.precedesInternalOperations`).
+    (`PreEvaluationAstViolation.DeclarationConflict`, `WrittenDeclarations`).
     The duplicate name case, `duplicateProperty` (owner decision of 2026-12-10, option A-1), refuses a
     tree in which any declaration level declares a name twice (`duplicateNameViolation?`); C# refuses
     it too (`PreEvaluationAstViolation.DuplicateProperty`, `DuplicatePropertyNames`).
@@ -3660,8 +3573,6 @@ inductive AdmissionViolation where
   /-- A declaration level that declares one name more than once (owner decision of 2026-12-10, option
       A-1): the first repeated name of the first such level. C#: `DuplicateProperty`. -/
   | duplicateProperty (name : Ident)
-  /-- A tree that holds an internal pipeline step anywhere (Lean-only): the step. -/
-  | internalOperation (operation : InternalOperation)
   /-- A sequence pattern with exactly one non-collecting item (the singleton rule). -/
   | singletonSequencePattern
   /-- More than one collecting capture at one pattern level (X-02). -/
@@ -3683,13 +3594,6 @@ inductive AdmissionViolation where
   /-- A static alias chase that leads back to an alias already on its chain. -/
   | aliasCycle
   deriving Repr, BEq, DecidableEq
-
-/-- Whether the admission checks report a violation before the internal operation rule
-    (`checkProgramAdmission`, `checkAlgorithmAdmission`): every violation except a declaration
-    conflict whose part ranks at or above `internalOperationRank`, which is reported after it. -/
-def AdmissionViolation.precedesInternalOperations : AdmissionViolation → Bool
-  | .declarationConflict field => decide (field.rank < internalOperationRank)
-  | _ => true
 
 /-- Enforce the uniform branch arity invariants of one conditional algorithm:
     all branches must share the same top-level pattern arity and the same
@@ -4323,145 +4227,6 @@ mutual
   termination_by sizeOf p
   decreasing_by validation_decreasing
 end
-
-/-- The message of a program that holds the internal materializer (`Builtin.materializedBuiltin`;
-    Lean-only input contract, `internalOperationViolation?`). -/
-def internalMaterializerMessage : String :=
-  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole"
-
-/-- The message of a tree that holds the internal map element step (`Builtin.mappedBuiltin`;
-    Lean-only input contract, `internalOperationViolation?`). -/
-def internalMapElementMessage : String :=
-  "a program may not hold the internal map element step: only the evaluator applies it, when it computes one position of a lazy map result"
-
-/-- The message of a tree that holds the internal filter verdict step (`Builtin.keptBuiltin`;
-    Lean-only input contract, `internalOperationViolation?`). -/
-def internalFilterVerdictMessage : String :=
-  "a program may not hold the internal filter verdict step: only the evaluator applies it, when it decides whether a lazy filter result keeps one candidate"
-
-/-- The message of a tree that holds the internal take verdict step (`Builtin.takenBuiltin`;
-    Lean-only input contract, `internalOperationViolation?`). -/
-def internalTakeVerdictMessage : String :=
-  "a program may not hold the internal take verdict step: only the evaluator applies it, when it decides whether a lazy take result keeps one candidate"
-
-/-- The builtin an internal operation is held as. -/
-def InternalOperation.builtin : InternalOperation → Builtin
-  | .materializer => .materializedBuiltin
-  | .mapElement => .mappedBuiltin
-  | .filterVerdict => .keptBuiltin
-  | .takeVerdict => .takenBuiltin
-
-/-- The message of a tree that holds an internal operation. -/
-def InternalOperation.message : InternalOperation → String
-  | .materializer => internalMaterializerMessage
-  | .mapElement => internalMapElementMessage
-  | .filterVerdict => internalFilterVerdictMessage
-  | .takeVerdict => internalTakeVerdictMessage
-
-/-- THE INTERNAL OPERATIONS A TREE HOLDS, one flag per internal pipeline step: what the internal
-    operation rule reads in ONE pass over the tree (`Expr.heldInternalOperations`). -/
-structure HeldInternalOperations where
-  materializer : Bool := false
-  mapElement : Bool := false
-  filterVerdict : Bool := false
-  takeVerdict : Bool := false
-  deriving Repr, BEq, DecidableEq
-
-/-- Whether the flags hold one operation. -/
-def HeldInternalOperations.has (held : HeldInternalOperations) : InternalOperation → Bool
-  | .materializer => held.materializer
-  | .mapElement => held.mapElement
-  | .filterVerdict => held.filterVerdict
-  | .takeVerdict => held.takeVerdict
-
-/-- The operations either part holds. -/
-def HeldInternalOperations.union (a b : HeldInternalOperations) : HeldInternalOperations :=
-  ⟨a.materializer || b.materializer, a.mapElement || b.mapElement, a.filterVerdict || b.filterVerdict,
-    a.takeVerdict || b.takeVerdict⟩
-
-/-- The operations any of the parts holds. -/
-def HeldInternalOperations.unionAll (parts : List HeldInternalOperations) : HeldInternalOperations :=
-  parts.foldr HeldInternalOperations.union {}
-
-/-- The operation a builtin is, if it is one (`InternalOperation.builtin`). -/
-def HeldInternalOperations.ofBuiltin (b : Builtin) : HeldInternalOperations :=
-  ⟨b == .materializedBuiltin, b == .mappedBuiltin, b == .keptBuiltin, b == .takenBuiltin⟩
-
-/- THE INTERNAL OPERATION SCAN: the internal pipeline steps a tree holds anywhere, all four in one
-   pass. It matches the builtin itself, never a name: a host binding such as `M = materializedBuiltin`
-   holds it, an ordinary declaration named `M` or `map` does not. It reads every part of the tree the
-   host provenance scan reads — expressions, algorithm bodies, opens, properties, clause-family
-   branches, alias targets and host-built parent scopes with their output rows and branches — so a step
-   held as an uncalled member counts as much as a called one. Each flag is the scan for that one
-   builtin, which the proof library defines and compares with it (`KatLangArityLaws/AdmittedSet`:
-   `Expr.holdsBuiltin`, `Expr.heldInternalOperations_has`). -/
-mutual
-  /-- The internal operations an algorithm holds: it is one, or a part holds one. -/
-  def Algorithm.heldInternalOperations : Algorithm -> HeldInternalOperations
-    | .mk p _ op pr out _ =>
-        (((ScopeCtx.parentHeldInternalOperations p).union (.unionAll (op.map Expr.heldInternalOperations))).union
-          (.unionAll (pr.map (fun prop => prop.alg.heldInternalOperations)))).union
-          (.unionAll (out.map Expr.heldInternalOperations))
-    | .builtin held => .ofBuiltin held
-    | .conditional p op branches _ =>
-        ((ScopeCtx.parentHeldInternalOperations p).union (.unionAll (op.map Expr.heldInternalOperations))).union
-          (.unionAll (branches.map (fun branch => branch.body.heldInternalOperations)))
-    | .alias p op pr target _ _ =>
-        (((ScopeCtx.parentHeldInternalOperations p).union (.unionAll (op.map Expr.heldInternalOperations))).union
-          (.unionAll (pr.map (fun prop => prop.alg.heldInternalOperations)))).union
-          target.heldInternalOperations
-  termination_by a => sizeOf a
-  decreasing_by validation_decreasing
-
-  /-- The internal operations a parent scope chain holds: in a level's opens, properties, output rows
-      or branches, or in an outer level. -/
-  def ScopeCtx.parentHeldInternalOperations : Option ScopeCtx -> HeldInternalOperations
-    | none => {}
-    | some (.mk parent? _ op pr out branches _ _) =>
-        ((((ScopeCtx.parentHeldInternalOperations parent?).union
-          (.unionAll (op.map Expr.heldInternalOperations))).union
-          (.unionAll (pr.map (fun prop => prop.alg.heldInternalOperations)))).union
-          (.unionAll (out.map Expr.heldInternalOperations))).union
-          (.unionAll (branches.map (fun branch => branch.body.heldInternalOperations)))
-  termination_by p => sizeOf p
-  decreasing_by validation_decreasing
-
-  /-- The internal operations an expression holds in its blocks. -/
-  def Expr.heldInternalOperations : Expr -> HeldInternalOperations
-    | .algorithmExpr alg => alg.heldInternalOperations
-    | .unary _ operand => operand.heldInternalOperations
-    | .binary _ left right => left.heldInternalOperations.union right.heldInternalOperations
-    | .comparison first links =>
-        first.heldInternalOperations.union (.unionAll (links.map (fun link => link.operand.heldInternalOperations)))
-    | .index target selectors =>
-        target.heldInternalOperations.union (.unionAll (selectors.map Expr.heldInternalOperations))
-    | .sequenceSpread operand => operand.heldInternalOperations
-    | .listLiteral items => .unionAll (items.map Expr.heldInternalOperations)
-    | .capture rows => .unionAll (rows.map Expr.heldInternalOperations)
-    | .call fn args => fn.heldInternalOperations.union (.unionAll (args.map Expr.heldInternalOperations))
-    | .dotMember target _ fallback args? =>
-        (target.heldInternalOperations.union fallback.heldInternalOperations).union (match args? with
-          | none => {}
-          | some args => .unionAll (args.map Expr.heldInternalOperations))
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ => {}
-  termination_by e => sizeOf e
-  decreasing_by validation_decreasing
-end
-
-/-- THE INTERNAL OPERATION RULE, shared by both admission checks (`checkProgramAdmission`,
-    `checkAlgorithmAdmission`): a tree that holds an internal pipeline step anywhere, called or not,
-    is refused with the violation `internalOperation` of that step. One pass reads which steps the
-    tree holds (`Expr.heldInternalOperations`), and the rule reports them in a fixed order: the
-    materializer first, then the map element step, the filter verdict step and the take verdict
-    step, each with its own message (`InternalOperation.message`). The evaluator still allocates and
-    applies all four after admission (`LazyList`, `materializeVia`). -/
-def internalOperationViolation? (e : Expr) : Option AdmissionViolation :=
-  let held := e.heldInternalOperations
-  if held.materializer then some (.internalOperation .materializer)
-  else if held.mapElement then some (.internalOperation .mapElement)
-  else if held.filterVerdict then some (.internalOperation .filterVerdict)
-  else if held.takeVerdict then some (.internalOperation .takeVerdict)
-  else none
 
 /- AN ACTIVATED HOST LEVEL IN A PROGRAM AS RECEIVED (owner decision of 2026-12-07, option 2):
    whether a tree holds, anywhere, a scope level whose identity slot carries a host-scope token
@@ -5152,10 +4917,6 @@ mutual
     | .listValue items => "[" ++ String.intercalate ", " (resultDiagnosticStrings items) ++ "]"
     | .callRef _ => "a call reference"
     | .argView _ => "an argument view"
-    -- DIAGNOSTICS FORCE NOTHING (issue #204): a deferred item is shown as the fixed text
-    -- `<deferred>` whether or not its cell has been read, and a pending list by its kind only.
-    | .deferred _ => "<deferred>"
-    | .pendingList _ => "[<deferred>...]"
 
   /-- `items.map resultDiagnosticString` (`PatternHelpers.resultDiagnosticStrings_eq_map`). -/
   def resultDiagnosticStrings : List Result -> List String
@@ -5174,9 +4935,6 @@ def operandDescription : Result -> String
   | .listValue items => s!"a list value with {items.length} element{if items.length = 1 then "" else "s"}: {resultDiagnosticString (.listValue items)}"
   | .callRef _ => "a call reference"
   | .argView _ => "an argument view"
-  | .deferred _ => "a deferred list element"
-  -- A pending list's length is not known without discovery, which a diagnostic never runs.
-  | .pendingList _ => "a list value whose elements are not yet evaluated"
 
 /-! CallReference S1 diagnostics (October 2026). C#: `Evaluator.CallPlans.cs`. -/
 
@@ -5573,10 +5331,9 @@ def selectorIndex (selector : Result) : EvalM Nat := do
 
     The loop owns only the ORDER. HOW a position is found and read belongs to the receiver, in
     the `atIndex` its caller passes (a `badIndex` failure when there is no such position): a
-    value in hand selects a stored element (`selectAt`, `selectWith`); a receiver read on demand
-    discovers up to the position and reads only it (`selectPositionsWith`); an argument view or a
+    value in hand selects a stored element (selectAt, selectWith). An argument view or a
     retained collector slice prepares its supply and demands only the selected original cell
-    (`selectViewWith`). The `.index` arm of `evalCounted` instantiates the last two.
+    (selectViewWith). The .index arm of evalCounted supplies those two readers.
     C#: `Evaluator.AdvanceSelection`, the one selection step both spine machines run. -/
 def selectMany {α : Type} (demand : α -> EvalM Result) (atIndex : Nat -> EvalM Result) :
     List α -> EvalM (List Result)
@@ -5607,8 +5364,7 @@ def selectPosition (receiver : Result) (selector : Result) : EvalM Result := do
     (`selectMany`) with the receiver's stored elements as its positions (`selectAt`). Repeated
     selectors repeat stored values, never a computation; the receiver is a value already in hand.
     The laws of `KatLangArityLaws.lean` § Variadic postfix selection describe it; the `.index`
-    arm of `evalCounted` reads its receiver's positions through `selectPositionsWith`, which
-    agrees with it on a value without deferred items.
+    arm of `evalCounted` uses it for every ordinary receiver.
     C#: the Index case of `Evaluator.EvalExpressionSpineCounted` and its async twin. -/
 def selectWith {α : Type} (demand : α -> EvalM Result) (receiver : Result) :
     List α -> EvalM (List Result) :=
@@ -5861,8 +5617,6 @@ def describeSequenceItem : Result -> String
   | .listValue _ => "list value"
   | .callRef _ => "call reference"
   | .argView _ => "argument view"
-  | .deferred _ => "deferred list element"
-  | .pendingList _ => "list value"
 
 def numericSequenceItemErrorContext (b : Builtin) (index : Nat) (item : Result) : String :=
   s!"{builtinDisplayName b} expects each collection element to be a single numeric value; item {index} was {describeSequenceItem item}"
@@ -5888,7 +5642,7 @@ structure PreparedSequenceBuiltinInput where
     no value — it was never value-evaluated — only its supplied cell's address
     (`.needAlgorithm`), projected when the builtin invokes it. A `map` or `filter` checks its
     controls' structure when it builds its stage, over an empty collection too
-    (`LazyList.checkStageCallback`). A VALUE control carries the value its one demand
+    (`checkStageCallback`). A VALUE control carries the value its one demand
     established. A DEFERRED control (`SequenceBuiltinSuffixArgDescriptor.deferred`) carries its
     undemanded call item, which the builtin demands itself when it needs the value. -/
 inductive PreparedSequenceBuiltinSuffixArg where
@@ -5898,7 +5652,7 @@ inductive PreparedSequenceBuiltinSuffixArg where
   | deferred (item : CallableCallItem)
   deriving Repr
 
-/-- What `bindSequenceBuiltinArguments` binds for a collection builtin: exactly ONE of the four
+/-- What `bindSequenceBuiltinArguments` binds for a collection builtin: exactly ONE of the three
     alternatives the binder constructs (ledger E-33). The ORDINARY alternative prepares the bound
     collection's one-level items. Each other alternative binds the whole collection as something the
     builtin reads itself and prepares no items. The consumer, `EvalBody.applyBuiltinCountedSequence`,
@@ -5914,10 +5668,6 @@ inductive BoundSequenceBuiltinArguments where
       `take` (selective collector reads, November 2026), and the prepared controls: the builtin then
       reads those cells (`retainedCollectorBuiltin`), not a collection value. -/
   | retainedSlice (slice : List Nat) (controls : List PreparedSequenceBuiltinSuffixArg)
-  /-- The candidates of a PENDING LIST bound as the whole collection of `map`, `filter` or `take`
-      (lazy collections, issue #204), and the prepared controls: the builtin then returns a lazy
-      stage over those candidates (`LazyList.mapCandidates`, …) and discovers none of them. -/
-  | pendingCandidates (candidates : List (Nat × Nat)) (controls : List PreparedSequenceBuiltinSuffixArg)
   deriving Repr
 
 /-- THE ITERATION VIEW of a prepared collection: the counted items a callback builtin iterates, item
@@ -5929,28 +5679,6 @@ inductive BoundSequenceBuiltinArguments where
 def PreparedSequenceBuiltinInput.iterationItems (input : PreparedSequenceBuiltinInput) :
     List CountedResult :=
   input.items.map (fun value => (value, 1))
-
-/-- The collection builtins that read their collection's POSITIONS (issue #204): binding hands
-    them the positional view as stored — a deferred item unread — and each reads only what its
-    result needs: `count` the cardinality, `first` / `last` one position, `take` a prefix of
-    positions, `map` / `filter` one deferred step per position. Every other collection builtin
-    is STRICT: binding reads every position of its collection, in order (`forceLevel`).
-    C#: `Evaluator.ReadsPositions`. -/
-def Builtin.readsPositions : Builtin -> Bool
-  | .countBuiltin | .firstBuiltin | .lastBuiltin | .takeBuiltin | .mapBuiltin | .filterBuiltin => true
-  | _ => false
-
-/-- The collection builtins that keep a PENDING list pending (issue #204): their result is a
-    lazy stage over its candidates. `count`, `first` and `last` discover it instead. -/
-def Builtin.keepsPendingList : Builtin -> Bool
-  | .takeBuiltin | .mapBuiltin | .filterBuiltin => true
-  | _ => false
-
-/-- The candidates of a PENDING LIST that a lazy stage keeps pending (issue #204): `map`, `filter`
-    and `take` over one; `none` for every other builtin and every other value. -/
-def pendingStageCandidates? (b : Builtin) : Result -> Option (List (Nat × Nat))
-  | .pendingList candidates => if b.keepsPendingList then some candidates else none
-  | _ => none
 
 /-- The collection builtins that observe a retained collector selectively: `count` reads its
     length, `first`/`last` demand one cell and `take` demands its prefix. Every other builtin
@@ -8307,7 +8035,7 @@ namespace NeedProjection
 def suspended (written : Expr → EvalCtx → EvalM (Option Algorithm)) :
     NeedSuspension → EvalM (Option Algorithm)
   | .ready _ => pure none
-  | .collector _ => pure none
+  | .collector _ | .viewTarget _ => pure none
   -- A deferred application is a calculation: its result is a value, never a callable.
   | .applied .. => pure none
   | .expression source caller _ =>
@@ -8627,190 +8355,7 @@ def reference (a : Nat) : EvalM Nat := do
 
 end NeedPlan
 
-/-! ### Lazy collections (issue #204, November 2026)
-
-A LIST EVALUATES ITS ELEMENTS ON DEMAND. A list literal stores each written constant as its
-value and every other non-spread element as a DEFERRED item (`Result.deferred`) over the need
-cell of that element's supplied computation, captured in the literal's own environment
-(`evalListLiteralCounted`); `map` stores one deferred item per source position; `filter`
-returns a PENDING list (`Result.pendingList`), whose positions are discovered by demanding one
-memoized VERDICT cell per candidate, in order. Every position is ONE need cell, so the ordinary
-need-cell protocol (`NeedDemand.step`) gives each collection instance its sharing: one
-evaluation, one memoized value or ordinary failure, one in-flight demand (a re-entered position
-is `demandCycle`), for every reader that received that instance through a property, an
-argument or a call result.
-
-The operations here are TOTAL and parametrized by the cell VALUE demand (production
-`demandNeedRecursive`), so the evaluator recursion core instantiates them and their laws are
-theorems. They are the ONE positional reading every consumer uses:
-
-* KNOWN CARDINALITY — a `listValue`'s items are its positions, whether read or not, so `count`,
-  bounds checks and pattern cardinality demand no element;
-* POSITION DISCOVERY — `LazyList.discover` over a pending list's candidates, stopped at the
-  position requested (`discoveredPositions`);
-* INDEXED VALUE DEMAND — `forcePosition` on the one item selected (`selectPositionsWith`);
-* MATERIALIZATION — one level (`forceLevel`: explicit spread and the strict collection builtins)
-  or the whole value (`materializeVia`: evaluator equality, `atoms`, and the run result).
-
-The stage steps themselves — one mapped element, one filter or take verdict, one materialized
-value — are DEFERRED APPLICATIONS (`NeedSuspension.applied`) of the internal pipeline builtins
-(`Builtin.mappedBuiltin`, …), executed by `applyBuiltinCounted` on first demand. Both admission
-checks refuse a host-built tree that holds one of these builtins (`internalOperationViolation?`), so
-every application of one is the evaluator's own. C#: `Evaluator.LazyLists.cs`. -/
-
-/-- INDEXED VALUE DEMAND: the VALUE one list position holds. A deferred item is its cell's one
-    VALUE demand (memoized; the element's computation is a subordinate computation of whichever
-    consumer reads the list, so its own missing output is nested, Q-36); any other item is a
-    value already. C#: `Evaluator.ForcePosition`. -/
-def forcePosition (demand : Nat → EvalM CountedResult) : Result → EvalM Result
-  | .deferred cell => withNestedMissingOutput (Prod.fst <$> demand cell)
-  | value => pure value
-
-namespace LazyList
-
-/-- The verdict a verdict cell's VALUE states. A `filter` predicate must return a Boolean value: a
-    numeric result is the value-kind error, never a nonzero truth test. -/
-def verdict (value : Result) : EvalM Bool :=
-  match Result.asBool? value with
-  | some accepted => pure accepted
-  | none => .error (Error.typeMismatch (booleanRequiredMessage "filter predicate result" value))
-
-/-- POSITION DISCOVERY of a pending list: its candidates in order, each verdict cell's VALUE
-    demanded (a memo read once it completed, so an inspected candidate — accepted or rejected —
-    is never inspected again) and each ACCEPTED candidate's position cell handed to `visit`
-    before the next candidate is looked at. It stops after `limit` accepted positions (`none`:
-    at exhaustion) and at the first failure, which its verdict cell keeps: every later
-    discovery that reaches that candidate re-raises it, while the positions accepted before it
-    stay readable. Structural recursion over the candidates. C#: `Evaluator.LazyList.Discover`. -/
-def discover (demand : Nat → EvalM CountedResult) (visit : Nat → EvalM Result) :
-    Option Nat → List (Nat × Nat) → EvalM (List Result)
-  | _, [] => pure []
-  | limit, (cell, verdictCell) :: rest =>
-      if limit == some 0 then pure []
-      else do
-        if ← verdict (← demand verdictCell).fst then
-          let item ← visit cell
-          let tail ← discover demand visit (limit.map (· - 1)) rest
-          pure (item :: tail)
-        else discover demand visit limit rest
-
-/-- The first `limit` positions of a pending list (`none`: all of them) as deferred items: no
-    element VALUE is demanded. -/
-def positions (demand : Nat → EvalM CountedResult) (limit : Option Nat)
-    (candidates : List (Nat × Nat)) : EvalM (List Result) :=
-  discover demand (fun cell => pure (.deferred cell)) limit candidates
-
-/-- The VALUES of a pending list, each position discovered AND read before the next candidate
-    is looked at (left to right). -/
-def values (demand : Nat → EvalM CountedResult) (candidates : List (Nat × Nat)) :
-    EvalM (List Result) :=
-  discover demand (fun cell => forcePosition demand (.deferred cell)) none candidates
-
-/-- A composed filter or prefix shares its source candidates across its verdict cells.
-    Each cell records its own offset. Reading the earlier verdicts builds a temporary prefix
-    on demand, in source order, and reuses each verdict's memoized outcome. -/
-def earlierPositions (demand : Nat → EvalM CountedResult) (limit : Option Nat)
-    (source : Result) (before : Int) : EvalM (List Result) :=
-  match source with
-  | .pendingList candidates => positions demand limit (candidates.take before.toNat)
-  | _ => .error (Error.illegalInEval "invalid collection stage source")
-
-/-- The cell a stage reads one source item through: a deferred item's own cell — SHARED with
-    the source list, so both read one completion — and a fresh Ready cell for an item that is
-    a value already. -/
-def itemCell : Result → EvalM Nat
-  | .deferred cell => pure cell
-  | value => readyNeed (value, Result.valueCount value)
-
-/-- ONE `map` position: the deferred application of the map step to the source position's
-    cell and the ORIGINAL mapper cell with its written slot. Allocating it evaluates nothing
-    and projects nothing. -/
-def mappedCell (mapper : Nat × Option Expr) (caller : EvalCtx) (values : ValEnv) (item : Nat) : EvalM Nat :=
-  allocateNeed (.applied (.builtin .mappedBuiltin) [(item, none), mapper] caller values "map transform")
-
-/-- `map` over known positions: one deferred item per source position, in order (the source's
-    cardinality is the result's). -/
-def mapItems (mapper : Nat × Option Expr) (caller : EvalCtx) (values : ValEnv)
-    (items : List Result) : EvalM Result := do
-  let mapped ← items.mapM (fun item => do
-    pure (Result.deferred (← mappedCell mapper caller values (← itemCell item))))
-  pure (.listValue mapped)
-
-/-- `map` over a pending list: every candidate keeps its verdict cell and gets a mapped
-    position cell, so discovering the mapped list scans exactly what the source scans and
-    invokes no mapper. -/
-def mapCandidates (mapper : Nat × Option Expr) (caller : EvalCtx) (values : ValEnv)
-    (candidates : List (Nat × Nat)) : EvalM Result := do
-  let mapped ← candidates.mapM (fun candidate => do
-    pure (← mappedCell mapper caller values candidate.fst, candidate.snd))
-  pure (.pendingList mapped)
-
-/-- `filter` over known positions: one candidate per source position, its verdict the deferred
-    application of the filter step to the predicate cell, the position's cell, its source
-    index (the `marker`, a Ready number) and no earlier verdicts. Nothing is evaluated or
-    projected. -/
-def filterItems (predicate : Nat × Option Expr) (caller : EvalCtx) (values : ValEnv)
-    (items : List Result) : EvalM Result := do
-  let source ← readyNeed (.pendingList [], 1)
-  let candidates ← items.zipIdx.mapM (fun entry => do
-    let cell ← itemCell entry.fst
-    let marker ← readyNeed (Result.atom (Int.ofNat entry.snd), 1)
-    let verdictCell ← allocateNeed
-      (.applied (.builtin .keptBuiltin) [predicate, (cell, none), (marker, none), (source, none), (marker, none)]
-        caller values "filter predicate")
-    pure (cell, verdictCell))
-  pure (.pendingList candidates)
-
-/-- `filter` over a pending list: a candidate is kept when its OWN source verdict accepts it
-    and the predicate holds; its verdict cell carries that source verdict as the marker and
-    the source verdicts of the earlier candidates, whose accepted count is its source index. -/
-def filterCandidates (predicate : Nat × Option Expr) (caller : EvalCtx) (values : ValEnv)
-    (candidates : List (Nat × Nat)) : EvalM Result := do
-  let source ← readyNeed (.pendingList candidates, 1)
-  let filtered ← candidates.zipIdx.mapM (fun entry => do
-    let before ← readyNeed (Result.atom (Int.ofNat entry.snd), 1)
-    let verdictCell ← allocateNeed
-      (.applied (.builtin .keptBuiltin)
-        [predicate, (entry.fst.fst, none), (entry.fst.snd, none), (source, none), (before, none)]
-        caller values "filter predicate")
-    pure (entry.fst.fst, verdictCell))
-  pure (.pendingList filtered)
-
-/-- `take` over a pending list: every candidate keeps its position cell; its verdict accepts it
-    while fewer than `count` earlier candidates were accepted and its own source verdict holds,
-    and it reads no source verdict once the quota is full. A non-positive count takes nothing
-    and allocates nothing. -/
-def takeCandidates (count : Int) (candidates : List (Nat × Nat)) : EvalM Result := do
-  if count <= 0 then return .listValue []
-  let limit ← readyNeed (Result.atom count, 1)
-  let source ← readyNeed (.pendingList candidates, 1)
-  let taken ← candidates.zipIdx.mapM (fun entry => do
-    let before ← readyNeed (Result.atom (Int.ofNat entry.snd), 1)
-    let verdictCell ← allocateNeed
-      (.applied (.builtin .takenBuiltin)
-        [(limit, none), (entry.fst.snd, none), (source, none), (before, none)] EvalCtx.empty [] "take")
-    pure (entry.fst.fst, verdictCell))
-  pure (.pendingList taken)
-
-/-- The callback control a pipeline step invokes: the stage's callback cell (`callbackCell`), which
-    the step projects on use. -/
-def callbackSlot (slot : ResolvedArgumentAlgorithm) : PreparedSequenceBuiltinSuffixArg :=
-  .needAlgorithm slot.need
-
-/-- THE CALLBACK CELL a `map` or `filter` stage hands its steps, read from the stage's callback
-    control through the metadata-checked accessor (`expectPreparedSequenceBuiltinSuffixArgAt`): the
-    supplied callback's ORIGINAL cell, which each step projects on the CALLABLE channel. A control
-    that is no callback is the accessor's internal metadata error, before anything is
-    allocated; binding never prepares one for a builtin's own metadata. C#: the stage keeps the
-    control (`MappedList`, `FilteredList`), and each step reads it (`ExpectPreparedAlgorithmSuffixArg`). -/
-def callbackCell (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor)
-    (controls : List PreparedSequenceBuiltinSuffixArg) (index : Nat) : EvalM Nat :=
-  expectPreparedSequenceBuiltinSuffixArgAt b descriptors controls index .algorithm fun descriptor control =>
-    match control with
-    | .needAlgorithm address => pure address
-    | _ =>
-        internalSequenceBuiltinSuffixArgMetadataError b
-          s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
+/-! ### Collection callback controls -/
 
 /-- The first control after the callback whose prepared kind disagrees with its descriptor.
     The suffix accessor owns the count check. Only `.value` descriptors can defer their value. -/
@@ -8830,12 +8375,8 @@ def stageControlMismatch? : List SequenceBuiltinSuffixArgDescriptor →
     match the metadata's descriptors. The first descriptor must be the callback slot
     (`.algorithm`), with a supplied cell (`.needAlgorithm`) as its control. A mismatch is the
     internal metadata error. The check reads
-    nothing, projects nothing, allocates nothing and leaves the state as it is. A `map` or `filter`
-    over an EMPTY ordinary collection makes it before returning `[]`; other constructions make
-    it before supplying the callback cell (`stageCallback`). The binder
-    prepares well-formed controls for the builtins' own metadata, so only hand-built metadata or
-    controls reach the error. C#: `CheckStageControls`, made by the positional consumer before its
-    known-empty shortcut. -/
+    nothing, projects nothing and allocates nothing. Both stages check
+    before returning an empty list or projecting the callback. -/
 def checkStageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Unit :=
   expectPreparedSequenceBuiltinSuffixArgAt b metadata.suffixArgs controls 0 .algorithm fun descriptor control =>
@@ -8847,123 +8388,6 @@ def checkStageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
     | _ =>
         internalSequenceBuiltinSuffixArgMetadataError b
           s!"prepared suffix argument {0 + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}"
-
-/-- All four stage constructors use this adapter: check the control structure, then read the stage's
-    callback cell (`callbackCell` at the first suffix slot). A supplied cell transfers
-    directly when the metadata declares the callback slot it fills; a control list the metadata does
-    not describe — a supplied cell under metadata without that slot included — is the check's
-    internal metadata error, before anything is allocated (owner decision 2026-12-08, option 1; until
-    then a single supplied cell transferred under any metadata). -/
-def stageCallback (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (controls : List PreparedSequenceBuiltinSuffixArg) : EvalM Nat := do
-  checkStageCallback b metadata controls
-  callbackCell b metadata.suffixArgs controls 0
-
-end LazyList
-
-/-- THE IMMEDIATE POSITIONAL VIEW, DISCOVERED: the positions `count`, `first`, `last` and postfix
-    selection read (`Result.projectionItems`), a pending list's found by discovery up to `limit`
-    accepted positions. The items are returned as stored — a deferred item is not read. -/
-def discoveredPositions (demand : Nat → EvalM CountedResult) (limit : Option Nat) :
-    Result → EvalM (List Result)
-  | .pendingList candidates => LazyList.positions demand limit candidates
-  | value => pure value.projectionItems
-
-/-- ONE LEVEL of a list made concrete: every position of a list value read in order, a pending
-    list's positions discovered and read one by one. The items' own contents stay as they are (a
-    nested list keeps its deferred items). An explicit spread opens this level, and the strict
-    collection builtins read their collection through it. Every other value is itself. -/
-def forceLevel (demand : Nat → EvalM CountedResult) : Result → EvalM Result
-  | .listValue items => Result.listValue <$> items.mapM (forcePosition demand)
-  | .pendingList candidates => Result.listValue <$> LazyList.values demand candidates
-  | value => pure value
-
-/-- THE ONE-LEVEL COLLECTION VIEW A COLLECTION BUILTIN BINDS (issue #204), read as its builtin
-    reads it: a builtin that reads POSITIONS (`Builtin.readsPositions`) gets the view as stored —
-    a pending list's positions discovered (`first` stops at the first one), no element read; a
-    STRICT builtin reads every position, in order, here (`forceLevel`). On a value without
-    deferred items both are `builtinCollectionItems` (`positional_view_is_shared`). -/
-def collectionPositions (demand : Nat → EvalM CountedResult) (b : Builtin) (value : Result) :
-    EvalM (List Result) :=
-  if b.readsPositions then
-    discoveredPositions demand (if b == .firstBuiltin then some 1 else none) value
-  else builtinCollectionItems <$> forceLevel demand value
-
-/-- VARIADIC POSTFIX SELECTION over positions (issue #204): the ordered loop (`selectMany`) with
-    the receiver's positions read on demand. Once a selector is validated, the position it names
-    is found (`positionAt`: a bounds check against a known cardinality, or a pending list's
-    discovery up to that position — `badIndex` when there is none) and ONLY that position's VALUE
-    is read (`read`). A repeated selector reads the position's completed value again. The `.index`
-    arm of `evalCounted` passes `discoveredPositions` with the limit `n + 1` and `forcePosition`.
-    C#: `Evaluator.AdvanceSelection` with `Evaluator.ReadLazyPosition`. -/
-def selectPositionsWith {α : Type} (demand : α → EvalM Result)
-    (positionAt : Nat → EvalM (Option Result)) (read : Result → EvalM Result) :
-    List α → EvalM (List Result) :=
-  selectMany demand (fun n => do
-    match ← positionAt n with
-    | some item => read item
-    | none => .error Error.badIndex)
-
-/-- The written stars of a spread, opened ONE LEVEL AT A TIME over values made concrete
-    (`force`, production `forceLevel`): every star but the last opens the forced value and
-    re-captures its items (`openSpreadItems`'s step), and the value the LAST star opens is
-    returned forced with the number of stars still to apply — zero, unless an argument view was
-    reached early, which the pure openers then refuse exactly as before. With `force = pure` it
-    is `openSpreadItems` (`KatLangArityLaws.lean` § Lazy collections). -/
-def peelSpreadLayers (force : Result → EvalM Result) : Nat → Result → EvalM (Nat × Result)
-  | 0, value => do pure (0, ← force value)
-  | n + 1, value => do
-      let opened ← force value
-      match opened with
-      | .argView _ => pure (n + 1, opened)
-      | _ => peelSpreadLayers force n (Result.normalize (Result.sequenceValue opened.spreadItems))
-
-/-- THE MATERIALIZED FORM of a value (issue #204): the value with every list position read and
-    every pending list discovered, at every depth, left to right and depth first — a CONCRETE
-    value (`Result.isLazy` is false), which is what evaluator equality compares, `atoms`
-    collects from and a run result is. A concrete value is returned unchanged and allocates
-    nothing. A lazy one is the VALUE of ONE deferred application of the internal
-    `materializedBuiltin` to a Ready cell holding it (`applyBuiltinCounted`), so the recursion
-    into nested values runs through the cell VALUE demand, like every other position.
-
-    `visiting` are the position cells whose values this materialization is INSIDE (innermost
-    first; none at its start). A list can hold itself through a deferred position (`L = [L]`:
-    building `L` reads nothing), so reaching a position that is being materialized already is a
-    cycle of the value, reported as `demandCycle` (`materializePosition`) instead of an
-    unbounded materialization. The path travels with the application as its second supplied
-    cell: a Ready list of the cells' addresses. This is the only allocation of a
-    `materializedBuiltin` application, and public admission refuses a program that holds the
-    builtin (`AdmissionViolation.internalOperation`, `internalOperationViolation?`) before it can
-    supply a path. C#: `Evaluator.MaterializeValue`. -/
-def materializeVia (demand : Nat → EvalM CountedResult) (value : Result) (visiting : List Nat := []) :
-    EvalM Result :=
-  if value.isLazy then do
-    let source ← readyNeed (value, Result.valueCount value)
-    let path ← readyNeed (Result.listValue (visiting.map (fun cell => Result.atom (Int.ofNat cell))), 1)
-    let cell ← allocateNeed
-      (.applied (.builtin .materializedBuiltin) [(source, none), (path, none)] EvalCtx.empty []
-        "materialized value")
-    Prod.fst <$> demand cell
-  else pure value
-
-/-- The position cells a materialization path names (`materializeVia`'s `visiting`, read back
-    from its Ready cell). -/
-def materializationPath : Result → List Nat
-  | .listValue items => items.filterMap (fun item =>
-      match item with
-      | .atom cell => some cell.toNat
-      | _ => none)
-  | _ => []
-
-/-- ONE POSITION materialized: a deferred item's cell is read (`forcePosition`) and its value
-    materialized with that cell added to the path; a position already on the path is the
-    value's own cycle (`demandCycle`). An item that is a value already is materialized on the
-    same path. -/
-def materializePosition (demand : Nat → EvalM CountedResult) (visiting : List Nat) : Result → EvalM Result
-  | .deferred cell =>
-      if visiting.contains cell then .error Error.demandCycle
-      else do materializeVia demand (← forcePosition demand (.deferred cell)) (cell :: visiting)
-  | value => materializeVia demand value visiting
 
 /-! ### The Model-C binder core (FORMAL-07, October 2026)
 
@@ -9047,17 +8471,6 @@ structure NeedCapabilities (m : Type → Type) where
       allocate the Ready adapter cell holding its reference. Only a `.metaRef` pattern invokes
       it. Production: `NeedPlan.reference`. -/
   reference : Nat → m Nat
-  /-- The supplied cell's VALUE WITH ITS LIST POSITIONS KNOWN (issue #204): what a LIST pattern and
-      the unpacking receiver open. Production: the VALUE demand, then a pending list's discovery
-      (`LazyList.positions`: no element is read) — every other value unchanged
-      (`NeedChannels.capabilities`). A literal and a sequence pattern read `value`, so they
-      reject a pending list by kind without scanning it. A record that does not distinguish the
-      reads (a model over concrete values) leaves it at its default, the VALUE demand. -/
-  positions : Nat → m CountedResult := value
-  /-- The supplied cell's WHOLE VALUE (issue #204): what repeated-name agreement compares.
-      Production: the VALUE demand, then the value materialized (`materializeVia`) — a concrete
-      value unchanged. Default: the VALUE demand. -/
-  whole : Nat → m CountedResult := value
 
 /-- The two capabilities the binder may use on a supplied cell: its VALUE demand
     and its CALLABLE projection (which never forces this cell's VALUE, NEED-06). The evaluator passes
@@ -9071,30 +8484,7 @@ structure NeedChannels where
 /-- The production capabilities of the binder core: the evaluator's two channels and the
     one allocator `allocateNeed`. -/
 def NeedChannels.capabilities (channels : NeedChannels) : NeedCapabilities EvalM :=
-  ⟨channels.value, channels.callable, allocateNeed, NeedPlan.reference,
-   fun address => do
-     let (value, count) <- channels.value address
-     match value with
-     | .pendingList candidates =>
-         pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-     | _ => pure (value, count),
-   fun address => do
-     let (value, count) <- channels.value address
-     pure (<- materializeVia channels.value value, count)⟩
-
-/-- What one top-level pattern of a level is bound from: one supplied cell, the exact slice
-    a collecting binding collects, or nothing (an unreachable position, `badArity`). -/
-inductive NeedSource (α : Type) where
-  | cell (value : α)
-  | collector (slice : List α)
-  | missing
-  deriving Repr, BEq
-
-/-- The supplied cells a source covers, in order. -/
-def NeedSource.items {α : Type} : NeedSource α -> List α
-  | .cell value => [value]
-  | .collector slice => slice
-  | .missing => []
+  ⟨channels.value, channels.callable, allocateNeed, NeedPlan.reference⟩
 
 /-- The source of the pattern at `index`, around the level's FIRST collector `collector?`;
     `extra` is the number of supplied cells the collector collects. -/
@@ -9130,22 +8520,10 @@ def NeedPattern.fixedBinder : NeedPattern → NeedPattern
   | .bind name _ => .bind name
   | pattern => pattern
 
-/-- WHAT EACH TARGET OF AN UNPACKED ARGUMENT VIEW IS BOUND FROM (issue #207, Q-84; VAR-05), one
-    value per target, in target order. `positions` are the view's effective argument cells, in
-    index order. They are allocated by THE allocation of a pattern level (`needLevelSources`,
-    VAR-02): a fixed target takes its one position, from the front or the back, as a DEFERRED item
-    over that cell — the Ready cell holding it IS the position (`NeedDemand.suspendedValue`), so
-    reading the target is the original cell's one VALUE demand, with no callable identity, plan
-    or slice — and the collecting target takes the exact slice between them as ONE LIST of
-    deferred items: binding and reading that list read no position, selecting one reads that
-    position's own cell, and a whole read reads them all (issue #204). A structured argument is
-    one position and is never opened. C#: `Evaluator.PositionCell` / `PositionListCell` over
-    `ArgumentViewPositions`. -/
-def viewTargetValues (targets : List NeedPattern) (positions : List Nat) : List CountedResult :=
-  (needLevelSources targets (positions.map Result.deferred)).filterMap fun
-    | .cell position => some (position, Result.valueCount position)
-    | .collector slice => some (Result.listValue slice, 1)
-    | .missing => none
+/-- A view target defers one VALUE projection. The ordinary cardinality gate precedes
+    this allocation. No original cell is evaluated or re-supplied by binding. -/
+def viewTargetValues (targets : List NeedPattern) (positions : List Nat) : List NeedSuspension :=
+  (needLevelSources targets positions).map NeedSuspension.viewTarget
 
 /-- The names a head binds more than once, at any depth: every occurrence of one of them
     is an inspecting occurrence (NEED-04). -/
@@ -9266,21 +8644,13 @@ def bindName (capabilities : NeedCapabilities m) (name : Ident) (address : Nat)
         | some (.callable _) =>
             repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
         | some (.value anchor) => do
-            let own <- capabilities.whole address
+            let own <- capabilities.value address
             if own == anchor then pure (some state)
             else repeatedMismatch family (Error.withContext (repeatedParameterContext name) Error.badArity)
         | none => do
-            let own <- capabilities.whole address
+            let own <- capabilities.value address
             pure (some (state.withFirst name address (.value own)))
   else pure (some (state.withPlain name address))
-
-/-- THE READ A STRUCTURAL PATTERN OPENS ITS CELL THROUGH (issue #204): a LIST pattern and the
-    unpacking receiver read the cell's VALUE with its list positions known (`positions`: a
-    pending list discovered, no element read); a SEQUENCE pattern reads the VALUE as it is
-    (`value`), so it rejects a pending list by kind without scanning it — as a literal does. -/
-def structuralRead (capabilities : NeedCapabilities m) : NeedPattern → Nat → m CountedResult
-  | .sequence _ => capabilities.value
-  | _ => capabilities.positions
 
 mutual
   /-- One pattern against one supplied cell: a name is `bindName`; a literal, a
@@ -9305,7 +8675,7 @@ mutual
         let (value, _) <- capabilities.value address
         pure (if (matchPattern literal value).isSome then some bound else none)
     | .sequence ps | .list ps | .unpack ps => do
-        let (value, _) <- structuralRead capabilities pattern address
+        let (value, _) <- capabilities.value address
         let items? := match pattern with
           | .list _ => Result.listPatternItems? value
           | .sequence _ => Result.sequencePatternItems? value
@@ -10164,14 +9534,10 @@ def materialize
 def suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
     (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult) (a : Nat) :
     NeedSuspension → EvalM CountedResult
-  -- A Ready cell holding a DEFERRED list item IS that position (issue #204): a structural pattern
-  -- binds a name to such a cell (`NeedBinder.bindOne` allocates one Ready cell per opened item),
-  -- and its VALUE is the position cell's own VALUE demand — the position's one completion,
-  -- shared with the list. Every other Ready cell is its value.
-  | .ready value =>
-    match value.fst with
-    | .deferred cell => demand cell
-    | _ => pure value
+  | .ready value => pure value
+  | .viewTarget (.cell address) => demand address
+  | .viewTarget (.collector slice) => withNestedMissingOutput (materialize demand slice)
+  | .viewTarget .missing => .error Error.badArity
   | .expression e ctx env =>
     match NeedPlan.callShape? e ctx env with
     | some shape => do
@@ -12274,11 +11640,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       2. THE cardinality gate judges the targets against the number of positions
          (`needCardinalityGate`): a wrong count is the assignment's `arityMismatch` before any
          position is read;
-      3. each target is allocated its value by the ordinary allocation (`viewTargetValues`: a
-         position, or the list of a collector's positions) and every such value becomes one Ready
-         cell; the head returned binds those cells as fixed names (`NeedPattern.fixedBinder`).
-      Nothing here reads a position: a target's first VALUE demand is its original cell's, whose
-      memoized value or failure every other reader of the view shares.
+      3. the ordinary allocation gives each target one VALUE-only suspension
+         (`viewTargetValues`). A fixed target demands the original cell. The first demand
+         for a collected list reads all its cells in order. Other observers of the view
+         share the original completions, including failures.
 
       Every other value — a sequence, a list, a scalar, a list that merely contains a view — keeps
       the head and the supply as they are (the binder's own demand of the cell is then a memo
@@ -12293,7 +11658,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       | .argView plan =>
         let positions <- rec.argumentViewCells plan
         let _ <- needCardinalityGate targets positions.length false (pure (some ()))
-        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
+        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM allocateNeed
         pure (targets.map NeedPattern.fixedBinder, opened)
       | _ => pure (patterns, cells)
     | none => pure (patterns, cells)
@@ -12877,7 +12242,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       | some cell =>
         match cell.suspension with
         | .collector slice => pure (some slice)
-        | .ready _ => pure none
+        | .ready _ | .viewTarget _ => pure none
         | .applied .. => pure none
         | .expression source caller _ =>
           match <- EvalBody.transparentRetainedCell? rec source caller with
@@ -12962,21 +12327,12 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             return .argumentView a
           else
             .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
-        -- A PENDING LIST bound as the collection of a lazy stage (issue #204) stays pending: the
-        -- controls are demanded and validated, and no candidate is inspected.
-        if let some candidates := pendingStageCandidates? b collectionValue then
-          let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-          return .pendingCandidates candidates suffixArgs
         -- The one-level builtin collection view applies AFTER binding, to the
         -- bound collection value only: a lone sequence or exact list value
         -- opens to its immediate items, and any other value is a one-element
         -- collection (`count(7)` is 1). Opening is never recursive — nested
         -- sequence/list elements stay intact as single items.
-        -- LAZY COLLECTIONS (issue #204): a builtin that reads POSITIONS (`readsPositions`) gets
-        -- the view as stored — a pending list's positions discovered (`first` stops at the
-        -- first one), no element read; a STRICT builtin reads every position, in order, here
-        -- (`collectionPositions`).
-        let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
+        let collectionValues := builtinCollectionItems collectionValue
         let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
         let preparedInput <- prepareSequenceBuiltinInput b metadata collected
         let suffixArgs <- prepareControls metadata.suffixArgs controlItems
@@ -13046,8 +12402,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       collected; nested sequence values and nested
       list values stay intact. The kept items remain the original collection
       items and are materialized as one list value, so keeping
-      exactly `(1, 2)` yields `[(1, 2)]`. Its one caller is the `filter` step
-      (`keptBuiltin`), with ONE candidate: every `filter` builds a lazy stage. -/
+      exactly `(1, 2)` yields `[(1, 2)]`. -/
   def EvalBody.evalFilterCounted (rec : EvalRec) (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec filterLoop : Nat -> List CountedResult -> EvalM (List Result)
       | _, [] => pure []
@@ -13081,9 +12436,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       arrive as one sequence value, `()` and `[]` are ordinary values — and
       becomes ONE element of the list result, never flattened into it, so
       `map(L, F)` is `[F(L[0]), …, F(L[n - 1])]`. Empty collections yield `[]`, and
-      the output preserves the original element order and element count. Its one
-      caller is the `map` step (`mappedBuiltin`), with ONE item: every `map` builds a
-      lazy stage. -/
+      the output preserves the original element order and element count. -/
   def EvalBody.evalMapCounted (rec : EvalRec) (collection : List CountedResult) (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec mapLoop : List CountedResult -> EvalM (List Result)
       | [] => pure []
@@ -13099,30 +12452,12 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     def EvalBody.applyBuiltinCountedSequence (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult :=
     do
       -- ONE match over the binding's alternative (ledger E-33): an argument view and a retained
-      -- collector are read by their own selective readers, a pending list by its lazy stage, and only
+      -- collector are read by their own selective readers, and only
       -- the ordinary alternative has prepared items.
       let bound <- rec.bindSequenceBuiltinArguments b metadata args ctx
       match bound with
       | .argumentView a => rec.evalArgumentViewBuiltin b a
       | .retainedSlice slice controls => retainedCollectorBuiltin rec.demandNeedRecursive b metadata controls slice
-      -- A PENDING LIST under a lazy stage (issue #204): `take` keeps a quota of its candidates,
-      -- `map` gives every candidate a mapped position and `filter` a second verdict; no candidate
-      -- is inspected and no callback projected. The callback cell is read through the metadata
-      -- check first, so a control list the metadata does not describe is refused before any
-      -- candidate is inspected (`LazyList.stageCallback`).
-      | .pendingCandidates candidates controls =>
-        match b with
-        | .takeBuiltin => do
-            let count <-
-              expectPreparedSequenceBuiltinWholeNumberSuffixArg b metadata.suffixArgs controls 0
-            return (<- LazyList.takeCandidates count candidates, 1)
-        | .mapBuiltin => do
-            let mapper <- LazyList.stageCallback b metadata controls
-            return (<- LazyList.mapCandidates (mapper, none) ctx env candidates, 1)
-        | .filterBuiltin => do
-            let predicate <- LazyList.stageCallback b metadata controls
-            return (<- LazyList.filterCandidates (predicate, none) ctx env candidates, 1)
-        | _ => .error (builtinArityError b args.length)
       | .ordinary input controls => do
         let withPreparedItems
             (k : List Result -> EvalM CountedResult) : EvalM CountedResult :=
@@ -13134,26 +12469,16 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             (k : List PreparedSequenceBuiltinSuffixArg -> EvalM CountedResult) : EvalM CountedResult :=
           k controls
         match b with
-        -- LAZY `filter` / `map` (issue #204): the result is a stage over the collection's
-        -- positions — a pending list of candidates with one deferred verdict each, a list of
-        -- deferred mapped items — and building it reads no element and projects no callback.
-        -- An EMPTY collection is `[]` at once, allocating nothing, once its controls pass the
-        -- stage control check (`LazyList.checkStageCallback`, owner decision 2026-12-08), which
-        -- `LazyList.stageCallback` makes first for every other collection.
-        | .filterBuiltin =>
-            withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if input.items.isEmpty then
-                LazyList.checkStageCallback b metadata preparedSuffixArgs
-                return makeCollectionListResult []
-              let predicate <- LazyList.stageCallback b metadata preparedSuffixArgs
-              pure (<- LazyList.filterItems (predicate, none) ctx env input.items, 1)
-        | .mapBuiltin =>
-            withPreparedSuffixArgs fun preparedSuffixArgs => do
-              if input.items.isEmpty then
-                LazyList.checkStageCallback b metadata preparedSuffixArgs
-                return makeCollectionListResult []
-              let mapper <- LazyList.stageCallback b metadata preparedSuffixArgs
-              pure (<- LazyList.mapItems (mapper, none) ctx env input.items, 1)
+        | .filterBuiltin => do
+            checkStageCallback b metadata controls
+            if input.items.isEmpty then return makeCollectionListResult []
+            let predicate <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0
+            rec.evalFilterCounted 0 input.iterationItems predicate ctx env
+        | .mapBuiltin => do
+            checkStageCallback b metadata controls
+            if input.items.isEmpty then return makeCollectionListResult []
+            let mapper <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0
+            rec.evalMapCounted input.iterationItems mapper ctx env
         | .orderBuiltin =>
             withPreparedNumericItems fun numbers =>
               evalOrderCounted numbers
@@ -13167,25 +12492,10 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             withPreparedSuffixArgs fun preparedSuffixArgs => do
               let searched <-
                 expectPreparedSequenceBuiltinValueSuffixArg b metadata.suffixArgs preparedSuffixArgs 0
-              -- EVALUATOR EQUALITY COMPARES WHOLE VALUES (issue #204): the items, then the
-              -- searched value, are materialized before the comparison.
-              withPreparedItems fun items => do
-                let items <- items.mapM (materializeVia rec.demandNeedRecursive)
-                evalContainsCounted items (<- materializeVia rec.demandNeedRecursive searched)
-        | .distinctBuiltin =>
-            withPreparedItems fun items => do
-              evalDistinctCounted (<- items.mapM (materializeVia rec.demandNeedRecursive))
-        -- `first` / `last` read exactly the ONE position they select (issue #204).
-        | .firstBuiltin =>
-            withPreparedItems fun items =>
-              match items with
-              | first :: rest => do evalFirstCounted ((<- forcePosition rec.demandNeedRecursive first) :: rest)
-              | [] => evalFirstCounted []
-        | .lastBuiltin =>
-            withPreparedItems fun items =>
-              match items.getLast? with
-              | some last => do evalLastCounted [<- forcePosition rec.demandNeedRecursive last]
-              | none => evalLastCounted []
+              evalContainsCounted input.items searched
+        | .distinctBuiltin => evalDistinctCounted input.items
+        | .firstBuiltin => evalFirstCounted input.items
+        | .lastBuiltin => evalLastCounted input.items
         | .takeBuiltin =>
             withPreparedSuffixArgs fun preparedSuffixArgs => do
               let count <-
@@ -13324,72 +12634,6 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         -- `tick()`: the accepted zero-argument call executes the primitive once (`runTick`). A
         -- supplied argument is the final arm's arity rejection, before anything is demanded.
         | .tickBuiltin, [] => runTick
-        -- THE INTERNAL PIPELINE STEPS (lazy collections, issue #204): each is reached only as the
-        -- callee of the deferred application a lazy stage allocated for one position
-        -- (`LazyList`), so it runs on that position's first VALUE demand, in the stage's captured
-        -- context, and its outcome is memoized by the cell.
-        -- ONE `map` POSITION: the source item's VALUE first; then the mapper, projected here on
-        -- first use (its cell keeps the projection); then the ordinary callback invocation, whose
-        -- whole result is the position's value.
-        | .mappedBuiltin, [item, mapper] => do
-            let value <- rec.evalArgumentValueCounted item
-            let transformAlg <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin
-              [{ name := "mapper" }] [LazyList.callbackSlot mapper] 0
-            match (<- rec.evalMapCounted [value] transformAlg ctx env).fst with
-            | .listValue [mapped] => pure (mapped, Result.valueCount mapped)
-            | _ => .error (Error.illegalInEval "a map step produces exactly one element")
-        -- ONE `filter` VERDICT. The marker says whether the candidate is a position of the
-        -- source at all and which one: a number is its index in a source of known positions; a
-        -- source verdict admits it or not, its index being the count of earlier accepted source
-        -- verdicts (all completed: discovery reads verdicts in order). An admitted candidate's
-        -- VALUE is read, the predicate projected on first use and invoked on it.
-        | .keptBuiltin, [predicate, item, marker, source, offset] => do
-            let index? <-
-              match <- rec.evalArgumentValue marker with
-              | .atom index => pure (some index.toNat)
-              | admitted => do
-                  if <- LazyList.verdict admitted then
-                    let before <- LazyList.earlierPositions rec.demandNeedRecursive none
-                      (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
-                    pure (some before.length)
-                  else pure none
-            match index? with
-            | none => pure (Result.bool false, 1)
-            | some index => do
-                let value <- rec.evalArgumentValueCounted item
-                let predicateAlg <- rec.expectPreparedSequenceBuiltinAlgorithmSuffixArg .filterBuiltin
-                  [{ name := "predicate" }] [LazyList.callbackSlot predicate] 0
-                match (<- rec.evalFilterCounted index [value] predicateAlg ctx env).fst with
-                | .listValue [] => pure (Result.bool false, 1)
-                | _ => pure (Result.bool true, 1)
-        -- ONE `take` VERDICT over a pending list: rejected, reading no source verdict, once
-        -- `limit` earlier candidates were accepted; otherwise the candidate's own source verdict.
-        | .takenBuiltin, [limit, own, source, offset] => do
-            let quota := (<- expectInt (<- rec.evalArgumentValue limit)).toNat
-            let taken <- LazyList.earlierPositions rec.demandNeedRecursive (some quota)
-              (<- rec.evalArgumentValue source) (<- expectInt (<- rec.evalArgumentValue offset))
-            if taken.length >= quota then pure (Result.bool false, 1)
-            else do
-              let accepted <- LazyList.verdict (<- rec.evalArgumentValue own)
-              pure (Result.bool accepted, 1)
-        -- THE MATERIALIZED FORM of one value: a list's positions read in order, a pending list's
-        -- discovered and read one by one, and every item materialized (`materializePosition`: the
-        -- nested demand, on the path of positions this materialization is inside) before the
-        -- next position is looked at — left to right, depth first.
-        | .materializedBuiltin, [slot, path] => do
-            let visiting := materializationPath (<- rec.evalArgumentValue path)
-            let position := materializePosition rec.demandNeedRecursive visiting
-            match <- rec.evalArgumentValue slot with
-            | .listValue items => do
-                pure (Result.listValue (<- items.mapM position), 1)
-            | .pendingList candidates => do
-                let concrete <- LazyList.discover rec.demandNeedRecursive
-                  (fun cell => position (.deferred cell)) none candidates
-                pure (Result.listValue concrete, 1)
-            | .sequenceValue items => do
-                let concrete := Result.sequenceValue (<- items.mapM position)
-                pure (concrete, Result.valueCount concrete)
-            | value => pure (value, Result.valueCount value)
         | .ifBuiltin, [c,t,e] => do
             let cr <- rec.evalArgumentValue c
             -- The selected branch is one argument expression, so `if` observes it
@@ -13416,8 +12660,6 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
             -- An argument view has no atoms to collect without materializing it (S2).
             if let .argView _ := r then
               .error (Error.typeMismatch (argumentViewUnsupportedMessage "atoms"))
-            -- `atoms` reads the WHOLE value (issue #204): it is materialized first.
-            let r <- materializeVia rec.demandNeedRecursive r
             -- `atoms` materializes a collection: one list of
             -- the recursively collected numeric atoms (sequence AND list
             -- boundaries open; strings and Boolean values contribute none).
@@ -13437,8 +12679,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       `evalExplicitSequenceValueExprSlots`). A builtin body is the bare builtin refusal
       (`bareBuiltinError`); any other body passes the ONE body admission (`ActivatedBody.check`), is
       entered once (`enterAlgorithmBody`), and contributes each row's explicit written slots in the
-      entered context (`evalExplicitSequenceValueRowSlots`). The C# list evaluator defers a block's
-      value until its position is read (E-27). -/
+      entered context (evalExplicitSequenceValueRowSlots). The C# expression machine runs
+      these slots in the same order (E-27). -/
   def EvalBody.evalExplicitSequenceValueItems (rec : EvalRec) (a : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM (List Result) := do
     match a with
     | .builtin b => .error (bareBuiltinError b)
@@ -13450,8 +12692,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
   /-- The shared written-slot loop over ordered bundle rows: each row
       contributes its explicit written slots. Algorithm-shaped groupings reach
       it after pushing their own scope; a `Expr.capture` body reaches it
-      directly (captures own no scope). The C# list evaluator reads deferred captures through
-      ordinary output-row evaluation (E-27). -/
+      directly (captures own no scope). Lists use the same loop and keep the exact slots. -/
   def EvalBody.evalExplicitSequenceValueRowSlots (rec : EvalRec) (rows : OutputBundle) (rowCtx : EvalCtx) (env : ValEnv) : EvalM (List Result) := do
     let rec collect : List Expr -> List Result -> EvalM (List Result)
       | [], acc => pure acc.reverse
@@ -13976,10 +13217,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     let value <- rec.evalSequenceSpreadOperandValue operand ctx env
     -- The written stars open the operand VALUE one boundary each (`reopenSpreadLayers`); a
     -- star that would open an argument view into values is refused (`openSpreadItems`, S2).
-    -- AN EXPLICIT SPREAD READS THE LEVEL IT OPENS (issue #204): the positions of each opened
-    -- list are read in order (`forceLevel`, a pending list discovered) and supplied as values.
-    let (remaining, opened) <- peelSpreadLayers (forceLevel rec.demandNeedRecursive) (layers - 1) value
-    let supplied <- openSpreadItems remaining opened
+    let supplied <- openSpreadItems (layers - 1) value
     pure (spreadSupplyResult supplied)
 
   /-- THE KNOWN SLICE OF A SINGLE-STAR SPREAD OF A TRANSPARENT REFERENCE (VAR-03 / FWD-03, audit
@@ -14024,34 +13262,15 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     | none =>
       let (operand, layers) := peelSequenceSpreadLayers e 0
       let value <- rec.evalSequenceSpreadOperandValue operand ctx env
-      let (remaining, opened) <- peelSpreadLayers (forceLevel rec.demandNeedRecursive) (layers - 1) value
-      match <- openSupplySpread remaining opened with
+      match <- openSupplySpread (layers - 1) value with
       | .items supplied => pure (.items (countedTopLevelValues (spreadSupplyResult supplied)))
       | .view a => NeedPlan.viewSupply rec.evalSupplySpread rec.planRoute.classify a
 
-  /-- A list literal emits one immutable list. Only a spread or a literal constant
-      goes through `evalExplicitSequenceValueExprSlots`: the spread contributes its
-      operand's immediate items, and the constant contributes one value, including
-      `()`. Each other expression, including a capture or block, supplies one need
-      cell whose value is demanded when its position is read. C#: `EvalListLiteral`. -/
+  /-- Finish every ordinary item in written order using the row evaluator.
+      Only an explicit spread contributes other than one item. Keep the list boundary. -/
   def EvalBody.evalListLiteralCounted (rec : EvalRec) (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
-    let rec collect : List Expr -> List Result -> EvalM (List Result)
-      | [], acc => pure acc.reverse
-      | e :: rest, acc => do
-          match e with
-          -- An explicit spread is formed during construction (its operand's level is read
-          -- now), and a written constant is its value: neither has a computation to defer.
-          | .sequenceSpread _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence => do
-              let values <- rec.evalExplicitSequenceValueExprSlots e ctx env
-              collect rest (values.reverse ++ acc)
-          -- Every other written element is ONE DEFERRED position: the need cell of its supplied
-          -- computation in this environment (`supplyNeed`, as a call argument is supplied), read
-          -- when the position's value is first needed.
-          | _ => do
-              let cell <- supplyNeed e ctx env
-              collect rest (Result.deferred cell :: acc)
-    let items <- collect elements []
-    pure (Result.listValue items, 1)
+    let items <- rec.evalExplicitSequenceValueRowSlots elements ctx env
+    pure (makeCollectionListResult items)
 
   /-- Evaluate a unary operator expression as one counted value. The operand is
       read at its value boundary. `not` is the Boolean negation and REQUIRES a
@@ -14195,15 +13414,6 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
     | [] => pure (Result.bool holds, 1)
     | link :: rest => do
         let next <- rec.eval link.operand ctx env
-        -- EVALUATOR EQUALITY COMPARES WHOLE VALUES (issue #204): `==` / `!=` materialize the left
-        -- operand, then the right one, before the comparison; an ordering link reads neither.
-        let (previous, next) <-
-          match link.op with
-          | .eq | .ne => do
-              let left <- materializeVia rec.demandNeedRecursive previous
-              let right <- materializeVia rec.demandNeedRecursive next
-              pure (left, right)
-          | _ => pure (previous, next)
         let linkHolds <- applyComparison link.op previousExpr link.operand previous next
         rec.evalComparisonLinksCounted link.operand next (holds && linkHolds) rest ctx env
 
@@ -14305,13 +13515,7 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
           | .argView a =>
               selectViewWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell)
                 (rec.argumentViewCells a) (fun cell => Prod.fst <$> rec.demandNeedRecursive cell) cells
-          -- LAZY POSITIONS (issue #204): each selector is validated, its position found (a
-          -- pending list discovered up to it) and ONLY that position read, in written order.
-          | _ =>
-              selectPositionsWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell)
-                (fun n => do
-                  pure (<- discoveredPositions rec.demandNeedRecursive (some (n + 1)) value)[n]?)
-                (forcePosition rec.demandNeedRecursive) cells
+          | _ => selectWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell) value cells
         -- (4) SELECTION IS A VALUE BOUNDARY: the selected values are captured by
         -- ordinary normalization of the result grouping and re-counted.
         -- C#: the Index case of `EvalExpressionSpineCounted`.
@@ -14331,22 +13535,12 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
         withNestedMissingOutput (rec.evalComparisonCounted first links ctx env)
 
 
-/-- THE RUN VALUE (lazy collections, issue #204): the value a run returns for the root expression
-    `e`. The root's output is ASSEMBLED first — a root algorithm through the one zero-argument
-    demand funnel (`evalProgramOutput`, its rows left to right), any other expression as its
-    value — and only THEN materialized, while the run is still active (`materializeVia`): every
-    list position is read and every pending list discovered, within one value each position
-    completed before the next, left to right and depth first. So an output row that executes a
-    computation runs while the output is assembled, and an element of a list the output holds
-    runs afterwards (`L = [tick()]` with the rows `L, tick()` is `[2], 1`). ONE evaluator call,
-    so a public run is one root call (`KatLangArityLaws/PublicRunBridge.lean`).
-    C#: `Evaluator.MaterializeRunOutput`. -/
-def EvalBody.evalRunValue (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM Result := do
-  let value <-
-    match e with
-    | .algorithmExpr a => rec.evalProgramOutput (wireToCaller ctx a) ctx env
-    | _ => rec.eval e ctx env
-  materializeVia rec.demandNeedRecursive value
+/-- Every reached row already supplies complete values. Keep the program's row-input
+    gates and zero-argument entry, including on an error before a later gate. -/
+def EvalBody.evalRunValue (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM Result :=
+  match e with
+  | .algorithmExpr a => rec.evalProgramOutput (wireToCaller ctx a) ctx env
+  | _ => rec.eval e ctx env
 
 /-- One condition-first `while` round and, on a true verdict, the next round (LOOP-06,
     `WhileRound.advance`): a false verdict finishes with the cells that entered the round (R1: zero
@@ -16398,10 +15592,8 @@ def declarationConflictMessage : DeclarationField → String
 /-- THE ONE DECLARATION RULE (FWD-03, owner decision of 2026-12-10, option B-2): report the difference
     of the lowest rank, first in admission order, between an occurrence of a declaration identity and
     the first occurrence of that identity (`declarationConflict?`), as the violation
-    `declarationConflict` with that part. Both admission checks apply it after the host token check:
-    a difference that ranks below `internalOperationRank` before the internal operation rule, every
-    other one after it, and both before the duplicate name rule and the walk
-    (`AdmissionViolation.precedesInternalOperations`). C#: `WrittenDeclarations.FindFirstConflict`,
+    `declarationConflict` with that part. Both admission checks apply it after the host token check.
+    C#: `WrittenDeclarations.FindFirstConflict`,
     before the duplicate name scan and the validation walk. -/
 def declarationViolation? (e : Expr) : Option AdmissionViolation :=
   (declarationConflict? e).map AdmissionViolation.declarationConflict
@@ -16477,7 +15669,6 @@ def AdmissionViolation.toError : AdmissionViolation → Error
   | .hostIncoherent token => .illegalInEval (hostProvenanceIncoherentMessage token)
   | .declarationConflict field => .illegalInEval (declarationConflictMessage field)
   | .duplicateProperty name => .duplicateProperty name
-  | .internalOperation operation => .illegalInEval operation.message
   | .singletonSequencePattern => .illegalInEval singletonSequencePatternMessage
   | .multipleCollectingCaptures => .illegalInEval multipleCollectingBindingsPerLevelMessage
   | .repeatedNameIncludesCollecting => .illegalInEval repeatedNameIncludesCollectingMessage
@@ -16491,8 +15682,7 @@ def AdmissionViolation.toError : AdmissionViolation → Error
 
 /-- The pure admission check of one algorithm tree, labelled `name`: the host token check
     (`hostTokenViolation?`), the one declaration rule (`declarationViolation?`, owner decision of
-    2026-12-10, option B-2) with the internal operation rule (`internalOperationViolation?`) at its
-    place among the parts (`AdmissionViolation.precedesInternalOperations`), the duplicate name rule
+    2026-12-10, option B-2), the duplicate name rule
     (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1), then
     `validateAlgorithmTree` over the whole tree, its alias count read once. Its result is the first
     violation in that order, or success. The order is that of the public admission check of a program
@@ -16500,12 +15690,7 @@ def AdmissionViolation.toError : AdmissionViolation → Error
 def checkAlgorithmAdmission (a : Algorithm) (name : Ident := "conditional") : Except AdmissionViolation Unit := do
   if let some violation := hostTokenViolation? (.algorithmExpr a) then
     .error violation
-  let declaration := declarationViolation? (.algorithmExpr a)
-  if let some violation := declaration.filter AdmissionViolation.precedesInternalOperations then
-    .error violation
-  if let some violation := internalOperationViolation? (.algorithmExpr a) then
-    .error violation
-  if let some violation := declaration then
+  if let some violation := declarationViolation? (.algorithmExpr a) then
     .error violation
   if let some violation := duplicateNameViolation? (.algorithmExpr a) then
     .error violation
@@ -16520,11 +15705,7 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
 /-- THE PUBLIC ADMISSION CHECK of a program expression, pure, in ONE order: the host token check
     (`hostTokenViolation?`), then the one declaration rule (`declarationViolation?`, owner decision
     of 2026-12-10, option B-2: every occurrence of a declaration identity is one written
-    declaration), with the internal operation rule (`internalOperationViolation?`: the materializer
-    first, then the map element, filter verdict and take verdict steps) at its place among the
-    rule's parts: a declaration conflict ranked below `internalOperationRank` is reported before it,
-    every other one after it (`AdmissionViolation.precedesInternalOperations`), the order of the
-    rules the one declaration rule replaced. The declaration rule is computed once. Then the
+    declaration), then the
     duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: a level
     that declares a name twice, read or not), then `validateExprTree` over the whole tree, its alias
     count read once. Its result is the first violation in that order, or success. `withAdmittedProgram` applies
@@ -16535,12 +15716,7 @@ def validateExplicitParamOutputInvariant (a : Algorithm) (name : Ident := "condi
 def checkProgramAdmission (e : Expr) : Except AdmissionViolation Unit := do
   if let some violation := hostTokenViolation? e then
     .error violation
-  let declaration := declarationViolation? e
-  if let some violation := declaration.filter AdmissionViolation.precedesInternalOperations then
-    .error violation
-  if let some violation := internalOperationViolation? e then
-    .error violation
-  if let some violation := declaration then
+  if let some violation := declarationViolation? e then
     .error violation
   if let some violation := duplicateNameViolation? e then
     .error violation

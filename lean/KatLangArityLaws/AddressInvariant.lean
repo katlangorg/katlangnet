@@ -15,12 +15,10 @@ outcomes, so a `StateValid` heap can make `evalSupplySpread` return a dangling `
 STRONGER invariant `Inv` that covers every place a need address is stored, and an
 invariant-indexed Hoare triple `SoundI`:
 
-* `Mentions r a` / `RV h r`: the need addresses a `Result` carries (`callRef`, `argView`, a
-  `deferred` list position and both cells — position and verdict — of every `pendingList`
-  candidate, at any depth of `sequenceValue` / `listValue`), all inside the heap; lifted to counted
+* `Mentions r a` / `RV h r` cover call references and views at any depth, lifted to counted
   results, lists, value environments and every address-bearing auxiliary type of the evaluator.
 * `Inv s`: the collector order; for every stored cell its suspension's references (an expression's
-  caller need tier and values, a collector's slice, a Ready payload, a deferred application's
+  caller need tier and values, a collector's slice, a view target's addresses, a Ready payload, a deferred application's
   formed supply, caller need tier and values), a completed VALUE, a prepared plan supply and the
   recorded `callee` / `receiver` addresses; every saved activation's needs and values; every stored
   property-cache value; every recorded alias cell. `Inv.toStateValid`, `empty_inv`; the executable
@@ -59,18 +57,12 @@ namespace KatLang.AddressInvariant
 /-! ## Addresses inside results -/
 
 /-- `Mentions r a`: the result `r` carries the need address `a` (a call reference, an argument
-    view, a deferred list item or a pending list's candidate cell, at any depth of sequence and
-    list values). -/
+    view, or either handle nested in sequences or lists). -/
 inductive Mentions : Result → Nat → Prop
   | callRef (a : Nat) : Mentions (.callRef a) a
   | argView (a : Nat) : Mentions (.argView a) a
   | seq {xs : List Result} {x : Result} {a : Nat} : x ∈ xs → Mentions x a → Mentions (.sequenceValue xs) a
   | list {xs : List Result} {x : Result} {a : Nat} : x ∈ xs → Mentions x a → Mentions (.listValue xs) a
-  -- Lazy collections (issue #204): a deferred list item carries its position cell, and a pending
-  -- list the position cell and the verdict cell of every candidate.
-  | deferred (a : Nat) : Mentions (.deferred a) a
-  | pendingPosition {cs : List (Nat × Nat)} {c : Nat × Nat} : c ∈ cs → Mentions (.pendingList cs) c.1
-  | pendingVerdict {cs : List (Nat × Nat)} {c : Nat × Nat} : c ∈ cs → Mentions (.pendingList cs) c.2
 
 /-- Every need address a result carries is inside `h`. -/
 def RV (h : Array NeedCell) (r : Result) : Prop := ∀ a, Mentions r a → a < h.size
@@ -117,20 +109,14 @@ def SuffixV (h : Array NeedCell) : PreparedSequenceBuiltinSuffixArg → Prop
 def SuffixLV (h : Array NeedCell) (xs : List PreparedSequenceBuiltinSuffixArg) : Prop :=
   ∀ x ∈ xs, SuffixV h x
 
-/-- The candidates of a pending list (lazy collections, issue #204): both cells of each inside
-    the heap. -/
-def CandV (h : Array NeedCell) (cs : List (Nat × Nat)) : Prop := ∀ c ∈ cs, c.1 < h.size ∧ c.2 < h.size
-
 /-- Bound collection-builtin arguments, alternative by alternative (ledger E-33): an ordinary binding's
     prepared items and controls (the fold's counted view is derived from the items,
     `PreparedSequenceBuiltinInput.iterationItems`, so it is valid with them: `BoundV.iteration`), an
-    argument view's plan cell, a retained slice's cells and controls, and a pending list's candidate
-    cells and controls. -/
+    argument view's plan cell or a retained slice's cells and controls. -/
 def BoundV (h : Array NeedCell) : BoundSequenceBuiltinArguments → Prop
   | .ordinary input controls => RLV h input.items ∧ SuffixLV h controls
   | .argumentView a => a < h.size
   | .retainedSlice slice controls => ValidAddresses h slice ∧ SuffixLV h controls
-  | .pendingCandidates candidates controls => CandV h candidates ∧ SuffixLV h controls
 
 /-- A computed spread's supply contribution: Ready items' payloads, transported cells. -/
 def SupplyV (h : Array NeedCell) : SpreadSupply → Prop
@@ -151,6 +137,7 @@ def OptRLV (h : Array NeedCell) (o : Option (List Result)) : Prop :=
 def SuspV (h : Array NeedCell) : NeedSuspension → Prop
   | .expression _ caller values => ValidCtx h caller ∧ VEV h values
   | .collector slice => ValidAddresses h slice
+  | .viewTarget source => ValidAddresses h source.items
   | .ready value => CRV h value
   | .applied _ cells caller values _ => ValidSourced h cells ∧ ValidCtx h caller ∧ VEV h values
 
@@ -233,14 +220,11 @@ theorem SuffixV.mono {x : PreparedSequenceBuiltinSuffixArg} (v : SuffixV h x) : 
   | wholeNumber _ => trivial
 theorem SuffixLV.mono {xs : List PreparedSequenceBuiltinSuffixArg} (v : SuffixLV h xs) : SuffixLV h' xs :=
   fun x m => SuffixV.mono g (v x m)
-theorem CandV.mono {cs : List (Nat × Nat)} (v : CandV h cs) : CandV h' cs :=
-  fun c m => ⟨Nat.lt_of_lt_of_le (v c m).1 g, Nat.lt_of_lt_of_le (v c m).2 g⟩
 theorem BoundV.mono {b : BoundSequenceBuiltinArguments} (v : BoundV h b) : BoundV h' b := by
   cases b with
   | ordinary _ _ => exact ⟨RLV.mono g v.1, SuffixLV.mono g v.2⟩
   | argumentView _ => exact Nat.lt_of_lt_of_le v g
   | retainedSlice _ _ => exact ⟨ValidAddresses.mono g v.1, SuffixLV.mono g v.2⟩
-  | pendingCandidates _ _ => exact ⟨CandV.mono g v.1, SuffixLV.mono g v.2⟩
 theorem SupplyV.mono {x : SpreadSupply} (v : SupplyV h x) : SupplyV h' x := by
   cases x with
   | items _ => exact RLV.mono g v
@@ -253,6 +237,7 @@ theorem SuspV.mono {s : NeedSuspension} (v : SuspV h s) : SuspV h' s := by
   cases s with
   | expression _ c vals => exact ⟨ValidCtx.mono g v.1, VEV.mono g v.2⟩
   | collector _ => exact ValidAddresses.mono g v
+  | viewTarget _ => exact ValidAddresses.mono g v
   | ready _ => exact CRV.mono g v
   | applied _ cells c vals _ => exact ⟨ValidSourced.mono g v.1, ValidCtx.mono g v.2.1, VEV.mono g v.2.2⟩
 theorem StateV.mono {s : NeedState} (v : StateV h s) : StateV h' s := by
@@ -302,22 +287,6 @@ theorem RV.callRef_iff {a : Nat} : RV h (.callRef a) ↔ a < h.size :=
 
 theorem RV.argView_iff {a : Nat} : RV h (.argView a) ↔ a < h.size :=
   ⟨fun v => v a (.argView a), fun v b m => by cases m; exact v⟩
-
-theorem RV.deferred_iff {a : Nat} : RV h (.deferred a) ↔ a < h.size :=
-  ⟨fun v => v a (.deferred a), fun v b m => by cases m; exact v⟩
-
-/-- A pending list is valid exactly when both cells of every candidate are inside the heap. -/
-theorem RV.pendingList_iff {cs : List (Nat × Nat)} :
-    RV h (.pendingList cs) ↔ ∀ c ∈ cs, c.1 < h.size ∧ c.2 < h.size := by
-  constructor
-  · intro v c mc; exact ⟨v _ (.pendingPosition mc), v _ (.pendingVerdict mc)⟩
-  · intro v a m; cases m with
-    | pendingPosition mc => exact (v _ mc).1
-    | pendingVerdict mc => exact (v _ mc).2
-
-theorem RV.deferred {a : Nat} (v : a < h.size) : RV h (.deferred a) := RV.deferred_iff.2 v
-theorem RV.pendingList {cs : List (Nat × Nat)} (v : ∀ c ∈ cs, c.1 < h.size ∧ c.2 < h.size) :
-    RV h (.pendingList cs) := RV.pendingList_iff.2 v
 
 theorem RV.seq {xs : List Result} (v : RLV h xs) : RV h (.sequenceValue xs) := RV.seq_iff.2 v
 theorem RV.list {xs : List Result} (v : RLV h xs) : RV h (.listValue xs) := RV.list_iff.2 v

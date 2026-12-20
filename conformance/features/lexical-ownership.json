@@ -603,35 +603,43 @@
     "probes": [
       {
         "source": "C(0) = 1\nC(n) = 2\nF(g) = Math.Abs(g)\nF(C)",
-        "expectedNeutral": "err branch"
+        "expectedNeutral": "err branch",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "F(g) = Math.Abs(g)\nF(count)",
-        "expectedNeutral": "err arity"
+        "expectedNeutral": "err arity",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "C(0) = 1\nC(n) = 2\nMath.Abs(C)",
-        "expectedNeutral": "err unresolvedImplicitParams"
+        "expectedNeutral": "err unresolvedImplicitParams",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "Math.Abs(count)",
-        "expectedNeutral": "err unresolvedImplicitParams"
+        "expectedNeutral": "err unresolvedImplicitParams",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "A = q + 1\nF(q) = Math.Abs(A)\nF(7)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "A = q + 1\nF = (Math.Abs)(A)\nF(7)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "F = (Math.Abs)(A)\nA = B + 1\nB = q\nF(7)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "F(x) = Math.Abs(x)\nF(0 - 9)",
-        "expectedNeutral": "ok raw=9 n=1"
+        "expectedNeutral": "ok raw=9 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       }
     ],
     "explanation": "A math function needs a VALUE, so its argument is read exactly like any other parameter: the value bound at this call, and otherwise whatever the bound callable yields with no arguments — here `Z`'s own division by zero. The failure is always about the argument, never about the math function's declared parameter name (`x`, `value`, `digits`, ...), which the program never binds.",
@@ -646,11 +654,13 @@
     "probes": [
       {
         "source": "A = q + 1\nF(q) = Math.Abs(A)\nF(7)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "A = q + 1\nF = Math.Abs(A)\nF(7)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "A = q + 1\nApply(f) = f(10)\nF(x) = Apply(A)\nF(7)",
@@ -658,7 +668,8 @@
       },
       {
         "source": "F(x) = [0 - 1, 0 - 2].map(abs).sum\nF(9)",
-        "expectedNeutral": "ok raw=3 n=1"
+        "expectedNeutral": "ok raw=3 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       }
     ],
     "explanation": "An explicit parameter list is closed. `F(x)` gains no implicit `q`, but referencing the resolved callable `A` is legal. When `Math.Abs` actually demands its value, the ordinary zero-argument call to `A(q)` rejects with arity mismatch. An unused argument or unselected branch does not demand it. Declaring `q`, calling `A` explicitly, or leaving the list open enables forwarding. Undeclared names remain static errors.",

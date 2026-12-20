@@ -6,26 +6,8 @@ open KatLang KatLang.EvaluatorCore
 /-!
 # Guards: the stage control check (owner decision 2026-12-08, option 1; ledger E-33)
 
-The rows of `dotnet/tests/KatLang.Tests/StageControlCheckTests.cs`, run on the compiled production evaluator. A `map`
-or `filter` is built over controls its metadata does not describe, at the two hand-built seams:
-
-* THROUGH THE BINDER, under hand-built metadata (`applyBuiltinCountedSequence`): metadata that declares no callback
-  slot, and metadata whose one slot is a value or a whole-number value, each with the controls that metadata binds;
-* STRAIGHT TO THE CONSUMER (`EvalBody.applyBuiltinCountedSequence` over an oracle that answers the binding request
-  with production's own binding answer, its controls replaced, and every other request as production does): no
-  control, two callback controls, a value control under the builtin's own metadata, a supplied callback cell
-  under metadata that declares no callback slot, and wrong types in a further declared slot.
-
-Over each input — `[1, 2]`, `[]`, the pending list `filter([1, 2], keepAll)`, and the pending list
-`filter([1, 2], rejectAll)` after `count` has judged its candidates — building the stage is refused with the internal
-metadata diagnostic, its text pinned, and the stage is never read. The refusal leaves the state exactly as the binding
-left it: no position is read, no candidate judged, no cell allocated and no callback projected. It wins over an input
-whose FIRST item fails (`map([1, 2], alwaysFails)`, `filter([1, 2], alwaysFails)`); the same input under a valid
-control builds the stage, and only the first demand exposes that item's division by zero.
-
-Valid controls keep the stage lazy: over a supplied callback cell a mapper that fails at the second item leaves the
-first readable, a predicate is run only for the candidates whose verdict a read needs, and an empty collection is `[]`
-without the callback.
+Check malformed bindings before calling user code, over literal and filtered inputs.
+A failing input never reaches the outer control check. Only an empty stage can skip projection.
 -/
 
 namespace KatLang.StageControlCheckGuards
@@ -76,21 +58,21 @@ def oneTwo : Result := .listValue [.atom 1, .atom 2]
 
 /-- The inputs every malformed row is built over. -/
 inductive Source where
-  | ordinary | empty | pending | pendingRejected
+  | ordinary | empty | filtered | filteredRejected
   deriving Repr, BEq
 
-def Source.all : List Source := [.ordinary, .empty, .pending, .pendingRejected]
+def Source.all : List Source := [.ordinary, .empty, .filtered, .filteredRejected]
 
 def Source.build : Source → EvalM Result
   | .ordinary => pure oneTwo
   | .empty => pure (.listValue [])
-  | .pending => stage .filterBuiltin oneTwo keepAll
-  | .pendingRejected => do
+  | .filtered => stage .filterBuiltin oneTwo keepAll
+  | .filteredRejected => do
       let v ← stage .filterBuiltin oneTwo rejectAll
       let _ ← read .countBuiltin v
       pure v
 
-/-- Inputs whose FIRST item fails when it is demanded: a mapped position, a candidate's verdict. -/
+/-- Failing upstream stages. -/
 def failingSources : List (EvalM Result) := [stage .mapBuiltin oneTwo alwaysFails, stage .filterBuiltin oneTwo alwaysFails]
 
 /-- The builtin's own metadata: ONE callback slot (`mapper`, `predicate`). -/
@@ -116,7 +98,7 @@ def isAtom (n : Int) : EvalOutcome Result → Bool
   | _ => false
 
 def built : EvalOutcome Result → Bool
-  | .ok (.listValue _) | .ok (.pendingList _) => true
+  | .ok (.listValue _) => true
   | _ => false
 
 /-- Each read's outcome, each read from the state the previous one ended in. -/
@@ -187,13 +169,10 @@ def binderRun (b : Builtin) (input : EvalM Result) (shape : BinderShape) :
 #guard diagnostic .mapBuiltin (BinderShape.wholeNumberSlot.detail .mapBuiltin) ==
   "internal sequence metadata for map expected suffix argument 1 (mapper) to have metadata kind algorithm, but found whole-number value"
 
--- The refusal wins over an input whose first item fails: the diagnostic, not the item's division by zero.
+-- The input must finish before the outer binding.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   BinderShape.all.all fun shape =>
-    failingSources.all fun input =>
-      match binderRun b input shape with
-      | some (o, bindState, after) => refusedWith (diagnostic b (shape.detail b)) o && bindState == after
-      | none => false
+    failingSources.all fun input => (binderRun b input shape).isNone && isDivByZero (input.runState {}).1
 
 /-! ## Straight to the consumer, with hand-built controls -/
 
@@ -226,7 +205,6 @@ def ConsumerShape.detail (b : Builtin) : ConsumerShape → String
 def withControls (controls : List PreparedSequenceBuiltinSuffixArg) : BoundSequenceBuiltinArguments →
     BoundSequenceBuiltinArguments
   | .ordinary input _ => .ordinary input controls
-  | .pendingCandidates candidates _ => .pendingCandidates candidates controls
   | other => other
 
 /-- An oracle that answers the binding request with `bound` and every other request as production does. -/
@@ -268,15 +246,11 @@ def consumerRun (b : Builtin) (input : EvalM Result) (shape : ConsumerShape) :
 #guard diagnostic .filterBuiltin (ConsumerShape.value.detail .filterBuiltin) ==
   "internal sequence metadata for filter prepared suffix argument 1 (predicate) did not match metadata kind algorithm"
 
--- The refusal wins over an input whose first item fails.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   ConsumerShape.all.all fun shape =>
-    failingSources.all fun input =>
-      match consumerRun b input shape with
-      | some (o, before, after) => refusedWith (diagnostic b (shape.detail b)) o && before == after
-      | none => false
+    failingSources.all fun input => (consumerRun b input shape).isNone && isDivByZero (input.runState {}).1
 
-/-! ## Valid controls: the stage stays lazy -/
+/-! ## Valid controls -/
 
 /-- Builds the input and `b`'s stage over it with a supplied cell, then makes `reads` in order. -/
 def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads : List Builtin) :
@@ -286,23 +260,11 @@ def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads
   | (.error e, _) => (.error e, [])
   | (.incomplete, _) => (.incomplete, [])
 
--- A mapper that fails at the second item: built; the first item is read; the second fails; the first stays readable.
-#guard [Source.ordinary, .pending].all fun src =>
-  let (stageOutcome, reads) := suppliedScenario .mapBuiltin src.build reciprocal [.firstBuiltin, .lastBuiltin, .firstBuiltin]
-  built stageOutcome &&
-    match reads with
-    | [f, l, f'] => isAtom 10 f && isDivByZero l && isAtom 10 f'
-    | _ => false
-
--- A predicate that fails at the second candidate: `first` judges only the first candidate; the second is judged
--- only when a read needs its verdict.
-#guard [Source.ordinary, .pending].all fun src =>
-  let (stageOutcome, reads) := suppliedScenario .filterBuiltin src.build positiveReciprocal
-    [.firstBuiltin, .lastBuiltin, .firstBuiltin]
-  built stageOutcome &&
-    match reads with
-    | [f, l, f'] => isAtom 1 f && isDivByZero l && isAtom 1 f'
-    | _ => false
+-- Even a first-only reader cannot consume a failed stage.
+#guard [Source.ordinary, .filtered].all fun src =>
+  [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
+    let (output, reads) := suppliedScenario b src.build (callbackFor b) [.firstBuiltin, .lastBuiltin]
+    isDivByZero output && reads.isEmpty
 
 -- An empty collection with a valid control is `[]`; the callback cell stays as supplied, unprojected.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
@@ -311,14 +273,11 @@ def suppliedScenario (b : Builtin) (input : EvalM Result) (f : Algorithm) (reads
     reprStr s.needs[0]? == reprStr (some ({ suspension := .expression (.algorithmExpr alwaysFails) EvalCtx.empty [] } : NeedCell))
   | _ => false
 
--- Under a valid control, an input whose first item fails builds the stage; the first demand exposes the failure.
+-- An input failure also precedes a valid outer stage.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
   failingSources.all fun input =>
     let (stageOutcome, reads) := suppliedScenario b input (if b == .mapBuiltin then idMapper else keepAll) [.firstBuiltin]
-    built stageOutcome &&
-      match reads with
-      | [f] => isDivByZero f
-      | _ => false
+    isDivByZero stageOutcome && reads.isEmpty
 
 /-! ## Axiom footprints -/
 

@@ -14,7 +14,7 @@ from a source request declares one callback.
   `>>=`, normalization and the incomplete outcome.
 * § 2–3 THE BINDER'S CONTROLS (`bind_controlsFrom`). For every oracle, builtin, metadata, argument list and context,
   from every entry state, a successful binding answer that carries controls carries ONE control per descriptor and
-  control argument, in order: a callback descriptor's control is its argument's `LazyList.callbackSlot`, read without
+  control argument, in order: a callback descriptor's control is its argument's `needAlgorithm`, read without
   a request (`prepareItem_callback`), and every other descriptor's control is no callback. So a supplied callback cell
   SURVIVES binding as that same cell (`bind_suppliedCell`).
 * § 4 THE DOMAIN (`suppliedCallback`): a `map` or `filter` request whose metadata declares one callback; every other
@@ -34,9 +34,8 @@ from a source request declares one callback.
   source run (`handReplay_eq_fuel`), and the observation never stops there on a program it accepts
   (`openRunStops_handBuilt`).
 * § 8 FORGED CONTROLS, kept apart (`Forged`). Forged two-callback metadata with every cell supplied gives a
-  binder-shaped answer outside the domain. The consumer builds its stage over the first callback cell
-  (`Forged.current_builds`).
-* § 9 measures the cells built over a supplied empty pending list (`EmptyPending`) and checks callback demand.
+  binder-shaped answer outside the domain. A projection refusal reaches the consumer (Forged.current_requests).
+* § 9 proves that empty complete input allocates nothing and makes no callback request.
 
 E-18.11 records the separate heap-insertion proof for the ordinary collection consumer.
 Behavioral runs are in `SuppliedCallbackCellsGuards.lean`.
@@ -114,12 +113,12 @@ def ValueControl : PreparedSequenceBuiltinSuffixArg → Prop
   | _ => False
 
 /-- The control binding prepares under one descriptor for one argument: a CALLBACK descriptor's control is the
-    argument's `LazyList.callbackSlot` (its supplied cell), and every
+    argument's `needAlgorithm` (its supplied cell), and every
     other descriptor's control is no callback. -/
 def ControlFrom (d : SequenceBuiltinSuffixArgDescriptor) (arg : ResolvedArgumentAlgorithm)
     (c : PreparedSequenceBuiltinSuffixArg) : Prop :=
   match d.kind with
-  | .algorithm => c = LazyList.callbackSlot arg
+  | .algorithm => c = .needAlgorithm arg.need
   | _ => ValueControl c
 
 /-- The controls binding prepares: one per descriptor and argument, in order. -/
@@ -133,13 +132,13 @@ def PreparedFrom : List SequenceBuiltinSuffixArgDescriptor → List ResolvedArgu
     prepared for the descriptors `ds` and the control arguments `args`. -/
 def ControlsFrom (ds : List SequenceBuiltinSuffixArgDescriptor) (args : List ResolvedArgumentAlgorithm) :
     BoundSequenceBuiltinArguments → Prop
-  | .ordinary _ cs | .retainedSlice _ cs | .pendingCandidates _ cs => PreparedFrom ds args cs
+  | .ordinary _ cs | .retainedSlice _ cs => PreparedFrom ds args cs
   | .argumentView _ => True
 
-/-- A callback descriptor prepares the argument's `callbackSlot`: nothing is read. -/
+/-- A callback descriptor prepares the argument's `needAlgorithm`: nothing is read. -/
 theorem prepareItem_callback (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor) (hd : d.kind = .algorithm)
     (arg : ResolvedArgumentAlgorithm) :
-    prepareSequenceBuiltinSuffixArgItem b d (callItem arg) = pure (LazyList.callbackSlot arg) := by
+    prepareSequenceBuiltinSuffixArgItem b d (callItem arg) = pure (.needAlgorithm arg.need) := by
   obtain ⟨name, kind, deferred⟩ := d
   change kind = .algorithm at hd
   subst hd
@@ -163,7 +162,7 @@ theorem prepareItem_value (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor)
     repeat' (first | exact OkPost.pure trivial | exact OkPost.error _ | split)
 
 /-- THE BINDER'S CONTROLS: for every oracle and every descriptor list, each success prepares one control per
-    descriptor and argument, a callback descriptor's control being its argument's `callbackSlot`. -/
+    descriptor and argument, a callback descriptor's control being its argument's `needAlgorithm`. -/
 theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) :
     ∀ (ds : List SequenceBuiltinSuffixArgDescriptor) (args : List ResolvedArgumentAlgorithm),
       OkPost (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx ds (args.map callItem))
@@ -205,7 +204,7 @@ theorem prepareControls_okPost (rec : EvalRec) (b : Builtin) (ctx : EvalCtx) :
 /-- **THE BINDING'S CONTROLS, EXACTLY**, for every oracle, builtin, metadata, argument list and context, from every
     entry state: every successful binding answer other than an argument view carries one control per descriptor of
     `metadata`, in order, for the control arguments (`args.tail`). A callback descriptor's control is its argument's
-    `LazyList.callbackSlot`: the supplied cell is carried as that same cell (`.needAlgorithm`). Every other
+    `needAlgorithm`: the supplied cell is carried as that same cell (`.needAlgorithm`). Every other
     descriptor's control is no callback. -/
 theorem bind_controlsFrom (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
@@ -233,7 +232,7 @@ theorem bind_controlsFrom (rec : EvalRec) (b : Builtin) (metadata : SequenceBuil
 
 /-- The controls a binding alternative carries (`none` for an argument view, which carries none). -/
 def controls? : BoundSequenceBuiltinArguments → Option (List PreparedSequenceBuiltinSuffixArg)
-  | .ordinary _ cs | .retainedSlice _ cs | .pendingCandidates _ cs => some cs
+  | .ordinary _ cs | .retainedSlice _ cs => some cs
   | .argumentView _ => none
 
 theorem controlsFrom_controls {ds : List SequenceBuiltinSuffixArgDescriptor} {args : List ResolvedArgumentAlgorithm}
@@ -249,7 +248,6 @@ theorem controlFrom_cell {d : SequenceBuiltinSuffixArgDescriptor} {arg : Resolve
   unfold ControlFrom at h
   rw [hd] at h
   rw [h, ← ha]
-  rfl
 
 /-- **SUPPLIED CELLS SURVIVE**, position by position: at every callback descriptor the
     prepared control is its argument's cell. -/
@@ -359,9 +357,6 @@ theorem checkedCallback_of_controlsFrom {b : Builtin} {metadata : SequenceBuilti
   intro hb controls hcs
   cases bound with
   | ordinary input cs =>
-    obtain rfl : cs = controls := Option.some.inj hcs
-    exact key hb _ hc
-  | pendingCandidates cands cs =>
     obtain rfl : cs = controls := Option.some.inj hcs
     exact key hb _ hc
   | retainedSlice _ _ => cases hcs
@@ -484,13 +479,6 @@ private theorem slotsRestrict (rec : EvalRec) :
   induction rows generalizing acc <;> unfold EvalBody.evalExplicitSequenceValueRowSlots.collect <;>
     first | rfl | (simp only [*]; rfl)
 
-private theorem listRestrict (rec : EvalRec) :
-    EvalBody.evalListLiteralCounted.collect (restrictCalls rec) =
-      EvalBody.evalListLiteralCounted.collect rec := by
-  funext ctx env elements acc
-  induction elements generalizing acc <;> unfold EvalBody.evalListLiteralCounted.collect <;>
-    first | rfl | (simp only [*]; rfl)
-
 private theorem controlRestrict (rec : EvalRec) :
     EvalBody.bindSequenceBuiltinArguments.prepareControls (restrictCalls rec) =
       EvalBody.bindSequenceBuiltinArguments.prepareControls rec := by
@@ -544,7 +532,6 @@ private theorem evalStep_restrict (rec : EvalRec) (c : EvalCall) (hc : callbackS
     rfl
   case evalOutputRowsPreparedCore => simp only [evalStep, EvalBody.evalOutputRowsPreparedCore, rowsRestrict]
   case evalExplicitSequenceValueRowSlots => simp only [evalStep, EvalBody.evalExplicitSequenceValueRowSlots, slotsRestrict]
-  case evalListLiteralCounted => simp only [evalStep, EvalBody.evalListLiteralCounted, listRestrict]
   case evalMapCounted => simp only [evalStep, EvalBody.evalMapCounted, mapRestrict]
   case evalFilterCounted => simp only [evalStep, EvalBody.evalFilterCounted, filterRestrict]
   case bindSequenceBuiltinArguments =>
@@ -835,60 +822,53 @@ def oracle (e : Error) : EvalRec := fun c =>
   | .bindSequenceBuiltinArguments .. => (pure bound : EvalM BoundSequenceBuiltinArguments)
   | _ => EvalM.error e
 
-/-- The consumer builds the stage over the FIRST callback cell. -/
-theorem current_builds (e : Error) :
+/-- The nonempty stage reaches the callback projection. -/
+theorem current_requests (e : Error) :
     ((EvalBody.applyBuiltinCountedSequence (oracle e) .mapBuiltin twoCallbacks cellArgs EvalCtx.empty []).runState
-      {}).1 = .ok (.listValue [.deferred 1], 1) := rfl
+      {}).1 = .error e := rfl
 
 end Forged
 
-/-! ## 9. Boundary control: an empty pending stage
+/-! ## 9. Empty input makes no request after the checked binding -/
 
-These inputs supply a pending list with zero candidates. An ordinary empty collection returns `[]` before stage
-construction. A filter over ordinary nonempty input returns one candidate per position. Pending map and filter
-preserve the number of candidates, as does a positive take (a non-positive take returns `[]`). Thus an empty
-pending input differs from a stage with candidates whose verdicts all reject. Over every oracle and from every
-entry state, after the binding answer, under metadata whose suffix is the one callback slot (the builtins' own):
-
-* the outcome is the empty pending list;
-* `map` allocates nothing and `filter` its Ready source. Nothing reachable from the
-  outcome names that cell: it is a heap and resource observation only;
-* NO REQUEST follows the binding answer — the run is the same for every oracle — so no callback is demanded or
-  projected. -/
-
-namespace EmptyPending
+namespace EmptyInput
 
 def mapMetadata : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? .mapBuiltin).getD {}
 def filterMetadata : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? .filterBuiltin).getD {}
 
 /-- The Ready source cell `filterCandidates` allocates for its candidates. -/
-def sourceCell : NeedCell := { suspension := .ready (.pendingList [], 1) }
 
 theorem map_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx).runState s₀ =
-      (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
+      (.ok (.ordinary { items := [] } [.needAlgorithm a]), s₁)) :
     (EvalBody.applyBuiltinCountedSequence rec .mapBuiltin metadata args ctx env).runState s₀ =
-      (.ok (.pendingList [], 1), s₁) := by
+      (.ok (.listValue [], 1), s₁) := by
   show (rec.bindSequenceBuiltinArguments .mapBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
-  simp only [StageControlCheck.stageCallback_needAlgorithm .mapBuiltin metadata d hmd hd a]
+  have hp : StageControlCheck.StageControls metadata.suffixArgs [.needAlgorithm a] := by
+    rw [hmd]
+    exact StageControlCheck.stageControls_one hd _ rfl
+  simp only [StageControlCheck.check_ok .mapBuiltin metadata _ hp]
   rfl
 
 theorem filter_supplied (rec : EvalRec) (metadata : SequenceBuiltinMetadata) (d : SequenceBuiltinSuffixArgDescriptor)
     (hmd : metadata.suffixArgs = [d]) (hd : d.kind = .algorithm) (args : List ResolvedArgumentAlgorithm)
     (ctx : EvalCtx) (env : ValEnv) {s₀ s₁ : EvalState} {a : Nat}
     (hbind : (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx).runState s₀ =
-      (.ok (.pendingCandidates [] [.needAlgorithm a]), s₁)) :
+      (.ok (.ordinary { items := [] } [.needAlgorithm a]), s₁)) :
     (EvalBody.applyBuiltinCountedSequence rec .filterBuiltin metadata args ctx env).runState s₀ =
-      (.ok (.pendingList [], 1), { s₁ with needs := s₁.needs.push sourceCell }) := by
+      (.ok (.listValue [], 1), s₁) := by
   show (rec.bindSequenceBuiltinArguments .filterBuiltin metadata args ctx >>= _).runState s₀ = _
   rw [EvalM.bind_runState, hbind]
-  simp only [StageControlCheck.stageCallback_needAlgorithm .filterBuiltin metadata d hmd hd a]
+  have hp : StageControlCheck.StageControls metadata.suffixArgs [.needAlgorithm a] := by
+    rw [hmd]
+    exact StageControlCheck.stageControls_one hd _ rfl
+  simp only [StageControlCheck.check_ok .filterBuiltin metadata _ hp]
   rfl
 
-end EmptyPending
+end EmptyInput
 
 /-! ## Axiom footprints -/
 

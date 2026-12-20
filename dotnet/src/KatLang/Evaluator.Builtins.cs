@@ -90,12 +90,6 @@ public static partial class Evaluator
         => AtSpanIfMissing(budget.RefuseTransientSupply(supply.Total), span);
 
     /// <summary>
-    /// Charged form of <see cref="MakeCollectionListResult(IEnumerable{Result})"/>: the
-    /// item count is already known, so the reservation happens before the exact list is
-    /// built. Collection-producing builtins charge their TRUE output count here rather
-    /// than an upper bound, so a cumulative budget is never over-charged.
-    /// </summary>
-    /// <summary>
     /// Sequence CAPTURE reserves only when a sequence value is actually created: ordinary
     /// construction erases singleton and empty structure (`(x)` is `x`, `()` stores no item
     /// slots), so fewer than two slots materialize no collection and cost nothing. Exact
@@ -730,17 +724,6 @@ public static partial class Evaluator
             AddCountedTopLevelValues(into, output);
     }
 
-    /// <summary>
-    /// <c>List.AddRange</c> behind the transient-supply bound (<see cref="AdmitTransient"/>):
-    /// appended only when the supply retains them.
-    /// </summary>
-    private static void AddSlotsBounded(
-        List<Result> into, IReadOnlyList<Result> slots, EvaluationBudget budget, ref TransientSupply supply, bool expansion)
-    {
-        if (AdmitTransient(budget, ref supply, slots.Count, expansion))
-            into.AddRange(slots);
-    }
-
     /// <summary>One written slot behind the transient-supply bound (<see cref="AdmitTransient"/>).</summary>
     private static void AddSlotBounded(List<Result> into, Result slot, EvaluationBudget budget, ref TransientSupply supply)
     {
@@ -997,79 +980,27 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The written stars of a spread over its operand VALUE: each star opens exactly one boundary of the
-    /// value the previous star re-captured, so <c>A**</c> agrees with <c>(A*)*</c>, and the result is the
-    /// last capture with the last star's item count. An ARGUMENT VIEW (CallReference S2) is never opened
-    /// into values: a star that would open one is <see cref="ArgumentViewSpreadMessage"/>, except that
-    /// with <paramref name="transportView"/> (an argument supply's spread slot) the view the LAST star
-    /// opens is returned as <see cref="OpenedSpread.View"/> for its cells to be transported (the returned
-    /// items are then meaningless). A star that opens a list evaluated on demand reads that level first
-    /// (<see cref="OpenLazySpreadLayers"/>, issue #204). Lean: <c>openSpreadItems</c> /
-    /// <c>openSupplySpread</c> after <c>peelSpreadLayers</c>.
-    /// </summary>
-    private static ValueTask<OpenedSpread> OpenSpreadLayers(
-        Result value, int layers, Expr expr, EvalCtx ctx, bool transportView, bool asynchronous)
-        => ctx.Budget.HasLazyLists
-            ? OpenLazySpreadLayers(value, layers, expr, ctx, transportView, asynchronous)
-            : new(OpenConcreteSpreadLayers(value, layers, expr, ctx, transportView));
-
-    /// <summary>
     /// What the written stars of one spread opened: its counted items, or — for an argument supply
     /// whose LAST star opens an argument view — that view, whose original cells the supply
     /// transports (<see cref="Items"/> is then the default success).
     /// </summary>
     private readonly record struct OpenedSpread(EvalResult<CountedResult> Items, Result.CallReference? View = null);
 
-    // The layers of a run that has created no list evaluated on demand: every opened value is
-    // concrete, so nothing is read.
-    private static OpenedSpread OpenConcreteSpreadLayers(
+    /// <summary>
+    /// The written stars of a spread over its operand VALUE: each star opens exactly one boundary of the
+    /// value the previous star re-captured, so <c>A**</c> agrees with <c>(A*)*</c>, and the result is the
+    /// last capture with the last star's item count. An ARGUMENT VIEW (CallReference S2) is never opened
+    /// into values: a star that would open one is <see cref="ArgumentViewSpreadMessage"/>, except that
+    /// with <paramref name="transportView"/> (an argument supply's spread slot) the view the LAST star
+    /// opens is returned as <see cref="OpenedSpread.View"/> for its cells to be transported (the returned
+    /// items are then meaningless). Lean uses openSpreadItems or openSupplySpread.
+    /// </summary>
+    private static OpenedSpread OpenSpreadLayers(
         Result value, int layers, Expr expr, EvalCtx ctx, bool transportView)
     {
         var opened = value;
         for (var layer = 0; layer < layers; layer++)
         {
-            if (opened is Result.CallReference { IsArgumentView: true } argumentView)
-            {
-                if (transportView && layer == layers - 1)
-                    return new(EvalResult<CountedResult>.Ok(default), argumentView);
-
-                return new(new EvalError.TypeMismatch(ArgumentViewSpreadMessage) { Span = expr.Span });
-            }
-
-            var items = opened.SpreadItems();
-            var capturedR = MakeCheckedSequenceCapture(ctx, items, expr.Span);
-            if (capturedR.IsError) return new(capturedR.Error);
-
-            if (layer == layers - 1)
-                return new(EvalResult<CountedResult>.Ok(new CountedResult(capturedR.Value, items.Count)));
-
-            opened = capturedR.Value;
-        }
-
-        throw new InvalidOperationException("Sequence spread must contain at least one layer.");
-    }
-
-    /// <summary>
-    /// AN EXPLICIT SPREAD READS THE LEVEL IT OPENS (lazy collections, issue #204): before a star
-    /// opens a list evaluated on demand, the list's positions are found and read in order
-    /// (<see cref="ForceLevel"/>) and supplied as values; the items' own contents stay as they
-    /// are. Otherwise exactly <see cref="OpenConcreteSpreadLayers"/>. One body for both evaluation
-    /// routes. Lean: <c>peelSpreadLayers</c> over <c>forceLevel</c>, then <c>openSpreadItems</c>.
-    /// </summary>
-    private static async ValueTask<OpenedSpread> OpenLazySpreadLayers(
-        Result value, int layers, Expr expr, EvalCtx ctx, bool transportView, bool asynchronous)
-    {
-        FoldTrampoline.ForkHostScope();
-        var opened = value;
-        for (var layer = 0; layer < layers; layer++)
-        {
-            // A position that fails while its level is read is that position's own failure —
-            // nested, with its own frames (Q-36): the operand itself evaluated, so no operand
-            // frame is added. Lean: `forceLevel` inside `peelSpreadLayers`.
-            var levelR = await ForceLevel(opened, ctx, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            if (levelR.IsError) return new(levelR.Error);
-
-            opened = levelR.Value;
             if (opened is Result.CallReference { IsArgumentView: true } argumentView)
             {
                 if (transportView && layer == layers - 1)
@@ -1111,12 +1042,12 @@ public static partial class Evaluator
         var operand = PeelSpreadLayers(expr, out var layers);
         var operandR = EvalSequenceSpreadOperandValue(operand, ctx, valEnv);
         if (operandR.IsError) return operandR.Error;
-        var opened = OpenSpreadLayers(operandR.Value, layers, expr, ctx, transportView: false, asynchronous: false).GetAwaiter().GetResult();
+        var opened = OpenSpreadLayers(operandR.Value, layers, expr, ctx, transportView: false);
         return opened.Items;
     }
 
     /// <summary>
-    /// The four binding paths used by both collection builtin consumers. Ledger E-33 relates
+    /// The three binding paths used by both collection builtin consumers. Ledger E-33 relates
     /// each path to Lean. Zero is reserved so both consumers can reject a default binding.
     /// </summary>
     private enum BoundCollectionAlternative : byte
@@ -1141,38 +1072,19 @@ public static partial class Evaluator
         /// (<see cref="EvalRetainedCollectorBuiltin"/>), not a collection value. Lean <c>retainedSlice</c>.
         /// </summary>
         RetainedSlice,
-
-        /// <summary>
-        /// The positional source bound as the whole collection of a builtin that reads positions (lazy
-        /// collections, issue #204), and the prepared controls: the builtin reads the positions itself
-        /// (<see cref="EvalPositionalBuiltin"/>). Lean <c>pendingCandidates</c> (<c>take</c>, <c>map</c> and
-        /// <c>filter</c> over a pending list) and, beyond it, every other binding <see cref="BindsPositions"/>
-        /// selects: <c>map</c> and <c>filter</c> over any other collection, <c>count</c>, <c>first</c> and
-        /// <c>last</c> over any list evaluated on demand, and <c>take</c> over one of known cardinality. Lean
-        /// binds those as <c>ordinary</c> over <c>collectionPositions</c> and reads them in that
-        /// alternative's position-reading arms.
-        /// </summary>
-        Positions,
     }
 
     /// <summary>
     /// What <see cref="BindSequenceBuiltinArguments"/> binds for a collection builtin: exactly ONE of the
-    /// four alternatives of <see cref="BoundCollectionAlternative"/> (Lean <c>BoundSequenceBuiltinArguments</c>,
+    /// three alternatives of <see cref="BoundCollectionAlternative"/> (Lean <c>BoundSequenceBuiltinArguments</c>,
     /// ledger E-33). A binding is made only by the factory of its alternative and read only through the
     /// members that alternative has; a member of another alternative throws. So no binding holds a prepared
     /// input beside a whole collection, a control beside an argument view, or two whole collections, and
     /// each consumer twin matches the alternatives in ONE switch.
-    /// <para>Implementation-only (December 2026): the binding was a product of the prepared input, the
-    /// controls and three optional whole collections, at most one set and read in the order view, slice,
-    /// positions, with a default prepared input beside each of them. It is now four words, ONE reference
-    /// holding whichever collection the alternative has, and still no heap object, so binding allocates
-    /// nothing of its own.</para>
     /// </summary>
     private readonly struct BoundSequenceBuiltinArguments
     {
-        // The alternative's collection: the ordinary prepared input's items, the argument view, the retained
-        // slice or the positional source. Each factory stores its own type here, and only its alternative's
-        // member reads it back.
+        // Only the owning alternative reads the stored items, argument view or retained slice.
         private readonly object? collection;
 
         // The ordinary prepared input's numeric projection; null for a builtin without one and for every
@@ -1213,21 +1125,15 @@ public static partial class Evaluator
             IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
             => new(BoundCollectionAlternative.RetainedSlice, slice, numericItems: null, controls);
 
-        /// <summary>The positional source and the controls (<see cref="BoundCollectionAlternative.Positions"/>).</summary>
-        public static BoundSequenceBuiltinArguments Positions(
-            LazyList source,
-            IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
-            => new(BoundCollectionAlternative.Positions, source, numericItems: null, controls);
-
         /// <summary>The prepared input of the ordinary alternative: its items and numeric projection, as prepared.</summary>
         public PreparedSequenceBuiltinInput Input
             => Alternative == BoundCollectionAlternative.Ordinary
                 ? new(new CollectedSequenceBuiltinInput((IReadOnlyList<Result>)collection!), numericItems)
                 : throw NotOfThisAlternative(nameof(Input));
 
-        /// <summary>The prepared controls of the ordinary, retained-slice and positional alternatives.</summary>
+        /// <summary>The prepared controls of the ordinary and retained-slice alternatives.</summary>
         public IReadOnlyList<PreparedSequenceBuiltinSuffixArg> Controls
-            => Alternative is BoundCollectionAlternative.Ordinary or BoundCollectionAlternative.RetainedSlice or BoundCollectionAlternative.Positions
+            => Alternative is BoundCollectionAlternative.Ordinary or BoundCollectionAlternative.RetainedSlice
                 ? controls!
                 : throw NotOfThisAlternative(nameof(Controls));
 
@@ -1243,32 +1149,16 @@ public static partial class Evaluator
                 ? (IReadOnlyList<NeedCell>)collection!
                 : throw NotOfThisAlternative(nameof(Slice));
 
-        /// <summary>The positional source of the positional alternative.</summary>
-        public LazyList Source
-            => Alternative == BoundCollectionAlternative.Positions
-                ? (LazyList)collection!
-                : throw NotOfThisAlternative(nameof(Source));
-
         private InvalidOperationException NotOfThisAlternative(string member)
             => new($"A collection builtin binding of alternative '{Alternative}' has no {member}.");
     }
 
     /// <summary>
-    /// The refusal of a binding that is none of the four alternatives (a <c>default</c>
+    /// The refusal of a binding that is none of the three alternatives (a <c>default</c>
     /// <see cref="BoundSequenceBuiltinArguments"/>, never built by the binder): the consumers' runtime guard.
     /// </summary>
     private static InvalidOperationException UnboundCollectionAlternative(BoundCollectionAlternative alternative)
-        => new($"A collection builtin binding must be one of its four alternatives, not '{alternative}'.");
-
-    /// <summary>
-    /// Whether <paramref name="builtin"/> binds <paramref name="collection"/> as POSITIONS
-    /// (<see cref="EvalPositionalBuiltin"/>): the two callback stages always do, and the other
-    /// position readers do over a list evaluated on demand (over a concrete collection their
-    /// eager form reads the same positions).
-    /// </summary>
-    private static bool BindsPositions(BuiltinId builtin, Result collection)
-        => builtin is BuiltinId.@map or BuiltinId.@filter
-            || (ReadsPositions(builtin) && collection is Result.ListValue { Lazy: not null });
+        => new($"A collection builtin binding must be one of its three alternatives, not '{alternative}'.");
 
     /// <summary>
     /// The call item of an argument that assembly does not evaluate: its supplied cell and
@@ -1537,9 +1427,6 @@ public static partial class Evaluator
         Result.Bool(var b) => $"Boolean value {Rendering.ValueTextRenderer.FormatBool(b)}",
         Result.SequenceValue(var items) when items.Count == 0 => "empty sequence value",
         Result.SequenceValue => "sequence value",
-        // A list evaluated on demand is described without reading it (issue #204).
-        Result.ListValue { Lazy: { IsPending: true } } => "list value",
-        Result.ListValue { Lazy: { } positions } => positions.Discovered == 0 ? "empty list value" : "list value",
         Result.ListValue(var items) when items.Count == 0 => "empty list value",
         Result.ListValue => "list value",
         Result.CallReference { IsArgumentView: true } => "argument view",
@@ -1554,13 +1441,95 @@ public static partial class Evaluator
             new ReduceInitialAccumulatorContext(SafeReadOnlyCollection.Over(ParameterPattern.CaptureNamesSkippingBarrenNodes(initialAlg.ParameterPatterns))),
             new EvalError.BadArity());
 
-    /// <summary>
-    /// The kept positions of one <c>distinct</c> call over <paramref name="itemCount"/> items:
-    /// one bit per item, set when it is a first occurrence. Implementation-only (November 2026):
-    /// the kept items used to fill a <c>List&lt;Result&gt;</c> presized to every item and were then
-    /// copied into the exact list; the bit set is 1/64 of the item array and stays on the
-    /// small-object heap up to about 680,000 items.
-    /// </summary>
+    private const string MapTransformContext =
+        "while evaluating map transform (map passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact)";
+
+    // Lean checkStageCallback. Even an empty input checks the whole control vector.
+    private static EvalError? CheckStageControls(
+        BuiltinId builtin,
+        SequenceBuiltinMetadata metadata,
+        IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls)
+    {
+        var descriptors = metadata.SuffixArgs;
+        var callback = ExpectPreparedSequenceBuiltinSuffixArgAt<PreparedSequenceBuiltinSuffixArg.AlgorithmArg>(
+            builtin, descriptors, controls, 0, SequenceBuiltinSuffixArgKind.Algorithm);
+        if (callback.IsError)
+            return callback.Error;
+
+        for (var index = 1; index < descriptors.Count; index++)
+        {
+            var descriptor = descriptors[index];
+            var matches = (descriptor.Kind, descriptor.Deferred, controls[index]) switch
+            {
+                (SequenceBuiltinSuffixArgKind.Algorithm, _, PreparedSequenceBuiltinSuffixArg.AlgorithmArg) => true,
+                (SequenceBuiltinSuffixArgKind.WholeNumber, _, PreparedSequenceBuiltinSuffixArg.WholeNumberArg) => true,
+                (SequenceBuiltinSuffixArgKind.Value, false, PreparedSequenceBuiltinSuffixArg.ValueArg) => true,
+                (SequenceBuiltinSuffixArgKind.Value, true, PreparedSequenceBuiltinSuffixArg.DeferredArg) => true,
+                _ => false,
+            };
+            if (!matches)
+                return KindMismatch(index, descriptor);
+        }
+
+        return null;
+
+        EvalError KindMismatch(int index, SequenceBuiltinSuffixArgDescriptor descriptor)
+            => InternalSequenceBuiltinSuffixArgMetadataError<CountedResult>(
+                builtin,
+                $"prepared suffix argument {index + 1} ({descriptor.Name}) did not match metadata kind {DescribeSequenceBuiltinSuffixArgKind(descriptor.Kind)}").Error;
+    }
+
+    // Both routes execute a complete stage. All the effects of obtaining the input precede
+    // this check. Reserve a known map before the first callback. A filter records one bit
+    // per input and reserves the exact output once every predicate has succeeded.
+    private static async ValueTask<EvalResult<CountedResult>> EvalCollectionStage(
+        BuiltinId builtin, SequenceBuiltinMetadata metadata, IReadOnlyList<PreparedSequenceBuiltinSuffixArg> controls,
+        IReadOnlyList<Result> input, EvalCtx ctx, ValEnv values, bool asynchronous)
+    {
+        FoldTrampoline.ForkHostScope();
+        if (CheckStageControls(builtin, metadata, controls) is { } invalid) return invalid;
+        var mapping = builtin == BuiltinId.@map;
+        Result[] mapped = [];
+        if (mapping && ReserveExactListItems(ctx, input.Count, out mapped) is { } refusal) return refusal;
+        if (input.Count == 0) return HandOverListResult([]);
+
+        if (asynchronous && StackHop.HostStackIsLow()) await new StackHop();
+        var callback = asynchronous
+            ? await ExpectPreparedAlgorithmSuffixArgAsync(builtin, metadata.SuffixArgs, controls, 0, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+            : ExpectPreparedAlgorithmSuffixArg(builtin, metadata.SuffixArgs, controls, 0);
+        if (callback.IsError) return callback.Error;
+        var items = new CollectionIterationItems(input);
+        if (mapping)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                var result = WithCtx(MapTransformContext, asynchronous
+                    ? await EvalSequenceCallbackCallCountedAsync(callback.Value, items[i], ctx, values, MapTransformFrameName).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : EvalSequenceCallbackCallCounted(callback.Value, items[i], ctx, values, MapTransformFrameName));
+                if (result.IsError) return result.Error;
+                mapped[i] = result.Value.Value;
+            }
+
+            return HandOverListResult(mapped);
+        }
+
+        var kept = NewKeptPositions(items.Count);
+        var count = 0;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var verdict = asynchronous
+                ? await EvalFilterPredicateTruthAsync(callback.Value, items[i], i, ctx, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                : EvalFilterPredicateTruth(callback.Value, items[i], i, ctx, values);
+            if (verdict.IsError) return verdict.Error;
+            if (!verdict.Value) continue;
+            MarkKeptPosition(kept, i);
+            count++;
+        }
+
+        return FinishKeptItems(ctx, input, kept, count);
+    }
+
+    // One bit per input for stable filter and distinct results.
     private static ulong[] NewKeptPositions(int itemCount)
         => new ulong[(itemCount + 63) >> 6];
 
@@ -1597,8 +1566,7 @@ public static partial class Evaluator
 
     /// <summary>
     /// Evaluate a filter predicate on one item with the callback and Boolean-result rule of
-    /// <c>filter</c>: the verdict step of a lazy <c>filter</c> stage (<c>FilteredList</c>) and
-    /// the sequence optimizers call it, so the callback semantics are written once.
+    /// <c>filter</c>. Both ordinary stages and the sequence optimizers use this check.
     /// </summary>
     internal static EvalResult<bool> EvalFilterPredicateTruth(
         Algorithm predicateAlg,
@@ -1773,26 +1741,7 @@ public static partial class Evaluator
             return ReadsArgumentView(builtin)
                 ? EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.ArgumentView(view))
                 : ArgumentViewUnsupported(builtin);
-        // LAZY COLLECTIONS (issue #204). A builtin that reads POSITIONS binds them as they are —
-        // nothing is found or read here; the controls are demanded and validated first. A STRICT
-        // builtin reads every position of a lazy list, in order, before its controls.
         var collectionValue = collectionValueR.Value;
-        if (BindsPositions(builtin, collectionValue))
-        {
-            var positionalControls = PrepareSequenceBuiltinControls(builtin, metadata, items, ctx);
-            return positionalControls.IsError
-                ? positionalControls.Error
-                : EvalResult<BoundSequenceBuiltinArguments>.Ok(
-                    BoundSequenceBuiltinArguments.Positions(PositionsOf(collectionValue), positionalControls.Value));
-        }
-
-        if (collectionValue is Result.ListValue { Lazy: not null })
-        {
-            var level = ForceLevel(collectionValue, ctx, asynchronous: false).GetAwaiter().GetResult();
-            if (level.IsError) return level.Error;
-            collectionValue = level.Value;
-        }
-
         var collectionValues = BuiltinCollectionItems(collectionValue);
 
         var collected = new CollectedSequenceBuiltinInput(collectionValues);
@@ -2435,6 +2384,12 @@ public static partial class Evaluator
         if (comparer.CompleteOperation() is { } error)
             return error;
 
+        return FinishKeptItems(ctx, items, firstOccurrences, keptCount);
+    }
+
+    private static EvalResult<CountedResult> FinishKeptItems(
+        EvalCtx ctx, IReadOnlyList<Result> items, ulong[] firstOccurrences, int keptCount)
+    {
         if (ReserveExactListItems(ctx, keptCount, out var distinctItems) is { } limitError)
             return limitError;
 
@@ -2804,9 +2759,7 @@ public static partial class Evaluator
         var boundR = BindSequenceBuiltinArguments(builtin, metadata, args, ctx);
         if (boundR.IsError) return boundR.Error;
 
-        // ONE match over the binding's alternative (Lean `applyBuiltinCountedSequence`, ledger E-33): an
-        // argument view and a retained collector are read by their own selective readers, positions by the
-        // positional builtin, and only the ordinary alternative has prepared items.
+        // Only raw argument views and retained collectors have selective readers.
         var bound = boundR.Value;
         switch (bound.Alternative)
         {
@@ -2814,10 +2767,6 @@ public static partial class Evaluator
                 return EvalArgumentViewBuiltin(builtin, bound.View, ctx);
             case BoundCollectionAlternative.RetainedSlice:
                 return EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: false).GetAwaiter().GetResult();
-            // POSITIONS READ ON DEMAND (issue #204): `map` and `filter` build their lazy stage, and
-            // `count` / `first` / `last` / `take` read a lazy list's positions.
-            case BoundCollectionAlternative.Positions:
-                return EvalPositionalBuiltin(builtin, metadata, bound.Controls, bound.Source, ctx, valEnv, asynchronous: false).GetAwaiter().GetResult();
             case BoundCollectionAlternative.Ordinary:
                 break;
             default:
@@ -2830,21 +2779,12 @@ public static partial class Evaluator
         // The callback arm iterates these items through a CollectionIterationItems view made in the arm.
         var collectionItems = preparedInput.FlattenedItems;
 
-        // `contains` and `distinct` compare WHOLE values (issue #204): the collection's positions
-        // were read at binding (one level); here every item, in order, and then the searched value
-        // are materialized.
-        if (builtin is BuiltinId.@contains or BuiltinId.@distinct && ctx.Budget.HasLazyLists)
-        {
-            var comparedR = MaterializeComparedOperands(builtin, preparedInput, suffixArgs, ctx, asynchronous: false).GetAwaiter().GetResult();
-            if (comparedR.IsError) return comparedR.Error;
-            (preparedInput, suffixArgs) = comparedR.Value;
-        }
-
-        // Only the callback-driven builtin left on this route (reduce) is dispatched here, because
-        // the asynchronous twin awaits exactly it. Every other builtin goes to the shared
-        // ApplyValueSequenceBuiltinCounted, which both twins call.
         switch (builtin)
         {
+            case BuiltinId.@map:
+            case BuiltinId.@filter:
+                return EvalCollectionStage(builtin, metadata, suffixArgs, collectionItems, ctx, valEnv,
+                    asynchronous: false).GetAwaiter().GetResult();
             case BuiltinId.@reduce:
                 {
                     // `initial` is a DEFERRED control: binding retained the supplied computation
@@ -3267,14 +3207,7 @@ public static partial class Evaluator
                 {
                     var atomsR = EvalResolvedArgument(args[0]);
                     if (atomsR.IsError) return atomsR.Error;
-                    // `atoms` reads the WHOLE value (issue #204): every position of every list it
-                    // holds is read first, left to right and depth first.
-                    var wholeR = MaterializeValue(atomsR.Value, ctx, asynchronous: false).GetAwaiter().GetResult();
-                    if (wholeR.IsError) return wholeR.Error;
-                    // `atoms` materializes a collection: one list
-                    // of the recursively collected numeric atoms (sequence AND
-                    // list boundaries open; strings and Booleans contribute no atoms).
-                    return MakeLanguageAtomsResult(ctx, wholeR.Value);
+                    return MakeLanguageAtomsResult(ctx, atomsR.Value);
                 }
 
             case (BuiltinId.@range, 2):

@@ -305,8 +305,7 @@ theorem disc_discover (form : Expr → EvalM (List Result)) (h : ∀ e, Discipli
   | nil => unfold WhileRound.discover; disc_tac_base
   | cons e rest ih => unfold WhileRound.discover; disc_tac_base
 
-/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
-    `selectPositionsWith` are its specializations. -/
+/-- The ONE ordered selection loop; the readers `selectWith` and `selectViewWith` are its specializations. -/
 theorem disc_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disciplined (demand a))
     (atIndex : Nat → EvalM Result) (ha : ∀ n, Disciplined (atIndex n)) (selectors : List α) :
     Disciplined (selectMany demand atIndex selectors) := by
@@ -324,68 +323,17 @@ theorem disc_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀
     Disciplined (selectViewWith demand cellsOf demandCell selectors) :=
   disc_selectMany demand hd _ (fun _ => by disc_tac_base) selectors
 
-/-! ### Lazy collections (issue #204): the recursive positional helpers -/
-
-theorem disc_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Disciplined (demand a))
-    (visit : Nat → EvalM Result) (hv : ∀ a, Disciplined (visit a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    Disciplined (LazyList.discover demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; disc_tac_base
-  | cons c rest ih => unfold LazyList.discover; disc_tac_base
-
-theorem disc_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disciplined (demand a))
-    (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, Disciplined (positionAt n))
-    (read : Result → EvalM Result) (hr : ∀ item, Disciplined (read item)) (selectors : List α) :
-    Disciplined (selectPositionsWith demand positionAt read selectors) :=
-  disc_selectMany demand hd _ (fun _ => by disc_tac_base) selectors
-
-theorem disc_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, Disciplined (force value))
-    (layers : Nat) (value : Result) : Disciplined (peelSpreadLayers force layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; disc_tac_base
-  | succ n ih => unfold peelSpreadLayers; disc_tac_base
-
-/-- Capabilities whose every field is disciplined. -/
 structure CapsDisc (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, Disciplined (caps.value a)
   callable : ∀ a, Disciplined (caps.callable a)
   allocate : ∀ s, Disciplined (caps.allocate s)
   reference : ∀ a, Disciplined (caps.reference a)
-  positions : ∀ a, Disciplined (caps.positions a)
-  whole : ∀ a, Disciplined (caps.whole a)
 
-/-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
-    capabilities. -/
-theorem disc_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsDisc caps)
-    (pattern : NeedPattern) (address : Nat) :
-    Disciplined (NeedBinder.structuralRead caps pattern address) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
-
-/-- THE PRODUCTION CAPABILITIES over disciplined channels are disciplined: the allocator and the
-    META capability as before, and the two lazy-collection reads (issue #204), each the VALUE channel
-    followed by a positional helper over that same channel. Stated once, so that a binder call
-    site proves its two channels only. -/
 theorem disc_capabilities (channels : NeedChannels) (hv : ∀ a, Disciplined (channels.value a))
     (hc : ∀ a, Disciplined (channels.callable a)) : CapsDisc channels.capabilities := by
-  refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv, hc, ?_, ?_⟩
   · intro s; show Disciplined (allocateNeed s); disc_tac_base
   · intro a; show Disciplined (NeedPlan.reference a); disc_tac_base
-  · intro a
-    have hpos : ∀ candidates, Disciplined (LazyList.positions channels.value none candidates) :=
-      fun candidates => disc_lazyDiscover channels.value hv _ (fun _ => by disc_tac_base) none candidates
-    show Disciplined (do
-      let (value, count) <- channels.value a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-      | _ => pure (value, count))
-    disc_tac_base
-  · intro a
-    show Disciplined (do
-      let (value, count) <- channels.value a
-      pure (<- materializeVia channels.value value, count))
-    disc_tac_base
 
 theorem disc_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc caps) (repeated : List Ident)
     (family : Bool) :
@@ -394,7 +342,6 @@ theorem disc_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc caps) (repeat
     (∀ patterns sources current,
       Disciplined (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hwh := hc.whole; have hread := disc_structuralRead caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       Disciplined (NeedBinder.bindOne caps pattern address repeated bound family))
@@ -534,12 +481,6 @@ theorem disc_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List 
   | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; disc_tac_base
   | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; disc_tac_base
 
-theorem disc_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Expr) (acc : List Result) :
-    Disciplined (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; disc_tac_base
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; disc_tac_base
-
 theorem disc_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Disciplined (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -656,9 +597,6 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply disc_discover)
   | (with_reducible apply disc_selectWith)
   | (with_reducible apply disc_selectViewWith)
-  | (with_reducible apply disc_lazyDiscover)
-  | (with_reducible apply disc_selectPositionsWith)
-  | (with_reducible apply disc_peelSpreadLayers)
   | (with_reducible apply disc_bindPatterns)
   | (with_reducible apply disc_selectFamily)
   | (with_reducible apply disc_collectSingleAtomicNumbers)
@@ -682,7 +620,6 @@ macro "disc_tac" : tactic => `(tactic| without_info_trees ((try disc_unfold_rec)
   | (with_reducible apply retainedCollectorBuiltin_disciplined rec hrec)
   | (with_reducible apply disc_outputRowsCollect rec hrec)
   | (with_reducible apply disc_explicitRowsCollect rec hrec)
-  | (with_reducible apply disc_listLiteralCollect rec hrec)
   | (with_reducible apply disc_prepareControls rec hrec)
   | (with_reducible apply disc_reduceChain)
   | (with_reducible apply disc_filterLoop rec hrec)
@@ -986,7 +923,6 @@ theorem EvalBody.evalMapCounted_disciplined (rec : EvalRec) (hrec : ∀ c, Disci
     Disciplined (EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
   unfold EvalBody.evalMapCounted; disc_tac
 
--- Lazy collections (issue #204) enlarged this body (the pending-list stages); the same tactic needs more time.
 set_option maxHeartbeats 2000000 in
 theorem EvalBody.applyBuiltinCountedSequence_disciplined (rec : EvalRec) (hrec : ∀ c, Disciplined (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     Disciplined (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by

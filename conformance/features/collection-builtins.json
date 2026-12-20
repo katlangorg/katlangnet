@@ -334,17 +334,11 @@
     "includeInGeneratorPrompt": true
   },
   {
-    "id": "lazy-list-selection-reads-only-the-selected-position",
-    "category": "lists",
+    "id": "list-completes-before-selection",
+    "category": "errors",
     "source": "[10, 1 / 0][0]",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "10"
-      }
-    ],
-    "expectedRaw": "10",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "[10, 1 / 0][1]",
@@ -352,36 +346,86 @@
       },
       {
         "source": "[10, 1 / 0].count",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[10, 1 / 0].first",
-        "expectedNeutral": "ok raw=10 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[10, 1 / 0][5]",
-        "expectedNeutral": "err index"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "(10, 1 / 0)[0]",
         "expectedNeutral": "err div0"
+      },
+      {
+        "source": "count([[1 / 0]])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "[1 / 0][99]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "[1 / 0].take(0)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "[1 / 0]\nx + 1",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "x + 1\n[1 / 0]",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      },
+      {
+        "source": "Unused = [1 / 0]\n7",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "Ignore(x) = 5\nIgnore([1 / 0, 5])",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "Choose(c, a, b) = if(c, a, b)\nChoose(true, 5, 1 / 0)",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "One(x) = 0\nOne(1 / 0, 5)",
+        "expectedNeutral": "err arity"
+      },
+      {
+        "source": "One(x) = 0\nOne([1 / 0, 5]*)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Data = [10]\nData[9, 1 / 0]",
+        "expectedNeutral": "err index"
+      },
+      {
+        "source": "Data = [10]\nData[[9, 1 / 0]*]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Second(a, b) = b\nSecond(1 / 0, 5)",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "Second(a, b) = b\nSecond([1 / 0, 5]*)",
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "A list literal evaluates its elements on demand: each ordinary written element is one deferred computation, evaluated at most once, when a consumer reads that position. Selection reads only the position it names, so the failing second element is never evaluated.",
+    "explanation": "The list must finish before selection, first or count can use it. Its second element fails, even when the requested index is zero or out of range.",
     "includeInGeneratorPrompt": true
   },
   {
-    "id": "lazy-map-runs-its-mapper-only-for-the-positions-read",
-    "category": "collection-builtins",
+    "id": "map-completes-before-first",
+    "category": "errors",
     "source": "[1, 2].map{if(n == 1, 10, 1 / 0)}.first",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "10"
-      }
-    ],
-    "expectedRaw": "10",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "[1, 2].map{if(n == 1, 10, 1 / 0)}.last",
@@ -389,7 +433,7 @@
       },
       {
         "source": "count(map([1 / 0, 2], 7))",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "first(map([1 / 0], 7))",
@@ -402,27 +446,53 @@
       {
         "source": "map([], 7)",
         "expectedNeutral": "ok raw=L[] n=1"
+      },
+      {
+        "source": "Draw(x) = x + tick()\nmap(map([0, 0], Draw), Draw)",
+        "expectedNeutral": "ok raw=L[4, 6] n=1"
+      },
+      {
+        "source": "Draw(x) = x + tick()\nM = map([0, 0, 0], Draw)\nM[1], M[1], tick()",
+        "expectedNeutral": "ok raw=S[2, 2, 4] n=3"
+      },
+      {
+        "source": "count(map([1, 2], 7))",
+        "expectedNeutral": "err notAnAlgorithm"
+      },
+      {
+        "source": "filter([], 7)",
+        "expectedNeutral": "ok raw=L[] n=1"
+      },
+      {
+        "source": "Reciprocal(x) = 1 / x\nfirst(map([1, 0], Reciprocal))",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Reciprocal(x) = 1 / x\nfirst(map(take([1, 0], 1), Reciprocal))",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Inner(x) = if(x == 0, 0, 1 / 0)\nOuter(x) = [1][9]\nmap(map([0, 1], Inner), Outer)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Pick(item, acc) = item\nreduce([1, 2], Pick, 1 / 0)",
+        "expectedNeutral": "ok raw=2 n=1"
       }
     ],
-    "explanation": "`map` preserves positions and evaluates nothing when it is called: position `i` of the result is the mapper applied to position `i` of the source, computed at most once, when it is first read. `first` reads position zero only, so the mapper never runs for the second element.",
+    "explanation": "The mapper runs on both items before first can select anything. Its second call fails. The input itself must complete before map uses a callback, and an empty input requires no callback call.",
     "includeInGeneratorPrompt": true
   },
   {
-    "id": "lazy-filter-discovers-only-the-matches-it-needs",
-    "category": "collection-builtins",
+    "id": "filter-completes-before-take",
+    "category": "errors",
     "source": "[1, 0].filter{1 / n > 0}.take(1)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "[1]"
-      }
-    ],
-    "expectedRaw": "L[1]",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "[1, 0].filter{1 / n > 0}.first",
-        "expectedNeutral": "ok raw=1 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[1, 0].filter{1 / n > 0}.take(2)",
@@ -434,27 +504,27 @@
       },
       {
         "source": "F = [1, 0].filter{1 / n > 0}\nF.first, F.take(1)",
-        "expectedNeutral": "ok raw=S[1, L[1]] n=2"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[1, 0].filter{1 / n > 0}.take(0)",
-        "expectedNeutral": "ok raw=L[] n=1"
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "`filter` discovers its matches in source order, only as far as its consumer asks, and never inspects a candidate twice. `take(1)` needs one match, which the first element supplies, so the predicate never runs for `0`.",
+    "explanation": "Filtering tests candidates in order. Even after finding a match, it must test the second number. The division fails before take can restrict the result.",
     "includeInGeneratorPrompt": true
   },
   {
-    "id": "lazy-list-positions-are-shared-and-follow-demand-order",
+    "id": "list-completes-in-written-order-and-shares",
     "category": "lists",
     "source": "L = [tick(), tick(), tick()]\nL[2, 0, 2], L[0], tick()",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "(1, 2, 1)\n2\n3"
+        "text": "(3, 1, 3)\n1\n4"
       }
     ],
-    "expectedRaw": "S[S[1, 2, 1], 2, 3]",
+    "expectedRaw": "S[S[3, 1, 3], 1, 4]",
     "expectedEmittedCount": 3,
     "probes": [
       {
@@ -466,48 +536,106 @@
         "expectedNeutral": "ok raw=2 n=1"
       }
     ],
-    "explanation": "Each position of a list is evaluated at most once per list instance, and effects follow the order in which positions are read: position 2 draws 1, position 0 draws 2, the repeated position 2 and the later `L[0]` reuse their completed values, and the unread position 1 never runs, so the final `tick()` draws 3."
+    "explanation": "The first read of L evaluates all three elements in written order. Every selection reuses that list. Separate calls of F() are fresh, and a repeated read of a supplied parameter shares its cell."
   },
   {
-    "id": "lazy-list-run-output-is-read-after-it-is-assembled",
+    "id": "list-completes-before-next-output-row",
     "category": "lists",
     "source": "L = [tick()]\nL, tick()",
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "[2]\n1"
+        "text": "[1]\n2"
       }
     ],
-    "expectedRaw": "S[L[2], 1]",
+    "expectedRaw": "S[L[1], 2]",
     "expectedEmittedCount": 2,
     "probes": [
       {
         "source": "[tick(), [tick(), tick()]], tick()",
-        "expectedNeutral": "ok raw=S[L[2, L[3, 4]], 1] n=2"
+        "expectedNeutral": "ok raw=S[L[1, L[2, 3]], 4] n=2"
       },
       {
         "source": "[1, 1 / 0]",
         "expectedNeutral": "err div0"
+      },
+      {
+        "source": "L = [tick(), tick()]\nMore() = if(tick() == 1, [7], [])\nL, tick()",
+        "expectedNeutral": "ok raw=S[L[1, 2], 3] n=2"
+      },
+      {
+        "source": "L = [tick(), tick()]\nMore() = if(tick() == 1, [7], [])\n(L, tick())",
+        "expectedNeutral": "ok raw=S[L[1, 2], 3] n=1"
+      },
+      {
+        "source": "L = [tick(), tick()]\nMore() = if(tick() == 1, [7], [])\nL, More()*",
+        "expectedNeutral": "ok raw=L[1, 2] n=1"
+      },
+      {
+        "source": "L = [tick(), tick()]\nMore() = if(tick() == 1, [7], [])\n(L, More()*)",
+        "expectedNeutral": "ok raw=L[1, 2] n=1"
+      },
+      {
+        "source": "L = [tick(), tick()]\nMore() = if(tick() == 1, [7], [])\nL, L[1]",
+        "expectedNeutral": "ok raw=S[L[1, 2], 2] n=2"
+      },
+      {
+        "source": "a, *r = [0, tick(), tick()]\nr, tick()",
+        "expectedNeutral": "ok raw=S[L[1, 2], 3] n=2"
+      },
+      {
+        "source": "[[tick()], tick()]*",
+        "expectedNeutral": "ok raw=S[L[1], 2] n=2"
+      },
+      {
+        "source": "L = [tick()]\nMore() = if(tick() == 1, [7], [])\nP = (L, More()*)\ncount(P), P",
+        "expectedNeutral": "ok raw=S[1, L[1]] n=2"
+      },
+      {
+        "source": "L = [tick()]\nMore() = if(tick() == 1, [7], [])\nP = (L, More()*)\nP, count(P)",
+        "expectedNeutral": "ok raw=S[L[1], 1] n=2"
+      },
+      {
+        "source": "L = [tick()]\nMore() = if(tick() == 1, [7], [])\nP = (L, More()*)\ncount(P), P(), P, tick()",
+        "expectedNeutral": "ok raw=S[1, L[1], L[1], 4] n=4"
+      },
+      {
+        "source": "L = [tick()]\nMore() = if(tick() == 1, [1 / 0], [])\nP = (L, More()*)\ncount(P), P(), P, tick()",
+        "expectedNeutral": "ok raw=S[1, L[1], L[1], 4] n=4"
+      },
+      {
+        "source": "A = tick()\nA(), A, A(), A, tick()",
+        "expectedNeutral": "ok raw=S[1, 1, 2, 1, 3] n=5"
+      },
+      {
+        "source": "Stop(x) = 1 / 0, false, []*\nwhile(Stop(7))",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "Step(x, y) = [tick()], tick()\nStep(0, 0)",
+        "expectedNeutral": "ok raw=S[L[1], 2] n=1"
+      },
+      {
+        "source": "Step(x, y) = [tick()], tick()\nrepeat(Step(0, 0), 1)",
+        "expectedNeutral": "ok raw=S[L[1], 2] n=1"
+      },
+      {
+        "source": "Step(xs, i) = [1 / 0], i + 1\nrepeat(Step([], 0), 1000)[1]",
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "A run assembles its output first and then reads it whole, left to right and depth first: the list `L` is built without drawing, the second row draws 1, and reading the list afterwards draws 2."
+    "explanation": "The first row finishes L, including its tick, before the next row draws 2. A nested list also finishes before its enclosing row returns."
   },
   {
-    "id": "lazy-take-validates-its-count-before-any-position",
-    "category": "collection-builtins",
+    "id": "take-obtains-ordinary-input-before-count",
+    "category": "errors",
     "source": "[1 / 0, 2].take(0)",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "[]"
-      }
-    ],
-    "expectedRaw": "L[]",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "[1 / 0].take('a')",
-        "expectedNeutral": "err type"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[1 / 0, 2].take(1)",
@@ -515,49 +643,147 @@
       },
       {
         "source": "L = [tick(), tick()]\nP = L.take(1)\nP[0], L[0], tick()",
-        "expectedNeutral": "ok raw=S[1, 1, 2] n=3"
+        "expectedNeutral": "ok raw=S[1, 1, 3] n=3"
       }
     ],
-    "explanation": "`take` validates its count before it reads any position and returns a prefix that shares its source's positions: a non-positive count is the empty list and reads nothing, and an invalid count is reported before any element is evaluated."
+    "explanation": "The entire ordinary list is evaluated before the count argument. A zero prefix cannot skip a failing list element. Taking a prefix of a stored list reuses its completed items."
   },
   {
-    "id": "lazy-list-pattern-checks-cardinality-before-its-fields",
-    "category": "deconstruction",
+    "id": "list-completes-before-pattern-inspection",
+    "category": "errors",
     "source": "P([a, b]) = b\nP([1 / 0, 2])",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "2"
-      }
-    ],
-    "expectedRaw": "2",
-    "expectedEmittedCount": 1,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "P([a, b]) = a\nP([1 / 0])",
-        "expectedNeutral": "err arity"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "P([a]) = 1\nP(x) = 2\nP([1 / 0, 2])",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "P(0) = 1\nP(x) = 2\nP([1 / 0])",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "P([a, *rest]) = rest.count\nP([1, 1 / 0, 1 / 0])",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "a, b = [1 + 1, 1 / 0]\na",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nCount(1 / 0, 5)",
         "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nCount([1 / 0, 5]*)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nCount([1 / 0, 5]**)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Copy(*xs) = [xs*]\nCopy(10, 1 / 0)[0]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "F([[a, *r]]) = a\nF([[1, 1 / 0]])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "a, *r = [1, 1 / 0, 5]\n7",
+        "expectedNeutral": "ok raw=7 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 1 / 0, 5]\nCount(r*)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 7, 5]\nCount(r*)",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 1 / 0, 5]\ncount(r)",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 7, 5]\ncount(r)",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 1 / 0, 5]\nr[1]",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 7, 5]\nr[1]",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 1 / 0, 5]\na",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 7, 5]\na",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 1 / 0, 5]\nr",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\na, *r = [1, 7, 5]\nr",
+        "expectedNeutral": "ok raw=L[7, 5] n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = Count(r*)\nF([1, 1 / 0, 5])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = Count(r*)\nF([1, 7, 5])",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = count(r)\nF([1, 1 / 0, 5])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = count(r)\nF([1, 7, 5])",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = r[1]\nF([1, 1 / 0, 5])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = r[1]\nF([1, 7, 5])",
+        "expectedNeutral": "ok raw=5 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = a\nF([1, 1 / 0, 5])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = a\nF([1, 7, 5])",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = r\nF([1, 1 / 0, 5])",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Count(*xs) = count(xs)\nF([a, *r]) = r\nF([1, 7, 5])",
+        "expectedNeutral": "ok raw=L[7, 5] n=1"
       }
     ],
-    "explanation": "A list pattern checks the kind and the cardinality of its list before any field and binds its names to the list's own positions, so only the position the body reads is evaluated: `b` reads the second element, and the failing first element never runs."
+    "explanation": "When a pattern needs the argument value, the whole ordinary list must finish before any kind, count or field check. A failure at that point aborts dispatch. The same rule applies to an ordinary assignment."
   },
   {
-    "id": "lazy-list-equality-reads-both-operands-whole",
+    "id": "list-equality-compares-complete-values",
     "category": "equality-and-indexing",
     "source": "[1, 2 + 1] == [1, 3]",
     "outcome": "Evaluates",
@@ -590,29 +816,7 @@
         "expectedNeutral": "ok raw=8 n=1"
       }
     ],
-    "explanation": "Equality compares whole values: both operands are read completely, the left one first, before they are compared — so a failing element fails the comparison even where the first elements already differ."
-  },
-  {
-    "id": "lazy-list-holding-itself-is-a-demand-cycle-when-read-whole",
-    "category": "errors",
-    "source": "L = [L]\nL",
-    "outcome": "EvalError",
-    "expectedErrorCategory": "demandCycle",
-    "probes": [
-      {
-        "source": "L = [L]\nL.count",
-        "expectedNeutral": "ok raw=1 n=1"
-      },
-      {
-        "source": "L = [L[0]]\nL",
-        "expectedNeutral": "err demandCycle"
-      },
-      {
-        "source": "S = [1].filter{S.count >= x}\nS",
-        "expectedNeutral": "err demandCycle"
-      }
-    ],
-    "explanation": "A list can hold itself through a deferred element: building `L` reads nothing. Reading it whole reaches the list it is already inside, which is reported as a demand cycle instead of an endless read."
+    "explanation": "Both operands evaluate before comparison. A spread opens a completed list. An ordinary argument can still go unused when a collecting parameter only supplies its count."
   },
   {
     "id": "reduce-accumulators-are-evaluated-on-demand",
@@ -736,7 +940,7 @@
     "explanation": "A fold over an empty collection demands its initial value once and returns it; the reducer is not used. A nonempty collection is demanded whole first, so a failing element fails the fold before any step."
   },
   {
-    "id": "map-reads-each-source-position-before-its-transform",
+    "id": "map-finishes-input-before-transform",
     "category": "collection-builtins",
     "source": "L = [1 / 0, 2]\nF(x) = 0\nmap(L, F)",
     "outcome": "EvalError",
@@ -744,18 +948,18 @@
     "probes": [
       {
         "source": "L = [1 / 0, 2]\nF(x) = 0\ncount(map(L, F))",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "L = [1 / 0, 2]\nF(x) = 0\nmap(L, F)[1]",
-        "expectedNeutral": "ok raw=0 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "L = [1 / 0, 2]\nF(x) = 0\n[F(L[0]), F(L[1])]",
         "expectedNeutral": "ok raw=L[0, 0] n=1"
       }
     ],
-    "explanation": "A mapped position reads its source position before it invokes the transform, even a transform that ignores its argument: reading the whole result reaches the failing first element. Counting the mapped list, or reading only its second position, never reads that element. Expanded ordinary calls may leave indexed arguments unused, so the unfolding equation compares result values for pure, deterministic, total computations."
+    "explanation": "Even a transform that ignores its argument needs a complete input collection. The failing list prevents every call of the transform. Expanded ordinary calls may ignore their indexed arguments."
   },
   {
     "id": "expanded-map-calls-may-skip-indexed-arguments",
@@ -807,7 +1011,8 @@
       },
       {
         "source": "Recip(x) = if(x == 0, (), 1 / x)\nNotEmpty(v) = v != ()\nfilter(map([0, 2, 4], Recip), NotEmpty)",
-        "expectedNeutral": "ok raw=L[0.5, 0.25] n=1"
+        "expectedNeutral": "ok raw=L[0.5, 0.25] n=1",
+        "leanExclusionReason": "The result needs a fractional quotient or power outside the Int model."
       }
     ],
     "explanation": "The identity transform maps every list element to itself — `()`, `[]` and nested values included — because a callback's result is its ordinary call result (HO-03). A transform that returns `()` keeps a visible `()` element; `filter` is the way to omit elements."
@@ -1310,23 +1515,28 @@
     "probes": [
       {
         "source": "range(1, 3.0)",
-        "expectedNeutral": "ok raw=L[1, 2, 3] n=1"
+        "expectedNeutral": "ok raw=L[1, 2, 3] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "range(1.00, 3.000)",
-        "expectedNeutral": "ok raw=L[1, 2, 3] n=1"
+        "expectedNeutral": "ok raw=L[1, 2, 3] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "range(3.0, 1)",
-        "expectedNeutral": "ok raw=L[3, 2, 1] n=1"
+        "expectedNeutral": "ok raw=L[3, 2, 1] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "range(-0.0, 2)",
-        "expectedNeutral": "ok raw=L[0, 1, 2] n=1"
+        "expectedNeutral": "ok raw=L[0, 1, 2] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "range(1.5, 3)",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "`range` emits canonical integer elements independent of its accepted whole-number bounds' Decimal128 quantum and zero sign: `range(1.0, 3)` produces `[1, 2, 3]`, and `range(-0.0, 2)` produces `[0, 1, 2]`. The existing bound and collection limits still apply.",

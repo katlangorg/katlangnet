@@ -5148,11 +5148,7 @@ internal sealed record ExplicitParameterOutputViolation(SourceSpan? Span);
 /// <c>runResultM</c> runs before any evaluation. The evaluator's translation to
 /// <see cref="EvalError"/> (<c>Evaluator.PreEvaluationValidationError</c>) is Lean's
 /// <c>AdmissionViolation.toError</c>. Lean's two host-token cases have no kind here (a C# host
-/// scope is an object, and the Lean encoder gives it its token by reference), nor does Lean's
-/// internal operation case <c>internalOperation</c> (a tree holding one of the internal pipeline
-/// steps <c>materializedBuiltin</c>, <c>mappedBuiltin</c>, <c>keptBuiltin</c> or
-/// <c>takenBuiltin</c>, builtins C# does not have: its lazy-list stages compute positions and
-/// verdicts, and <c>Evaluator.MaterializeValue</c> reads a list whole). The one declaration rule (owner
+/// scope is an object, and the Lean encoder gives it its token by reference). The one declaration rule (owner
 /// decision of 2026-12-10, option B-2) is one kind here and one case there
 /// (<see cref="PreEvaluationAstViolation.DeclarationConflict"/>, Lean <c>declarationConflict</c>), with the
 /// differing part as its payload (<see cref="DeclarationField"/>, Lean <c>DeclarationField</c>, the same parts). The

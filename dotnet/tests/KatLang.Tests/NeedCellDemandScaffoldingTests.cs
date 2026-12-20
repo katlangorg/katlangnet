@@ -541,7 +541,7 @@ public class NeedCellDemandScaffoldingTests
     ///
     /// <para>On 2026-11-23 every bound was moved by the MEASURED cost of evaluating lists on demand
     /// (issue #204), keeping its margin, so each earlier saving still fails its row. IfHeavy, MathHeavy
-    /// and RuntimeProjection map 2,000 elements, and a mapped position is now a cell read on demand:
+    /// and RuntimeProjection map 2,000 elements, and in that build each mapped position was a cell read on demand:
     /// +432.2 bytes per element in Release on both routes (+480.2 on the RuntimeProjection twin), and in
     /// Debug +1,336.5 synchronously and +1,880.7 to +2,200.5 on the twin, where the single-body step
     /// methods' state machines are heap objects. RecursiveCalls builds no list: only its Debug twin

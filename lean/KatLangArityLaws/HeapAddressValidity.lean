@@ -92,7 +92,7 @@ structure StateValid (s : EvalState) : Prop where
 def SuspensionValid (heap : Array NeedCell) : NeedSuspension → Prop
   | .expression _ caller _ => ValidCtx heap caller
   | .collector slice => ValidAddresses heap slice
-  | .ready _ => True
+  | .ready _ | .viewTarget _ => True
   | .applied .. => True
 
 /-- What a binder source contributes, inside `heap`. -/
@@ -346,7 +346,7 @@ theorem push_valid (s : EvalState) (suspension : NeedSuspension) (vs : StateVali
       cases suspension with
       | expression _ c _ => cases hsub; exact ValidCtx.mono grow hs
       | collector _ => cases hsub
-      | ready _ => cases hsub
+      | ready _ | viewTarget _ => cases hsub
       | applied _ _ _ _ _ => cases hsub
     · exact ValidCtx.mono grow (vs.suspensionEnvs a cell hcell source caller values hsub)
 
@@ -469,7 +469,7 @@ theorem slice_run (operand : Expr) (caller : EvalCtx) (s : EvalState) :
           refine ⟨.ok none, t, ?_, ht, fun _ h => by cases h⟩
           simp only [spreadCollectorSlice?, collectorSliceAt?, bind_run, hp, hl, KatLang.NeedControl.Provenance.get_run, hcell', hs]
           rfl
-        | ready v =>
+        | ready _ | viewTarget _ =>
           refine ⟨.ok none, t, ?_, ht, fun _ h => by cases h⟩
           simp only [spreadCollectorSlice?, collectorSliceAt?, bind_run, hp, hl, KatLang.NeedControl.Provenance.get_run, hcell', hs]
           rfl
@@ -680,22 +680,13 @@ structure ChannelsSound (channels : NeedChannels) : Prop where
   callable : ∀ a, Sound (fun h => a < h.size) (channels.callable a) (fun _ _ => True)
 
 /-- The generic capabilities, each keeping the invariant; allocation and META reference
-    return valid addresses. The two lazy-collection reads (issue #204: `positions`, `whole`) have
-    the VALUE capability's contract. -/
+    return valid addresses. The full invariant also checks view target payloads. -/
 structure CapsSound (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, Sound (fun h => a < h.size) (caps.value a) (fun _ _ => True)
   callable : ∀ a, Sound (fun h => a < h.size) (caps.callable a) (fun _ _ => True)
   allocate : ∀ suspension, Sound (fun h => SuspensionValid h suspension) (caps.allocate suspension)
     (fun a h => a < h.size)
   reference : ∀ a, Sound (fun _ => True) (caps.reference a) (fun r h => r < h.size)
-  positions : ∀ a, Sound (fun h => a < h.size) (caps.positions a) (fun _ _ => True)
-  whole : ∀ a, Sound (fun h => a < h.size) (caps.whole a) (fun _ _ => True)
-
-/-- The read a structural pattern opens its cell through (issue #204) keeps the invariant. -/
-theorem structuralRead_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps)
-    (pattern : NeedPattern) (address : Nat) :
-    Sound (fun h => address < h.size) (NeedBinder.structuralRead caps pattern address) (fun _ _ => True) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
 
 /-- An optional binding environment, valid when present. -/
 def OptEnvValid (r : Option NeedEnv) (h : Array NeedCell) : Prop :=
@@ -841,11 +832,11 @@ theorem bindName_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (na
       dsimp only
       split
       · exact mismatch_sound family _
-      · refine Sound.bind_t hP (hc.whole address) (fun _ h => h.1) (fun own => ?_)
+      · refine Sound.bind_t hP (hc.value address) (fun _ h => h.1) (fun own => ?_)
         split
         · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2)
         · exact mismatch_sound family _
-      · refine Sound.bind_t hP (hc.whole address) (fun _ h => h.1) (fun own => ?_)
+      · refine Sound.bind_t hP (hc.value address) (fun _ h => h.1) (fun own => ?_)
         exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2.withFirst name hp.1 _)
   · exact Sound.pure _ (fun _ hp st he => by cases he; exact hp.2.withPlain name hp.1)
 
@@ -912,7 +903,7 @@ theorem binder_sound (caps : NeedCapabilities EvalM) (hc : CapsSound caps) (repe
     rcases hshape with rfl | rfl | rfl
     all_goals
       simp only [NeedBinder.bindOne]
-      refine Sound.bind_t hP (structuralRead_sound caps hc _ address) (fun _ h => h.1) (fun pair => ?_)
+      refine Sound.bind_t hP (hc.value address) (fun _ h => h.1) (fun pair => ?_)
       try dsimp only
       first
         | exact body _

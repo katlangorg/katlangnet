@@ -35,8 +35,8 @@ public class ArgumentDemandOrderTests
     [Theory]
     [InlineData("contains([[trace(1)], [trace(2)]], [trace(3)])", "ok false", "trace(1) | trace(2) | trace(3)")]
     [InlineData("contains([[1], [1 / 0]], [1])", "err DivisionByZero", "")]
-    // The item expression runs before nested reads. A list item defers its contents until after them.
-    [InlineData("contains([[1 / 0]], 1 + 'a')", "err TypeMismatch", "")]
+    // A failure constructing the input precedes even a failing non-list item expression.
+    [InlineData("contains([[1 / 0]], 1 + 'a')", "err DivisionByZero", "")]
     [InlineData("contains([1, [1 + 'a']], [1 / 0])", "err TypeMismatch", "")]
     [InlineData("contains([[2], [tick()]], [tick()])", "ok true", "")]
     [InlineData("contains([], [1 / 0])", "err DivisionByZero", "")]

@@ -9,7 +9,7 @@ open KatLang.CallPlan (bind_run map_run get_run pure_run modify_run throw_run li
 
 `AddressInvariantSpecs.lean` over the combined triple: the supply former, invocation plans (preparation, route,
 callee cell, execution, invocation, argument views), links (receiver cell, decoding), the VALUE and CALLABLE
-completion shells and the lazy stages, for EVERY callback satisfying its named contract. Each contract asks the
+demand shells and ordinary stages, for EVERY callback satisfying its named contract. Each contract asks the
 activation bound of the scope levels the callback is given (an expression, an algorithm, a written shape) and
 answers the bound of the identity it returns.
 -/
@@ -39,7 +39,7 @@ theorem shapeBnd_of_suspension {susp : NeedSuspension} {shape : NeedPlan.CallSha
   cases susp with
   | expression e c v => exact shapeBnd_of_callShape h hb.1 hb.2
   | collector _ => cases h
-  | ready _ => cases h
+  | ready _ | viewTarget _ => cases h
   | applied _ _ _ _ _ => cases h
 theorem shapeBnd_of_cell {c : NeedCell} {shape : NeedPlan.CallShape}
     (h : NeedPlan.ofSuspension? c.suspension = some shape) (hb : bnd n c) : shapeBnd n shape :=
@@ -411,14 +411,16 @@ theorem suspendedValue_spec {P : EvalState → Prop} {ev : Expr → EvalCtx → 
     (hev : EvSpec ev) (hr : RouteSpec route) (hd : DemandSpec demand)
     (hreq : ∀ h, P h → SuspV h susp) :
     CSound P (NeedDemand.suspendedValue ev route demand a susp) (fun r h => CRV h r) := by
-  cases susp <;> (unfold NeedDemand.suspendedValue reCountValueBoundary; bp_tac)
-  -- A Ready cell holding a deferred list item demands that position's cell (issue #204): the
-  -- cell is inside the heap because the Ready value is valid.
-  rename_i value _ cell heq
-  intro h hp
-  have hv : AddressInvariant.RV h.needs value.1 := (hreq h hp).1
-  rw [heq] at hv
-  exact AddressInvariant.RV.deferred_iff.mp hv
+  cases susp with
+  | viewTarget src =>
+    cases src with
+    | cell b =>
+      exact hd.app (fun h ph => (hreq h ph).1 b (by simp [NeedSource.items]))
+    | collector slice =>
+      have hs : ∀ h, P h → ValidAddresses h slice := fun h ph => (hreq h ph).1
+      unfold NeedDemand.suspendedValue; bp_tac
+    | missing => unfold NeedDemand.suspendedValue; bp_tac
+  | _ => unfold NeedDemand.suspendedValue reCountValueBoundary; bp_tac
 
 attribute [bp_spec] suspendedValue_spec
 
@@ -459,7 +461,6 @@ theorem projStep_spec {P : EvalState → Prop} {project : NeedSuspension → Eva
 attribute [bp_spec] projStep_spec
 attribute [bp_lemmas] projSuspended_spec
 
-/-! ## Lazy collections (issue #204) -/
 
 @[bp_simp] theorem bnd_alg_builtin {n : Nat} (b : Builtin) : bnd n (Algorithm.builtin b) ↔ True :=
   ⟨fun _ => trivial, fun _ => trivial⟩
@@ -469,149 +470,5 @@ omit [AliasDomain] in
 theorem validCtx_empty {h : Array NeedCell} : HeapAddressValidity.ValidCtx h EvalCtx.empty :=
   fun _ m => nomatch m
 attribute [bp_lemmas] bnd_builtin bCtx_empty validCtx_empty
-
-theorem forcePosition_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult} {value : Result}
-    (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (forcePosition demand value) (fun r h => RV h r) := by
-  unfold forcePosition; bp_tac
-
-attribute [bp_spec] forcePosition_spec
-
-theorem lazyDiscover_spec {demand : Nat → EvalM CountedResult} {visit : Nat → EvalM Result}
-    (hd : DemandSpec demand)
-    (hv : ∀ cell, CSound (fun h => cell < h.needs.size) (visit cell) (fun r h => RV h r)) :
-    ∀ {candidates : List (Nat × Nat)} {P : EvalState → Prop} {limit : Option Nat},
-      (∀ h, P h → CandV h candidates) →
-      CSound P (LazyList.discover demand visit limit candidates) (fun rs h => RLV h rs) := by
-  intro candidates
-  induction candidates with
-  | nil => intro P limit hreq; unfold LazyList.discover; bp_tac
-  | cons c rest ih =>
-    intro P limit hreq
-    obtain ⟨cell, verdictCell⟩ := c
-    unfold LazyList.discover
-    split
-    · exact CSound.pure _ (fun _ _ => AddressInvariant.RLV.nil)
-    · refine CSound.bind (hd.app (fun h ph => (AddressInvariant.CandV.head (hreq h ph)).2)) (by bp_pmono) ?_
-      intro verdictValue
-      refine CSound.bind (Q := fun _ _ => True) ?_ PMono.true ?_
-      · unfold LazyList.verdict; bp_tac
-      · intro accepted
-        split
-        · refine CSound.bind
-            (CSound.weaken (hv cell) (fun h ph => (AddressInvariant.CandV.head (hreq h ph.1.1)).1)
-              (by bp_hmono) (fun _ _ v => v))
-            (by bp_pmono) ?_
-          intro item
-          refine CSound.bind (ih (fun h ph => AddressInvariant.CandV.tail (hreq h ph.1.1.1))) (by bp_pmono) ?_
-          intro tail
-          exact CSound.pure _ (fun h ph => AddressInvariant.RLV.cons ph.1.2 ph.2)
-        · exact ih (fun h ph => AddressInvariant.CandV.tail (hreq h ph.1.1))
-
-theorem lazyPositions_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {limit : Option Nat} {candidates : List (Nat × Nat)} (hd : DemandSpec demand)
-    (hreq : ∀ h, P h → CandV h candidates) :
-    CSound P (LazyList.positions demand limit candidates) (fun rs h => RLV h rs) := by
-  unfold LazyList.positions
-  exact lazyDiscover_spec hd (fun cell => CSound.pure _ (fun _ v => AddressInvariant.RV.deferred v)) hreq
-
-theorem lazyValues_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {candidates : List (Nat × Nat)} (hd : DemandSpec demand) (hreq : ∀ h, P h → CandV h candidates) :
-    CSound P (LazyList.values demand candidates) (fun rs h => RLV h rs) := by
-  unfold LazyList.values
-  exact lazyDiscover_spec hd
-    (fun cell => forcePosition_spec hd (fun _ v => AddressInvariant.RV.deferred v)) hreq
-
-/-- `lazyDiscover_spec` in the procedure's contract shape (the visit is its callback). -/
-theorem lazyDiscover_app {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {visit : Nat → EvalM Result} {limit : Option Nat} {candidates : List (Nat × Nat)} (hd : DemandSpec demand)
-    (hv : ∀ cell, CSound (fun h => cell < h.needs.size) (visit cell) (fun r h => RV h r))
-    (hreq : ∀ h, P h → CandV h candidates) :
-    CSound P (LazyList.discover demand visit limit candidates) (fun rs h => RLV h rs) :=
-  lazyDiscover_spec hd hv hreq
-
-attribute [bp_spec] lazyPositions_spec lazyValues_spec lazyDiscover_app
-
-theorem discoveredPositions_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {limit : Option Nat} {value : Result} (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (discoveredPositions demand limit value) (fun rs h => RLV h rs) := by
-  unfold discoveredPositions; bp_tac
-
-theorem forceLevel_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult} {value : Result}
-    (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (forceLevel demand value) (fun r h => RV h r) := by
-  unfold forceLevel; bp_tac
-
-attribute [bp_spec] discoveredPositions_spec forceLevel_spec
-
-theorem materializeVia_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult} {value : Result}
-    {visiting : List Nat} (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (materializeVia demand value visiting) (fun r h => RV h r) := by
-  unfold materializeVia; bp_tac
-
-attribute [bp_spec] materializeVia_spec
-
-theorem materializePosition_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {value : Result} {visiting : List Nat} (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (materializePosition demand visiting value) (fun r h => RV h r) := by
-  unfold materializePosition; bp_tac
-
-attribute [bp_spec] materializePosition_spec
-
-/-! ### The lazy stages: every cell a stage allocates is valid and bounded -/
-
-theorem itemCell_spec {P : EvalState → Prop} {item : Result} (hreq : ∀ h, P h → RV h item) :
-    CSound P (LazyList.itemCell item) (fun a h => a < h.needs.size) := by
-  unfold LazyList.itemCell; bp_tac
-
-theorem earlierPositions_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {limit : Option Nat} {source : Result} {before : Int} (hd : DemandSpec demand)
-    (hreq : ∀ h, P h → RV h source) :
-    CSound P (LazyList.earlierPositions demand limit source before) (fun rs h => RLV h rs) := by
-  cases source <;> unfold LazyList.earlierPositions <;> bp_tac
-
-theorem mappedCell_spec {P : EvalState → Prop} {mapper : Nat × Option Expr} {caller : EvalCtx}
-    {values : ValEnv} {item : Nat}
-    (hreq : ∀ h, P h → item < h.needs.size ∧ mapper.1 < h.needs.size ∧ ValidCtx h caller ∧ VEV h values ∧
-      Bd h mapper.2) :
-    CSound P (LazyList.mappedCell mapper caller values item) (fun a h => a < h.needs.size) := by
-  unfold LazyList.mappedCell; bp_tac
-
-attribute [bp_spec] itemCell_spec earlierPositions_spec mappedCell_spec
-
-theorem mapItems_spec {P : EvalState → Prop} {mapper : Nat × Option Expr} {caller : EvalCtx}
-    {values : ValEnv} {items : List Result}
-    (hreq : ∀ h, P h → RLV h items ∧ mapper.1 < h.needs.size ∧ ValidCtx h caller ∧ VEV h values ∧
-      Bd h mapper.2) :
-    CSound P (LazyList.mapItems mapper caller values items) (fun r h => RV h r) := by
-  unfold LazyList.mapItems; bp_tac
-
-theorem mapCandidates_spec {P : EvalState → Prop} {mapper : Nat × Option Expr} {caller : EvalCtx}
-    {values : ValEnv} {candidates : List (Nat × Nat)}
-    (hreq : ∀ h, P h → CandV h candidates ∧ mapper.1 < h.needs.size ∧ ValidCtx h caller ∧ VEV h values ∧
-      Bd h mapper.2) :
-    CSound P (LazyList.mapCandidates mapper caller values candidates) (fun r h => RV h r) := by
-  unfold LazyList.mapCandidates; bp_tac
-
-theorem filterItems_spec {P : EvalState → Prop} {predicate : Nat × Option Expr} {caller : EvalCtx}
-    {values : ValEnv} {items : List Result}
-    (hreq : ∀ h, P h → RLV h items ∧ predicate.1 < h.needs.size ∧ ValidCtx h caller ∧ VEV h values ∧
-      Bd h predicate.2) :
-    CSound P (LazyList.filterItems predicate caller values items) (fun r h => RV h r) := by
-  unfold LazyList.filterItems; bp_tac
-
-theorem filterCandidates_spec {P : EvalState → Prop} {predicate : Nat × Option Expr} {caller : EvalCtx}
-    {values : ValEnv} {candidates : List (Nat × Nat)}
-    (hreq : ∀ h, P h → CandV h candidates ∧ predicate.1 < h.needs.size ∧ ValidCtx h caller ∧ VEV h values ∧
-      Bd h predicate.2) :
-    CSound P (LazyList.filterCandidates predicate caller values candidates) (fun r h => RV h r) := by
-  unfold LazyList.filterCandidates; bp_tac
-
-theorem takeCandidates_spec {P : EvalState → Prop} {count : Int} {candidates : List (Nat × Nat)}
-    (hreq : ∀ h, P h → CandV h candidates) :
-    CSound P (LazyList.takeCandidates count candidates) (fun r h => RV h r) := by
-  unfold LazyList.takeCandidates; bp_tac
-
-attribute [bp_spec] mapItems_spec mapCandidates_spec filterItems_spec filterCandidates_spec takeCandidates_spec
 
 end KatLang.BornPass

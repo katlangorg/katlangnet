@@ -2,8 +2,8 @@
   "format": "kl-sem2b-case",
   "formatVersion": 1,
   "generator": "sem2b-grammar",
-  "recipeVersion": 2,
-  "caseId": "sem2b/v2/seed-nested/5EED2B000001/0",
+  "recipeVersion": 3,
+  "caseId": "sem2b/v3/seed-nested/5EED2B000001/0",
   "tier": "seeded",
   "seed": "0x5EED2B000001",
   "index": 0,
@@ -12,6 +12,7 @@
     "collect"
   ],
   "features": [
+    "async",
     "collect",
     "ctx-if-true",
     "ctx-property",
@@ -60,6 +61,12 @@
       "surface": "engine-run",
       "facets": "Outcome, Structure, EmittedCount, HostAtoms, RenderedText",
       "detail": "engine-run: surface=engine-run optimizer=production-default limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=synchronous order=fresh"
+    },
+    {
+      "id": "engine-run-async",
+      "surface": "engine-run-async",
+      "facets": "Outcome, Structure, EmittedCount, HostAtoms, RenderedText",
+      "detail": "engine-run-async: surface=engine-run-async optimizer=production-default limits=default effectiveLimits=depth:128,loopNesting:1024,ast:300,steps:unlimited,collection:100000,items:unlimited,string:1000000,chars:unlimited,display:1000000 host=sem2b-host/1 schedule=release-each-in-order order=fresh"
     }
   ],
   "runtimeRandomSeed": null,
@@ -72,6 +79,7 @@
       "parity:sync-generic~sync-optimized: semantic=SameStructuredOutcome; operational=ExactObservedWorkEqual; errors=StrictSameSource",
       "parity:sync-optimized~async-twin: semantic=SameStructuredOutcome; operational=NotCompared; errors=StrictSameSource",
       "parity:sync-optimized~engine-run: semantic=SameStructuredOutcome; operational=NotCompared; errors=StrictSameSource",
+      "parity:engine-run~engine-run-async: semantic=SameStructuredOutcome; operational=NotCompared; errors=StrictSameSource",
       "relation:alpha-rename: profile=sync-optimized; semantic=SemanticEqual; operational=NotCompared; errors=Normalized",
       "relation:declaration-reorder: profile=sync-optimized; semantic=SemanticEqual; operational=NotCompared; errors=Normalized"
     ]
@@ -84,24 +92,28 @@
     "diagnostic": null,
     "diagnosticPhase": null,
     "events": [
-      "trace:5",
-      "trace:1"
+      "trace:1",
+      "trace:2",
+      "wait:3",
+      "trace:4",
+      "trace:5"
     ],
     "cancelledEventsPrefix": [],
-    "paths": "DeadComputationUntouched",
+    "paths": "AsyncSuspension, DeadComputationUntouched",
     "minimumCacheHits": 0
   },
-  "provenance": "KatLang 0.9.0+e9cfcf01bead8210c5e0608dcae3ae50f55054be; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
+  "provenance": "KatLang 0.9.5+c2efc80fec3336ab628cfe803fa97f299c2b7663; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
   "result": {
-    "caseId": "sem2b/v2/seed-nested/5EED2B000001/0",
+    "caseId": "sem2b/v3/seed-nested/5EED2B000001/0",
     "verdict": "Passed",
     "findings": [],
-    "pathsExercised": "DeadComputationUntouched",
+    "pathsExercised": "AsyncSuspension, DeadComputationUntouched",
     "pathRejections": [],
     "relations": [
       "parity:sync-generic~sync-optimized",
       "parity:sync-optimized~async-twin",
       "parity:sync-optimized~engine-run",
+      "parity:engine-run~engine-run-async",
       "relation:alpha-rename",
       "relation:declaration-reorder"
     ],
@@ -115,8 +127,11 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
         "waitCalls": 0,
         "suspensions": 0,
@@ -134,8 +149,11 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
         "waitCalls": 0,
         "suspensions": 0,
@@ -153,11 +171,14 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
-        "waitCalls": 0,
-        "suspensions": 0,
+        "waitCalls": 1,
+        "suspensions": 1,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
         "cacheEvidence": null,
@@ -172,11 +193,36 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
         "waitCalls": 0,
         "suspensions": 0,
+        "cancelled": false,
+        "optimizerEvidence": null,
+        "cacheEvidence": null,
+        "harness": null
+      },
+      {
+        "profile": "engine-run-async",
+        "member": "base",
+        "outcome": "ok",
+        "valueIdentity": "kl-struct-v1:6:n3:1e0n3:3e0n3:5e0l3:0,1,2,;n5:997e0s2:3,4,;",
+        "emittedCount": 2,
+        "errorCategory": null,
+        "failureStage": null,
+        "events": [
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
+        ],
+        "waitCalls": 1,
+        "suspensions": 1,
         "cancelled": false,
         "optimizerEvidence": null,
         "cacheEvidence": null,
@@ -191,8 +237,11 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
         "waitCalls": 0,
         "suspensions": 0,
@@ -210,8 +259,11 @@
         "errorCategory": null,
         "failureStage": null,
         "events": [
-          "trace:5",
-          "trace:1"
+          "trace:1",
+          "trace:2",
+          "wait:3",
+          "trace:4",
+          "trace:5"
         ],
         "waitCalls": 0,
         "suspensions": 0,

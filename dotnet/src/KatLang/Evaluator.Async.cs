@@ -723,10 +723,6 @@ public static partial class Evaluator
                     ? countedR.Error
                     : EvalResult<Result>.Ok(countedR.Value.Value);
             }
-
-            // THE RUN RESULT IS MATERIALIZED while the run is active (issue #204): inside the
-            // host-termination boundary, awaiting.
-            result = await MaterializeRunOutputAsync(result, ctx).ConfigureAwait(false);
         }
         finally
         {
@@ -775,8 +771,6 @@ public static partial class Evaluator
             evaluated = expr is Expr.AlgorithmExpr(var alg)
                 ? await EvalRootProgramCountedAsync(alg, expr.Span, ctx).ConfigureAwait(false)
                 : await EvalCountedAsync(expr, ctx, []).ConfigureAwait(false);
-            // THE RUN RESULT IS MATERIALIZED while the run is active (issue #204).
-            evaluated = await MaterializeRunOutputAsync(evaluated, ctx).ConfigureAwait(false);
         }
         finally
         {
@@ -840,9 +834,7 @@ public static partial class Evaluator
             else
             {
                 var outputR = await EvalCountedAsync(expr, ctx, []).ConfigureAwait(false);
-                // THE RUN RESULT IS MATERIALIZED while the run is active (issue #204).
-                outputR = await MaterializeRunOutputAsync(outputR, ctx).ConfigureAwait(false);
-                outputR = ExportMaterializedOutput(outputR, expr, ctx);
+                outputR = ExportRunValue(outputR, expr, ctx);
                 result = outputR.IsError
                     ? outputR.Error
                     : EvalResult<CountedRootProgramResult>.Ok(
@@ -922,8 +914,6 @@ public static partial class Evaluator
             evaluated = expr is Expr.AlgorithmExpr(var alg)
                 ? await EvalRootProgramCountedAsync(alg, expr.Span, ctx).ConfigureAwait(false)
                 : await EvalCountedAsync(expr, ctx, []).ConfigureAwait(false);
-            // THE RUN RESULT IS MATERIALIZED while the run is active (issue #204).
-            evaluated = await MaterializeRunOutputAsync(evaluated, ctx).ConfigureAwait(false);
         }
         finally
         {
@@ -1016,9 +1006,8 @@ public static partial class Evaluator
         // Read only now that the root output succeeded: counts never accompany a failure.
         var rootRowSlotCounts = rootOutputRows.TakeSlotCounts();
 
-        // Read the whole output and check export before automatic property reads.
-        outputR = await MaterializeRunOutputAsync(outputR, ctx).ConfigureAwait(false);
-        outputR = ExportMaterializedOutput(outputR, root, ctx);
+        // Only an exportable output permits automatic property reads.
+        outputR = ExportRunValue(outputR, root, ctx);
         if (outputR.IsError)
             return outputR.Error;
 
@@ -1031,12 +1020,7 @@ public static partial class Evaluator
                 return propertyR.Error;
 
             if (propertyR.Value is { } read)
-            {
-                var wholeR = await MaterializeRunOutputAsync(EvalResult<CountedResult>.Ok(read), ctx).ConfigureAwait(false);
-                if (wholeR.IsError)
-                    return wholeR.Error;
-                properties[i] = wholeR.Value;
-            }
+                properties[i] = read;
         }
 
         return EvalResult<CountedRootProgramResult>.Ok(
@@ -1147,9 +1131,6 @@ public static partial class Evaluator
         for (var i = 0; i < argNames.Count; i++)
         {
             var valueR = await LookupNativeArgumentAsync(ctx, valEnv, argNames[i]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            if (valueR.IsError) return valueR.Error;
-            // MIRROR — a host operation receives concrete values (issue #204).
-            valueR = await MaterializeRunOutputAsync(valueR, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             if (valueR.IsError) return valueR.Error;
             // MIRROR — a call reference never reaches host code.
             if (HostArgumentBoundaryError(valueR.Value, ctx.Budget, ctx.Observations?.StructuralTraversal) is { } refused) return refused;
@@ -1472,28 +1453,6 @@ public static partial class Evaluator
                         var link = links[frames[top].Phase - 1];
                         var previousOperand = frames[top].Phase == 1 ? first : links[frames[top].Phase - 2].Operand;
                         var linkRight = pendingChild.Value;
-                        if (link.Op is ComparisonOp.Eq or ComparisonOp.Ne && ctx.Budget.HasLazyLists)
-                        {
-                            // EQUALITY COMPARES WHOLE VALUES (issue #204): both operands are
-                            // materialized, awaiting, the left one before the right one.
-                            var wholeLeft = await MaterializeValue(frames[top].FirstValue!, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                            if (wholeLeft.IsError)
-                            {
-                                completed = wholeLeft.Error;
-                                break;
-                            }
-
-                            var wholeRight = await MaterializeValue(linkRight, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                            if (wholeRight.IsError)
-                            {
-                                completed = wholeRight.Error;
-                                break;
-                            }
-
-                            frames[top].FirstValue = wholeLeft.Value;
-                            linkRight = wholeRight.Value;
-                        }
-
                         var linkR = ApplyComparison(
                             link.Op, previousOperand, link.Operand, frames[top].FirstValue!, linkRight, frames[top].Node.Span, ctx);
                         if (linkR.IsError)
@@ -1576,12 +1535,6 @@ public static partial class Evaluator
                             var retainedValue = await retained[viewIndex].DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                             completed = AcceptRetainedSelection(ref frames[top], retainedValue, ctx);
                         }
-                        else if (viewIndex >= 0 && frames[top].FirstValue is Result.ListValue { Lazy: { } positions })
-                        {
-                            // A list evaluated on demand (issue #204) — see the sync machine.
-                            var read = await ReadLazyPosition(positions, viewIndex, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                            completed = AcceptLazySelection(ref frames[top], read, ctx);
-                        }
                         else if (viewIndex >= 0)
                         {
                             var view = (Result.CallReference)frames[top].FirstValue!;
@@ -1601,8 +1554,9 @@ public static partial class Evaluator
 
                 case Expr.ListLiteral(var elements):
                     {
-                        // LAZY COLLECTIONS (issue #204) — see the synchronous machine.
-                        completed = await EvalListLiteralAsync(elements, frames[top].Node.Span, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                        completed = AdvanceList(ref frames[top], elements, hasPendingChild ? pendingChild : null,
+                            ctx, out requestedChild);
+                        hasPendingChild = false;
                         break;
                     }
 
@@ -1621,8 +1575,7 @@ public static partial class Evaluator
                     continue;
                 }
 
-                // Delegated child: the synchronous machine calls plain Eval here; the
-                // twin awaits the counted dispatch and projects the same value.
+                // Preserve the emitted count of a delegated list spread.
                 var childR = await EvalCountedAsync(requestedChild, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                 if (childR.IsError)
                 {
@@ -1630,7 +1583,7 @@ public static partial class Evaluator
                 }
                 else
                 {
-                    pendingChild = new CountedResult(childR.Value.Value, childR.Value.Value.ValueCount());
+                    pendingChild = childR.Value;
                     hasPendingChild = true;
                     continue;
                 }
@@ -1923,20 +1876,6 @@ public static partial class Evaluator
     }
 
     // ── List-literal element slot twin ──────────────────────────────────────
-
-    /// <summary>MIRROR OF <see cref="EvalExplicitSequenceValueExprSlots"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<IReadOnlyList<Result>>> EvalExplicitSequenceValueExprSlotsAsync(
-        Expr expr,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        var countedR = await EvalCountedAsync(expr, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        if (countedR.IsError) return countedR.Error;
-
-        return expr is Expr.SequenceSpread
-            ? EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value))
-            : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);
-    }
 
     // ── Zero-argument demand twins ─────────────────────────────────────────
 
@@ -2496,10 +2435,7 @@ public static partial class Evaluator
                 {
                     var atomsR = await EvalResolvedArgumentValueAsync(args[0]).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                     if (atomsR.IsError) return atomsR.Error;
-                    // `atoms` reads the WHOLE value (issue #204) — see the synchronous twin.
-                    var wholeR = await MaterializeValue(atomsR.Value, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-                    if (wholeR.IsError) return wholeR.Error;
-                    return MakeLanguageAtomsResult(ctx, wholeR.Value);
+                    return MakeLanguageAtomsResult(ctx, atomsR.Value);
                 }
 
             case (BuiltinId.@range, 2):
@@ -2618,24 +2554,7 @@ public static partial class Evaluator
                 ? EvalResult<BoundSequenceBuiltinArguments>.Ok(BoundSequenceBuiltinArguments.ArgumentView(view))
                 : ArgumentViewUnsupported(builtin);
 
-        // LAZY COLLECTIONS (issue #204) — see the synchronous twin.
         var collectionValue = collectionItem.Value;
-        if (BindsPositions(builtin, collectionValue))
-        {
-            var positionalControls = await PrepareSequenceBuiltinControlsAsync(builtin, metadata, items, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            return positionalControls.IsError
-                ? positionalControls.Error
-                : EvalResult<BoundSequenceBuiltinArguments>.Ok(
-                    BoundSequenceBuiltinArguments.Positions(PositionsOf(collectionValue), positionalControls.Value));
-        }
-
-        if (collectionValue is Result.ListValue { Lazy: not null })
-        {
-            var level = await ForceLevel(collectionValue, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            if (level.IsError) return level.Error;
-            collectionValue = level.Value;
-        }
-
         var collectionValues = BuiltinCollectionItems(collectionValue);
 
         var collected = new CollectedSequenceBuiltinInput(collectionValues);
@@ -2700,9 +2619,6 @@ public static partial class Evaluator
                 return await EvalArgumentViewBuiltinAsync(builtin, bound.View, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             case BoundCollectionAlternative.RetainedSlice:
                 return await EvalRetainedCollectorBuiltin(builtin, metadata, bound.Controls, bound.Slice, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            // POSITIONS READ ON DEMAND (issue #204) — see the synchronous twin.
-            case BoundCollectionAlternative.Positions:
-                return await EvalPositionalBuiltin(builtin, metadata, bound.Controls, bound.Source, ctx, valEnv, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             case BoundCollectionAlternative.Ordinary:
                 break;
             default:
@@ -2715,18 +2631,12 @@ public static partial class Evaluator
         // The callback arm iterates these items through a CollectionIterationItems view made in the arm.
         var collectionItems = preparedInput.FlattenedItems;
 
-        // `contains` and `distinct` compare WHOLE values (issue #204) — see the synchronous twin.
-        if (builtin is BuiltinId.@contains or BuiltinId.@distinct && ctx.Budget.HasLazyLists)
-        {
-            var comparedR = await MaterializeComparedOperands(builtin, preparedInput, suffixArgs, ctx, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-            if (comparedR.IsError) return comparedR.Error;
-            (preparedInput, suffixArgs) = comparedR.Value;
-        }
-
-        // Only the callback-driven builtin left on this route (reduce) awaits. Every other builtin
-        // is the synchronous ApplyValueSequenceBuiltinCounted, shared with the synchronous twin.
         switch (builtin)
         {
+            case BuiltinId.@map:
+            case BuiltinId.@filter:
+                return await EvalCollectionStage(builtin, metadata, suffixArgs, collectionItems, ctx, valEnv,
+                    asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
             case BuiltinId.@reduce:
                 {
                     // `initial` is a DEFERRED control: binding retained the supplied computation
@@ -3219,7 +3129,7 @@ public static partial class Evaluator
         var operand = PeelSpreadLayers(expr, out var layers);
         var operandR = await EvalSequenceSpreadOperandValueAsync(operand, ctx, valEnv).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
         if (operandR.IsError) return operandR.Error;
-        var opened = await OpenSpreadLayers(operandR.Value, layers, expr, ctx, transportView: false, asynchronous: true).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var opened = OpenSpreadLayers(operandR.Value, layers, expr, ctx, transportView: false);
         return opened.Items;
     }
 }

@@ -286,7 +286,7 @@ theorem first_projection_normal (a : Nat) (s t : EvalState) (o : Option Algorith
     | projecting => rw [hcal] at hun; cases hun
     | unprojected =>
       cases hsusp : cell.suspension with
-      | ready v => rw [hsusp] at hsus; cases hsus
+      | ready _ | viewTarget _ => rw [hsusp] at hsus; cases hsus
       | collector sl => rw [hsusp] at hsus; cases hsus
       | applied _ _ _ _ _ => rw [hsusp] at hsus; cases hsus
       | expression source caller values =>

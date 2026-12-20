@@ -51,7 +51,7 @@
             Group = 'hunt-gaps'
             Rule = 'Postfix selection demands and validates each selector left to right; an invalid position ends the selection before a later selector is demanded (call-by-need.md, selective reads; F02).'
             Change = '`selectMany`, the one selection loop of every reader, demands every selector before it validates any position.'
-            Note = 'Re-anchored 2026-12-03 when the three selection loops became one (`selectMany`). The earlier anchor, the loop of `selectWith`, stopped being reached from the `.index` arm with issue #204 (`108268c7`), which selects through `selectPositionsWith` and `selectViewWith`; both are now `selectMany`. One match of the anchor does not show that the arm runs the loop: the five witnesses do, one whole program per receiver kind of the arm (a list of deferred positions, a pending `filter`, an argument view, a retained collector) and the stop at an invalid position.'
+            Note = 'The same selectMany loop reads complete data via selectWith and original cells via selectViewWith. The witnesses exercise both ordinary list forms, a view, a retained collector and an invalid first selector.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-selection-invalid-position-stops-before-later-selector')
             Witnesses = @('select_list_selectors_in_order', 'select_stops_before_later_selector', 'select_filter_selectors_in_order', 'select_view_selectors_in_order', 'select_collector_selectors_in_order')
@@ -77,21 +77,21 @@
         @{
             Name = 'map-right-to-left'
             Group = 'hunt-gaps'
-            Rule = 'When a run returns a mapped list of known positions, whole-value materialization reads the positions left to right. Callbacks for positions first demanded by that read run in the same order (sequences-lists-and-calls.md, lazy collections and pipelines; F03).'
-            Change = 'The whole-value read of a list reads its positions from the last to the first, so the callbacks of a mapped list run right to left.'
-            Note = 'Re-derived 2026-12-03. Since issue #204 (`108268c7`) `map` builds a list of deferred positions and a position runs its callback when it is read, so the callbacks run in the order of the read: for a run result that is the materialized form (the `materializedBuiltin` step). The earlier anchor, the eager `mapLoop`, still matched once, but a source program reaches that loop with ONE item only (the step of one mapped position), where its order shows nothing: on 2026-12-03 that substitution survived all four corpora. The edit changes every list a run materializes, not only a mapped one; the required killer and the witness are the `map` programs.'
+            Rule = 'A map completes its input, then invokes its mapper on the items in order (sequences-lists-and-calls.md, Ordinary data and collection stages, F03).'
+            Change = 'Run mapLoop on the reversed input and restore output order. Only callback order changes.'
+            Note = 'The production loop receives the entire collection. The effectful two-item witness distinguishes order even after restoring the item order.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-builtin-map-callbacks-run-in-collection-order')
             Witnesses = @('map_callbacks_in_collection_order')
             Edits = @(
                 @{
                     Find = @'
-            | .listValue items => do
-                pure (Result.listValue (<- items.mapM position), 1)
+    let mapped <- mapLoop collection
+    pure (makeCollectionListResult mapped)
 '@
                     Replace = @'
-            | .listValue items => do
-                pure (Result.listValue (<- items.reverse.mapM position).reverse, 1)
+    let mapped <- mapLoop collection.reverse
+    pure (makeCollectionListResult mapped.reverse)
 '@
                 }
             )
@@ -101,7 +101,7 @@
             Group = 'hunt-gaps'
             Rule = 'A comparison chain evaluates each operand exactly once, in written order (syntax.md, comparison chains; F04).'
             Change = 'Every link also evaluates all later operands before it compares, so later operands run more than once.'
-            Note = 'Re-anchored 2026-12-03. Issue #204 (`108268c7`) put the whole-value read of an `==` / `!=` link between the operand and the comparison, so the two lines of the earlier anchor are no longer adjacent. The substitution is unchanged and still follows the link operand directly.'
+            Note = 'The extra evaluations follow the link operand directly, before comparison.'
             Expect = 'Killed'
             RequiredKillers = @('hunt-comparison-chain-operands-once')
             Witnesses = @('compare_chain_operands_once')
@@ -495,7 +495,7 @@
             Change = 'A declaration found in an outer level is returned with the level the search STARTED at.'
             Note = 'The broad control of the group: every read of an ancestor''s declaration from a nested level goes through it (387 failing guards on 2026-12-03).'
             Expect = 'Killed'
-            RequiredKillers = @('reference-head-resolves-in-its-own-scope', 'sem2b/v2/sys/tick/owners/chain')
+            RequiredKillers = @('reference-head-resolves-in-its-own-scope', 'sem2b/v3/sys/tick/owners/chain')
             Witnesses = @('parent_lookup_declaring_level', 'parent_lookup_member_under_declaring_level', 'parent_lookup_owner_is_declaring_level', 'parent_program_member_in_declaring_level')
             Edits = @(
                 @{
@@ -521,7 +521,7 @@
             Change = 'The member is wired under the level the search started at; the binding and the rebuilt owner stay the declaring level''s.'
             Note = 'No LanguageSpec guard fails (2026-12-03): the kills are two SemanticExplorer pairs, the three variants of one SEM-2C case and ten host-parent cases.'
             Expect = 'Killed'
-            RequiredKillers = @('sem2b/v2/sys/tick/owners/chain', 'HP-06c')
+            RequiredKillers = @('sem2b/v3/sys/tick/owners/chain', 'HP-06c')
             Witnesses = @('parent_lookup_member_under_declaring_level', 'parent_program_member_in_declaring_level')
             Edits = @(
                 @{

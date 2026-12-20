@@ -124,8 +124,10 @@ public class StrategyNeutralBudgetParityTests
         PlannedLoop = 1,
         Fusion = 2,
 
-        /// <summary>Every fused pipeline reads a receiver evaluated on demand, through the lazy-receiver branch.</summary>
-        LazyReceiver = 4,
+        /// <summary>A completed ordinary receiver, with fusion entered.</summary>
+        CompleteReceiver = 4,
+        /// <summary>Source construction fails before commitment to fusion.</summary>
+        FailedReceiver = 8,
     }
 
     /// <summary>
@@ -182,15 +184,12 @@ public class StrategyNeutralBudgetParityTests
         ("fused-all-kept", "range(1, 30).filter({ x > 0 }).count", Exercises.Fusion),
         ("fused-predicate-error", "range(1, 10).filter({ 10 / (x - 4) > 0 }).count", Exercises.Fusion),
         ("fused-recursive", "R(n) = if(n > 0, range(n, n).filter({ R(x - 1) >= 0 }).count, 0)\nR(12)", Exercises.Fusion),
-        // Lazy receivers (issue #204), read position by position by the fused route's lazy branch: the written forms of
-        // LazyReceiverFilterCountFusionTests' receivers; a value that is not callable as the predicate, projected when
-        // the first position exists and never for a receiver with no position; and a receiver whose scan fails while
-        // it finds its first position.
-        .. LazyReceiverFilterCountFusionTests.WrittenLazyForms()
-            .Select(static form => (form.Id, form.Source, Exercises.Fusion | Exercises.LazyReceiver)),
-        ("lazy-uncallable-predicate", "[1 + 0].filter(7).count", Exercises.Fusion | Exercises.LazyReceiver),
-        ("lazy-empty-receiver", "[1, 2].filter({ x > 5 }).filter(7).count", Exercises.Fusion | Exercises.LazyReceiver),
-        ("lazy-failing-discovery", LazyReceiverFilterCountFusionTests.FailingDiscovery, Exercises.Fusion | Exercises.LazyReceiver),
+        // The entire receiver precedes the predicate. An empty receiver skips projection.
+        .. CompleteReceiverFilterCountFusionTests.WrittenCompleteForms()
+            .Select(static form => (form.Id, form.Source, Exercises.Fusion | Exercises.CompleteReceiver)),
+        ("complete-uncallable-predicate", "[1 + 0].filter(7).count", Exercises.Fusion),
+        ("complete-empty-receiver", "[1, 2].filter({ x > 5 }).filter(7).count", Exercises.Fusion | Exercises.CompleteReceiver),
+        ("failed-receiver", CompleteReceiverFilterCountFusionTests.FailingInput, Exercises.FailedReceiver),
         ("fused-in-loop-row", "Step(s) = s + range(1, 10).filter({ x > 3 }).count\nrepeat(Step(0), 12)", Exercises.PlannedLoop | Exercises.Fusion),
         ("loop-in-predicate", "Step = { y + 1 }\nrange(1, 15).filter({ repeat(Step(0), x) > 5 }).count", Exercises.PlannedLoop | Exercises.Fusion),
         ("host-effects-in-loop", "Step(s) = s + 1\nG(a, b) = a + b\nG(trace(1) + repeat(Step(0), 20), trace(2))", Exercises.PlannedLoop),
@@ -255,10 +254,12 @@ public class StrategyNeutralBudgetParityTests
             Assert.True(optimized.LoopHits > 0, $"{caseId}: the planned loop strategy was not taken");
         if (exercises.HasFlag(Exercises.Fusion))
             Assert.True(optimized.FusionHits > 0, $"{caseId}: the fused pipeline strategy was not taken");
-        if (exercises.HasFlag(Exercises.LazyReceiver))
+        if (exercises.HasFlag(Exercises.FailedReceiver))
+            Assert.Equal(0, optimized.FusionHits);
+        if (exercises.HasFlag(Exercises.CompleteReceiver))
         {
             var pipeline = Assert.Single(sequences.GetSnapshot().Pipelines, static pipeline => pipeline.Optimized);
-            Assert.Equal(LazyReceiverFilterCountFusionTests.LazySourceExecution, pipeline.SourceExecution);
+            Assert.Equal(CompleteReceiverFilterCountFusionTests.EagerSourceExecution, pipeline.SourceExecution);
         }
 
         Assert.Equal(generic.Accounting, optimized.Accounting);

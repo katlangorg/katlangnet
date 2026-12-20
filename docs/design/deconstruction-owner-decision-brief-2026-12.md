@@ -1,10 +1,12 @@
 # Two owner decisions on deconstruction · December 2026
 
-**List demand.** Reading `r[1]` after a collecting assignment can fail on `r[0]`. The same selection inside a list pattern or over a deconstructed argument view can succeed. Which reads should demand the whole slice?
+**List demand resolved by Option E, 2026-12-20.** All three programs below now raise `DivisionByZero`. Assignment and structural matching require the complete list before allocation. The raw view still lets `a` return `1`. Its target `r` waits, then completes every element of its slice before any selection, count or re-supply. See [VAR-03](../constitution/constitution.md#law-var-03), [VAR-05](../constitution/constitution.md#law-var-05) and [the decision record](ordinary-data-option-e.md).
 
-**Missing root input.** When only an unused assignment needs an inferred input, should an independent output row run? This is a separate choice. Either root policy change below can be combined with any list policy.
+**Missing root input.** When only an unused assignment needs an inferred input, should an independent output row run? This is a separate choice. The ordinary data decision leaves this question open.
 
 ## 1. When a collected list position is read
+
+**Historical comparison.** This section records the pre-decision behavior and alternatives. Option E supersedes L2 and L3 and the former results below.
 
 These three programs run with `katlang run example.kat`. The middle position fails if demanded.
 
@@ -84,8 +86,8 @@ R-B lets earlier effects and failures become observable, while every such root s
 
 ## Evidence and scope
 
-Baseline `main` at `db3b1e0b`. [The focused tests](../../dotnet/tests/KatLang.Tests/DeconstructionOwnerDecisionTests.cs) pin current behavior. Ordinary examples use six routes including engine, generic, optimized and forced async. The same-run failure probe uses those four. Run the tests from the repository root with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter FullyQualifiedName~DeconstructionOwnerDecisionTests`.
+Baseline `main` at `db3b1e0b`. [The focused tests](../../dotnet/tests/KatLang.Tests/DeconstructionOwnerDecisionTests.cs) now pin Option E. The measurements below describe the historical comparison. Ordinary examples use six routes including engine, generic, optimized and forced async. The same-run failure probe uses those four. Run the tests from the repository root with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter FullyQualifiedName~DeconstructionOwnerDecisionTests`.
 
 Lean observations use the actual elaborated trees. The original 59 modelled list witnesses agree on values or error category. The eight host-trace witnesses are C# observations. For the unused and demanded root controls, Lean leaves the tick counter at 0 and 1 respectively. The scratch R-B gate leaves it at 1 for both. [Lean list and view guards](../../lean/KatLangArityLaws/ArgumentViewUnpackingGuards.lean) · [Lean root guards](../../lean/CoreTests/RootInputRows.lean)
 
-In the C# prototype comparisons, L2 and L3 changed zero of 2,743 conformance cases and probes. R-B and R-C changed the one named canonical case. None changed the outcomes of 315 extracted documentation examples. A separate bounded scan of 18,406 pre-existing test literals found two complete programs affected by L2/L3 and two by R-B or three by R-C. That scan included fragments and excluded 127 nondeterministic or random-using entries. These counts describe the samples. They do not measure production usage. The prototypes ran outside the shipped evaluators, covered R-B/R-C for unedited source trees, and supplied no Lean implementation of L2, L2b, L3 or R-C. Both owner decisions remain open.
+In the C# prototype comparisons, L2 and L3 changed zero of 2,743 conformance cases and probes. R-B and R-C changed the one named canonical case. None changed the outcomes of 315 extracted documentation examples. A separate bounded scan of 18,406 pre-existing test literals found two complete programs affected by L2/L3 and two by R-B or three by R-C. That scan included fragments and excluded 127 nondeterministic or random-using entries. These counts describe the samples. They do not measure production usage. The prototypes ran outside the shipped evaluators, covered R-B/R-C for unedited source trees, and supplied no Lean implementation of L2, L2b, L3 or R-C. Only the independent root-input question remains open.

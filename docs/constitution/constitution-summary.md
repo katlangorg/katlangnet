@@ -35,7 +35,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 ## SEQ — Sequences, lists, and selection
 
 - **[SEQ-01](constitution.md#law-seq-01)** A list is a second collection kind whose own boundary is never normalized
-- **[SEQ-02](constitution.md#law-seq-02)** A list literal builds exactly one list from its written slots; each ordinary slot is a position evaluated at most once, when it is first read
+- **[SEQ-02](constitution.md#law-seq-02)** A list literal completes its items in written order and yields one exact list
 - **[SEQ-03](constitution.md#law-seq-03)** Collections are opened only by explicit openers, one boundary at a time: the kind-blind openers open both kinds alike, and a structural pattern opens only its own kind
 - **[SEQ-04](constitution.md#law-seq-04)** Selection chooses stored values and never opens them
 - **[SEQ-05](constitution.md#law-seq-05)** Selection positions are the target's zero-based one-level positions, and a missing position is an error
@@ -105,9 +105,9 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[VAR-01](constitution.md#law-var-01)** A collecting binding collects exactly its allocated items as one exact list
 - **[VAR-02](constitution.md#law-var-02)** One collector per pattern level; fixed positions bind from both ends first and the collector takes the exact middle
-- **[VAR-03](constitution.md#law-var-03)** Which bindings retain a known slice and what a whole read demands *(Open)*
+- **[VAR-03](constitution.md#law-var-03)** Which bindings retain a known slice and what a whole read demands
 - **[VAR-04](constitution.md#law-var-04)** No binder carries supply provenance: binding sees only the supplied items
-- **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver *(Open)*
+- **[VAR-05](constitution.md#law-var-05)** Assignment deconstruction is the explicit unpacking receiver
 - **[VAR-06](constitution.md#law-var-06)** Deconstruction declares properties of the enclosing algorithm and shares one published right-hand side per owning invocation
 - **[FWD-01](constitution.md#law-fwd-01)** The collector round trip `spread(collect(S)) = S`
 - **[FWD-02](constitution.md#law-fwd-02)** When a closed lone row forwards and how a synthesized call rebuilds structural patterns *(C#-only)*
@@ -218,7 +218,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[COLL-01](constitution.md#law-coll-01)** Each builtin has exactly one signature and one behavior contract; none is overloaded by the kind of its input
 - **[COLL-02](constitution.md#law-coll-02)** A collection builtin binds exactly one `collection` argument plus fixed controls; argument boundaries are never altered before binding
 - **[COLL-03](constitution.md#law-coll-03)** The bound collection is read through ONE post-binding level; `count` counts exactly those items
-- **[COLL-04](constitution.md#law-coll-04)** Collection-producing builtins return one exact list. Each consumer determines which positions it needs
+- **[COLL-04](constitution.md#law-coll-04)** Collection stages finish their ordinary results in order
 - **[COLL-05](constitution.md#law-coll-05)** Numeric collection builtins accept only single numbers; the empty-collection policy is fixed per builtin *(Open)*
 - **[COLL-06](constitution.md#law-coll-06)** Aggregates and sorts are defined over the viewed numbers: `order` sorts ascending, `orderDesc` sorts descending, and both keep equal numbers in input order
 - **[COLL-07](constitution.md#law-coll-07)** `contains` tests membership and `distinct` keeps first representatives at the top level

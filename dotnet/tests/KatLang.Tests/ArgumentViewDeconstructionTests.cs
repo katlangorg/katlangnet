@@ -10,7 +10,7 @@ namespace KatLang.Tests;
 /// of a deconstruction: fixed targets from the front and the back, the collecting target the exact
 /// slice between them as a list. Nothing is prepared until a target is read; the cardinality comes
 /// from the plan's one sticky supply before any argument VALUE; a target reads its position's own
-/// cell, shared with the view; and the collected list reads only the positions a consumer asks for.
+/// cell, shared with the view. A collecting target completes its allocated slice on first demand.
 ///
 /// <para>Every source program parses cleanly and runs through the public engine, and
 /// <see cref="Observe"/> additionally requires the synchronous generic and optimized evaluator routes
@@ -188,7 +188,10 @@ public class ArgumentViewDeconstructionTests
 
     [Fact]
     public void TheIssueExample_KeepsTheViewsOwnOperations()
-        => Assert.Equal("ok S[2, 10, 1]", Observe(IssueProgram + "count(V), V[0], count(others)").Outcome);
+    {
+        Assert.Equal("ok S[2, 10]", Observe(IssueProgram + "count(V), V[0]").Outcome);
+        Assert.Equal("err DivisionByZero: DivByZero", Observe(IssueProgram + "count(others)").Outcome);
+    }
 
     // ── Allocation: fixed targets from both ends, the collector the exact middle ──
 
@@ -266,16 +269,15 @@ public class ArgumentViewDeconstructionTests
     }
 
     [Fact]
-    public void TheCollectingTarget_IsAListOfSuspendedPositions()
+    public void TheCollectingTarget_CompletesItsSliceOnFirstDemand()
     {
         const string capture = "R = Capture(Three(trace(10), trace(20), trace(30)))\nV = R.Arguments\nhead, *others = V\n";
-        // Binding, and counting, the collected list reads no position.
-        Assert.Equal(("ok 2", 0), Traces(capture + "count(others)"));
+        Assert.Equal(("ok 2", 2), Traces(capture + "count(others)"));
         Assert.Equal(("ok 10", 1), Traces(capture + "head"));
-        // Selecting one position reads that argument only, once, shared with the view.
-        Assert.Equal(("ok 30", 1), Traces(capture + "others[1]"));
-        Assert.Equal(("ok S[30, 30, 30]", 1), Traces(capture + "others[1], V[2], others[1]"));
-        Assert.Equal(("ok 20", 1), Traces(capture + "first(others)"));
+        Assert.Equal(("ok S[30, 20, 30]", 2), Traces(capture + "V[2], others[0], others[1]"));
+        Assert.Equal(("ok 30", 2), Traces(capture + "others[1]"));
+        Assert.Equal(("ok S[30, 30, 30]", 2), Traces(capture + "others[1], V[2], others[1]"));
+        Assert.Equal(("ok 20", 2), Traces(capture + "first(others)"));
         // A whole read reads every collected position, and nothing twice.
         Assert.Equal(("ok L[20, 30]", 2), Traces(capture + "others"));
         Assert.Equal(("ok S[30, L[20, 30], 20]", 2), Traces(capture + "others[1], others, V[1]"));
@@ -283,11 +285,12 @@ public class ArgumentViewDeconstructionTests
     }
 
     [Fact]
-    public void SelectingOneCollectedPosition_LeavesAFailingNeighbourSuspended()
+    public void AnyCollectedListObservation_ReportsTheFirstFailure()
     {
         const string capture = "R = Capture(Three(10, 1 / 0, 30))\nhead, *others = R.Arguments\n";
-        Assert.Equal("ok S[30, 2, 10]", Run(capture + "others[1], count(others), head"));
-        Assert.Equal("ok 30", Run(capture + "last(others)"));
+        Assert.Equal("ok 10", Run(capture + "head"));
+        Assert.Equal("err DivisionByZero: DivByZero", Run(capture + "others[1], count(others), head"));
+        Assert.Equal("err DivisionByZero: DivByZero", Run(capture + "last(others)"));
         Assert.Equal("err DivisionByZero: DivByZero", Run(capture + "others[0]"));
         Assert.Equal("err DivisionByZero: DivByZero", Run(capture + "first(others)"));
         // A whole read needs every position.
@@ -562,7 +565,7 @@ public class ArgumentViewDeconstructionTests
     [InlineData("Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nfirstArg, *others = V\nfirstArg", "ok 10")]
     [InlineData("Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nfirstArg, *others = V\nothers[0]", "err DivisionByZero: DivByZero")]
     [InlineData("Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(10, 1 / 0))\nV = R.Arguments\nV[1]", "err DivisionByZero: DivByZero")]
-    [InlineData("Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, 1 / 0, 30))\nfirst, *others = R.Arguments\nothers[1], count(others)", "ok S[30, 2]")]
+    [InlineData("Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(10, 1 / 0, 30))\nfirst, *others = R.Arguments\nothers[1], count(others)", "err DivisionByZero: DivByZero")]
     [InlineData("Capture(meta op) = op\nF(a, b, c) = 0\nR = Capture(F(1 / 0, 2, 3))\na, b = R.Arguments\na", "err ArityMismatch: 2/3")]
     [InlineData("Capture(meta op) = op\nF(a, b) = 0\nR = Capture(F(tick(), 5))\nV = R.Arguments\na, b = V\na, V[0], a, tick()", "ok S[1, 1, 1, 2]")]
     [InlineData("Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, (2, 3), [4, 5], 6))\na, b, *rest = R.Arguments\na, b, rest", "ok S[1, S[2, 3], L[L[4, 5], 6]]")]
@@ -610,6 +613,9 @@ public class ArgumentViewDeconstructionTests
         // An unread collected list reserves nothing.
         Assert.Equal("ok 1", Limited("R = Capture(Pack(1, 2, 3))\n*all, z = R.Arguments\n1"));
         Assert.Equal("ok 3", Limited("R = Capture(Pack(1, 2, 3))\n*all, z = R.Arguments\nz"));
+        // The unobserved slice can exceed the limit, even with a failing element.
+        Assert.Equal("ok 4", Limited("R = Capture(Pack(1 / 0, 2, 3, 4))\n*all, z = R.Arguments\nz"));
+        Assert.Equal(ordinary, Limited("R = Capture(Pack(1 / 0, 2, 3, 4))\n*all, z = R.Arguments\nall[1]"));
     }
 
     [Fact]
@@ -680,16 +686,16 @@ public class ArgumentViewDeconstructionTests
         Assert.Equal(1, arguments);
     }
 
-    // ── Ordinary deconstruction is unchanged ────────────────────────────────
+    // Ordinary deconstruction uses the same allocation on complete data.
 
     [Theory]
     [InlineData("x, *y, z = [1, (2, 3), 4]\nx, y, z", "ok S[1, L[S[2, 3]], 4]")]
     [InlineData("a, *b = 7\na, b", "ok S[7, L[]]")]
     [InlineData("x, y = [(1, 2)]\nx", "err ArityMismatch: 2/1")]
-    [InlineData("a, b = [trace(1), 1 / 0]\na", "ok 1")]
+    [InlineData("a, b = [trace(1), 1 / 0]\na", "err DivisionByZero: DivByZero")]
     // A list's collecting target still materializes its whole slice when it is read (NEED-07).
     [InlineData("a, *rest = [1, 1 / 0, 5]\nrest[1]", "err DivisionByZero: DivByZero")]
     [InlineData("R = Capture(Add(10, 20))\nx, y = R\nx", "err ArityMismatch: 2/1")]
-    public void SequencesListsScalarsAndReferences_UnpackAsBefore(string body, string expected)
+    public void SequencesListsScalarsAndReferences_UseOrdinaryUnpacking(string body, string expected)
         => Assert.Equal(expected, Run(body));
 }

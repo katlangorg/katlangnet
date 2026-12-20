@@ -205,6 +205,13 @@ theorem unpackedHead_spec {rec : EvalRec} (hrec : RecOK rec) (patterns : List Ne
     CSound P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) := by
   unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate
   bp_tac
+  all_goals
+    intro s post
+    rename_i membership
+    refine ⟨AddressInvariant.viewTargetValues_valid
+      (HeapAddressValidity.ValidSourced.addresses post.2.1) membership, ?_⟩
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp membership
+    exact True.intro
 
 theorem unpackedHead_app {rec : EvalRec} (hrec : RecOK rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : EvalState → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
@@ -609,8 +616,6 @@ theorem EvalBody.evalSupplySpread_sound (rec : EvalRec) (hr : BoundedRec rec) (h
     CSound (CallPre (.evalSupplySpread e ctx env)) (EvalBody.evalSupplySpread rec e ctx env) (CallPost (.evalSupplySpread e ctx env)) := by
   have hrec : RecOK rec := HeapInsertionCellsBorn.rec_of_bounded hr
   unfold EvalBody.evalSupplySpread; bp_tac
-
-set_option maxHeartbeats 4000000 in
 
 set_option maxHeartbeats 4000000 in
 theorem EvalBody.evalComparisonLinksCounted_sound (rec : EvalRec) (hrec : RecOK rec) (previousExpr : Expr) (previous : Result) (holds : Bool) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv) :

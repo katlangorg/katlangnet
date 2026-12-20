@@ -36,7 +36,7 @@ call boundary. It changes no definition of `KatLang.lean`.
 | `EvalBody.whileLoop` | `production_unfolds` only | Finite derivation with both directions `while_trace_iff` | Every completed run; the round an atomic production subcall |
 | One round: `runNeedStepSlots`, `runNeedWhileRound` | `production_unfolds`; `runNeedWhileRound_user` and siblings (completed round) | The round IS its dispatch in both directions: `runNeedStepSlots_run_iff`, `…_folds`, `…_user_folds`, `…_family_folds`; with no premise `runNeedStepSlots_normalized` (and `WhileRoundProduction.runNeedWhileRound_run_iff`, `…_normalized`). A completed dispatch supplies a derivation's round premise: `RepeatTrace.next_of_dispatch`, `RepeatTrace.stepError_of_dispatch`, `WhileTrace.stop_of_dispatch`, `WhileTrace.next_of_dispatch`, `WhileTrace.roundError_of_dispatch` | Every round and entry state: exact where either side completes, up to `normalizeIncomplete` otherwise |
 | Final boundary (LOOP-07) | `zero_state_result` | `Finished`, `finish_iff`, `repeat_after_setup_iff`, `while_after_setup_iff`; the read of a state cell: `demand_ready` (plain slot), `demand_ready_alias` (deferred item: the position), `repeat_one_round_materialized` | Every completed run |
-| One step against an ordinary call | none | `reader_agreement`, `user_step_agreement`, `family_step_agreement`, `count_one_user`, `count_one_family`, `repeat_builtin_count_one` | `UserStep` + `UserRowsBounded`, or `FamilyRowsBounded`; final slot readback in the count-one equations also takes `PlainRows` |
+| One step against an ordinary call | none | `reader_agreement`, `user_step_agreement`, `family_step_agreement`, `count_one_user`, `count_one_family`, `repeat_builtin_count_one` | `UserStep` + `UserRowsBounded`, or `FamilyRowsBounded` |
 | Whole builtin | none | `repeat_builtin_iff`, `while_builtin_iff` | From a completed `RepeatSetup` / `WhileSetup` |
 | Effects | `evalUnbounded_disciplined`, `evalUnbounded_linkDisc`, `cache_entries_survive` | `repeat_trace_retained`, `while_trace_retained`, `projection_reused` | Every finite run, ordinary errors included |
 
@@ -71,7 +71,7 @@ read over the fuel chain from it (`user_activation_domain`).
 `StepAgreement wrap L O`: the loop outcome `L` and the ordinary outcome `O` complete together; a
 success gives `O = (ordinaryValue ys, t)` over the SAME state `t`; an error gives the same error,
 nested on the ordinary side, in the same state. Both executions perform the same operations, so
-the state relation is equality. Given `PlainRows`, the loop appends one Ready cell per slot and completes each
+the state relation is equality. The loop appends one Ready cell per slot and completes each
 (`pushReady`, `pushCompleted`, `oneRoundOutcome`): every other `EvalState` field is unchanged and
 the appended cells are stated exactly, references inside `Result`s included.
 
@@ -126,19 +126,7 @@ row one cell, though both finish as one value.
   cross-language count equivalence. Lean's count is an `Int`; C# comparison stays finite evidence.
 * `projection_reused` is about a COMPLETED cell projection. Lean re-enters the capability each round
   and C# may normalize an alias target once; no context independence of alias resolution is claimed.
-* `PlainRows` (issue #204), a premise of `repeat_one_round` and so of `count_one_user`,
-  `count_one_family` and `repeat_builtin_count_one`, is consumed at ONE place: the final read of
-  the Ready cells holding the emitted slots (`materialize_ready` through `demand_ready`). A Ready
-  cell holding a BARE deferred item is an alias of that position and completes with the position's
-  outcome (`demand_ready_alias`, `demand_ready_alias_completed`); `repeat_one_round_materialized`
-  states the round with that real read and no premise on the slots. The premise is not a
-  property of every state: from a host-built heap holding a completed bare item an `if` step emits
-  it and `repeat_one_round`'s conclusion is false
-  (`FiniteLoopPlainRowsGuards.one_round_without_plainRows_is_false`). `FiniteLoopSurface.lean`
-  discharges it from every state for steps whose rows are scalar rows or list literals
-  (`user_plainRows`, `family_plainRows`) and reduces it, for a builtin step, to the ordinary
-  application's result (`plainRows_builtin`). Plainness of every emitted slot in closed runs from
-  `EvalState.empty` remains open. The trace equations for `while` use the actual final read.
+* A Ready cell always contains its final data. Every one-round theorem retains the real final demand.
 -/
 
 namespace KatLang.FiniteLoop
@@ -1296,28 +1284,8 @@ def evaluatedAt (h : Array NeedCell) (a : Nat) (v : CountedResult) : Array NeedC
   (h.modify a (fun c => { c with state := .evaluating })).modify a
     (fun c => { c with state := .completed (.ok v) })
 
-/-- A SLOT VALUE THAT IS NOT ITSELF A LIST POSITION (lazy collections, issue #204). A Ready cell
-    holding a deferred list item IS that position — its VALUE is the position's
-    (`NeedDemand.suspendedValue`, `demand_ready_alias`), which is how a list pattern binds a name to
-    an element it has not read. A loop's state cells hold the slots a step emitted, and the theorems
-    below that read such a cell back as its slot assume it is a value (`PlainRows`). A concrete slot
-    is plain (`plainSlot_of_concrete`), and so is a list, lazy or not: only the top level matters. -/
-def PlainSlot (value : Result) : Prop := ∀ cell, value ≠ .deferred cell
-
-theorem plainSlot_of_concrete {value : Result} (h : value.isLazy = false) : PlainSlot value := by
-  intro cell hv
-  subst hv
-  simp [Result.isLazy] at h
-
-/-- The rows a completed step emitted are plain slots (`PlainSlot`). A premise, not a theorem of
-    every state (`FiniteLoopPlainRowsGuards.host_round_not_plain`); discharged for plain-row steps
-    and reduced to the call's result for builtin steps in `FiniteLoopSurface.lean` § 5. -/
-def PlainRows (L : EvalOutcome (List Result) × EvalState) : Prop :=
-  ∀ ys t, L = (.ok ys, t) → ∀ y ∈ ys, PlainSlot y
-
 theorem demand_ready (a : Nat) (s : EvalState) (c : NeedCell) (v : CountedResult)
-    (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready v)
-    (hv : PlainSlot v.1) :
+    (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready v) :
     (demandNeedRecursive a).runState s =
       (.ok v, { s with needs := evaluatedAt s.needs a v }) := by
   refine production_of_answer_free (.demandNeedRecursive a) s _ (fun rec => ?_) nofun
@@ -1325,8 +1293,7 @@ theorem demand_ready (a : Nat) (s : EvalState) (c : NeedCell) (v : CountedResult
   refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s
     { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } c (.ok v) hc hs ?_
   rw [hsusp]
-  obtain ⟨r, count⟩ := v
-  cases r <;> first | rfl | exact absurd rfl (hv _)
+  rfl
 
 /-- The VALUE demand of a COMPLETED cell, at production: its stored outcome, nothing changed. -/
 theorem demand_completed (a : Nat) (s : EvalState) (c : NeedCell) (o : Except Error CountedResult)
@@ -1336,49 +1303,6 @@ theorem demand_completed (a : Nat) (s : EvalState) (c : NeedCell) (o : Except Er
   show (NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a).runState s = _
   exact KatLang.NeedControl.Memo.completed_sticky _ _ _ a s c o hc hs
 
-/-- **THE ALIAS LAW, AT PRODUCTION** (issue #204). A suspended Ready cell holding a DEFERRED list
-    item is NOT a slot holding that item: it IS the item's position (`NeedDemand.suspendedValue`).
-    Its VALUE demand is the position's demand, run with the alias cell marked `evaluating`, and the
-    alias cell caches that outcome, including a bare item if the position itself returns one. Contrast
-    `demand_ready`, where a Ready cell holding a plain slot completes with that slot.
-
-    `NeedControl.Memo.suspended_retains_state` accounts for the alias cell update in the
-    position's exit state `t`. `hpos` reports a COMPLETED outcome `o`, which discharges the
-    completion premise of `production_eq_of_step` without a separate fuel witness. -/
-theorem demand_ready_alias (a position k : Nat) (s : EvalState) (c : NeedCell)
-    (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready (.deferred position, k))
-    (o : Except Error CountedResult) (t : EvalState)
-    (hpos : (demandNeedRecursive position).runState
-      { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } = (.ofExcept o, t)) :
-    (demandNeedRecursive a).runState s =
-      (.ofExcept o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-  have hbody : (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
-      (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a).runState s =
-      (.ofExcept o, { t with needs := t.needs.modify a (fun c => { c with state := .completed o }) }) := by
-    refine KatLang.NeedControl.Memo.suspended_retains_state _ _ _ a s _ c o hc hs ?_
-    rw [hsusp]
-    exact hpos
-  have hdone : ProductionCompletes (NeedDemand.step (EvalRec.evalSuppliedAt evalUnbounded a)
-      (EvalRec.planRoute evalUnbounded) (EvalRec.demandNeedRecursive evalUnbounded) a) s := by
-    unfold ProductionCompletes; rw [hbody]; exact EvalOutcome.ofExcept_ne_incomplete o
-  exact (production_eq_of_step (.demandNeedRecursive a)
-    (fun rec => NeedDemand.step (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a)
-    (fun _ => rfl) s hdone).trans hbody
-
-/-- The alias law over a COMPLETED position: the alias cell completes with the position's value,
-    in the heap `evaluatedAt` describes — the same heap shape as `demand_ready`, with the
-    POSITION's value where `demand_ready` has the slot. -/
-theorem demand_ready_alias_completed (a position k : Nat) (s : EvalState) (c p : NeedCell) (v : CountedResult)
-    (hc : s.needs[a]? = some c) (hs : c.state = .suspended) (hsusp : c.suspension = .ready (.deferred position, k))
-    (hne : a ≠ position) (hp : s.needs[position]? = some p) (hps : p.state = .completed (.ok v)) :
-    (demandNeedRecursive a).runState s = (.ok v, { s with needs := evaluatedAt s.needs a v }) := by
-  have hp' : (s.needs.modify a (fun c => { c with state := .evaluating }))[position]? = some p := by
-    rw [KatLang.CallPlan.modify_get]
-    simp only [hne, hp, ite_false]
-  have hpos := demand_completed position
-    { s with needs := s.needs.modify a (fun c => { c with state := .evaluating }) } p (.ok v) hp' hps
-  exact demand_ready_alias a position k s c hc hs hsusp (.ok v) _ hpos
-
 /-- Read a list of state cells as the loop's final slots. -/
 abbrev materialize (final : List Nat) : EvalM (List Result) :=
   final.mapM (fun address => Prod.fst <$> demandNeedRecursive address)
@@ -1386,7 +1310,7 @@ abbrev materialize (final : List Nat) : EvalM (List Result) :=
 /-- The final materialization of freshly allocated Ready cells: exactly their slots, in order; each
     cell completes, nothing else changes. -/
 theorem materialize_ready (slots : List Result) (h : Array NeedCell) (s : EvalState)
-    (hs : s.needs = h ++ (slots.map readyCell).toArray) (hplain : ∀ y ∈ slots, PlainSlot y) :
+    (hs : s.needs = h ++ (slots.map readyCell).toArray) :
     (materialize (readyAddrs h.size slots)).runState s =
       (.ok slots, { s with needs := h ++ (slots.map completedCell).toArray }) := by
   rw [KatLang.NeedControl.Schedule.mapM_schedule]
@@ -1400,7 +1324,6 @@ theorem materialize_ready (slots : List Result) (h : Array NeedCell) (s : EvalSt
     have hget : s.needs[h.size]? = some (readyCell v) := by
       rw [hs]; simp
     have hd := demand_ready h.size s (readyCell v) (v, Result.valueCount v) hget rfl rfl
-      (hplain v List.mem_cons_self)
     have hneeds : evaluatedAt s.needs h.size (v, Result.valueCount v) =
         h.push (completedCell v) ++ (rest.map readyCell).toArray := by
       rw [hs, List.map_cons, evaluatedAt, modify_suffix, modify_suffix]
@@ -1410,7 +1333,6 @@ theorem materialize_ready (slots : List Result) (h : Array NeedCell) (s : EvalSt
     rw [hm, hd]
     dsimp only
     have hi := ih (h.push (completedCell v)) { s with needs := evaluatedAt s.needs h.size (v, Result.valueCount v) } hneeds
-      (fun y hy => hplain y (List.mem_cons_of_mem _ hy))
     rw [Array.size_push] at hi
     rw [hi]
     simp [completedCell]
@@ -2068,9 +1990,7 @@ def oneRoundOutcome : EvalOutcome (List Result) × EvalState → EvalOutcome Cou
 
 /-- **COUNT ONE, WITH NO PREMISE ON THE SLOTS.** From a retained step projected to `alg`: ONE
     invocation over the ORIGINAL cells, its slots allocated as the next Ready cells, and THOSE CELLS'
-    real final demand (`materialize`). A slot that is a bare deferred item makes its Ready cell an
-    alias of that position (`demand_ready_alias`), so the slot is then not what the loop reads;
-    `repeat_one_round` is this equation where it is (`PlainRows`). -/
+    real final demand (`materialize`). -/
 theorem repeat_one_round_materialized (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (name : String) (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (alg : Algorithm)
     (hi : (invokeNeed step).runState s = (.ok (some alg), s₁)) :
@@ -2108,22 +2028,18 @@ theorem repeat_one_round_materialized (step : ResolvedArgumentAlgorithm) (ctx : 
     the ORIGINAL cells (`runNeedStepSlots`, whatever the callable category), the emitted slots
     allocated as the next Ready cells in order, those cells materialized, and the loop's counted
     value. The final state is the step's state with one COMPLETED Ready cell per slot appended;
-    every other field is unchanged. It is `repeat_one_round_materialized` where the emitted slots
-    are no bare list position (`PlainRows`, issue #204): the cells that hold them then complete with
-    them (`materialize_ready`). The premise is necessary
-    (`FiniteLoopPlainRowsGuards.one_round_without_plainRows_is_false`). -/
+    every other field is unchanged. -/
 theorem repeat_one_round (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (alg : Algorithm)
-    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁))
-    (hplain : PlainRows ((runNeedStepSlots alg ctx env cells name).runState s₁)) :
+    (hi : (invokeNeed step).runState s = (.ok (some alg), s₁)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome ((runNeedStepSlots alg ctx env cells name).runState s₁) := by
   rw [repeat_one_round_materialized step ctx env name cells s s₁ alg hi]
-  generalize (runNeedStepSlots alg ctx env cells name).runState s₁ = L at hplain ⊢
+  generalize (runNeedStepSlots alg ctx env cells name).runState s₁ = L
   rcases L with ⟨_ | ys, s₂⟩
   · rfl
   · dsimp only
-    rw [materialize_ready ys s₂.needs (pushReady s₂ ys) rfl (hplain ys s₂ rfl)]
+    rw [materialize_ready ys s₂.needs (pushReady s₂ ys) rfl]
     rfl
   · rfl
 
@@ -2155,28 +2071,26 @@ theorem noncanonical_counterexample :
 theorem count_one_user (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (a : Algorithm)
     (hi : (invokeNeed step).runState s = (.ok (some a), s₁)) (h : UserStep a)
-    (hrows : UserRowsBounded a ctx env (cells.map Prod.fst) s₁)
-    (hplain : PlainRows ((runNeedStepSlots a ctx env cells name).runState s₁)) :
+    (hrows : UserRowsBounded a ctx env (cells.map Prod.fst) s₁) :
     StepAgreement id ((runNeedStepSlots a ctx env cells name).runState s₁)
       ((evalNeedUserSupply a (cells.map Prod.fst) ctx env).runState s₁) ∧
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome ((runNeedStepSlots a ctx env cells name).runState s₁) :=
-  ⟨user_step_agreement a h ctx env cells name s₁ hrows, repeat_one_round step ctx env name cells s s₁ a hi hplain⟩
+  ⟨user_step_agreement a h ctx env cells name s₁ hrows, repeat_one_round step ctx env name cells s s₁ a hi⟩
 
 /-- **COUNT ONE AGAINST THE ORDINARY FAMILY CALL.** -/
 theorem count_one_family (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
     (d : Option PropertyIdentity)
     (hi : (invokeNeed step).runState s = (.ok (some (.conditional p o br d)), s₁))
-    (hrows : FamilyRowsBounded (.conditional p o br d) ctx env (cells.map Prod.fst) name s₁)
-    (hplain : PlainRows ((runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s₁)) :
+    (hrows : FamilyRowsBounded (.conditional p o br d) ctx env (cells.map Prod.fst) name s₁) :
     StepAgreement (Error.withContext s!"while evaluating call to {name}")
       ((runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s₁)
       ((evalNeedFamilySupply (.conditional p o br d) (cells.map Prod.fst) ctx env name).runState s₁) ∧
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome ((runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s₁) :=
   ⟨family_step_agreement p o br d ctx env cells name s₁ hrows,
-    repeat_one_round step ctx env name cells s s₁ _ hi hplain⟩
+    repeat_one_round step ctx env name cells s s₁ _ hi⟩
 
 /-! ## 9. The real setup at `applyBuiltinCounted` -/
 
@@ -2249,7 +2163,6 @@ theorem adapter_read (s : EvalState) (plan : Nat) :
     (demandNeedRecursive s.needs.size).runState (adapterPushed s plan) =
       (.ok (.callRef plan, 1), adapterRead s plan) :=
   demand_ready _ _ (CallReferenceLaws.adapterCell plan) _ (by simp [adapterPushed]) rfl rfl
-    (fun _ h => Result.noConfusion h)
 
 /-- The captured supply and canonical callee, as production runs from the state after the adapter
     read. Establishing them may run the captured spreads; nothing else. The view is the
@@ -2474,8 +2387,7 @@ theorem repeat_builtin_count_one {a c : ResolvedArgumentAlgorithm} {ctx : EvalCt
     {name : String} {alg : Algorithm}
     (h : RepeatSetup a c ctx env plan cnt s s₂ s₃ s₄ sourced stepCell 1 name)
     (hi : (invokeNeed (stepArgument stepCell)).runState s₄ = (.ok (some alg), s₅))
-    (hd : UserStep alg) (hrows : UserRowsBounded alg ctx env (sourced.map Prod.fst) s₅)
-    (hplain : PlainRows ((runNeedStepSlots alg ctx env sourced name).runState s₅)) :
+    (hd : UserStep alg) (hrows : UserRowsBounded alg ctx env (sourced.map Prod.fst) s₅) :
     let L := (runNeedStepSlots alg ctx env sourced name).runState s₅
     let O := (evalNeedUserSupply alg (sourced.map Prod.fst) ctx env).runState s₅
     (ProductionCompletes (applyBuiltinCounted .repeatBuiltin [a, c] ctx env) s ↔
@@ -2487,7 +2399,7 @@ theorem repeat_builtin_count_one {a c : ResolvedArgumentAlgorithm} {ctx : EvalCt
       (applyBuiltinCounted .repeatBuiltin [a, c] ctx env).runState s = (.error e.nestMissingOutput, t) ∧
         O = (.error e.nestMissingOutput, t)) := by
   intro L O
-  obtain ⟨hag, hone⟩ := count_one_user (stepArgument stepCell) ctx env name _ s₄ s₅ alg hi hd hrows hplain
+  obtain ⟨hag, hone⟩ := count_one_user (stepArgument stepCell) ctx env name _ s₄ s₅ alg hi hd hrows
   have hbody : (repeatBody evalUnbounded a c ctx env).runState s = oneRoundOutcome L := by
     rw [repeat_setup_stages h]; exact hone
   have hLone : (oneRoundOutcome L).1 ≠ .incomplete ↔ L.1 ≠ .incomplete := by

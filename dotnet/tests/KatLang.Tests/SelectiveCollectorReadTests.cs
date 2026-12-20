@@ -4,7 +4,7 @@ namespace KatLang.Tests;
 /// SELECTIVE OBSERVATION OF A RETAINED COLLECTOR (NEED-07, November 2026): <c>count</c>, <c>first</c>,
 /// <c>last</c>, <c>take</c> and postfix selection read a collecting parameter's exact slice of need cells
 /// and demand only the elements their result needs. Reading the collector's whole VALUE demands every
-/// item, including when a list literal opens its spread. Ordinary list positions are read on demand.
+/// item, including when a list literal opens its spread. Ordinary list elements finish before selection.
 /// Every expectation is written from the contract and runs on the six
 /// routes (<see cref="SixRouteAgreement"/>), which compare values, the ordered host-call log and every
 /// structured error. <c>trace</c> suspends on the twin routes, so a demanded element genuinely suspends
@@ -88,20 +88,16 @@ public sealed class SelectiveCollectorReadTests
     [InlineData("(10, 1 / 0).count")]
     public Task WrittenSequences_StayEager(string source) => Fails(source, "DivisionByZero");
 
-    // A list literal defers its ordinary elements. These readers leave the failing position untouched.
     [Theory]
-    [InlineData("[10, 1 / 0][0]", "10")]
-    [InlineData("[1 / 0].count", "1")]
-    [InlineData("[10, 1 / 0].take(1)", "L[10]")]
-    [InlineData("first([10, 1 / 0])", "10")]
-    public Task WrittenLists_RunOnlyThePositionsRead(string source, string expected) => Ok(source, expected);
-
-    [Theory]
+    [InlineData("[10, 1 / 0][0]")]
+    [InlineData("[1 / 0].count")]
+    [InlineData("[10, 1 / 0].take(1)")]
+    [InlineData("first([10, 1 / 0])")]
     [InlineData("[10, 1 / 0][1]")]
     [InlineData("[10, 1 / 0]")]
     [InlineData("[10, 1 / 0].sum")]
     [InlineData("last([10, 1 / 0])")]
-    public Task WrittenLists_FailWhereTheFailingPositionIsRead(string source) => Fails(source, "DivisionByZero");
+    public Task WrittenLists_FailBeforeTheConsumerRuns(string source) => Fails(source, "DivisionByZero");
 
     [Theory]
     [InlineData("A = { xs }\nA.count")]
@@ -310,11 +306,8 @@ public sealed class SelectiveCollectorReadTests
     public async Task Take_CountEffects_PrecedeAKnownPrefix_OrdinaryInputsKeepTheirOrder()
     {
         await Ok(F("xs.take(trace(1))", "F(trace(5))"), "L[5]", "trace(1)", "trace(5)");
-        // An ordinary list is still demanded before the count, but its ELEMENTS are read on demand
-        // (lazy collections, issue #204): the count's effect precedes the element's, and an
-        // invalid count is reported before any position is read.
-        await Ok("Id(v) = v\nId([trace(5)]).take(trace(1))", "L[5]", "trace(1)", "trace(5)");
-        await Fails("[1 / 0].take('a')", "TypeMismatch");
+        await Ok("Id(v) = v\nId([trace(5)]).take(trace(1))", "L[5]", "trace(5)", "trace(1)");
+        await Fails("[1 / 0].take('a')", "DivisionByZero");
     }
 
     // ── Effects and shared completion ───────────────────────────────────────────────────────────

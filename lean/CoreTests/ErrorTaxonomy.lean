@@ -54,12 +54,10 @@ partial def fine : Error -> String
        declaration identification, then the public admission check;
     2. the root step `countedRootStep`, with no root-row facts, because a hand-built tree states none
        (a root that still requires an input fails through `missingRootInputs`, Q-42);
-    3. materialization (lazy collections, issue #204): a `map` / `filter` stage reads its callback
-       only when a position is read, so a slot without CALLABLE capability is `notAnAlgorithm`;
-    4. the run result boundary `exportRunValue`.
+    3. the export check on the completed result.
     This module keeps no export distinction: none of its programs returns a call reference, so the
     boundary changes none of its observations. The raw runner `runRawCountedProgram`, which skips
-    steps 1 and 4, is for intermediate evaluator observations, and the public/raw contrasts are
+    steps 1 and 3, is for intermediate evaluator observations, and the public/raw contrasts are
     pinned in `CoreTests/RootInputRows.lean` § 8. -/
 def obsFine (e : Expr) : String :=
   match runCountedProgram e with

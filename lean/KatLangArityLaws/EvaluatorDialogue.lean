@@ -418,32 +418,12 @@ def Proofs.KatLang.WhileRound.discover (form : EvalRec → Expr → EvalM (List 
     Sequential (fun r => WhileRound.discover (form r) rows) := by
   induction rows <;> unfold _root_.KatLang.WhileRound.discover <;> dialogue
 
-def Proofs.KatLang.LazyList.discover (demand : EvalRec → Nat → EvalM CountedResult)
-    (hd : ∀ a, Sequential (fun r => demand r a))
-    (visit : EvalRec → Nat → EvalM Result) (hv : ∀ a, Sequential (fun r => visit r a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    Sequential (fun r => LazyList.discover (demand r) (visit r) limit candidates) := by
-  induction candidates generalizing limit <;> unfold _root_.KatLang.LazyList.discover <;> dialogue
-
-def Proofs.KatLang.peelSpreadLayers (force : EvalRec → Result → EvalM Result)
-    (hf : ∀ v, Sequential (fun r => force r v)) (layers : Nat) (value : Result) :
-    Sequential (fun r => peelSpreadLayers (force r) layers value) := by
-  induction layers generalizing value <;> unfold _root_.KatLang.peelSpreadLayers <;> dialogue
-
 /-- Each selector demand and position read contributes its dialogue in the order of the loop. -/
 def Proofs.KatLang.selectMany {α : Type}
     (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
     (atIndex : EvalRec → Nat → EvalM Result) (ha : ∀ n, Sequential (fun r => atIndex r n)) (selectors : List α) :
     Sequential (fun r => selectMany (demand r) (atIndex r) selectors) := by
   induction selectors <;> unfold _root_.KatLang.selectMany <;> dialogue
-
-def Proofs.KatLang.selectPositionsWith {α : Type}
-    (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
-    (positionAt : EvalRec → Nat → EvalM (Option Result)) (hp : ∀ a, Sequential (fun r => positionAt r a))
-    (read : EvalRec → Result → EvalM Result) (hr : ∀ v, Sequential (fun r => read r v)) (selectors : List α) :
-    Sequential (fun r => selectPositionsWith (demand r) (positionAt r) (read r) selectors) := by
-  unfold _root_.KatLang.selectPositionsWith
-  dialogue
 
 def Proofs.KatLang.selectViewWith {α : Type}
     (demand : EvalRec → α → EvalM Result) (hd : ∀ a, Sequential (fun r => demand r a))
@@ -462,11 +442,6 @@ def Proofs.KatLang.EvalBody.evalExplicitSequenceValueRowSlots.collect (rowCtx : 
     (rows : List Expr) (acc : List Result) :
     Sequential (fun r => EvalBody.evalExplicitSequenceValueRowSlots.collect r rowCtx env rows acc) := by
   induction rows generalizing acc <;> unfold _root_.KatLang.EvalBody.evalExplicitSequenceValueRowSlots.collect <;> dialogue
-
-def Proofs.KatLang.EvalBody.evalListLiteralCounted.collect (ctx : EvalCtx) (env : ValEnv)
-    (elements : List Expr) (acc : List Result) :
-    Sequential (fun r => EvalBody.evalListLiteralCounted.collect r ctx env elements acc) := by
-  induction elements generalizing acc <;> unfold _root_.KatLang.EvalBody.evalListLiteralCounted.collect <;> dialogue
 
 def Proofs.KatLang.EvalBody.bindSequenceBuiltinArguments.prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :

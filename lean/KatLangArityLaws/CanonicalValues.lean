@@ -22,9 +22,8 @@ This module is the framework; `CanonicalValuesBodies` proves the per-body obliga
 * `CInv s`: THE STATE INVARIANT. Every place the run state stores a value holds a canonical one:
   a cell's suspension (a Ready payload, the value environment an expression or a deferred
   application captured), a completed VALUE outcome, a saved activation's values, and every
-  property-cache entry. A deferred list item and a pending list name cells, never values, so what
-  a later read of one obtains is the completed outcome of a cell — which this invariant covers —
-  or a fresh demand, which the call contract covers.
+  property-cache entry. A view projection retains addresses. The cell invariant covers their
+  completed outcomes, and the call contract covers fresh demands.
 * `CSound m Q`: from every `CInv` state, every outcome of `m` — success, ordinary failure, the
   incomplete outcome — ends in a `CInv` state, and a success satisfies `Q`. Canonicity is
   heap-independent, so there is no heap precondition and no monotonicity side condition.
@@ -213,12 +212,6 @@ theorem canon_callRef (a : Nat) : canon (Result.callRef a) := by
   show (Result.callRef a).normalize = _; simp [Result.normalize]
 theorem canon_argView (a : Nat) : canon (Result.argView a) := by
   show (Result.argView a).normalize = _; simp [Result.normalize]
-/-- A deferred list item is a handle on a cell: canonical as a value, whatever the cell holds.
-    What a read of it obtains is the cell's VALUE, which `CInv` and the call contract cover. -/
-theorem canon_deferred (a : Nat) : canon (Result.deferred a) := by
-  show (Result.deferred a).normalize = _; simp [Result.normalize]
-theorem canon_pendingList (cs : List (Nat × Nat)) : canon (Result.pendingList cs) := by
-  show (Result.pendingList cs).normalize = _; simp [Result.normalize]
 
 /-- Normalization always produces a canonical value (`normalize_idempotent`). -/
 theorem canon_normalize (r : Result) : canon r.normalize := normalize_idempotent r
@@ -269,8 +262,6 @@ theorem canon_seq_iff {xs : List Result} : canon (Result.sequenceValue xs) ↔ x
             | bool _ => simp [Result.normalize]
             | callRef _ => simp [Result.normalize]
             | argView _ => simp [Result.normalize]
-            | deferred _ => simp [Result.normalize]
-            | pendingList _ => simp [Result.normalize]
             | listValue rs ih =>
               rw [normalize_listValue]
               simp only [Result.listValue.sizeOf_spec]
@@ -350,7 +341,7 @@ theorem canon_seq_length {xs : List Result} (h : canon (Result.sequenceValue xs)
 theorem canon_emptySequence : canon (Result.sequenceValue []) := canon_seq (by simp) canon_nil
 
 /-- **No one-item sequence anywhere in the tree**: a canonical value is orphan-free
-    (`orphanFreeResult`, which treats a deferred item and a pending list as opaque handles). -/
+    (orphanFreeResult treats call references and views as opaque handles). -/
 theorem orphanFree_of_canon {r : Result} (h : canon r) : orphanFreeResult r = true := by
   have := orphanFree_normalize r
   rw [show r.normalize = r from h] at this
@@ -387,14 +378,13 @@ instance instCanonicalCollectedInput : Canonical CollectedSequenceBuiltinInput :
 
 /-- Bound collection-builtin arguments, alternative by alternative (ledger E-33): an ordinary
     binding's items and controls (the fold's counted view is derived from the items,
-    `canon_iterationItems`), and the controls of a retained slice or a pending list. A view's plan, a
-    slice and a pending list's candidates name cells only. -/
+    canon_iterationItems) and the controls of a retained slice. A view's plan and a
+    slice name cells only. -/
 instance instCanonicalBound : Canonical BoundSequenceBuiltinArguments :=
   ⟨fun
     | .ordinary input controls => canon input.items ∧ canon controls
     | .argumentView _ => True
-    | .retainedSlice _ controls => canon controls
-    | .pendingCandidates _ controls => canon controls⟩
+    | .retainedSlice _ controls => canon controls⟩
 
 /-- An invocation plan's written shape: the value environment it captured. -/
 instance instCanonicalCallShape : Canonical NeedPlan.CallShape := ⟨fun shape => canon shape.values⟩
@@ -405,7 +395,7 @@ instance instCanonicalCallShape : Canonical NeedPlan.CallShape := ⟨fun shape =
     captured, a Ready payload. A collector holds cell addresses only. -/
 def SuspC : NeedSuspension → Prop
   | .expression _ _ values => canon values
-  | .collector _ => True
+  | .collector _ | .viewTarget _ => True
   | .ready value => canon value
   | .applied _ _ _ values _ => canon values
 instance instCanonicalSuspension : Canonical NeedSuspension := ⟨SuspC⟩

@@ -148,10 +148,6 @@ theorem live_viewC : ViewC live := ⟨fun _ _ => CSound.pure _ (canon_trivial _)
 section Contract
 variable {view : View}
 
-theorem verdict_at (hview : ViewC view) {v : Result} (hv : canon v) :
-    CSound (At.LazyList.verdict view v) (fun b => canon b) := by
-  delta At.LazyList.verdict; cs_tac
-
 theorem flag_at (hview : ViewC view) {v : Result} (hv : canon v) :
     CSound (At.WhileRound.flag view v) (fun b => canon b) := by
   delta At.WhileRound.flag; cs_tac
@@ -160,49 +156,7 @@ theorem requireBooleanOperand_at (hview : ViewC view) {op : BinaryOp} {side : St
     (hv : canon v) : CSound (At.requireBooleanOperand view op side v) (fun b => canon b) := by
   delta At.requireBooleanOperand; cs_tac
 
-attribute [cs_spec] verdict_at flag_at requireBooleanOperand_at
-
-theorem discover_cons (demand : Nat → EvalM CountedResult) (visit : Nat → EvalM Result)
-    (limit : Option Nat) (cell verdictCell : Nat) (rest : List (Nat × Nat)) :
-    At.LazyList.discover view demand visit limit ((cell, verdictCell) :: rest) =
-      (if limit == some 0 then pure []
-      else do
-        if ← At.LazyList.verdict view (← demand verdictCell).fst then
-          let item ← visit cell
-          let tail ← At.LazyList.discover view demand visit (limit.map (· - 1)) rest
-          pure (item :: tail)
-        else At.LazyList.discover view demand visit limit rest) := rfl
-
-/-- Every verdict position discovery reads is the canonical VALUE of a verdict cell. -/
-theorem discover_at (hview : ViewC view) {demand : Nat → EvalM CountedResult} {visit : Nat → EvalM Result}
-    (hd : ∀ a, CSound (demand a) (fun r => canon r)) (hv : ∀ cell, CSound (visit cell) (fun r => canon r))
-    {limit : Option Nat} {candidates : List (Nat × Nat)} :
-    CSound (At.LazyList.discover view demand visit limit candidates) (fun rs => canon rs) := by
-  induction candidates generalizing limit with
-  | nil => exact CSound.pure _ canon_nil
-  | cons c rest ih => obtain ⟨cell, verdictCell⟩ := c; rw [discover_cons]; cs_tac
-
-attribute [cs_spec] discover_at
-
-/-- The binder's capabilities, whose position read discovers a pending list. -/
-theorem capabilities_at (hview : ViewC view) {channels : NeedChannels} (hc : ChannelsC channels) :
-    CapsC (At.NeedChannels.capabilities view channels) :=
-  let base := capsC_of_channels hc
-  { base with
-    positions := by
-      intro a
-      obtain ⟨demand, project⟩ := channels
-      have hd : ∀ a, CSound (demand a) (fun r => canon r) := hc.value
-      show CSound (do
-        let (value, count) <- demand a
-        match value with
-        | .pendingList candidates =>
-            pure (Result.listValue (<- At.LazyList.positions view demand none candidates), count)
-        | _ => pure (value, count) : EvalM CountedResult) (fun r => canon r)
-      delta At.LazyList.positions
-      cs_tac }
-
-attribute [cs_lemmas] capabilities_at
+attribute [cs_spec] flag_at requireBooleanOperand_at
 
 theorem filterLoop_cons (rec : EvalRec) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) (index : Nat)
     (item : CountedResult) (rest : List CountedResult) :
@@ -236,56 +190,19 @@ theorem filterLoop_at {predicateAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv} 
 
 attribute [cs_spec] filterLoop_at
 
-theorem evalNeedUserSupply_at (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalNeedUserSupply callee cells ctx env)) :
-    CSound (At.EvalBody.evalNeedUserSupply view rec callee cells ctx env)
-      (CallPostC (.evalNeedUserSupply callee cells ctx env)) := by
-  delta At.EvalBody.evalNeedUserSupply; cs_tac
-
-theorem evalNeedFamilySupply_at (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv)
-    (name : String) (hpre : CallPreC (.evalNeedFamilySupply callee cells ctx env name)) :
-    CSound (At.EvalBody.evalNeedFamilySupply view rec callee cells ctx env name)
-      (CallPostC (.evalNeedFamilySupply callee cells ctx env name)) := by
-  delta At.EvalBody.evalNeedFamilySupply; cs_tac
-
-theorem runNeedStepSlots_at (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
-    (name : String) (hpre : CallPreC (.runNeedStepSlots step ctx env cells name)) :
-    CSound (At.EvalBody.runNeedStepSlots view rec step ctx env cells name)
-      (CallPostC (.runNeedStepSlots step ctx env cells name)) := by
-  delta At.EvalBody.runNeedStepSlots; cs_tac
-
 /-- A builtin `while` step: the flag is the last slot of the step's one result row. -/
 theorem runNeedWhileRound_at (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
     (name : String) (hpre : CallPreC (.runNeedWhileRound step ctx env cells name)) :
     CSound (At.EvalBody.runNeedWhileRound view rec step ctx env cells name)
       (CallPostC (.runNeedWhileRound step ctx env cells name)) := by
   delta At.EvalBody.runNeedWhileRound; cs_tac
+  rename_i x hm; exact canon_mem hm (canon_viewTargetValues _ _)
 
 /-- A `while` step body: the flag is the last slot of the discovered row. -/
 theorem whileVerdictSlots_at (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.whileVerdictSlots a ctx env)) :
     CSound (At.EvalBody.whileVerdictSlots view rec a ctx env) (CallPostC (.whileVerdictSlots a ctx env)) := by
   delta At.EvalBody.whileVerdictSlots; cs_tac
-
-theorem evalZeroArgumentDemandOutputCounted_at (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalZeroArgumentDemandOutputCounted a ctx env)) :
-    CSound (At.EvalBody.evalZeroArgumentDemandOutputCounted view rec a ctx env)
-      (CallPostC (.evalZeroArgumentDemandOutputCounted a ctx env)) := by
-  delta At.EvalBody.evalZeroArgumentDemandOutputCounted; cs_tac
-
-set_option maxHeartbeats 4000000 in
-theorem evalZeroArgPropertyAccessCounted_at (owner : Algorithm)
-    (binding : PropDef) (resolved : Algorithm) (ctx : EvalCtx) (env : ValEnv) (request : ZeroArgPropertyRequest)
-    (hpre : CallPreC (.evalZeroArgPropertyAccessCounted owner binding resolved ctx env request)) :
-    CSound (At.EvalBody.evalZeroArgPropertyAccessCounted view rec owner binding resolved ctx env request)
-      (CallPostC (.evalZeroArgPropertyAccessCounted owner binding resolved ctx env request)) := by
-  delta At.EvalBody.evalZeroArgPropertyAccessCounted; cs_tac
-
-theorem bindSequenceBuiltinArguments_at (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
-    CSound (At.EvalBody.bindSequenceBuiltinArguments view rec b metadata args ctx)
-      (CallPostC (.bindSequenceBuiltinArguments b metadata args ctx)) := by
-  delta At.EvalBody.bindSequenceBuiltinArguments; cs_tac
 
 /-- `filter`'s predicate result. -/
 theorem evalFilterCounted_at (start : Nat) (items : List CountedResult) (predicateAlg : Algorithm) (ctx : EvalCtx)
@@ -295,23 +212,12 @@ theorem evalFilterCounted_at (start : Nat) (items : List CountedResult) (predica
   delta At.EvalBody.evalFilterCounted; cs_tac
 
 set_option maxHeartbeats 4000000 in
-/-- `if`'s condition, the `filter` and `take` verdict steps, and the materialized pending list. -/
+/-- The condition of if. -/
 theorem applyBuiltinCounted_at (b : Builtin) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.applyBuiltinCounted b args ctx env)) :
     CSound (At.EvalBody.applyBuiltinCounted view rec b args ctx env)
       (CallPostC (.applyBuiltinCounted b args ctx env)) := by
   delta At.EvalBody.applyBuiltinCounted; cs_tac
-
-theorem evalSequenceSpreadCounted_at (e : Expr) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalSequenceSpreadCounted e ctx env)) :
-    CSound (At.EvalBody.evalSequenceSpreadCounted view rec e ctx env)
-      (CallPostC (.evalSequenceSpreadCounted e ctx env)) := by
-  delta At.EvalBody.evalSequenceSpreadCounted; cs_tac
-
-theorem evalSupplySpread_at (e : Expr) (ctx : EvalCtx) (env : ValEnv)
-    (hpre : CallPreC (.evalSupplySpread e ctx env)) :
-    CSound (At.EvalBody.evalSupplySpread view rec e ctx env) (CallPostC (.evalSupplySpread e ctx env)) := by
-  delta At.EvalBody.evalSupplySpread; cs_tac
 
 /-- `not`'s operand. -/
 theorem evalUnaryCounted_at (op : UnaryOp) (operand : Expr) (ctx : EvalCtx) (env : ValEnv)
@@ -327,34 +233,18 @@ theorem evalBinaryCounted_at (op : BinaryOp) (a b : Expr) (ctx : EvalCtx) (env :
       (CallPostC (.evalBinaryCounted op a b ctx env)) := by
   delta At.EvalBody.evalBinaryCounted; cs_tac
 
-set_option maxHeartbeats 4000000 in
-theorem evalCounted_at (e : Expr) (ctx : EvalCtx) (env : ValEnv) (hpre : CallPreC (.evalCounted e ctx env)) :
-    CSound (At.EvalBody.evalCounted view rec e ctx env) (CallPostC (.evalCounted e ctx env)) := by
-  delta At.EvalBody.evalCounted; cs_tac
-
 /-- **EVERY BODY KEEPS THE CANONICAL-VALUE CONTRACT AT EVERY SUCH READING.** The reading is constrained at
     canonical operands only, so the proof establishes, at each check of each body, that its operand is
     canonical. A body without a check is the production body. -/
 theorem evalStep_at : RecCanon (At.evalStep view rec) := by
   intro c hpre
   cases c
-  case evalNeedUserSupply => exact evalNeedUserSupply_at hview hrec _ _ _ _ hpre
-  case evalNeedFamilySupply => exact evalNeedFamilySupply_at hview hrec _ _ _ _ _ hpre
-  case runNeedStepSlots => exact runNeedStepSlots_at hview hrec _ _ _ _ _ hpre
   case runNeedWhileRound => exact runNeedWhileRound_at hview hrec _ _ _ _ _ hpre
   case whileVerdictSlots => exact whileVerdictSlots_at hview hrec _ _ _ hpre
-  case evalZeroArgumentDemandOutputCounted =>
-    exact evalZeroArgumentDemandOutputCounted_at hview hrec _ _ _ hpre
-  case evalZeroArgPropertyAccessCounted =>
-    exact evalZeroArgPropertyAccessCounted_at hview hrec _ _ _ _ _ _ hpre
-  case bindSequenceBuiltinArguments => exact bindSequenceBuiltinArguments_at hview hrec _ _ _ _
   case evalFilterCounted => exact evalFilterCounted_at hview hrec _ _ _ _ _ hpre
   case applyBuiltinCounted => exact applyBuiltinCounted_at hview hrec _ _ _ _ hpre
-  case evalSequenceSpreadCounted => exact evalSequenceSpreadCounted_at hview hrec _ _ _ hpre
-  case evalSupplySpread => exact evalSupplySpread_at hview hrec _ _ _ hpre
   case evalUnaryCounted => exact evalUnaryCounted_at hview hrec _ _ _ _ hpre
   case evalBinaryCounted => exact evalBinaryCounted_at hview hrec _ _ _ _ _ hpre
-  case evalCounted => exact evalCounted_at hview hrec _ _ _ hpre
   all_goals exact evalStep_canon rec hrec _ hpre
 
 end Bodies

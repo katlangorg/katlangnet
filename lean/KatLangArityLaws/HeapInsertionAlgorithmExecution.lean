@@ -47,9 +47,7 @@ family of flights. `hexec` is replaced by `hrecs`, `ReceiverAt` and `OriginAt`, 
 (`BodyCalls` with the receiver read's value and reference reads). `consumer_after_bodies_born_demanded`
 discharges `hrecs` and the probe's fuel premise for the evaluator's own answers.
 E-18.3's evaluating mark gives `Demanded` at a demand-triggered flight
-(`UnrecordedSites.unsuspended_of_active`); an entry before the plan's first demand is not covered. The demand body over
-`embedPaths` (E-18.11's numeric materialization path) is a separate obligation. The shift tables, the frozen layers
-and the evaluator are unchanged.
+(UnrecordedSites.unsuspended_of_active). An entry before the plan's first demand is outside this premise.
 -/
 
 namespace KatLang.HeapInsertionAlgorithmExecution
@@ -303,6 +301,7 @@ theorem sim_receiverCell (l : Nat) :
           exact (sim_supplyReceiver ι hw hb hplan inv source receiver caller values).bind
             (fun r => (sim_setReceiver ι hw hb l r).bind (fun _ => sim_pure ι ι.site.addr r))
         · exact sim_throw ι _ _
+      | viewTarget src => cases src <;> exact sim_throw ι _ _
       | _ => exact sim_throw ι _ _
 
 end Records
@@ -374,6 +373,7 @@ theorem sim_plannedReceiverValue (rc : ReceiverCalls Q) (l : Nat) (c : NeedCell)
     split
     · exact sim_invocationReceiverValue ι hans rc _ caller values
     · exact hd
+  | viewTarget src => cases src <;> exact hd
   | _ => exact hd
 
 omit hans in
@@ -389,7 +389,7 @@ theorem sim_decodeCallRef (v : Result) :
       exact h1 q hq
     rw [decodeCallRef_other _ h2, decodeCallRef_other _ h1]
     unfold algorithmRequiresCallReferenceMessage
-    rw [KatLang.HeapInsertionPendingCandidates.operandDescription_shift]
+    rw [KatLang.HeapInsertionControls.operandDescription_shift]
     exact sim_error ι _ _
 
 end Reads
@@ -763,15 +763,6 @@ theorem writeClosed_framedDemanded (base plan : Nat) : WriteClosed (FramedDemand
 theorem recordClosed_framedDemanded (base plan : Nat) : RecordClosed (FramedDemanded base plan) plan :=
   (recordClosed_framed base plan).unsuspended
 
-theorem consumerAdmissible_framedDemanded (base plan : Nat) :
-    KatLang.HeapInsertionConsumerExits.ConsumerAdmissible (FramedDemanded base plan) where
-  materialize s v hs hl := by
-    refine ⟨(KatLang.HeapInsertionInvariant.consumerAdmissible_framed base plan).materialize s v hs.1 hl, ?_⟩
-    show Unsuspended plan (KatLang.RecursiveMapWholeRead.matAlloc s v []).needs
-    rw [KatLang.HeapInsertionPrivatePaths.matAlloc_needs]
-    exact ((hs.2.push _).push _).push _
-
-/-- A production answer preserves the demanded frame when its completed run avoids the protected-plan hazards. -/
 theorem keeps_framedDemanded_of_hazardFree {base plan : Nat} {c : EvalCall} {s : EvalState}
     (hs : FramedDemanded base plan s)
     (hfree : ProductionCompletes (evalUnbounded c) s → KatLang.UnrecordedSites.HazardFree plan c s) :
@@ -792,7 +783,7 @@ theorem consumer_after_bodies_demanded (ι : Insertion) (Q : EvalCall → Prop) 
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
+    :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionBinderExits.ProbeFuel reco b args ι.cells.length s)
       KatLang.HeapInsertionConsumerExits.AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
@@ -800,7 +791,7 @@ theorem consumer_after_bodies_demanded (ι : Insertion) (Q : EvalCall → Prop) 
   exact KatLang.HeapInsertionConsumerBodies.consumer_after_bodies ι Q P recp reco
     (fun c hc => (hans c hc).2) (fun c hc => (hans c hc).1) ec.toBodyCalls
     (algorithmExecutionReached_of ι hans hw hb hplan hrc hrecs ec hdem hsafe horigin)
-    hw b metadata args ctx env hbinder hplan hb hadm
+    hw b metadata args ctx env hbinder hplan hb
 
 /-- On born entry states, with the evaluator's own answers: the retained-collector probe's fuel premise and `hrecs`
     are discharged (`HeapInsertionInvariant.evalUnbounded_recorded`, `evalFuel_recorded`). -/
@@ -813,7 +804,7 @@ theorem consumer_after_bodies_born_demanded (ι : Insertion) (Q : EvalCall → P
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
     (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
+    :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionProbeSettles.CellsBorn s)
       KatLang.HeapInsertionConsumerExits.AnyState ι (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
@@ -825,7 +816,7 @@ theorem consumer_after_bodies_born_demanded (ι : Insertion) (Q : EvalCall → P
     · exact KatLang.HeapInsertionInvariant.evalUnbounded_recorded c s
     · exact KatLang.HeapInsertionInvariant.evalFuel_recorded n c s ((evalFuel_completes_iff n c s).2 hne)
   have h := consumer_after_bodies_demanded ι Q P recp reco hans ec hw hrc hdem
-    hrecs hsafe horigin b metadata args ctx env hbinder hplan hb hadm
+    hrecs hsafe horigin b metadata args ctx env hbinder hplan hb
   refine h.mono (fun _ hs => ⟨hs.1, ?_⟩)
   rcases hreco with rfl | ⟨n, rfl⟩
   · exact KatLang.HeapInsertionProbeSettles.probeFuel_evalUnbounded hs.2 b args ι.cells.length

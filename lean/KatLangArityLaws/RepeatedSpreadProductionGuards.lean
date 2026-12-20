@@ -81,8 +81,8 @@ def atoms (xs : List Int) : Result := .listValue (xs.map Result.atom)
 -- The positions a star opens are read once each, in order, by both spellings …
 #guard bothSupply 0 (list [tick, tick]) [.atom 1, .atom 2] (ticks := 2)
 #guard bothSupply 0 (list [list [tick, tick]]) [.atom 1, .atom 2] (ticks := 2)
--- … and an item beyond the opened levels stays deferred in both: no `tick()` runs.
-#guard (stackedRun 0 (list [list [tick], .num 5])).2.tickCounter == 0
+-- Construction reaches items below either opened level.
+#guard (stackedRun 0 (list [list [tick], .num 5])).2.tickCounter == 1
 #guard sameState (stackedRun 0 (list [list [tick], .num 5])) (groupedRun 0 (list [list [tick], .num 5]))
 
 /-! ## 2. Failures -/
@@ -110,22 +110,9 @@ def innermostOf (x : Error) : Error := KatLang.RepeatedSpread.innermost x
 #guard bothFail (list [tick, boom, tick]) (ticks := 1) fun x y => unchanged x y && (innermostOf x matches .divByZero)
 #guard bothFail (list [noOutput]) fun x y =>
   !unchanged x y && (innermostOf x matches .missingOutput .nested) && (innermostOf y matches .missingOutput .nested)
--- A failure at the LAST star, after the shared layers succeeded: never reframed.
-#guard bothFail (list [list [noOutput]]) fun x y => unchanged x y && (innermostOf x matches .missingOutput .nested)
-
-/-! ### Two stronger statements that are FALSE
-
-`groupedFailure_innermost` keeps the internal origin mark except for a raw own missing output of the shared layers.
-The exception is real: this hand-made state holds a pending list whose verdict cell stores one. Both spellings
-still end in the same state with the same SEMANTIC error. No reachable state is claimed to hold such a cell. -/
-
-def forgedState : EvalState :=
-  { EvalState.empty with needs := #[
-      { suspension := .ready (.atom 1, 1), state := .completed (.ok (.atom 1, 1)) },
-      { suspension := .expression noOutput ctx [], state := .completed (.error (.missingOutput .own)) }] }
-
-#guard bothFail (.param "xs") (env := [("xs", .pendingList [(0, 1)])]) (s := forgedState) fun x y =>
-  (innermostOf x matches .missingOutput .own) && (innermostOf y matches .missingOutput .nested)
+-- The nested list fails at construction, before either star opens it.
+#guard bothFail (list [list [noOutput]]) fun x y =>
+  !unchanged x y && (innermostOf x matches .missingOutput .nested) && (innermostOf y matches .missingOutput .nested)
 
 -- Equal ERRORS fail for an ordinary program: the frame of the nested case above is a difference.
 #guard match (stackedRun 0 (.binary .add noOutput (.num 1))).1, (groupedRun 0 (.binary .add noOutput (.num 1))).1 with
@@ -182,7 +169,7 @@ def coll (slot : Expr) : List Expr := [callF "Coll" [slot]]
 #guard bothReturn add1020 (list [tick, tick]) (fun slot => coll slot ++ [tick])
   (.sequenceValue [atoms [1, 2], .atom 3])
 #guard bothReturn add1020 tick (fun slot => coll slot ++ [tick]) (.sequenceValue [atoms [1], .atom 2])
--- A FILTERED (pending) list: its verdicts are discovered once, in order, by either spelling.
+-- Either spelling completes the filter first.
 #guard bothReturn add1020 (callF "filter" [list [.num 1, .num 2, .num 3], .resolve "Odd"]) coll (atoms [1, 3])
 #guard bothReturn add1020 (callF "filter" [list [.num 1, .num 2, .num 3], .resolve "Seen"])
   (fun slot => coll slot ++ [tick]) (.sequenceValue [atoms [1, 2, 3], .atom 4])

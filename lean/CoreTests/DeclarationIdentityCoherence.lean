@@ -40,8 +40,6 @@ partial def neutral : Result → String
   | .listValue rs => "L[" ++ String.intercalate ", " (rs.map neutral) ++ "]"
   | .callRef _ => "CallReference"
   | .argView _ => "CallReference"
-  | .deferred _ => "Deferred"
-  | .pendingList _ => "Deferred"
 
 /-- One public run from the empty state: its neutral value (or the refusal message) and the number of
     binding cells it recorded. -/

@@ -26,7 +26,7 @@ private theorem residual_keeps {rec : EvalRec} (hk : RecKeeps rec) : ∀ n a s b
     | none => simp [hc] at h
     | some c =>
       cases hs : c.suspension with
-      | ready | collector | applied => simp [hc, hs] at h
+      | ready | collector | applied | viewTarget => simp [hc, hs] at h
       | expression src caller values =>
         rcases hr : (EvalBody.transparentRetainedCell? rec src caller).runState s with ⟨o, u⟩
         cases o with
@@ -56,7 +56,7 @@ private theorem nonDescending_of_residual (rec : EvalRec) : ∀ n a s b t, a < n
     | none => simp [residual?, hc] at h
     | some c =>
       cases hs : c.suspension with
-      | ready | collector | applied => simp [residual?, hc, hs] at h
+      | ready | collector | applied | viewTarget => simp [residual?, hc, hs] at h
       | expression src caller values =>
         rcases hr : (EvalBody.transparentRetainedCell? rec src caller).runState s with ⟨o, u⟩
         cases o with

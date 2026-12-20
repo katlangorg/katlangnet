@@ -19,7 +19,7 @@ open KatLang.HeapInsertion
 open KatLang.HeapInsertionBinderExits (Sim Answers answers_of sim_pure_eq)
 open KatLang.HeapInsertionConsumerBodies (WriteClosed writeClosed_framed sim_form_at)
 open KatLang.HeapInsertionInvariant (Framed)
-open KatLang.HeapInsertionPendingStages (BodyInsertedAt)
+open KatLang.HeapInsertionAllocation (BodyInsertedAt)
 open KatLang.EvaluatorDialogue (Answer Dialogue body)
 
 /-- Projection forgets only the written sources. The consumer proof handles transport,
@@ -92,7 +92,7 @@ theorem number_and_spread_bodyInsertedAt (Q : EvalCall → Prop) (base count pla
     exact conditional_bodyInsertedAt_framed Q base count plan callee _ ctx env name (by simpa using hs) hfamily
 
 /-- An ordinary slot needs no spread answer. The first request already sees the fresh
-    cell. On the other side its address is shifted by `HeapInsertionPendingStages.embed_size`. -/
+    cell. On the other side its address is shifted by `HeapInsertionAllocation.embed_size`. -/
 theorem number_dialogue (callee : Algorithm) (n : Int) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (s : EvalState) :
     body (.evalConditionalCallCounted callee [.num n] ctx env name) s =

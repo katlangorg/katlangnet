@@ -63,7 +63,8 @@ public class LanguageSpecArtifactsTests
         // contracts of `obsOf` and `errorObsOf`.
         var pilot = CachePilotCases();
         var cacheGuards = pilot.Sum(c => c.Expectation.Entries.Count + 1) + 1 + LeanObsTemplate.CacheObservationContractGuards;
-        Assert.Equal(leanGuarded + payloadGuards + DifferentialErrorContracts.All.Count + 1 + cacheGuards + LeanObsTemplate.RunOutcomeContractGuards, guardLines);
+        var probes = LanguageSpecCorpus.AllCases().Sum(c => c.Probes.Count(p => p.LeanExclusionReason is null));
+        Assert.Equal(leanGuarded + probes + 1 + payloadGuards + DifferentialErrorContracts.All.Count + 1 + cacheGuards + LeanObsTemplate.RunOutcomeContractGuards, guardLines);
     }
 
     /// <summary>
@@ -83,6 +84,7 @@ public class LanguageSpecArtifactsTests
         var parseLevel = cases.Count(c => c.Outcome == SpecOutcome.ParseError);
         var csharpOnly = cases.Count(c => !c.IsLeanRepresentable && c.Outcome != SpecOutcome.ParseError);
         var cachePilot = CachePilotCases();
+        var guardedProbes = cases.Sum(c => c.Probes.Count(p => p.LeanExclusionReason is null));
 
         var builder = new StringBuilder();
         builder.Append($"""
@@ -106,7 +108,8 @@ public class LanguageSpecArtifactsTests
             - excluded parse-level cases (Lean has no surface parser): {parseLevel}
             - other shared cases outside the Lean model (each carries an explicit reason in the corpus): {csharpOnly}
             - Lean-guarded cases: {leanGuarded.Count}
-            - probe observations (checked by surface runners): {cases.Sum(c => c.Probes.Count)}
+            - standalone probes: {cases.Sum(c => c.Probes.Count)}, including {guardedProbes} Lean guards
+              (each excluded probe carries its own reason)
             - {CachePilotCase.PartitionLine(cachePilot, leanGuarded.Count)};
               each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
               C# runner requires the same entries of C#
@@ -163,6 +166,35 @@ public class LanguageSpecArtifactsTests
             "Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards\n" +
             "the loop above emitted; the expected total is the number of Lean-guarded cases that carry\n" +
             "a hand-written cache expectation, computed independently from the corpus.");
+
+        // A probe is a standalone program, including probes on parser-only main cases.
+        // Keep the main case declarations used by the other corpora separate from these inline guards.
+        var probeIds = new List<string>();
+        foreach (var specCase in cases)
+        {
+            for (var index = 0; index < specCase.Probes.Count; index++)
+            {
+                var probe = specCase.Probes[index];
+                if (probe.LeanExclusionReason is not null)
+                    continue;
+
+                var id = $"{specCase.Id}@probe{index}";
+                var root = SourceProvenance.ParseValid(probe.Probe).Root;
+                try
+                {
+                    var expression = $"({LeanAstEncoder.EncodeProgram(root)} : Expr)";
+                    var program = LeanAstEncoder.RunReference(expression, LeanAstEncoder.EncodeRootRowInputs(root));
+                    builder.Append($"-- {id}\n#guard obs {program} == {LeanAstEncoder.QuoteString(probe.ExpectedNeutral)}\n\n");
+                    probeIds.Add(id);
+                }
+                catch (NotSupportedException error)
+                {
+                    throw new InvalidOperationException($"Cannot encode {id} ({probe.Probe}): {error.Message}", error);
+                }
+            }
+        }
+        SemanticExplorerLeanArtifactTests.AppendCountGuard(builder, "specProbeIds", probeIds, guardedProbes,
+            "One guard per comparable standalone probe. The surface runners also check the excluded probes.");
 
         builder.Append("end LanguageSpecCases\n");
         return builder.ToString();

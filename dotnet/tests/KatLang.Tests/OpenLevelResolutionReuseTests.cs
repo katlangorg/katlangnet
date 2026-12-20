@@ -143,10 +143,7 @@ public class OpenLevelResolutionReuseTests
         const string captured = "F(p) = {\n    open Lib.Sub\n    Lib = {\n        public Sub = {\n            public X = p\n        }\n    }\n"
             + "    G(q) = X + q\n    [X, G(1), X]\n}\n[F(10), F(20)]";
         var activated = await OpenProviderIndexing.OnBothRoutesAsync(captured);
-        // Each call of `F` consults its level five times: the two written `X` elements when the list is
-        // built (a list element is supplied like an argument and read later: lazy collections, issue #204),
-        // then the three reads — the two elements and `G`'s — when the result is read. One resolution per call.
-        Assert.Equal(new OpenProviderIndexing.Observation("ok L[L[10, 11, 10], L[20, 21, 20]]", 2, 2, 0, 0, 0, 10, 8), activated);
+        Assert.Equal(new OpenProviderIndexing.Observation("ok L[L[10, 11, 10], L[20, 21, 20]]", 2, 2, 0, 0, 0, 6, 4), activated);
         Assert.Equal("ok", (await SixRouteAgreement.OnEveryRouteAsync(captured)).Kind);
     }
 
@@ -433,17 +430,17 @@ public class OpenLevelResolutionReuseTests
     public async Task AFailingLinkCarrierThroughAParameter_AgreesOnBothRoutes_ButTheAsyncRetryReadsItsLevelOnceMore()
     {
         // NEGATIVE CONTROL of OnBothRoutesAsync's count parity, recovered from the 2026-11-18 open-lookup review. The
-        // carrier `A` reaches `Sub.Algorithm` through its own `open Lib`. `Run` reserves three list positions
-        // and returns. Reading the first position then invokes `A` through the parameter `f`, so no binding
-        // memo serves the chase. The link's receiver `Sub` has no output, so `f(1)` fails before demanding 1.
+        // The carrier A reaches Sub.Algorithm through its own open Lib. Run reserves three positions,
+        // then invokes A through f while Run is still active. No binding memo serves the chase.
+        // Sub has no output, so f(1) fails before demanding 1.
         const string failingCarrier = "Lib = {\n    public Sub = {\n        public F(x) = x * 10\n    }\n}\n"
             + "A = {\n    open Lib\n    Sub.Algorithm\n}\n";
         const string source = failingCarrier + "Run(f) = [f(1), f(2), f(3)]\nRun(A)";
-        const string publicError = "MissingOutput: while evaluating call to f: Property 'Sub' has no defined output.\n"
+        const string publicError = "MissingOutput: while evaluating call to Run: while evaluating call to f: Property 'Sub' has no defined output.\n"
             + "Add an output expression to 'Sub', or use `()` if the empty sequence value was intended. "
             + "To use one of its properties, write `Sub.X`. @ [8:5, 8:8)";
         // Every frame carries the position of `Sub` in the carrier's row; the innermost error has none.
-        const string missingOutput = "err [while evaluating call to f @ [8:5, 8:8)] "
+        const string missingOutput = "err [while evaluating call to Run @ [8:5, 8:8)] [while evaluating call to f @ [8:5, 8:8)] "
             + "[while evaluating property Sub @ [8:5, 8:8)] MissingOutput { Span = , IsResourceLimit = False, Code = MissingOutput } @  | "
             + publicError;
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
@@ -451,7 +448,7 @@ public class OpenLevelResolutionReuseTests
         var asynchronous = await ObserveRouteAsync(program, forcedAsync: true);
 
         // Both routes report the same structured error, publish nothing and charge the same two steps.
-        Assert.Equal((missingOutput, 0, "steps 2, depth 1, items 3, chars 0, ticks 0"), synchronous.Agreed);
+        Assert.Equal((missingOutput, 0, "steps 2, depth 2, items 3, chars 0, ticks 0"), synchronous.Agreed);
         Assert.Equal(synchronous.Agreed, asynchronous.Agreed);
 
         // Both routes resolve the same two level states of the carrier's `open Lib`, the head level the chase
@@ -797,10 +794,7 @@ public class OpenLevelResolutionReuseTests
 
         var innerPads = string.Concat(Enumerable.Range(0, padding).Select(static i => $"            public Pad{i} = {i}\n"));
         var captured = $"F(p) = {{\n    open Lib.Sub\n    Lib = {{\n        public Sub = {{\n            public X = p\n{innerPads}        }}\n    }}\n    G(q) = X + q\n    [X, G(1), X]\n}}\n[F(10), F(20)]";
-        // Each call's list is read when the run reads its result (lazy collections, issue #204): its
-        // deferred elements consult the level's entry in their own evaluations — five consultations
-        // per call, four of them reuses — where the eager literal consulted it three times.
-        Assert.Equal(new OpenProviderIndexing.Observation("ok L[L[10, 11, 10], L[20, 21, 20]]", 2, 2, 0, 0, 0, 10, 8), await OpenProviderIndexing.OnBothRoutesAsync(captured));
+        Assert.Equal(new OpenProviderIndexing.Observation("ok L[L[10, 11, 10], L[20, 21, 20]]", 2, 2, 0, 0, 0, 6, 4), await OpenProviderIndexing.OnBothRoutesAsync(captured));
         Assert.Equal("ok", (await SixRouteAgreement.OnEveryRouteAsync(captured)).Kind);
     }
 

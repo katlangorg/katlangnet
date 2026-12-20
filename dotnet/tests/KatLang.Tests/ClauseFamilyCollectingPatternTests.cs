@@ -44,8 +44,7 @@ public class ClauseFamilyCollectingPatternTests
         { "Tail([])", "ok L[]" },
         // An empty collecting slice.
         { "Tail(['a'])", "ok L[]" },
-        // Binding the unused head leaves that list position undemanded.
-        { "Tail([1 / 0, 'b'])", "ok L['b']" },
+        { "Tail([1 / 0, 'b'])", "err DivisionByZero" },
         // One argument was supplied, and neither list pattern matches a sequence.
         { "Tail(('a', 'b'))", "err NoMatchingBranch" },
         // The family call's own cardinality, before branch selection.
@@ -104,7 +103,7 @@ public class ClauseFamilyCollectingPatternTests
     /// </summary>
     public static TheoryData<string, string> ConstitutionExamples => new()
     {
-        { Tail + "Tail(['a', ['b', 'c'], 'd']), Tail([]), Tail(['a']), Tail([1 / 0, 'b'])", "ok S[L[L['b', 'c'], 'd'], L[], L[], L['b']]" },
+        { Tail + "Tail(['a', ['b', 'c'], 'd']), Tail([]), Tail(['a']), Tail([1, 'b'])", "ok S[L[L['b', 'c'], 'd'], L[], L[], L['b']]" },
         { Payload + "Payload(('packet', 10, [20, 30], 'end')), Payload(('packet', 'end'))", "ok S[L[10, L[20, 30]], L[]]" },
         { "Rest(head, *rest) = rest\nRest(1, 2, 3)", "ok L[2, 3]" },
         { Tail + "Tail([1, 2, 3])", "ok L[2, 3]" },
@@ -115,6 +114,11 @@ public class ClauseFamilyCollectingPatternTests
     [MemberData(nameof(ConstitutionExamples))]
     public async Task ConstitutionExamples_HoldAsWritten(string source, string expected)
         => Assert.Equal(expected, await RunAsync(source));
+
+    [Fact]
+    public async Task AFailedInputInTheFinalRow_StopsTheWholeTailExample()
+        => Assert.Equal("err DivisionByZero", Category(await RunAsync(
+            Tail + "Tail(['a', ['b', 'c'], 'd']), Tail([]), Tail(['a']), Tail([1 / 0, 'b'])")));
 
     [Fact]
     public void Classification_IsOfTheWholeGroup()
@@ -191,8 +195,8 @@ public class ClauseFamilyCollectingPatternTests
         { "Deep(7)", "ok 'fallback'" },
         { "Deep(('pair', 7))", "ok 'fallback'" },
         { "Deep(['pair', [1, 2]])", "ok 'fallback'" },
-        // A list position only a plain binder takes is never demanded by matching.
-        { "Deep(('none', [1 / 0, 9]))", "ok L[9]" },
+        { "Deep(('none', [8, 9]))", "ok L[9]" },
+        { "Deep(('none', [1 / 0, 9]))", "err DivisionByZero" },
         // The argument a structural pattern must open fails: dispatch aborts.
         { "Deep((1 / 0, [1, 2]))", "err DivisionByZero" },
     };
@@ -206,15 +210,14 @@ public class ClauseFamilyCollectingPatternTests
     {
         { "Lit([0, 2, 3])", "ok L[2, 3]" },
         { "Lit([1, 2])", "ok 'other'" },
-        // The literal demands the first position: its failure propagates and the catch-all
-        // is not tried.
+        // Construction fails before the literal can match or the catch-all can run.
         { "Lit([1 / 0, 2])", "err DivisionByZero" },
-        // A collected position is demanded when the collected list is read whole: the
-        // branch's result is one value, so returning `rest` reads every element.
+        // The tail must also complete even if the body would only count it.
         { "Lit([0, 1 / 0])", "err DivisionByZero" },
-        // Inside the body the collector is the retained slice: counting it reads no element.
-        { "Size([0, 1 / 0, 1 / 0])", "ok 2" },
-        { "Size([1, 1 / 0])", "ok -1" },
+        { "Size([0, 1, 2])", "ok 2" },
+        { "Size([1, 2])", "ok -1" },
+        { "Size([0, 1 / 0, 1 / 0])", "err DivisionByZero" },
+        { "Size([1, 1 / 0])", "err DivisionByZero" },
     };
 
     [Theory]
@@ -225,7 +228,7 @@ public class ClauseFamilyCollectingPatternTests
             "Size([0, *rest]) = rest.count\nSize(other) = -1\n" + call)));
 
     [Fact]
-    public async Task Matching_DemandsOnlyWhatThePatternsInspect()
+    public async Task Matching_CompletesItsListOnceBeforeInspection()
     {
         // Each clause attempt reads the SAME supplied cell: the argument is evaluated once,
         // although two clauses inspect it.
@@ -234,11 +237,11 @@ public class ClauseFamilyCollectingPatternTests
         Assert.Equal("ok L[2, 3]", observation.Outcome);
         Assert.Single(observation.HostCalls);
 
-        // A collected element is not demanded by matching, and an unread head never runs.
-        var unread = await RepeatedNameConstraintTests.OnEveryRouteAsync(
+        // Both the ignored head and the counted tail complete before the first clause inspects the list.
+        var counted = await RepeatedNameConstraintTests.OnEveryRouteAsync(
             "Count([]) = 0\nCount([head, *rest]) = 1 + rest.count\nCount([trace(1), trace(2), trace(3)])");
-        Assert.Equal("ok 3", unread.Outcome);
-        Assert.Empty(unread.HostCalls);
+        Assert.Equal("ok 3", counted.Outcome);
+        Assert.Equal(["trace(1)", "trace(2)", "trace(3)"], counted.HostCalls);
     }
 
     [Fact]

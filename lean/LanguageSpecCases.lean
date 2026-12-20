@@ -14,14 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1047
+- specification surface cases: 1046
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 24
-- Lean-guarded cases: 834
-- probe observations (checked by surface runners): 1882
+- Lean-guarded cases: 833
+- standalone probes: 1962, including 1853 Lean guards
+  (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 819 programs have no cache observation, which is not an empty cache;
+  the other 818 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -36,8 +37,7 @@ open KatLang
 /-- Neutral raw-structure encoding shared with the C# harness:
     atom -> `1`, string -> `'x'`, Boolean -> `true` / `false`,
     sequence -> `S[a, b]`, empty -> `S[]`, exact list -> `L[a, b]`,
-    call reference and argument view -> `CallReference` (never a run result: the run boundary refuses both),
-    deferred list item and pending list -> `Deferred` (never a run result: a run value is materialized). -/
+    call reference and argument view -> `CallReference` (never a run result: the run boundary refuses both). -/
 partial def neutral : Result -> String
   | .atom n => toString n
   | .str s => "'" ++ s ++ "'"
@@ -46,8 +46,6 @@ partial def neutral : Result -> String
   | .listValue rs => "L[" ++ String.intercalate ", " (rs.map neutral) ++ "]"
   | .callRef _ => "CallReference"
   | .argView _ => "CallReference"
-  | .deferred _ => "Deferred"
-  | .pendingList _ => "Deferred"
 
 /-- Innermost-error category shared with the C# harness
     (`SemanticExplorerHarness.ErrorCategory`). -/
@@ -155,11 +153,8 @@ def runCountedM (e : Expr) (rootRows : RootRowInputs := []) : EvalM CountedResul
           else
             missingRootInputs wired rootRows ctx
       | _ => evalCounted e ctx []
-    -- A run value is materialized before it leaves the run (lazy collections, issue #204),
-    -- exactly as `runResultM` materializes it; the root emitted count is kept.
-    let value <- materializeVia demandNeedRecursive counted.fst
-    let _ <- exportRunValue value
-    pure (value, counted.snd)
+    let _ <- exportRunValue counted.fst
+    pure counted
 
 /-- The observation of one case, from the outcomes of its counted and plain runs. An expectation
     is an `ok ...` or `err ...` text, which only two COMPLETED routes that agree give. Two
@@ -1520,10 +1515,10 @@ def case_family_collecting_heads_fixed_and_collecting_are_distinct : Expr :=
   .algorithmExpr (alg [] [] [privateProp "K" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.stringLiteral "one"])⟩, ⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [.stringLiteral "any"])⟩])] [(.call (.resolve "K") [(.listLiteral [.num 1])]), (.call (.resolve "K") [(.listLiteral [])]), (.call (.resolve "K") [(.listLiteral [.num 1, .num 2])])])
 #guard obs case_family_collecting_heads_fixed_and_collecting_are_distinct == "ok raw=S['one', 'any', 'any'] n=3"
 
--- family-nested-collector-fallback-and-demand [conditionals]: Deep(('pair', [x, (first, *others)])) = others \n Deep((tag, [x, *more])) = more \n Deep(other) = 'fallback' \n  \n Deep(('pair', [1, (2, 3, 4)])) \n Deep(('other', [1, (2, 3)])) \n Deep(('pair', [1, 2, 3])) \n Deep(('pair', 7)) \n Deep(('none', [1 / 0, 9]))
+-- family-nested-collector-fallback-and-demand [errors]: Deep(('pair', [x, (first, *others)])) = others \n Deep((tag, [x, *more])) = more \n Deep(other) = 'fallback' \n  \n Deep(('pair', [1, (2, 3, 4)])) \n Deep(('other', [1, (2, 3)])) \n Deep(('pair', [1, 2, 3])) \n Deep(('pair', 7)) \n Deep(('none', [1 / 0, 9]))
 def case_family_nested_collector_fallback_and_demand : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Deep" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.param "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.param "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩])] [(.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, (.capture [.num 2, .num 3, .num 4])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "other", (.listLiteral [.num 1, (.capture [.num 2, .num 3])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, .num 2, .num 3])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", .num 7])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "none", (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 9])])])])
-#guard obs case_family_nested_collector_fallback_and_demand == "ok raw=S[L[3, 4], L[S[2, 3]], L[2, 3], 'fallback', L[9]] n=5"
+#guard obs case_family_nested_collector_fallback_and_demand == "err div0"
 
 -- family-nested-collector-forwards-the-whole-slot [conditionals]: Target([head, *items]) = items.count \n F([]) = 0 \n F([head, *items]) = Target \n  \n F([1, 2, 3])
 def case_family_nested_collector_forwards_the_whole_slot : Expr :=
@@ -1880,50 +1875,45 @@ def case_callback_result_is_the_ordinary_call_result : Expr :=
   .algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"]), privateProp "G" (alg ["x"] [] [] [(.call (.resolve "D") [.param "x"])]), privateProp "H" (alg ["x"] [] [] [(.capture [.param "x", .param "x"])])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "D"]), (.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "G"]), (.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "H"]), (.comparison (.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "D"]) [{ op := .eq, operand := (.listLiteral [(.call (.resolve "D") [.num 1]), (.call (.resolve "D") [.num 2])]) }])])
 #guard obs case_callback_result_is_the_ordinary_call_result == "ok raw=S[L[S[1, 1]], L[S[1, 1]], L[S[1, 1]], true] n=4"
 
--- lazy-list-selection-reads-only-the-selected-position [lists]: [10, 1 / 0][0]
-def case_lazy_list_selection_reads_only_the_selected_position : Expr :=
+-- list-completes-before-selection [errors]: [10, 1 / 0][0]
+def case_list_completes_before_selection : Expr :=
   .algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, (.binary .div (.num 1) (.num 0))]) [.num 0])])
-#guard obs case_lazy_list_selection_reads_only_the_selected_position == "ok raw=10 n=1"
+#guard obs case_list_completes_before_selection == "err div0"
 
--- lazy-map-runs-its-mapper-only-for-the-positions-read [collection-builtins]: [1, 2].map{if(n == 1, 10, 1 / 0)}.first
-def case_lazy_map_runs_its_mapper_only_for_the_positions_read : Expr :=
+-- map-completes-before-first [errors]: [1, 2].map{if(n == 1, 10, 1 / 0)}.first
+def case_map_completes_before_first : Expr :=
   .algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), .num 10, (.binary .div (.num 1) (.num 0))])]))])) "first" none)])
-#guard obs case_lazy_map_runs_its_mapper_only_for_the_positions_read == "ok raw=10 n=1"
+#guard obs case_map_completes_before_first == "err div0"
 
--- lazy-filter-discovers-only-the-matches-it-needs [collection-builtins]: [1, 0].filter{1 / n > 0}.take(1)
-def case_lazy_filter_discovers_only_the_matches_it_needs : Expr :=
+-- filter-completes-before-take [errors]: [1, 0].filter{1 / n > 0}.take(1)
+def case_filter_completes_before_take : Expr :=
   .algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "take" (some [.num 1]))])
-#guard obs case_lazy_filter_discovers_only_the_matches_it_needs == "ok raw=L[1] n=1"
+#guard obs case_filter_completes_before_take == "err div0"
 
--- lazy-list-positions-are-shared-and-follow-demand-order [lists]: L = [tick(), tick(), tick()] \n L[2, 0, 2], L[0], tick()
-def case_lazy_list_positions_are_shared_and_follow_demand_order : Expr :=
+-- list-completes-in-written-order-and-shares [lists]: L = [tick(), tick(), tick()] \n L[2, 0, 2], L[0], tick()
+def case_list_completes_in_written_order_and_shares : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") []), (.call (.resolve "tick") [])])])] [(.index (.resolve "L") [.num 2, .num 0, .num 2]), (.index (.resolve "L") [.num 0]), (.call (.resolve "tick") [])])
-#guard obs case_lazy_list_positions_are_shared_and_follow_demand_order == "ok raw=S[S[1, 2, 1], 2, 3] n=3"
+#guard obs case_list_completes_in_written_order_and_shares == "ok raw=S[S[3, 1, 3], 1, 4] n=3"
 
--- lazy-list-run-output-is-read-after-it-is-assembled [lists]: L = [tick()] \n L, tick()
-def case_lazy_list_run_output_is_read_after_it_is_assembled : Expr :=
+-- list-completes-before-next-output-row [lists]: L = [tick()] \n L, tick()
+def case_list_completes_before_next_output_row : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])])] [.resolve "L", (.call (.resolve "tick") [])])
-#guard obs case_lazy_list_run_output_is_read_after_it_is_assembled == "ok raw=S[L[2], 1] n=2"
+#guard obs case_list_completes_before_next_output_row == "ok raw=S[L[1], 2] n=2"
 
--- lazy-take-validates-its-count-before-any-position [collection-builtins]: [1 / 0, 2].take(0)
-def case_lazy_take_validates_its_count_before_any_position : Expr :=
+-- take-obtains-ordinary-input-before-count [errors]: [1 / 0, 2].take(0)
+def case_take_obtains_ordinary_input_before_count : Expr :=
   .algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2]) "take" (some [.num 0]))])
-#guard obs case_lazy_take_validates_its_count_before_any_position == "ok raw=L[] n=1"
+#guard obs case_take_obtains_ordinary_input_before_count == "err div0"
 
--- lazy-list-pattern-checks-cardinality-before-its-fields [deconstruction]: P([a, b]) = b \n P([1 / 0, 2])
-def case_lazy_list_pattern_checks_cardinality_before_its_fields : Expr :=
+-- list-completes-before-pattern-inspection [errors]: P([a, b]) = b \n P([1 / 0, 2])
+def case_list_completes_before_pattern_inspection : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])] [(.call (.resolve "P") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])])])
-#guard obs case_lazy_list_pattern_checks_cardinality_before_its_fields == "ok raw=2 n=1"
+#guard obs case_list_completes_before_pattern_inspection == "err div0"
 
--- lazy-list-equality-reads-both-operands-whole [equality-and-indexing]: [1, 2 + 1] == [1, 3]
-def case_lazy_list_equality_reads_both_operands_whole : Expr :=
+-- list-equality-compares-complete-values [equality-and-indexing]: [1, 2 + 1] == [1, 3]
+def case_list_equality_compares_complete_values : Expr :=
   .algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [.num 1, (.binary .add (.num 2) (.num 1))]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 3]) }])])
-#guard obs case_lazy_list_equality_reads_both_operands_whole == "ok raw=true n=1"
-
--- lazy-list-holding-itself-is-a-demand-cycle-when-read-whole [errors]: L = [L] \n L
-def case_lazy_list_holding_itself_is_a_demand_cycle_when_read_whole : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.resolve "L"])])] [.resolve "L"])
-#guard obs case_lazy_list_holding_itself_is_a_demand_cycle_when_read_whole == "err demandCycle"
+#guard obs case_list_equality_compares_complete_values == "ok raw=true n=1"
 
 -- reduce-accumulators-are-evaluated-on-demand [collection-builtins]: Pick(item, acc) = item \n reduce([1, 2], Pick, 1 / 0)
 def case_reduce_accumulators_are_evaluated_on_demand : Expr :=
@@ -1945,10 +1935,10 @@ def case_reduce_empty_collection_demands_initial_once : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "Pick", (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])
 #guard obs case_reduce_empty_collection_demands_initial_once == "ok raw=S[1, 2] n=2"
 
--- map-reads-each-source-position-before-its-transform [collection-builtins]: L = [1 / 0, 2] \n F(x) = 0 \n map(L, F)
-def case_map_reads_each_source_position_before_its_transform : Expr :=
+-- map-finishes-input-before-transform [collection-builtins]: L = [1 / 0, 2] \n F(x) = 0 \n map(L, F)
+def case_map_finishes_input_before_transform : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])]), privateProp "F" (alg ["x"] [] [] [.num 0])] [(.call (.resolve "map") [.resolve "L", .resolve "F"])])
-#guard obs case_map_reads_each_source_position_before_its_transform == "err div0"
+#guard obs case_map_finishes_input_before_transform == "err div0"
 
 -- expanded-map-calls-may-skip-indexed-arguments [collection-builtins]: L = [1 / 0, 2] \n F(x) = 0 \n [F(L[0]), F(L[1])]
 def case_expanded_map_calls_may_skip_indexed_arguments : Expr :=
@@ -2819,7 +2809,7 @@ def case_runtime_alias_cell_read_from_outside_after_a_call : Expr :=
 -- runtime-alias-map-callback-projects-when-applied [item-supply-vs-value]: Cap(meta r) = r \n Mark(t, v) = if(t >= 0, v, v) \n K(x) = x + 1 \n Ref = Cap(K(1)) \n F(y) = { \n   R = y \n   A = R.Algorithm \n   map([], A), map([tick(), tick()], A)[1], tick() \n } \n F(Mark(tick(), Cap(Ref())).Algorithm)
 def case_runtime_alias_map_callback_projects_when_applied : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "map") [(.listLiteral []), .resolve "A"]), (.index (.call (.resolve "map") [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]), .resolve "A"]) [.num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])])
-#guard obs case_runtime_alias_map_callback_projects_when_applied == "ok raw=S[L[], 2, 3] n=1"
+#guard obs case_runtime_alias_map_callback_projects_when_applied == "ok raw=S[L[], 3, 4] n=1"
 
 #guard cacheEntries case_runtime_alias_map_callback_projects_when_applied "A" == some 0
 #guard cacheEntries case_runtime_alias_map_callback_projects_when_applied "R" == some 0
@@ -4218,7 +4208,7 @@ def case_hunt_logical_xor_operands_both_evaluated : Expr :=
 -- hunt-builtin-map-callbacks-run-in-collection-order [collection-builtins]: Only(*xs) = tick() + xs.count \n map([1, 2], Only), Only
 def case_hunt_builtin_map_callbacks_run_in_collection_order : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "tick") []) (.dotCall (.param "xs") "count" none))])] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Only"]), .resolve "Only"])
-#guard obs case_hunt_builtin_map_callbacks_run_in_collection_order == "ok raw=S[L[3, 4], 1] n=2"
+#guard obs case_hunt_builtin_map_callbacks_run_in_collection_order == "ok raw=S[L[2, 3], 3] n=2"
 
 -- hunt-forwarding-closed-bare-row-uses-enclosing-parameter [name-resolution]: A = y + 1 \n F(y) = { \n   H(q) = A \n   H(0) \n } \n F(5)
 def case_hunt_forwarding_closed_bare_row_uses_enclosing_parameter : Expr :=
@@ -4393,10 +4383,10 @@ def case_decon_argument_view_target_shares_the_arguments_one_evaluation : Expr :
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 5])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [.resolve "a", (.index (.resolve "V") [.num 0]), .resolve "a", (.call (.resolve "tick") [])])
 #guard obs case_decon_argument_view_target_shares_the_arguments_one_evaluation == "ok raw=S[1, 1, 1, 2] n=4"
 
--- decon-argument-view-collector-leaves-other-positions-suspended [deconstruction]: Capture(meta op) = op \n F(a, b, c) = 0 \n R = Capture(F(10, 1 / 0, 30)) \n  \n first, *others = R.Arguments \n others[1], count(others), first
-def case_decon_argument_view_collector_leaves_other_positions_suspended : Expr :=
+-- decon-argument-view-collector-completes-its-slice [errors]: Capture(meta op) = op \n F(a, b, c) = 0 \n R = Capture(F(10, 1 / 0, 30)) \n  \n first, *others = R.Arguments \n others[1], count(others), first
+def case_decon_argument_view_collector_completes_its_slice : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0)), .num 30])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [(.index (.resolve "others") [.num 1]), (.call (.resolve "count") [.resolve "others"]), .resolve "first"])
-#guard obs case_decon_argument_view_collector_leaves_other_positions_suspended == "ok raw=S[30, 2, 10] n=3"
+#guard obs case_decon_argument_view_collector_completes_its_slice == "err div0"
 
 -- decon-argument-view-unused-leaves-the-supply-unprepared [empty-visible-vs-spread]: Capture(meta op) = op \n Pack(*items) = 0 \n R = Capture(Pack(1, (1 / 0)*)) \n  \n x, y = R.Arguments \n 7
 def case_decon_argument_view_unused_leaves_the_supply_unprepared : Expr :=
@@ -4530,7 +4520,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 834 canonical Lean-guarded specification cases.
+-- 833 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4852,20 +4842,19 @@ def specCaseIds : List String := [
   "clause-family-multirow-reduce-step-is-one-value",
   "clause-family-callback-single-value-accepted",
   "callback-result-is-the-ordinary-call-result",
-  "lazy-list-selection-reads-only-the-selected-position",
-  "lazy-map-runs-its-mapper-only-for-the-positions-read",
-  "lazy-filter-discovers-only-the-matches-it-needs",
-  "lazy-list-positions-are-shared-and-follow-demand-order",
-  "lazy-list-run-output-is-read-after-it-is-assembled",
-  "lazy-take-validates-its-count-before-any-position",
-  "lazy-list-pattern-checks-cardinality-before-its-fields",
-  "lazy-list-equality-reads-both-operands-whole",
-  "lazy-list-holding-itself-is-a-demand-cycle-when-read-whole",
+  "list-completes-before-selection",
+  "map-completes-before-first",
+  "filter-completes-before-take",
+  "list-completes-in-written-order-and-shares",
+  "list-completes-before-next-output-row",
+  "take-obtains-ordinary-input-before-count",
+  "list-completes-before-pattern-inspection",
+  "list-equality-compares-complete-values",
   "reduce-accumulators-are-evaluated-on-demand",
   "reduce-demands-only-the-steps-it-needs",
   "reduce-effects-follow-accumulator-demand",
   "reduce-empty-collection-demands-initial-once",
-  "map-reads-each-source-position-before-its-transform",
+  "map-finishes-input-before-transform",
   "expanded-map-calls-may-skip-indexed-arguments",
   "map-identity-preserves-empty-elements",
   "reduce-accumulator-may-be-empty",
@@ -5347,7 +5336,7 @@ def specCaseIds : List String := [
   "decon-argument-view-keeps-a-structured-argument-whole",
   "decon-argument-view-wrong-count-precedes-arguments",
   "decon-argument-view-target-shares-the-arguments-one-evaluation",
-  "decon-argument-view-collector-leaves-other-positions-suspended",
+  "decon-argument-view-collector-completes-its-slice",
   "decon-argument-view-unused-leaves-the-supply-unprepared",
   "decon-argument-view-leaves-spread-and-plain-uses-unchanged",
   "decon-argument-view-stored-in-a-member",
@@ -5373,7 +5362,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 834
+#guard specCaseIds.length == 833
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -5398,5 +5387,7424 @@ def cachePilotCaseIds : List String := [
   "exported-property-reads-through-callable-of-its-own-call"
 ]
 #guard cachePilotCaseIds.length == 15
+
+-- collector-alias-keeps-known-slice@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "xs"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-alias-keeps-known-slice@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("xs", some 0)] }, { (privateLocalProp "C" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "B"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "C"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-alias-keeps-known-slice@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["v"]) (.alias none [] [] (.param "v"))) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])]), privateProp "Outer" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Pass") [.param "fs"])])] [(.call (.resolve "Outer") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-alias-keeps-known-slice@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [.num 0, (.sequenceSpread (.resolve "A")), .num 9])])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=L[0, 1, 2, 9] n=1"
+
+-- collector-alias-keeps-known-slice@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [(.dotCall (.param "ys") "count" none)]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])] [(.call (.resolve "F") [])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-alias-keeps-known-slice@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }, { (privateLocalProp "G" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "G") [.num 7, .num 8])])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- collector-alias-keeps-known-slice@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "t" }, { name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.binary .add (.binary .add (.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))]) (.param "t")) (.call (.resolve "tick") []))])] [(.call (.resolve "F") [.num 0, (.call (.resolve "tick") [])])]) : Expr) == "ok raw=1 n=1"
+
+-- collector-alias-keeps-callable-elements@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Pass" (alg ["v"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["v"]) (.alias none [] [] (.param "v"))) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Apply") [(.sequenceSpread (.resolve "A"))])]), privateProp "Outer" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Pass") [.param "fs"])])] [(.call (.resolve "Outer") [.resolve "Inc"])]) : Expr) == "ok raw=10 n=1"
+
+-- collector-carrier-spread-is-arbitrary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "A") none false)) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "B"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-carrier-spread-is-arbitrary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [privateProp "Helper" (alg [] [] [] [.num 0])] (.param "xs") none false)) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-carrier-spread-is-arbitrary@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.param "xs") (.num 0))])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-carrier-spread-is-arbitrary@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.listLiteral [(.sequenceSpread (.param "xs"))])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-carrier-spread-is-arbitrary@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "A"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-reference-argument-keeps-known-slice@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Pass") [.param "xs"])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-reference-argument-keeps-known-slice@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Pass") [(.dotCall (.resolve "Box") "A" none)])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-reference-argument-keeps-known-slice@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "Relay" (alg ["w"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["w"]) (.alias none [] [] (.param "w"))) with requiredOwnerDepths := some [("w", some 0)] }] [(.call (.resolve "Pass") [.resolve "B"])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Relay") [.resolve "A"])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-reference-argument-keeps-known-slice@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Pass") [.resolve "A"])])] [(.call (.resolve "F") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- collector-reference-argument-keeps-known-slice@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Pass") [.resolve "A"])])] [(.call (.resolve "F") [(.listLiteral [.num 1]), .num 2])]) : Expr) == "ok raw=L[L[1], 2] n=1"
+
+-- collector-reference-argument-carrier-stays-arbitrary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "Id" (algWithParameters [{ name := "zs", kind := .collecting }] [] [] [.param "zs"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Pass") [(.call (.resolve "Id") [.param "xs"])])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-reference-argument-carrier-stays-arbitrary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "Pass") [.resolve "A"])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-reference-argument-carrier-stays-arbitrary@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pass" (alg ["v"] [] [] [.param "v"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Pass") [.resolve "A"])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-path-keeps-known-slice@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0]), { (privateLocalProp "Y" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] ((.dotCall (.resolve "Box") "A" none)))) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "Y"))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "B" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [publicProp "Inner" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0])] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.dotCall (.resolve "Box") "Inner" none) "A" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0]), privateProp "R" (.alias none [] [] (.resolve "Box"))] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "R") "A" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "C" (.localCapturedAncestorParams ["xs"]) (.alias none [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] (.param "xs") none false)) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "C") "A" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [.num 0, (.sequenceSpread (.dotCall (.resolve "Box") "A" none)), .num 9])])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=L[0, 1, 2, 9] n=1"
+
+-- collector-member-path-keeps-known-slice@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [(.dotCall (.param "ys") "count" none)]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])] [(.call (.resolve "F") [])]) : Expr) == "ok raw=0 n=1"
+
+-- collector-member-path-keeps-known-slice@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.param "ys"]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0]), { (privateLocalProp "G" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "G") [.num 7, .num 8])])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- collector-member-path-keeps-known-slice@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "t" }, { name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.binary .add (.binary .add (.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))]) (.param "t")) (.call (.resolve "tick") []))])] [(.call (.resolve "F") [.num 0, (.call (.resolve "tick") [])])]) : Expr) == "ok raw=1 n=1"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }, { (publicLocalProp "B" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "A") none false)) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "B" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.param "xs") (.num 0))])) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (alg ["x"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.param "x"))) with requiredOwnerDepths := some [("x", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.sequenceSpread (.dotCall (.resolve "Box") "A" none)))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs"))) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" (some [])))])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0]), privateProp "Pass" (alg ["v"] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "v"))])]), privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.param "xs") none false)) with requiredOwnerDepths := some [("xs", some 1)] }] [.num 0])] [(.call (.resolve "Pass") [(.dotCall (.resolve "Box") "A" none)])])] [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- collector-member-nontransparent-spread-is-arbitrary@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "A" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [.num 0]), privateProp "Coll" (algWithParameters [{ name := "ys", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "Coll") [(.sequenceSpread (.dotCall (.resolve "Box") "A" none))])]) : Expr) == "err div0"
+
+-- collected-callable-survives-explicit-respread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "ApplyFirst" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.sequenceSpread (.param "fs"))])])] [(.call (.resolve "ApplyFirst") [.resolve "Inc"])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- collected-callable-survives-explicit-respread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Ignore" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 1])] [(.call (.resolve "Ignore") [.resolve "Inc"])]) : Expr) == "ok raw=1 n=1"
+
+-- collected-callable-survives-explicit-respread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Collect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Collect") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- collected-callable-survives-explicit-respread@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Fwd" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Apply") [.param "fs"])])] [(.call (.resolve "Fwd") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- collected-callable-survives-explicit-respread@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Fwd" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.listLiteral [(.sequenceSpread (.param "fs"))]))])])] [(.call (.resolve "Fwd") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- collected-callable-survives-explicit-respread@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Fwd" (algWithParameters [{ name := "fs", kind := .collecting }] [] [] [(.call (.resolve "Apply") [(.sequenceSpread (.param "fs"))])])] [(.call (.resolve "Fwd") [.num 5])]) : Expr) == "err notAnAlgorithm"
+
+-- logical-and-or-short-circuit@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral true) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))]) : Expr) == "err div0"
+
+-- logical-and-or-short-circuit@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral false) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))]) : Expr) == "err div0"
+
+-- logical-and-or-short-circuit@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Skip" (alg ["n", "d"] [] [] [(.binary .or (.comparison (.param "d") [{ op := .eq, operand := (.num 0) }]) (.comparison (.binary .div (.param "n") (.param "d")) [{ op := .gt, operand := (.num 1) }]))])] [(.call (.resolve "Skip") [.num 10, .num 0]), (.call (.resolve "Skip") [.num 10, .num 2]), (.call (.resolve "Skip") [.num 2, .num 4])]) : Expr) == "ok raw=S[true, true, false] n=3"
+
+-- logical-and-or-short-circuit@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["a", "b"] [] [] [(.binary .and (.param "a") (.param "b"))])] [(.call (.resolve "F") [.boolLiteral false, (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])])]) : Expr) == "ok raw=false n=1"
+
+-- logical-and-or-short-circuit@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["a", "b"] [] [] [(.binary .or (.param "a") (.param "b"))])] [(.call (.resolve "F") [.boolLiteral false, (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])])]) : Expr) == "err div0"
+
+-- logical-and-or-short-circuit@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral true) (.binary .and (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])))]) : Expr) == "ok raw=true n=1"
+
+-- logical-and-or-short-circuit@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.binary .and (.boolLiteral false) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])) (.boolLiteral true))]) : Expr) == "ok raw=true n=1"
+
+-- logical-and-or-short-circuit@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral false) (.binary .or (.boolLiteral true) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])))]) : Expr) == "ok raw=false n=1"
+
+-- logical-short-circuit-skips-effects@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral true) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }])), (.binary .or (.boolLiteral false) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, true, 3] n=3"
+
+-- logical-short-circuit-skips-effects@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 3] n=2"
+
+-- logical-short-circuit-skips-effects@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[false, 2] n=2"
+
+-- logical-short-circuit-skips-effects@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 2] n=2"
+
+-- logical-short-circuit-skips-effects@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 3] n=2"
+
+-- logical-short-circuit-skips-effects@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.binary .and (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 9) }])) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 3) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[false, 3] n=2"
+
+-- logical-short-circuit-skips-effects@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.binary .or (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 9) }]) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 2) }])) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 3) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 3] n=2"
+
+-- logical-left-operand-is-judged-first@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.num 0) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))]) : Expr) == "err type"
+
+-- logical-left-operand-is-judged-first@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]) (.num 1))]) : Expr) == "err div0"
+
+-- logical-left-operand-is-judged-first@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]) (.num 1))]) : Expr) == "err div0"
+
+-- logical-left-operand-is-judged-first@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral true) (.num 1))]) : Expr) == "err type"
+
+-- logical-left-operand-is-judged-first@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral false) (.stringLiteral "x"))]) : Expr) == "err type"
+
+-- logical-left-operand-is-judged-first@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral false) (.num 1))]) : Expr) == "ok raw=false n=1"
+
+-- logical-left-operand-is-judged-first@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral true) (.stringLiteral "x"))]) : Expr) == "ok raw=true n=1"
+
+-- logical-left-operand-is-judged-first@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.boolLiteral false) (.emptySequence))]) : Expr) == "ok raw=false n=1"
+
+-- xor-binds-between-or-and-and@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.binary .or (.boolLiteral true) (.boolLiteral false)) (.boolLiteral true))]) : Expr) == "ok raw=false n=1"
+
+-- xor-binds-between-or-and-and@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.binary .xor (.boolLiteral true) (.boolLiteral true)) (.boolLiteral false))]) : Expr) == "ok raw=false n=1"
+
+-- xor-binds-between-or-and-and@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral true) (.binary .xor (.boolLiteral false) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }])))]) : Expr) == "ok raw=true n=1"
+
+-- power-unary-precedence@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.unary .minus (.binary .pow (.num 2) (.num 2))))]) : Expr) == "ok raw=-3 n=1"
+
+-- power-unary-precedence@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mul (.num 2) (.unary .minus (.binary .pow (.num 3) (.num 2))))]) : Expr) == "ok raw=-18 n=1"
+
+-- power-unary-precedence@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.binary .pow (.num 2) (.binary .pow (.num 3) (.num 2))))]) : Expr) == "ok raw=-512 n=1"
+
+-- power-unary-precedence@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.binary .pow (.num 0) (.num 0)))]) : Expr) == "err type"
+
+-- power-unary-precedence@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 2) (.unary .not (.boolLiteral false)))]) : Expr) == "err type"
+
+-- not-binds-below-comparisons@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.num 5) [{ op := .lt, operand := (.num 3) }]))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.num 3) [{ op := .le, operand := (.num 3) }]))]) : Expr) == "ok raw=false n=1"
+
+-- not-binds-below-comparisons@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.num 2) [{ op := .ge, operand := (.num 3) }]))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.num 5) [{ op := .ne, operand := (.num 4) }]))]) : Expr) == "ok raw=false n=1"
+
+-- not-binds-below-comparisons@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.binary .add (.num 1) (.num 1)) [{ op := .gt, operand := (.num 3) }]))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.binary .pow (.num 2) (.num 3)) [{ op := .gt, operand := (.num 7) }]))]) : Expr) == "ok raw=false n=1"
+
+-- not-binds-below-comparisons@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.boolLiteral false]), privateProp "B" (alg [] [] [] [.boolLiteral false])] [(.binary .and (.unary .not (.resolve "A")) (.resolve "B"))]) : Expr) == "ok raw=false n=1"
+
+-- not-binds-below-comparisons@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.boolLiteral true]), privateProp "B" (alg [] [] [] [.boolLiteral true])] [(.binary .or (.unary .not (.resolve "A")) (.resolve "B"))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.unary .not (.comparison (.num 1) [{ op := .gt, operand := (.num 2) }])) (.comparison (.num 2) [{ op := .gt, operand := (.num 1) }]))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.unary .not (.comparison (.num 5) [{ op := .gt, operand := (.num 3) }])))]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .not (.boolLiteral true)) [{ op := .eq, operand := (.boolLiteral false) }])]) : Expr) == "ok raw=true n=1"
+
+-- not-binds-below-comparisons@probe11
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .not (.boolLiteral true)) [{ op := .gt, operand := (.num 3) }])]) : Expr) == "err type"
+
+-- not-binds-below-comparisons@probe12
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .not (.num 5)) [{ op := .gt, operand := (.num 3) }])]) : Expr) == "err type"
+
+-- comparison-chains-compare-adjacent-pairs@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }]) [{ op := .eq, operand := (.boolLiteral true) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .eq, operand := (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }]) }])]) : Expr) == "ok raw=false n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }]) [{ op := .eq, operand := (.comparison (.num 3) [{ op := .lt, operand := (.num 4) }]) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.num 3) }]) [{ op := .eq, operand := (.boolLiteral true) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .eq, operand := (.comparison (.num 2) [{ op := .lt, operand := (.num 3) }, { op := .lt, operand := (.num 4) }]) }])]) : Expr) == "ok raw=false n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.comparison (.num 2) [{ op := .eq, operand := (.num 2) }]) }])]) : Expr) == "err type"
+
+-- comparison-chains-compare-adjacent-pairs@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.comparison (.num 1) [{ op := .eq, operand := (.num 1) }]) [{ op := .lt, operand := (.num 2) }])]) : Expr) == "err type"
+
+-- comparison-chains-compare-adjacent-pairs@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.num 3) }]))]) : Expr) == "ok raw=false n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.comparison (.num 1) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.num 3) }]) (.comparison (.num 4) [{ op := .lt, operand := (.num 5) }]))]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.binary .add (.num 1) (.num 1)) [{ op := .lt, operand := (.binary .mul (.num 3) (.num 1)) }, { op := .le, operand := (.binary .sub (.num 4) (.num 1)) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .minus (.binary .pow (.num 2) (.num 2))) [{ op := .lt, operand := (.unary .minus (.num 3)) }, { op := .lt, operand := (.num 0) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe11
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.num 3) }, { op := .lt, operand := (.num 2) }, { op := .lt, operand := (.num 4) }])]) : Expr) == "ok raw=false n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe12
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .le, operand := (.num 1) }, { op := .eq, operand := (.num 1) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe13
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.num 1) }, { op := .eq, operand := (.num 1) }])]) : Expr) == "ok raw=false n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe14
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.stringLiteral "a") [{ op := .eq, operand := (.stringLiteral "a") }, { op := .eq, operand := (.stringLiteral "a") }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe15
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.capture [.num 1, .num 2]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }, { op := .ne, operand := (.capture [.num 2, .num 1]) }])]) : Expr) == "ok raw=true n=1"
+
+-- comparison-chains-compare-adjacent-pairs@probe16
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.boolLiteral true) [{ op := .lt, operand := (.boolLiteral false) }])]) : Expr) == "err type"
+
+-- comparison-chains-compare-adjacent-pairs@probe17
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.num 3) }, { op := .lt, operand := (.boolLiteral true) }])]) : Expr) == "err type"
+
+-- comparison-chain-is-eager-after-false@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 3) [{ op := .lt, operand := (.num 2) }, { op := .lt, operand := (.binary .div (.num 1) (.num 0)) }])]) : Expr) == "err div0"
+
+-- comparison-chain-is-eager-after-false@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .eq, operand := (.num 2) }, { op := .eq, operand := (.binary .div (.num 1) (.num 0)) }])]) : Expr) == "err div0"
+
+-- comparison-chain-is-eager-after-false@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.binary .div (.num 1) (.num 0)) [{ op := .lt, operand := (.boolLiteral true) }, { op := .lt, operand := (.num 1) }])]) : Expr) == "err div0"
+
+-- comparison-chain-is-eager-after-false@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.boolLiteral true) }, { op := .lt, operand := (.binary .div (.num 1) (.num 0)) }])]) : Expr) == "err type"
+
+-- comparison-chain-is-eager-after-false@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.stringLiteral "a") [{ op := .lt, operand := (.stringLiteral "b") }, { op := .lt, operand := (.binary .div (.num 1) (.num 0)) }])]) : Expr) == "err type"
+
+-- comparison-chain-is-eager-after-false@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.boolLiteral true) }, { op := .lt, operand := (.binary .div (.num 1) (.num 0)) }])]) : Expr) == "err type"
+
+-- integer-division-truncates@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .div (.num 8) (.num 2))]) : Expr) == "ok raw=4 n=1"
+
+-- integer-division-truncates@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 0) (.unary .minus (.num 1)))]) : Expr) == "err illegalInEval"
+
+-- integer-division-exact-quotient@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.num 10000000000000000000000000000000000) (.num 7))]) : Expr) == "ok raw=1428571428571428571428571428571428 n=1"
+
+-- integer-division-exact-quotient@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mod (.num 10000000000000000000000000000000000) (.num 7))]) : Expr) == "ok raw=4 n=1"
+
+-- integer-division-exact-quotient@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.unary .minus (.num 8999999999999999999999999999999999)) (.num 3))]) : Expr) == "ok raw=-2999999999999999999999999999999999 n=1"
+
+-- integer-division-exact-quotient@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.num 8999999999999999999999999999999999) (.unary .minus (.num 3)))]) : Expr) == "ok raw=-2999999999999999999999999999999999 n=1"
+
+-- integer-division-exact-quotient@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.unary .minus (.num 8999999999999999999999999999999999)) (.unary .minus (.num 3)))]) : Expr) == "ok raw=2999999999999999999999999999999999 n=1"
+
+-- integer-division-exact-quotient@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mod (.unary .minus (.num 8999999999999999999999999999999999)) (.num 3))]) : Expr) == "ok raw=-2 n=1"
+
+-- integer-division-exact-quotient@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.num 9999999999999999999999999999999999) (.num 10)), (.binary .mod (.num 9999999999999999999999999999999999) (.num 10))]) : Expr) == "ok raw=S[999999999999999999999999999999999, 9] n=2"
+
+-- integer-division-exact-quotient@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.num 10000000000000000000000000000000000000000) (.num 100000))]) : Expr) == "ok raw=100000000000000000000000000000000000 n=1"
+
+-- integer-division-beyond-consecutive-integers@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.num 99999999999999999999999999999999990000000000) (.num 3))]) : Expr) == "ok raw=33333333333333333333333333333333330000000000 n=1"
+
+-- output-is-ordinary-property@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 3]), privateProp "Output" (alg [] [] [] [(.binary .add (.resolve "A") (.num 2))])] []) : Expr) == "err missingOutput"
+
+-- output-is-ordinary-property@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 3]), privateProp "Output" (alg [] [] [] [(.binary .add (.resolve "A") (.num 2))])] [.resolve "Output"]) : Expr) == "ok raw=5 n=1"
+
+-- output-is-ordinary-property@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "output" (alg [] [] [] [.num 6])] [.resolve "output"]) : Expr) == "ok raw=6 n=1"
+
+-- output-is-ordinary-property@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Output" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [(.call (.resolve "Output") [.num 4])]) : Expr) == "ok raw=8 n=1"
+
+-- empty-wrapped@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence])]) : Expr) == "ok raw=0 n=1"
+
+-- empty-wrapped@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=true n=1"
+
+-- singleton-paren@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 7) [{ op := .eq, operand := (.num 7) }])]) : Expr) == "ok raw=true n=1"
+
+-- singleton-paren@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.num 7])]) : Expr) == "ok raw=1 n=1"
+
+-- empty-capture@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence])] [(.dotCall (.resolve "A") "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- empty-capture@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence])] [(.comparison (.resolve "A") [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=true n=1"
+
+-- empty-capture@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence])] [(.index (.resolve "A") [.num 0])]) : Expr) == "err index"
+
+-- capture-supply@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.call (.resolve "count") [.resolve "A"])]) : Expr) == "ok raw=3 n=1"
+
+-- capture-supply@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.dotCall (.resolve "A") "count" none)]) : Expr) == "ok raw=3 n=1"
+
+-- capture-supply@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.comparison (.resolve "A") [{ op := .eq, operand := (.capture [.num 1, .num 2, .num 3]) }])]) : Expr) == "ok raw=true n=1"
+
+-- capture-supply@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.index (.resolve "A") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- call-value-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg [] [] [] [.num 1, .num 2]), privateProp "G" (alg ["x"] [] [] [(.dotCall (.param "x") "count" none)])] [(.call (.resolve "G") [(.call (.resolve "F") [])])]) : Expr) == "ok raw=2 n=1"
+
+-- call-value-boundary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Empty" (alg [] [] [] [.emptySequence])] [(.call (.resolve "Empty") [])]) : Expr) == "ok raw=S[] n=1"
+
+-- call-value-boundary@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Nothing" (alg [] [] [] [])] [(.call (.resolve "Nothing") [])]) : Expr) == "err missingOutput"
+
+-- call-value-boundary@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"])] [(.dotCall (.listLiteral [.num 1]) "map" (some [.resolve "D"]))]) : Expr) == "ok raw=L[S[1, 1]] n=1"
+
+-- call-value-boundary@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.num 1)), (.binary .add (.param "b") (.num 1))])] [(.dotCall (.call (.resolve "Step") [.num 0, .num 0]) "repeat" (some [.num 1]))]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- call-value-boundary@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.num 1)), (.binary .add (.param "b") (.num 1))]), privateProp "R" (alg [] [] [] [(.dotCall (.call (.resolve "Step") [.num 0, .num 0]) "repeat" (some [.num 1]))])] [.resolve "R"]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- call-value-boundary@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.num 1)), (.binary .add (.param "b") (.num 1))])] [(.sequenceSpread (.dotCall (.call (.resolve "Step") [.num 0, .num 0]) "repeat" (some [.num 1]))), .num 997]) : Expr) == "ok raw=S[1, 1, 997] n=3"
+
+-- loop-result-is-one-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.dotCall (.call (.resolve "Fibonacci") [.num 0, .num 1]) "repeat" (some [.num 10]))]), privateProp "Fibonacci" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b"))])] [.resolve "X"]) : Expr) == "ok raw=S[55, 89] n=1"
+
+-- loop-result-is-one-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cd" (alg ["n", "acc"] [] [] [(.binary .sub (.param "n") (.num 1)), (.binary .add (.param "acc") (.param "n")), (.comparison (.param "n") [{ op := .gt, operand := (.num 1) }])])] [(.call (.resolve "while") [(.call (.resolve "Cd") [.num 3, .num 0])])]) : Expr) == "ok raw=S[1, 5] n=1"
+
+-- loop-result-is-one-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Drop" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.sequenceSpread (.emptySequence))])] [(.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 1]), .num 1]), (.sequenceSpread (.call (.resolve "repeat") [(.call (.resolve "Drop") [.num 1]), .num 1])), .num 997]) : Expr) == "ok raw=S[S[], 997] n=2"
+
+-- loop-step-patterns-only-bind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step2" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.sequenceSpread (.capture [.param "b", (.binary .add (.param "a") (.param "b"))]))])] [(.dotCall (.call (.resolve "Step2") [(.capture [.num 0, .num 1])]) "repeat" (some [.num 3]))]) : Expr) == "err arity"
+
+-- loop-step-patterns-only-bind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Dup" (alg ["x", "x"] [] [] [(.binary .add (.param "x") (.num 1)), (.binary .add (.param "x") (.num 2))])] [(.dotCall (.call (.resolve "Dup") [.num 1, .num 1]) "repeat" (some [.num 2]))]) : Expr) == "err arity"
+
+-- loop-step-patterns-only-bind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Grow" (algWithParameterPatterns [.listValue [.capture { name := "h", kind := .collecting }], .capture { name := "n" }] [] [] [(.listLiteral [(.sequenceSpread (.param "h")), .param "n"]), (.binary .add (.param "n") (.num 1))])] [(.index (.dotCall (.call (.resolve "Grow") [(.listLiteral []), .num 0]) "repeat" (some [.num 3])) [.num 0])]) : Expr) == "ok raw=L[0, 1, 2] n=1"
+
+-- loop-nested-step-row-is-one-slot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fibonacci" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b"))]), privateProp "Two" (alg ["a", "b"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Fibonacci") [.param "a", .param "b"]), .num 2])])] [(.dotCall (.call (.resolve "Two") [.num 0, .num 1]) "repeat" (some [.num 3]))]) : Expr) == "err arity"
+
+-- loop-nested-step-row-is-one-slot@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fibonacci" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b"))]), privateProp "Inner" (alg ["a", "b"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Fibonacci") [.param "a", .param "b"]), .num 2])]), privateProp "Two" (alg ["a", "b"] [] [] [(.sequenceSpread (.call (.resolve "Inner") [.param "a", .param "b"]))])] [(.dotCall (.call (.resolve "Two") [.num 0, .num 1]) "repeat" (some [.num 3]))]) : Expr) == "ok raw=S[8, 13] n=1"
+
+-- loop-step-clause-family@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.param "n") (.num 1))])⟩])] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 1, .num 2]), .num 1])]) : Expr) == "err arity"
+
+-- loop-step-clause-family@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Two" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 9, .num 9])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.call (.resolve "repeat") [(.call (.resolve "Two") [.num 1]), .num 2])]) : Expr) == "err arity"
+
+-- loop-step-family-while@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (.conditional none [] [⟨.litInt 2, (alg [] [] [] [.num 1, .boolLiteral true])⟩, ⟨.litInt 1, (alg [] [] [] [.num 0, .boolLiteral true])⟩])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 2])])]) : Expr) == "err branch"
+
+-- loop-step-family-while@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (.conditional none [] [⟨.litInt 2, (alg [] [] [] [.num 1, .boolLiteral true])⟩, ⟨.litInt 1, (alg [] [] [] [.num 0, .boolLiteral false])⟩])] [(.call (.resolve "while") [(.call (.resolve "S") [.num 2])])]) : Expr) == "ok raw=1 n=1"
+
+-- loop-while-condition-first-skips-transition@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b")), (.comparison (.param "a") [{ op := .lt, operand := (.num 100) }])])] [(.dotCall (.call (.resolve "Step") [.num 144, .num 233]) "while" none)]) : Expr) == "ok raw=S[144, 233] n=1"
+
+-- loop-while-condition-first-skips-transition@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.binary .div (.num 1) (.num 0)), .num 5])] [(.dotCall (.call (.resolve "S") [.num 1]) "while" none)]) : Expr) == "err type"
+
+-- loop-while-condition-first-skips-transition@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fib" (alg ["a", "b", "n"] [] [] [.param "b", (.binary .add (.param "a") (.param "b")), (.binary .sub (.param "n") (.num 1)), (.comparison (.param "n") [{ op := .gt, operand := (.num 1) }])])] [(.dotCall (.call (.resolve "Fib") [.num 0, .num 1, .num 10]) "while" none)]) : Expr) == "ok raw=S[34, 55, 1] n=1"
+
+-- loop-while-condition-first-trailing-empty-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg ["x"] [] [] [.emptySequence]), privateProp "S" (alg ["x"] [] [] [(.sequenceSpread (.call (.resolve "E") [.param "x"])), (.sequenceSpread (.call (.resolve "E") [.param "x"]))])] [(.dotCall (.call (.resolve "S") [.num 1]) "while" none)]) : Expr) == "err arity"
+
+-- loop-while-condition-first-trailing-empty-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.unary .not (.param "x"))])] [(.dotCall (.call (.resolve "S") [.boolLiteral false]) "while" none)]) : Expr) == "ok raw=true n=1"
+
+-- loop-while-condition-first-row-granular@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pack" (alg ["x"] [] [] [(.binary .add (.param "x") (.stringLiteral "a")), (.comparison (.param "x") [{ op := .gt, operand := (.num 1) }])]), privateProp "Step" (alg ["x"] [] [] [(.sequenceSpread (.call (.resolve "Pack") [.param "x"]))])] [(.dotCall (.call (.resolve "Step") [.num 1]) "while" none)]) : Expr) == "err type"
+
+-- loop-while-condition-first-row-granular@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.stringLiteral "a")), (.comparison (.param "x") [{ op := .gt, operand := (.num 1) }])])] [(.dotCall (.call (.resolve "Step") [.num 1]) "while" none)]) : Expr) == "ok raw=1 n=1"
+
+-- loop-step-family-multi-slot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gcd" (.conditional none [] [⟨.sequenceValue [.bind "a", .litInt 0], (alg [] [] [] [.param "a", .num 0, .boolLiteral false])⟩, ⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.param "b", (.binary .mod (.param "a") (.param "b")), .boolLiteral true])⟩])] [(.call (.resolve "while") [(.call (.resolve "Gcd") [.num 48, .num 18])])]) : Expr) == "ok raw=S[6, 0] n=1"
+
+-- loop-step-family-multi-slot@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gcd" (.conditional none [] [⟨.sequenceValue [.bind "a", .litInt 0], (alg [] [] [] [.param "a", .num 0, .boolLiteral false])⟩, ⟨.sequenceValue [.bind "a", .bind "b"], (alg [] [] [] [.param "b", (.binary .mod (.param "a") (.param "b")), .boolLiteral true])⟩])] [(.call (.resolve "while") [(.call (.resolve "Gcd") [.num 7, .num 0])])]) : Expr) == "ok raw=S[7, 0] n=1"
+
+-- loop-step-builtin-is-one-row-wrapper@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3]), .num 2]), .num 1])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- loop-step-builtin-is-one-row-wrapper@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3]), .num 2]), .num 2])]) : Expr) == "err arity"
+
+-- loop-step-builtin-empty-result-is-one-slot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fi" (alg ["c"] [] [] [(.call (.resolve "first") [.param "c"])])] [(.call (.resolve "while") [(.call (.resolve "Fi") [(.listLiteral [.emptySequence])])])]) : Expr) == "err type"
+
+-- loop-step-builtin-empty-result-is-one-slot@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "first") [(.listLiteral [.emptySequence])]), .num 1])]) : Expr) == "ok raw=S[] n=1"
+
+-- loop-step-alias-follows-target@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .sub (.param "n") (.num 1))])⟩]), privateProp "Run" (algWithParameters [{ name := "f" }, { name := "s", kind := .collecting }] [] [] [(.call (.resolve "repeat") [(.call (.param "f") [(.sequenceSpread (.param "s"))]), .num 2])])] [(.call (.resolve "Run") [.resolve "Step", .num 3])]) : Expr) == "ok raw=1 n=1"
+
+-- loop-step-value-is-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2]), privateProp "Run" (alg ["f"] [] [] [(.call (.resolve "repeat") [(.call (.param "f") [.num 0]), .num 1])])] [(.call (.resolve "Run") [(.index (.resolve "A") [.num 0])])]) : Expr) == "err notAnAlgorithm"
+
+-- loop-step-value-is-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Z" (alg [] [] [] [.num 5])] [(.call (.resolve "repeat") [(.call (.resolve "Z") [.num 0]), .num 1])]) : Expr) == "err arity"
+
+-- loop-step-zero-iterations-never-projects@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩])] [(.call (.resolve "repeat") [(.call (.resolve "F") [.num 5]), .num 0])]) : Expr) == "ok raw=5 n=1"
+
+-- loop-step-zero-iterations-never-projects@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "N" (alg [] [] [] [.num 5])] [(.dotCall (.call (.resolve "N") [.num 1]) "repeat" (some [.num 0]))]) : Expr) == "ok raw=1 n=1"
+
+-- loop-step-runtime-alias-callee-setup-projects-nothing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "Box") [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-runtime-alias-callee-setup-projects-nothing@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "G" (alg ["v"] [] [] [(.dotCall (.dotCall (.call (.resolve "Cap") [.param "v"]) "Arguments" none) "count" none)]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "G") [(.call (.resolve "A") [.num 1])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-runtime-alias-member-route-setup-projects-nothing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg [] [] [] [.num 5])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "err arity"
+
+-- loop-step-runtime-alias-callee-projects-when-the-step-runs@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5]), (.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[6, 3, 3] n=1"
+
+-- loop-step-extension-runtime-alias-projects-when-the-step-runs@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [.resolve "A"])), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[L[2, 3], 2] n=1"
+
+-- loop-step-extension-runtime-alias-projects-when-the-step-runs@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.num 5) "A" (some [])), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[6, 2] n=1"
+
+-- loop-step-extension-runtime-alias-projects-when-the-step-runs@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.num 5) "K" (some [])), .num 0]), (.call (.resolve "repeat") [(.dotCall (.num 5) "K" (some [])), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[5, 6, 2] n=1"
+
+-- loop-step-inline-algorithm-setup-projects-nothing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-setup-projects-nothing@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Algorithm" (some [.num 1])), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-setup-projects-nothing@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-setup-projects-nothing@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "G" (alg ["f"] [] [] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "G") [(.dotCall (.resolve "R") "Algorithm" none)]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[0, 1] n=1"
+
+-- loop-step-inline-algorithm-setup-projects-nothing@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-projects-when-the-step-runs@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Algorithm" (some [.num 1])), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[2, 3] n=1"
+
+-- loop-step-inline-algorithm-projects-when-the-step-runs@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [] [(.call (.resolve "repeat") [(.call (.dotCall (.param "y") "Algorithm" none) [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[2, 3] n=1"
+
+-- loop-step-inline-algorithm-projects-when-the-step-runs@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[2, 2] n=1"
+
+-- loop-step-inline-algorithm-projects-when-the-step-runs@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 2]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[3, 2] n=1"
+
+-- loop-step-inline-algorithm-projects-when-the-step-runs@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[10, 2] n=1"
+
+-- loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.dotCall (.resolve "R") "Algorithm" none) [.num 1]), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "err div0"
+
+-- loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 0]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Boom" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.binary .div (.param "t") (.num 0)) [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Boom") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "err div0"
+
+-- loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 0])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]) : Expr) == "ok raw=S[7, L[6], 5, L[6]] n=4"
+
+-- loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 1])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.dotCall (.resolve "Box") "Algorithm" (some [.num 5]))]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]) : Expr) == "ok raw=S[7, L[6], 6, L[6]] n=4"
+
+-- loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "B") [.num 0]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Hold" (alg ["v"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), (.listLiteral [.param "v"]), (.call (.resolve "repeat") [.param "v", .num 1])])])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])]), privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Algorithm" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.binary .add (.param "k") (.num 1)), (.binary .add (.param "y") (.num 0))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), privateProp "P" (alg [] [] [] [(.call (.resolve "A") [.num 0])]), privateProp "Q" (alg [] [] [] [(.index (.resolve "P") [.num 0])]), { (privateLocalProp "Sel" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "Hold") [(.call (.dotCall (.resolve "Box") "Algorithm" none) [.num 5])]), (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 1) }]), .resolve "P", (.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 2) }]), .resolve "Q", .num 7])])])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "Sel") [.num 0])])])] [(.call (.resolve "B") [.num 7]), (.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 1]), (.call (.resolve "B") [.num 1])]) : Expr) == "ok raw=S[7, L[6], 6, L[6]] n=4"
+
+-- loop-step-member-selection-reads-a-runtime-receiver-at-the-setup@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "Box" (alg ["k"] [] [publicProp "Step" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.param "k"]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.dotCall (.resolve "R") "Step" (some [.num 1])), .num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Box") [.num 0])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[10, 2] n=1"
+
+-- loop-step-alias-of-runtime-alias-selects-the-declared-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Inc" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 5]), .num 1])])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "ok raw=6 n=1"
+
+-- loop-step-alias-of-runtime-alias-calls-the-declared-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["z"] [] [] [(.binary .mul (.param "z") (.num 10))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "A") [.num 1]), .num 0])])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "ok raw=1 n=1"
+
+-- loop-step-lazy-builtin-roles@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))]), .num 1])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- loop-step-builtin-argument-blame@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]))])])] [(.call (.resolve "G") [.num 0])]) : Expr) == "err unresolvedImplicitParams"
+
+-- loop-step-builtin-argument-blame@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["z"] [] [] [(.call (.resolve "while") [(.call (.resolve "count") [(.algorithmExpr (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]))])])])] [(.call (.resolve "G") [.num 0])]) : Expr) == "err unresolvedImplicitParams"
+
+-- loop-step-builtin-argument-blame@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["z"] [] [] [(.dotCall (.call (.resolve "count") [(.algorithmExpr (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]))]) "repeat" (some [.num 1]))])] [(.call (.resolve "G") [.num 0])]) : Expr) == "err unresolvedImplicitParams"
+
+-- loop-step-builtin-argument-blame@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "G" (alg ["z"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "take") [.resolve "Inc", .num 1]), .num 1])])] [(.call (.resolve "G") [.num 0])]) : Expr) == "err arity"
+
+-- loop-step-builtin-argument-blame@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fam" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.litInt 1, (alg [] [] [] [.num 2])⟩]), privateProp "G" (alg ["z"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "count") [.resolve "Fam"]), .num 1])])] [(.call (.resolve "G") [.num 0])]) : Expr) == "err branch"
+
+-- loop-step-builtin-argument-blame@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["z"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "count") [(.listLiteral [.num 1, .num 2])]), .num 2])])] [(.call (.resolve "G") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- loop-meta-plain-and-dot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Fib" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b"))])] [(.dotCall (.call (.resolve "Fib") [.num 0, .num 1]) "repeat" (some [.num 10]))]) : Expr) == "ok raw=S[55, 89] n=1"
+
+-- loop-meta-plain-and-dot@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 0, .num 1]), privateProp "Fib" (alg ["a", "b"] [] [] [.param "b", (.binary .add (.param "a") (.param "b"))])] [(.dotCall (.call (.resolve "Fib") [(.sequenceSpread (.resolve "P"))]) "repeat" (some [.num 10]))]) : Expr) == "ok raw=S[55, 89] n=1"
+
+-- loop-meta-plain-and-dot@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 0, .num 1]), privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.dotCall (.call (.resolve "Id") [.resolve "P"]) "repeat" (some [.num 2]))]) : Expr) == "ok raw=S[0, 1] n=1"
+
+-- loop-meta-no-implicit-provenance@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Start" (alg [] [] [] [(.call (.resolve "Step") [.num 0])]), privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "while") [.resolve "Start"])]) : Expr) == "err notAnAlgorithm"
+
+-- loop-meta-no-implicit-provenance@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] [(.call (.resolve "while") [.resolve "Step"])]) : Expr) == "err notAnAlgorithm"
+
+-- loop-meta-no-implicit-provenance@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [.num 5, .num 1])]) : Expr) == "err notAnAlgorithm"
+
+-- loop-meta-no-implicit-provenance@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Start" (alg [] [] [] [(.call (.resolve "Step") [.num 0])]), privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] [(.dotCall (.call (.resolve "Start") []) "while" none)]) : Expr) == "err type"
+
+-- loop-meta-zero-state@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "C" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.sequenceSpread (.param "xs"))])] [(.dotCall (.call (.resolve "C") []) "repeat" (some [.num 3]))]) : Expr) == "ok raw=S[] n=1"
+
+-- loop-meta-zero-state@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") []) "repeat" (some [.num 1]))]) : Expr) == "err arity"
+
+-- loop-meta-spread-before-count@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 0]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.sequenceSpread (.resolve "P"))]) "repeat" (some [(.binary .div (.num 1) (.num 0))]))]) : Expr) == "err div0"
+
+-- loop-meta-spread-before-count@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.binary .div (.num 1) (.num 0))]) "repeat" (some [(.unary .minus (.num 1))]))]) : Expr) == "err illegalInEval"
+
+-- loop-meta-spread-before-count@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.binary .div (.num 1) (.num 0))]) "repeat" (some [.num 0]))]) : Expr) == "err div0"
+
+-- loop-meta-qualified-step@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] []), privateProp "S" (.alias none [] [] ((.dotCall (.resolve "Box") "S" none)))] [(.dotCall (.call (.resolve "S") [.num 0]) "while" none)]) : Expr) == "ok raw=3 n=1"
+
+-- loop-meta-qualified-step@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "Loop" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "op") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "op") "Arguments" none))])) "while" none)])] [(.dotCall (.call (.resolve "Step") [.num 0]) "Loop" none)]) : Expr) == "ok raw=3 n=1"
+
+-- loop-meta-qualified-step@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] [])] [(.dotCall (.dotCall (.resolve "Box") "S" none) "while" none)]) : Expr) == "err notAnAlgorithm"
+
+-- loop-meta-qualified-step@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [.num 0]) "repeat" (some [.num 3]))]) : Expr) == "ok raw=3 n=1"
+
+-- loop-meta-exact-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "repeat") [.resolve "Inc", .num 3, .num 0])]) : Expr) == "err arity"
+
+-- loop-meta-exact-arity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])])] [(.dotCall (.call (.resolve "Step") [.num 0]) "while" (some [.num 1]))]) : Expr) == "err arity"
+
+-- loop-meta-forwarding@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "W" (algWithParameters [{ name := "step", kind := .metaRef }] [] [] [(.call (.resolve "while") [.param "step"])])] [(.call (.resolve "W") [(.call (.resolve "Step") [.num 0])])]) : Expr) == "err notAnAlgorithm"
+
+-- spread-capture-count@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3])])] [(.call (.resolve "count") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "err arity"
+
+-- repeated-spread-fixed-point@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3]))])]) : Expr) == "ok raw=L[L[1, 2], 3] n=1"
+
+-- repeated-spread-fixed-point@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.sequenceSpread (.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])))])]) : Expr) == "ok raw=L[L[1, 2], 3] n=1"
+
+-- repeated-spread-fixed-point@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])])] [(.sequenceSpread (.sequenceSpread (.resolve "A"))), .num 997]) : Expr) == "ok raw=S[L[1, 2], L[3, 4], 997] n=3"
+
+-- repeated-spread-singleton-opens@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.listLiteral []))])]) : Expr) == "ok raw=L[] n=1"
+
+-- repeated-spread-singleton-opens@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.sequenceSpread (.listLiteral [])))])]) : Expr) == "ok raw=L[] n=1"
+
+-- repeated-spread-singleton-opens@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.num 5))])]) : Expr) == "ok raw=L[5] n=1"
+
+-- select-spread-vs-capture-select@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])])] [(.sequenceSpread (.index (.resolve "A") [.num 0])), .num 997]) : Expr) == "ok raw=S[1, 2, 997] n=3"
+
+-- select-spread-vs-capture-select@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])])] [(.sequenceSpread (.index (.resolve "A") [.num 0])), (.index (.capture [(.sequenceSpread (.resolve "A"))]) [.num 0])]) : Expr) == "ok raw=S[1, 2, L[1, 2]] n=3"
+
+-- select-spread-vs-capture-select@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])])] [(.binary .mul (.index (.resolve "A") [.num 0]) (.index (.capture [(.sequenceSpread (.resolve "A"))]) [.num 0]))]) : Expr) == "err type"
+
+-- fixed-call-preserves-boundaries@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (alg [] [] [] [.num 10, .num 20]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Add") [(.sequenceSpread (.resolve "Pair"))])]) : Expr) == "ok raw=30 n=1"
+
+-- fixed-call-preserves-boundaries@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (alg [] [] [] [.num 10, .num 20]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Add") [(.index (.resolve "Pair") [.num 0]), (.index (.resolve "Pair") [.num 1])])]) : Expr) == "ok raw=30 n=1"
+
+-- spread-fills-remaining-slots@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (alg [] [] [] [.num 2, .num 3]), privateProp "Use" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "a") (.param "b")) (.param "c"))])] [(.call (.resolve "Use") [.num 1, .resolve "Tail"])]) : Expr) == "err arity"
+
+-- spread-fills-remaining-slots@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (alg [] [] [] [.num 2, .num 3]), privateProp "Use" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "a") (.param "b")) (.param "c"))])] [(.call (.resolve "Use") [(.sequenceSpread (.num 1)), .resolve "Tail"])]) : Expr) == "err arity"
+
+-- empty-count-two-args@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence, .emptySequence])]) : Expr) == "err arity"
+
+-- variadic-empty-arg-vs-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [.emptySequence])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-empty-arg-vs-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [])]) : Expr) == "ok raw=0 n=1"
+
+-- variadic-empty-arg-vs-spread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence))])]) : Expr) == "ok raw=0 n=1"
+
+-- variadic-empty-arg-vs-spread@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [(.dotCall (.param "a") "count" none)])] [(.call (.resolve "F") [(.sequenceSpread (.emptySequence)), .emptySequence, .num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- variadic-empty-arg-vs-spread@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "F") [.emptySequence])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- variadic-empty-arg-vs-spread@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "One" (alg ["a"] [] [] [.num 1])] [(.call (.resolve "One") [.emptySequence])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-empty-arg-vs-spread@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "One" (alg ["a"] [] [] [.num 1])] [(.call (.resolve "One") [(.sequenceSpread (.emptySequence))])]) : Expr) == "err arity"
+
+-- decon-rhs-implicit-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "P" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 2))]), { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "P") [.param "y"]), .num 10])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .add (.resolve "a") (.resolve "b"))])] [(.call (.resolve "F") [.num 4])]) : Expr) == "ok raw=18 n=1"
+
+-- decon-rhs-implicit-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.resolve "P") [.param "y"]), .num 10])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "P" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 2))])] [(.binary .add (.resolve "a") (.resolve "b"))])] [(.call (.resolve "F") [.num 4])]) : Expr) == "ok raw=18 n=1"
+
+-- decon-rhs-brace-scope@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.algorithmExpr (alg [] [(.algorithmExpr (alg [] [] [publicProp "Q" (alg [] [] [] [.num 7])] []))] [] [.resolve "Q", .num 10]))]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [(.binary .add (.resolve "a") (.resolve "b"))]) : Expr) == "ok raw=17 n=1"
+
+-- decon-rhs-brace-scope@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$1" (alg [] [] [] [(.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 7, .num 10]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "c"])) [.resolve "$deconstruct$0"])]), privateProp "d" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "d"])) [.resolve "$deconstruct$0"])])] [.resolve "c", .resolve "d"]))]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$1"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$1"])])] [(.binary .add (.resolve "a") (.resolve "b"))]) : Expr) == "ok raw=17 n=1"
+
+-- decon-rhs-lifted-parameter-order@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "R" (alg ["y"] [] [] [(.binary .mul (.param "y") (.num 3))]), privateProp "F" (alg ["y", "x"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.resolve "P") [.param "x"]), .num 10])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .add (.binary .add (.call (.resolve "R") [.param "y"]) (.resolve "a")) (.resolve "b"))])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=17 n=1"
+
+-- decon-empty-collecting@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 1]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.dotCall (.resolve "rest") "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- decon-empty-collecting@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 1]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.sequenceSpread (.resolve "rest")), .resolve "x"]) : Expr) == "ok raw=1 n=1"
+
+-- decon-empty-collecting@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 1]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.comparison (.resolve "rest") [{ op := .eq, operand := (.listLiteral []) }])]) : Expr) == "ok raw=true n=1"
+
+-- decon-unpacks-stored-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3]), privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "y"]) : Expr) == "ok raw=2 n=1"
+
+-- decon-unpacks-stored-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "A", .resolve "x", .resolve "y"]) : Expr) == "ok raw=S[S[1, 2], 1, 2] n=3"
+
+-- decon-unpacks-stored-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"]) : Expr) == "err arity"
+
+-- decon-unpacks-stored-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- decon-unpacks-stored-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"]) : Expr) == "err arity"
+
+-- decon-unpacks-stored-value@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- decon-unpacks-stored-value@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [.num 7])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "xs", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "xs" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])) [.resolve "$deconstruct$0"])]), privateProp "$deconstruct$1" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "y" }, .capture { name := "ys", kind := .collecting }]] [] [] [.param "y"])) [.resolve "$deconstruct$1"])]), privateProp "ys" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "y" }, .capture { name := "ys", kind := .collecting }]] [] [] [.param "ys"])) [.resolve "$deconstruct$1"])])] [.resolve "A", (.capture [(.sequenceSpread (.resolve "A"))]), .resolve "x", .resolve "xs", .resolve "y", .resolve "ys"]) : Expr) == "ok raw=S[L[7], 7, 7, L[], 7, L[]] n=6"
+
+-- decon-named-spread-intermediate-binds-its-element@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Points" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.sequenceSpread (.resolve "Points"))]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[10, 20] n=2"
+
+-- decon-named-spread-intermediate-binds-its-element@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Points" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20])])]), privateProp "Point" (alg [] [] [] [(.sequenceSpread (.resolve "Points"))])] [.resolve "Point"]) : Expr) == "ok raw=S[10, 20] n=1"
+
+-- decon-named-spread-intermediate-binds-its-element@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Points" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20])])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "Points"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x"]) : Expr) == "err arity"
+
+-- decon-list-spread-binds-each-whole-item@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Points" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20]), (.capture [.num 30, .num 40])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.sequenceSpread (.resolve "Points"))]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[S[10, 20], S[30, 40]] n=2"
+
+-- decon-list-spread-binds-each-whole-item@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.capture [.num 10, .num 20]), (.capture [.num 30, .num 40])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[S[10, 20], S[30, 40]] n=2"
+
+-- decon-list-spread-binds-each-whole-item@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.sequenceSpread (.listLiteral [(.capture [.num 10, .num 20]), (.capture [.num 30, .num 40])]))]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "c"])) [.resolve "$deconstruct$0"])]), privateProp "d" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "d"])) [.resolve "$deconstruct$0"])])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-lone-collecting@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.emptySequence]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])])] [.resolve "all"]) : Expr) == "ok raw=L[] n=1"
+
+-- decon-lone-collecting@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 7]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])])] [.resolve "all"]) : Expr) == "ok raw=L[7] n=1"
+
+-- variadic-grouped-and-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "sum" none)])] [(.call (.resolve "G") [.resolve "A"])]) : Expr) == "err type"
+
+-- variadic-grouped-and-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "sum" none)])] [(.call (.resolve "G") [(.capture [.num 1, .num 2, .num 3, .num 4, .num 5])])]) : Expr) == "err type"
+
+-- variadic-grouped-and-spread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "count" none)])] [(.call (.resolve "G") [.resolve "A"])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-grouped-and-spread@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "count" none)])] [(.call (.resolve "G") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "ok raw=5 n=1"
+
+-- variadic-grouped-and-spread@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "count" none)])] [(.call (.resolve "G") [.resolve "A", .num 0])]) : Expr) == "ok raw=2 n=1"
+
+-- variadic-grouped-and-spread@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "sum" none)])] [(.call (.resolve "G") [(.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5])])]) : Expr) == "err type"
+
+-- variadic-grouped-and-spread@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [(.dotCall (.param "x") "sum" none)])] [(.call (.resolve "G") [(.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3, .num 4, .num 5]))])]) : Expr) == "ok raw=15 n=1"
+
+-- variadic-capture-collects-list@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "count") [(.call (.resolve "F") [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- variadic-capture-collects-list@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.comparison (.call (.resolve "F") [.num 1, .num 2, .num 3]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2, .num 3]) }])]) : Expr) == "ok raw=true n=1"
+
+-- variadic-capture-collects-list@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.comparison (.call (.resolve "F") [.num 1, .num 2, .num 3]) [{ op := .eq, operand := (.capture [.num 1, .num 2, .num 3]) }])]) : Expr) == "ok raw=false n=1"
+
+-- variadic-capture-collects-list@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "F") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- variadic-capture-collects-list@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=L[7] n=1"
+
+-- variadic-capture-collects-list@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "F") [(.call (.resolve "F") [.num 1, .num 2])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- variadic-forwarding-list-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Forward" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "Forward") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- variadic-forwarding-list-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Forward" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "Forward") [.num 7])]) : Expr) == "ok raw=L[7] n=1"
+
+-- variadic-forwarding-list-spread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Forward" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "Forward") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- variadic-forwarding-list-spread@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "TargetOne" (alg ["item"] [] [] [.param "item"]), privateProp "ForwardAsOne" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "TargetOne") [.param "items"])])] [(.call (.resolve "ForwardAsOne") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- implicit-forwarding-source-kind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Use" (alg ["tag", "items"] [] [] [(.call (.resolve "Target") [.param "tag", .param "items"])])] [(.call (.resolve "Use") [.num 0, .num 7])]) : Expr) == "ok raw=L[7] n=1"
+
+-- implicit-forwarding-source-kind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Use" (alg ["tag", "items"] [] [] [(.call (.resolve "Target") [.param "tag", .param "items"])])] [(.call (.resolve "Use") [.num 0, (.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "UseVariadic" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [.param "tag", (.sequenceSpread (.param "items"))])])] [(.call (.resolve "UseVariadic") [.num 0, (.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "UseVariadic" (algWithParameters [{ name := "tag" }, { name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [.param "tag", (.sequenceSpread (.param "items"))])])] [(.call (.resolve "UseVariadic") [.num 0, (.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "middle"]), privateProp "Use" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [(.call (.resolve "Target") [.param "first", (.sequenceSpread (.param "middle")), .param "last"])])] [(.call (.resolve "Use") [.num 1, .num 2, .num 3, .num 4])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- implicit-forwarding-source-kind@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "b" }, { name := "a", kind := .collecting }] [] [] [.param "a"]), privateProp "Use" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.index (.listLiteral [(.call (.resolve "Target") [.param "b", .param "a"])]) [.num 0])])] [(.call (.resolve "Use") [(.capture [(.listLiteral [.num 1, .num 2]), .num 5])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "b" }, { name := "a", kind := .collecting }] [] [] [.param "a"]), privateProp "Use" (alg ["a", "b"] [] [] [(.call (.resolve "Target") [.param "b", .param "a"])])] [(.call (.resolve "Use") [(.listLiteral [.num 1, .num 2]), .num 5])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "Use" (alg ["items"] [] [] [(.call (.resolve "Target") [.param "items"])])] [(.call (.resolve "Use") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- implicit-forwarding-source-kind@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "UseVariadic" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "UseVariadic") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- implicit-forwarding-source-kind@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "UseVariadic" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "items"))])])] [(.call (.resolve "UseVariadic") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- implicit-forwarding-source-kind@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"]), privateProp "UseVariadic" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Target"]) [.num 0])])] [(.call (.resolve "UseVariadic") [.num 1, .num 2])]) : Expr) == "ok raw=L[] n=1"
+
+-- variadic-receiver-distinction@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [] [(.capture [.num 1, .num 2, .num 3])]), privateProp "Inspect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Inspect") [.resolve "B"])]) : Expr) == "ok raw=L[S[1, 2, 3]] n=1"
+
+-- variadic-receiver-distinction@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [] [(.capture [.num 1, .num 2, .num 3])]), privateProp "Inspect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Inspect") [(.sequenceSpread (.resolve "B"))])]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- variadic-receiver-distinction@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [] [(.capture [.num 1, .num 2, .num 3])]), privateProp "Inspect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Inspect") [.resolve "B", .num 0])]) : Expr) == "ok raw=L[S[1, 2, 3], 0] n=1"
+
+-- variadic-receiver-distinction@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [.num 1, .num 2])]), privateProp "Inspect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.resolve "A") "Inspect" none)]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- variadic-receiver-distinction@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.dotCall (.param "items") "count" none)])] [(.call (.resolve "CountArgs") [(.listLiteral [.num 10, .num 20])])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-receiver-distinction@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.dotCall (.param "items") "count" none)])] [(.call (.resolve "CountArgs") [(.sequenceSpread (.listLiteral [.num 10, .num 20]))])]) : Expr) == "ok raw=2 n=1"
+
+-- variadic-receiver-distinction@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.dotCall (.param "items") "count" none)])] [(.call (.resolve "CountArgs") [(.capture [.num 10, .num 20])])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-receiver-distinction@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.dotCall (.param "items") "count" none)])] [(.call (.resolve "CountArgs") [(.sequenceSpread (.capture [.num 10, .num 20]))])]) : Expr) == "ok raw=2 n=1"
+
+-- variadic-receiver-distinction@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.dotCall (.param "items") "count" none)])] [(.call (.resolve "CountArgs") [(.capture [.num 10, .num 20]), .num 30])]) : Expr) == "ok raw=2 n=1"
+
+-- dot-receiver-passes-a-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Mean" (algWithParameters [{ name := "Vector", kind := .collecting }] [] [] [(.binary .div (.dotCall (.param "Vector") "sum" none) (.dotCall (.param "Vector") "count" none))])] [(.dotCall (.listLiteral [.num 1, .num 2, .num 3]) "Mean" none)]) : Expr) == "err type"
+
+-- dot-receiver-passes-a-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [.num 1, .num 2]) "Collect" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- dot-receiver-passes-a-value@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [.num 1, .num 2]) "Collect" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [.num 1, .num 2]) "Collect" (some [.num 3]))]) : Expr) == "ok raw=L[S[1, 2], 3] n=1"
+
+-- dot-receiver-passes-a-value@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [(.capture [.num 1, .num 2]), .num 3]) "Collect" none)]) : Expr) == "ok raw=L[S[S[1, 2], 3]] n=1"
+
+-- dot-receiver-passes-a-value@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.emptySequence) "Collect" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- dot-receiver-passes-a-value@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.emptySequence) "Collect" (some [.num 3]))]) : Expr) == "ok raw=L[S[], 3] n=1"
+
+-- dot-receiver-passes-a-value@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.emptySequence))])]) : Expr) == "ok raw=L[] n=1"
+
+-- dot-receiver-passes-a-value@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.listLiteral [.num 1, .num 2]) "Collect" none)]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- dot-receiver-passes-a-value@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])]))])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.algorithmExpr (alg [] [] [] [.num 1, .num 2])) "Collect" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [(.sequenceSpread (.resolve "A"))]) "Collect" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe18
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Scale" (algWithParameters [{ name := "values", kind := .collecting }, { name := "factor" }] [] [] [.param "values", .param "factor"])] [(.dotCall (.capture [.num 1, .num 2, .num 3]) "Scale" (some [.num 10]))]) : Expr) == "ok raw=S[L[S[1, 2, 3]], 10] n=1"
+
+-- dot-receiver-passes-a-value@probe19
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Scale" (algWithParameters [{ name := "values", kind := .collecting }, { name := "factor" }] [] [] [.param "values", .param "factor"])] [(.call (.resolve "Scale") [(.sequenceSpread (.capture [.num 1, .num 2, .num 3])), .num 10])]) : Expr) == "ok raw=S[L[1, 2, 3], 10] n=1"
+
+-- dot-receiver-passes-a-value@probe20
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Scale" (algWithParameters [{ name := "values", kind := .collecting }, { name := "factor" }] [] [] [.param "values", .param "factor"])] [(.dotCall (.listLiteral [.num 1, .num 2, .num 3]) "Scale" (some [.num 10]))]) : Expr) == "ok raw=S[L[L[1, 2, 3]], 10] n=1"
+
+-- dot-receiver-passes-a-value@probe21
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "first"])] [(.dotCall (.capture [.num 1, .num 2]) "F" none)]) : Expr) == "err arity"
+
+-- dot-receiver-passes-a-value@probe22
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "first"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "ok raw=1 n=1"
+
+-- dot-receiver-passes-a-value@probe23
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "middle", .param "last"])] [(.dotCall (.capture [.num 1, .num 2]) "F" none)]) : Expr) == "ok raw=S[L[], S[1, 2]] n=1"
+
+-- dot-receiver-passes-a-value@probe24
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "middle", .param "last"])] [(.call (.resolve "F") [(.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "ok raw=S[L[1], 2] n=1"
+
+-- values-stay-values@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- values-stay-values@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- values-stay-values@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.emptySequence])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- values-stay-values@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.listLiteral [])])]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- values-stay-values@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- values-stay-values@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [(.capture [.num 1, .num 2])]))])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- values-stay-values@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [.emptySequence]))])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- values-stay-values@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.listLiteral [(.listLiteral [.num 1, .num 2])]))])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- values-stay-values@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Cnt") [(.listLiteral [.num 10, .num 7])])]) : Expr) == "ok raw=1 n=1"
+
+-- values-stay-values@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Cnt") [(.sequenceSpread (.listLiteral [.num 10, .num 7]))])]) : Expr) == "ok raw=2 n=1"
+
+-- values-stay-values@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CntValue" (alg ["x"] [] [] [(.dotCall (.param "x") "count" none)])] [(.call (.resolve "CntValue") [(.listLiteral [.num 10, .num 7])])]) : Expr) == "ok raw=2 n=1"
+
+-- values-stay-values@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .num 3])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.index (.resolve "A") [.num 0])]), (.call (.resolve "Coll") [(.call (.resolve "first") [.resolve "A"])]), (.call (.resolve "Coll") [(.sequenceSpread (.index (.resolve "A") [.num 0]))])]) : Expr) == "ok raw=S[L[S[1, 2]], L[S[1, 2]], L[1, 2]] n=3"
+
+-- values-stay-values@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "WithHead" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.capture [.param "x", .param "rest"])])] [(.call (.resolve "WithHead") [.num 0, (.capture [.num 1, .num 2])]), (.call (.resolve "WithHead") [.num 0, (.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "ok raw=S[S[0, L[S[1, 2]]], S[0, L[1, 2]]] n=2"
+
+-- values-stay-values@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Middle" (algWithParameters [{ name := "x" }, { name := "m", kind := .collecting }, { name := "y" }] [] [] [(.capture [.param "x", .param "m", .param "y"])])] [(.call (.resolve "Middle") [.num 0, (.listLiteral [.num 1, .num 2]), .num 9]), (.call (.resolve "Middle") [.num 0, (.capture [.num 1, .num 2]), .num 3, .num 9])]) : Expr) == "ok raw=S[S[0, L[L[1, 2]], 9], S[0, L[S[1, 2], 3], 9]] n=2"
+
+-- values-stay-values@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "Id") [(.capture [.num 1, .num 2])]), (.call (.resolve "Id") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=S[S[1, 2], L[1, 2]] n=2"
+
+-- values-stay-values@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Add") [(.capture [.num 1, .num 2])])]) : Expr) == "err arity"
+
+-- values-stay-values@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "Add") [(.sequenceSpread (.capture [.num 1, .num 2]))]), (.call (.resolve "Add") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])]) : Expr) == "ok raw=S[3, 3] n=2"
+
+-- values-stay-values@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Forward" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Target") [(.sequenceSpread (.param "xs"))])])] [(.call (.resolve "Forward") [.emptySequence, (.listLiteral []), (.capture [.num 1, .num 2]), (.sequenceSpread (.listLiteral [.emptySequence]))])]) : Expr) == "ok raw=L[S[], L[], S[1, 2], S[]] n=1"
+
+-- callback-element-is-one-argument@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "Add"])]) : Expr) == "err arity"
+
+-- callback-element-is-one-argument@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "Add"])]) : Expr) == "err arity"
+
+-- callback-element-is-one-argument@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "map") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "Cnt"]), (.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "Cnt"])]) : Expr) == "ok raw=S[L[1], L[1]] n=2"
+
+-- callback-element-is-one-argument@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Alias" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Cnt") [(.sequenceSpread (.param "xs"))])]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Apply") [.resolve "Alias", (.listLiteral [(.capture [.num 10, .num 7]), .num 20])]), (.call (.resolve "Apply") [.resolve "Alias", (.listLiteral [(.listLiteral [.num 10, .num 7]), .num 20])])]) : Expr) == "ok raw=S[L[1, 1], L[1, 1]] n=2"
+
+-- callback-element-is-one-argument@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "IsPair" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.comparison (.dotCall (.param "xs") "count" none) [{ op := .eq, operand := (.num 2) }])])] [(.call (.resolve "filter") [(.listLiteral [(.capture [.num 1, .num 2]), (.listLiteral [.num 1, .num 2])]), .resolve "IsPair"])]) : Expr) == "ok raw=L[] n=1"
+
+-- callback-element-is-one-argument@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Acc" (algWithParameters [{ name := "x" }, { name := "acc", kind := .collecting }] [] [] [.param "acc"])] [(.call (.resolve "reduce") [(.listLiteral [.num 9]), .resolve "Acc", (.capture [.num 1, .num 2])]), (.call (.resolve "reduce") [(.listLiteral [.num 9]), .resolve "Acc", (.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=S[L[S[1, 2]], L[L[1, 2]]] n=2"
+
+-- parentheses-group-syntax@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])] [(.comparison (.index (.resolve "A") [.num 0]) [{ op := .eq, operand := (.index (.resolve "A") [.num 0]) }]), (.comparison (.index (.resolve "A") [.num 1]) [{ op := .eq, operand := (.index (.resolve "A") [.num 1]) }])]) : Expr) == "ok raw=S[true, true] n=2"
+
+-- parentheses-group-syntax@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [])] [(.dotCall (.resolve "Obj") "V" none), (.dotCall (.resolve "Obj") "V" none)]) : Expr) == "ok raw=S[7, 7] n=2"
+
+-- parentheses-group-syntax@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "ok raw=10 n=1"
+
+-- parentheses-group-syntax@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Inc") [.num 1]), (.call (.resolve "Inc") [.num 2])]) : Expr) == "ok raw=S[2, 3] n=2"
+
+-- parentheses-group-syntax@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [.num 1, .num 2]), privateProp "X" (.alias none [] [] (.resolve "S")), privateProp "Y" (.alias none [] [] (.resolve "S"))] [(.comparison (.resolve "X") [{ op := .eq, operand := (.resolve "Y") }]), (.comparison (.resolve "X") [{ op := .eq, operand := (.resolve "Y") }]), (.call (.resolve "count") [.resolve "Y"]), (.dotCall (.resolve "Y") "count" none)]) : Expr) == "ok raw=S[true, true, 2, 2] n=4"
+
+-- parentheses-group-syntax@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "N" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), .num 3])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [.resolve "N"]), (.listLiteral [.resolve "N"]), (.index (.resolve "N") [.num 0])]) : Expr) == "ok raw=S[L[S[S[1, 2], 3]], L[S[S[1, 2], 3]], S[1, 2]] n=3"
+
+-- parentheses-group-syntax@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "N" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [.resolve "N"]), (.listLiteral [.resolve "N"]), (.index (.resolve "N") [.num 0])]) : Expr) == "ok raw=S[L[L[L[1, 2], 3]], L[L[L[1, 2], 3]], L[1, 2]] n=3"
+
+-- parentheses-group-syntax@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.call (.resolve "first") [.resolve "A"])]), (.call (.resolve "Collect") [(.index (.resolve "A") [.num 0])]), (.call (.resolve "Collect") [(.sequenceSpread (.call (.resolve "first") [.resolve "A"]))])]) : Expr) == "ok raw=S[L[S[]], L[S[]], L[]] n=3"
+
+-- parentheses-group-syntax@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.capture [.num 1, .num 2]), .num 3]), (.call (.resolve "Collect") [(.capture [(.capture [.num 1, .num 2]), .num 3])])]) : Expr) == "ok raw=S[L[S[1, 2], 3], L[S[S[1, 2], 3]]] n=2"
+
+-- parentheses-group-syntax@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2])])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Collect") [(.capture [(.sequenceSpread (.resolve "A"))])]), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "ok raw=S[L[L[1, 2]], L[L[1, 2]]] n=2"
+
+-- parentheses-group-syntax@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]), privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.capture [(.sequenceSpread (.resolve "A"))]) "Collect" none), (.call (.resolve "Collect") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "ok raw=S[L[S[1, 2]], L[S[1, 2]]] n=2"
+
+-- parentheses-group-syntax@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "Two") [(.capture [.num 1, .num 2])])]) : Expr) == "err arity"
+
+-- parentheses-group-syntax@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Two" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "Two") [(.capture [.num 1, .num 2])])]) : Expr) == "err arity"
+
+-- parentheses-group-syntax@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "count") [.resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- parentheses-group-syntax@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "count") [(.call (.resolve "Inc") [.param "x"])]), (.call (.resolve "count") [(.call (.resolve "Inc") [.param "x"])])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- mixed-collecting-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [(.binary .add (.binary .add (.param "x") (.dotCall (.param "y") "sum" none)) (.param "z"))])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- mixed-collecting-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3, .num 4, .num 5]), privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [(.binary .add (.binary .add (.param "x") (.dotCall (.param "y") "sum" none)) (.param "z"))])] [(.call (.resolve "F") [.resolve "A"])]) : Expr) == "err arity"
+
+-- mixed-collecting-parameter@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [.param "y"])] [(.call (.resolve "F") [.num 1, .num 2, .num 3, .num 4, .num 5])]) : Expr) == "ok raw=L[2, 3, 4] n=1"
+
+-- mixed-collecting-parameter@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [.param "y"])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=L[] n=1"
+
+-- mixed-collecting-parameter@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [.param "y"])] [(.call (.resolve "F") [.num 1, (.capture [.num 2, .num 3]), .num 4])]) : Expr) == "ok raw=L[S[2, 3]] n=1"
+
+-- mixed-collecting-parameter@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [.param "y"])] [(.call (.resolve "F") [.num 1, (.sequenceSpread (.capture [.num 2, .num 3])), .num 4])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- mixed-collecting-parameter@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "x" }, { name := "y", kind := .collecting }, { name := "z" }] [] [] [.param "y"])] [(.call (.resolve "F") [.num 1, (.capture [.num 2, .num 3]), .num 5, .num 4])]) : Expr) == "ok raw=L[S[2, 3], 5] n=1"
+
+-- mixed-front-back-family@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.call (.resolve "Tail") [.num 1, (.capture [.num 2, .num 3]), .num 4])]) : Expr) == "ok raw=L[S[2, 3], 4] n=1"
+
+-- mixed-front-back-family@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.call (.resolve "Tail") [.num 1, (.sequenceSpread (.capture [.num 2, .num 3]))])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- mixed-front-back-family@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Init" (algWithParameters [{ name := "init", kind := .collecting }, { name := "last" }] [] [] [.param "init"])] [(.call (.resolve "Init") [(.capture [.num 1, .num 2]), .num 3, .num 4])]) : Expr) == "ok raw=L[S[1, 2], 3] n=1"
+
+-- mixed-front-back-family@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Init" (algWithParameters [{ name := "init", kind := .collecting }, { name := "last" }] [] [] [.param "init"])] [(.call (.resolve "Init") [(.listLiteral [.num 1, .num 2]), .num 3])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- mixed-front-back-family@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Arg" (alg [] [] [] [.num 1, .num 2, .num 3]), privateProp "Head" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "first"])] [(.call (.resolve "Head") [.resolve "Arg"])]) : Expr) == "ok raw=S[1, 2, 3] n=1"
+
+-- mixed-front-back-family@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Arg" (alg [] [] [] [.num 1, .num 2, .num 3]), privateProp "Tail" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.call (.resolve "Tail") [.resolve "Arg"])]) : Expr) == "ok raw=L[] n=1"
+
+-- collecting-minimum-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "middle"])] [(.call (.resolve "F") [.num 1])]) : Expr) == "err arity"
+
+-- variadic-grouped-vs-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "H" (algWithParameters [{ name := "h" }, { name := "t", kind := .collecting }] [] [] [.param "t"])] [(.call (.resolve "H") [(.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "ok raw=L[2] n=1"
+
+-- variadic-nested-not-flattened@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Arg" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), privateProp "Many" (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "Many") [.resolve "Arg"])]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-nested-not-flattened@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Arg" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), privateProp "Many" (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "Many") [.resolve "Arg", .num 0])]) : Expr) == "ok raw=2 n=1"
+
+-- supply-vs-value-patterns@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountValues" (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountValues") [(.capture [.num 1, .num 2, .num 3]), .num 4])]) : Expr) == "ok raw=2 n=1"
+
+-- supply-vs-value-patterns@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountSequenceValue" (algWithParameterPatterns [.sequenceValue [.capture { name := "values", kind := .collecting }]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountSequenceValue") [(.capture [.num 1, .num 2, .num 3]), .num 4])]) : Expr) == "err arity"
+
+-- supply-vs-value-patterns@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountValues" (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountValues") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=1 n=1"
+
+-- supply-vs-value-patterns@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountSequenceValue" (algWithParameterPatterns [.sequenceValue [.capture { name := "values", kind := .collecting }]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountSequenceValue") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "err type"
+
+-- supply-vs-value-patterns@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountListValue" (algWithParameterPatterns [.listValue [.capture { name := "values", kind := .collecting }]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountListValue") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- singleton-sequence-pattern-is-invalid@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- singleton-sequence-pattern-is-invalid@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "F") [(.listLiteral [.num 7])])]) : Expr) == "ok raw=7 n=1"
+
+-- singleton-sequence-pattern-is-invalid@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- list-patterns-cover-every-cardinality@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Only") [.num 7])]) : Expr) == "err type"
+
+-- list-patterns-cover-every-cardinality@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Only") [(.capture [.num 7, .num 8])])]) : Expr) == "err type"
+
+-- list-patterns-cover-every-cardinality@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Only") [(.listLiteral [.num 7, .num 8])])]) : Expr) == "err arity"
+
+-- list-patterns-cover-every-cardinality@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Only") [(.listLiteral [(.listLiteral [.num 7])])])]) : Expr) == "ok raw=L[7] n=1"
+
+-- list-patterns-cover-every-cardinality@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (algWithParameterPatterns [.listValue []] [] [] [.num 0])] [(.call (.resolve "E") [(.listLiteral [])])]) : Expr) == "ok raw=0 n=1"
+
+-- list-patterns-cover-every-cardinality@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (algWithParameterPatterns [.listValue []] [] [] [.num 0])] [(.call (.resolve "E") [.emptySequence])]) : Expr) == "err type"
+
+-- list-patterns-cover-every-cardinality@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (algWithParameterPatterns [.sequenceValue []] [] [] [.num 0])] [(.call (.resolve "E") [(.listLiteral [])])]) : Expr) == "err type"
+
+-- nested-structural-patterns-keep-their-kind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "F") [(.capture [(.capture [.num 10, .num 20]), .num 30])])]) : Expr) == "err type"
+
+-- nested-structural-patterns-keep-their-kind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "F") [(.listLiteral [(.listLiteral [.num 10, .num 20]), .num 30])])]) : Expr) == "err type"
+
+-- nested-structural-patterns-keep-their-kind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "G") [(.listLiteral [(.listLiteral [.num 1, .num 2]), .num 3])])]) : Expr) == "err type"
+
+-- nested-structural-patterns-keep-their-kind@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- nested-structural-patterns-keep-their-kind@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "err arity"
+
+-- nested-structural-patterns-keep-their-kind@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])])]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "PairSum") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "PairSum") [.num 7])]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "PairSum") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "err arity"
+
+-- structural-patterns-open-only-their-own-kind@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "ListSum" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "ListSum") [(.capture [.num 2, .num 3])])]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "v", kind := .collecting }]] [] [] [(.dotCall (.param "v") "count" none)])] [(.call (.resolve "Count") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- structural-patterns-open-only-their-own-kind@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "v", kind := .collecting }]] [] [] [(.dotCall (.param "v") "count" none)])] [(.call (.resolve "Count") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "LCount" (algWithParameterPatterns [.listValue [.capture { name := "v", kind := .collecting }]] [] [] [(.dotCall (.param "v") "count" none)])] [(.call (.resolve "LCount") [(.listLiteral [.num 7])])]) : Expr) == "ok raw=1 n=1"
+
+-- structural-patterns-open-only-their-own-kind@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.dotCall (.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]) "map" (some [.resolve "PairSum"]))]) : Expr) == "ok raw=L[3, 7] n=1"
+
+-- structural-patterns-open-only-their-own-kind@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.dotCall (.listLiteral [(.listLiteral [.num 1, .num 2]), (.capture [.num 3, .num 4])]) "map" (some [.resolve "PairSum"]))]) : Expr) == "err type"
+
+-- structural-patterns-open-only-their-own-kind@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.param "x") (.param "y"))])⟩, ⟨.bind "z", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "ok raw=0 n=1"
+
+-- binding-failure-outranks-repeated-name-conflict@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [.num 1, .num 2, .num 7])]) : Expr) == "err arity"
+
+-- binding-failure-outranks-repeated-name-conflict@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [.num 1, .num 2, (.capture [.num 7, .num 8, .num 9])])]) : Expr) == "err arity"
+
+-- binding-failure-outranks-repeated-name-conflict@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [(.binary .add (.num 2) (.num 3))]), privateProp "P" (alg ["x", "x", "f", "f"] [] [] [.num 0])] [(.call (.resolve "P") [.num 1, .num 2, .resolve "A", .resolve "B"])]) : Expr) == "err arity"
+
+-- binding-failure-outranks-repeated-name-conflict@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [(.binary .add (.num 2) (.num 3))]), privateProp "P" (alg ["f", "f", "x", "x"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "A", .resolve "B", .num 1, .num 2])]) : Expr) == "err type"
+
+-- binding-failure-outranks-repeated-name-conflict@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x", "y", "y"] [] [] [.num 0])] [(.call (.resolve "P") [.resolve "Bad", .num 7, .num 1, .num 2])]) : Expr) == "err type"
+
+-- binding-failure-outranks-repeated-name-conflict@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x", "y", "y"] [] [] [.num 0])] [(.call (.resolve "P") [(.call (.resolve "Bad") []), .num 7, .num 1, .num 2])]) : Expr) == "err div0"
+
+-- binding-failure-outranks-repeated-name-conflict@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x", "y", "y"] [] [] [.num 0])] [(.call (.resolve "P") [.num 1, .num 2, .resolve "Bad", .num 7])]) : Expr) == "err arity"
+
+-- binding-failure-outranks-repeated-name-conflict@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "x" }], .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [(.capture [.num 1, .num 2]), .resolve "Bad"])]) : Expr) == "err arity"
+
+-- binding-failure-outranks-repeated-name-conflict@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])] [(.call (.resolve "P") [.num 1, .num 1, (.capture [.num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- repeated-name-binding-is-order-independent@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [(.binary .add (.num 2) (.num 3))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "B", .num 5, .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [(.binary .add (.num 2) (.num 3))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .resolve "A", .resolve "B"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "A", .resolve "A", .num 5])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "A", .num 5, .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .resolve "A", .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "A", .resolve "A", .resolve "A"])]) : Expr) == "ok raw=5 n=1"
+
+-- repeated-name-binding-is-order-independent@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [(.call (.resolve "A") []), .num 5, .num 5]), (.call (.resolve "P") [.num 5, (.call (.resolve "A") []), .num 5]), (.call (.resolve "P") [.num 5, .num 5, (.call (.resolve "A") [])])]) : Expr) == "ok raw=S[5, 5, 5] n=3"
+
+-- repeated-name-binding-is-order-independent@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [.num 6]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "B", .num 5, .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [.num 6]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [(.call (.resolve "B") []), .num 5, (.call (.resolve "A") [])])]) : Expr) == "err arity"
+
+-- repeated-name-binding-is-order-independent@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .resolve "Bad", .num 5])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .num 5, .resolve "Bad"])]) : Expr) == "err type"
+
+-- repeated-name-binding-is-order-independent@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, (.call (.resolve "Bad") []), .num 5])]) : Expr) == "err div0"
+
+-- repeated-name-binding-is-order-independent@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .num 6, (.call (.resolve "Bad") [])])]) : Expr) == "err arity"
+
+-- repeated-name-binding-is-order-independent@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, .resolve "Inc"])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x", (.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.num 1, .resolve "Inc"])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [(.call (.param "x") [.num 5])])] [(.call (.resolve "P") [.resolve "Inc", .resolve "Inc"])]) : Expr) == "ok raw=6 n=1"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.resolve "Bad", .num 7])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.num 7, .resolve "Bad"])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [(.call (.resolve "Bad") []), .num 7])]) : Expr) == "err div0"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.num 7, (.call (.resolve "Bad") [])])]) : Expr) == "err div0"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Missing" (alg [] [] [] [(.index (.listLiteral [.num 1]) [.num 5])]), privateProp "Q" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Q") [.resolve "Missing", .resolve "Bad"])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "P") [.num 7, .num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f"] [] [] [.param "f", (.call (.param "f") [])])] [(.call (.resolve "P") [.num 5, .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f"] [] [] [.param "f", (.call (.param "f") [])])] [(.call (.resolve "P") [.resolve "A", .resolve "A"])]) : Expr) == "ok raw=S[5, 5] n=1"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "E" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "E") [.resolve "Bad", .num 7])]) : Expr) == "ok raw=false n=1"
+
+-- repeated-name-is-a-constraint-not-a-merge@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "E" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "E") [(.call (.resolve "Bad") []), .num 7])]) : Expr) == "err div0"
+
+-- repeated-equal-values-require-one-callable-identity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5]), privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f"] [] [] [(.call (.param "f") [.num 1])])] [(.call (.resolve "P") [.resolve "B", .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-equal-values-require-one-callable-identity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 5]), privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (algWithParameters [{ name := "f" }, { name := "r", kind := .collecting }, { name := "f" }] [] [] [(.call (.param "f") [.num 1])])] [(.call (.resolve "P") [.resolve "A", .num 9, .resolve "B"])]) : Expr) == "err type"
+
+-- repeated-equal-values-require-one-callable-identity@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "B" (alg [] [] [] [.num 5]), privateProp "P" (alg ["f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.resolve "A", .resolve "B"])]) : Expr) == "err type"
+
+-- family-collector-only-sequence-pattern-and-the-singleton-rule@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "xs" true]], (alg [] [] [] [.param "xs"])⟩])] [(.call (.resolve "F") [.emptySequence]), (.call (.resolve "F") [(.capture [.num 1, .num 2])]), (.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[L[], L[1, 2], 'zero'] n=3"
+
+-- family-collector-only-sequence-pattern-and-the-singleton-rule@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "xs" true]], (alg [] [] [] [.param "xs"])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "err branch"
+
+-- forwarding-single-collector-by-shape@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])] [.num 0]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-single-collector-by-shape@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.resolve "Count") (.num 0))])] [(.call (.resolve "Use") [.num 3, .num 4])]) : Expr) == "err arity"
+
+-- forwarding-single-collector-by-shape@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.listValue [.capture { name := "xs", kind := .collecting }]]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])])] [(.call (.resolve "Use") [.num 3, .num 4])]) : Expr) == "err arity"
+
+-- forwarding-single-collector-by-shape@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [.resolve "Get"]) [.num 0])]), privateProp "Other" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "Other") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=3 n=1"
+
+-- forwarding-grouped-collector-by-the-same-name@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "SameName" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "SameName") [])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-grouped-collector-by-the-same-name@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "SameName" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "SameName") [.num 9])]) : Expr) == "ok raw=1 n=1"
+
+-- forwarding-grouped-collector-by-the-same-name@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))])] [(.call (.resolve "Use") [.num 3, .num 4])]) : Expr) == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-by-the-same-name@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))])] [(.call (.resolve "Use") [])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-grouped-collector-by-the-same-name@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Use" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))])] [(.call (.resolve "Use") [.num 7])]) : Expr) == "err type"
+
+-- forwarding-grouped-collector-by-the-same-name@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }], .capture { name := "tag" }] [] [] [(.binary .add (.dotCall (.param "xs") "count" none) (.param "tag"))]), privateProp "Use" (algWithParameters [{ name := "tag" }, { name := "xs", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Get") [(.capture [(.sequenceSpread (.param "xs"))]), .param "tag"]) (.num 0))])] [(.call (.resolve "Use") [.num 10, .num 3, .num 4])]) : Expr) == "ok raw=12 n=1"
+
+-- forwarding-grouped-collector-by-an-explicit-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Explicit" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "items"))])]) (.num 0))])] [(.call (.resolve "Explicit") [.num 3, .num 4])]) : Expr) == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-by-an-explicit-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Explicit" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "items"))])]) (.num 0))])] [(.call (.resolve "Explicit") [])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-grouped-collector-by-an-explicit-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Explicit" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "items"))])]) (.num 0))])] [(.call (.resolve "Explicit") [.num 7])]) : Expr) == "err type"
+
+-- forwarding-grouped-collector-from-an-enclosing-binding@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Plain" (alg ["xs"] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Grouped" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.listLiteral [(.call (.resolve "Plain") [.param "xs"]), (.call (.resolve "Grouped") [(.listLiteral [(.sequenceSpread (.param "xs"))])])])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=L[3, 3] n=1"
+
+-- forwarding-grouped-collector-from-an-enclosing-binding@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=3 n=1"
+
+-- forwarding-grouped-collector-from-an-enclosing-binding@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "values", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])) with requiredOwnerDepths := some [("xs", some 1)] }] [(.call (.resolve "Use") [.num 5])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Mid") [.num 3, .num 4])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=3 n=1"
+
+-- forwarding-grouped-collector-from-an-enclosing-binding@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "a", (.dotCall (.param "rest") "count" none)])]), privateProp "Outer" (algWithParameters [{ name := "a" }, { name := "rest", kind := .collecting }] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["a", "rest"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.index (.listLiteral [(.call (.resolve "Pair") [(.listLiteral [.param "a", (.sequenceSpread (.param "rest"))])])]) [.num 0])])) with requiredOwnerDepths := some [("a", some 0), ("rest", some 0)] }] [(.call (.resolve "Use") [.num 9])])] [(.call (.resolve "Outer") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- forwarding-grouped-collector-takes-a-fixed-binding-whole@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (alg ["xs"] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Get") [(.listLiteral [.param "xs"])])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=1 n=1"
+
+-- forwarding-grouped-collector-takes-a-fixed-binding-whole@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Outer" (alg ["xs"] [] [{ (privateLocalProp "Use" (.localCapturedAncestorParams ["xs"]) (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])])) with requiredOwnerDepths := some [("xs", some 0)] }] [(.call (.resolve "Use") [.num 3, .num 4])])] [(.call (.resolve "Outer") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- forwarding-grouped-collector-property-is-never-a-source@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg [] [] [privateProp "xs" (alg [] [] [] [(.listLiteral [.num 7, .num 8, .num 9])]), privateProp "Use" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])])] [(.call (.resolve "Use") [(.listLiteral [.num 3, .num 4])])]), privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [.resolve "F"]) : Expr) == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])]), privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [(.listLiteral [])])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])]), privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [(.listLiteral [.num 9])])]) : Expr) == "ok raw=1 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.index (.listLiteral [(.call (.resolve "Get") [(.listLiteral [(.sequenceSpread (.param "xs"))])])]) [.num 0])]), privateProp "Get" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [(.listLiteral [.num 3, .num 4, .num 5])])]) : Expr) == "ok raw=3 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))]), privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [.emptySequence])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))]), privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [(.capture [.num 3, .num 4])])]) : Expr) == "ok raw=2 n=1"
+
+-- forwarding-grouped-collector-into-an-inferring-body@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.binary .add (.call (.resolve "Count") [(.capture [(.sequenceSpread (.param "xs"))])]) (.num 0))]), privateProp "Count" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Use") [.num 9])]) : Expr) == "err type"
+
+-- implicit-forwarding-is-by-binding-name@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Twice" (alg ["x"] [] [] [(.binary .mul (.call (.resolve "Common") [.param "x", .param "x"]) (.num 2))]), privateProp "Common" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Twice") [.num 7, .num 7])]) : Expr) == "err arity"
+
+-- implicit-forwarding-is-by-binding-name@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Common" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Common") [.num 7, .num 8])]) : Expr) == "err arity"
+
+-- implicit-forwarding-is-by-binding-name@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (alg ["x"] [] [] [(.binary .add (.call (.resolve "P") [.param "x", .param "x", .param "x"]) (.num 0))]), privateProp "P" (alg ["x", "x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- implicit-forwarding-is-by-binding-name@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "a" }]] [] [] [(.index (.listLiteral [(.call (.resolve "P") [(.capture [.param "x", .param "a"]), .param "x"])]) [.num 0])]), privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "a" }], .capture { name := "x" }] [] [] [.param "a"])] [(.call (.resolve "Some") [(.capture [.num 7, .num 8])])]) : Expr) == "ok raw=8 n=1"
+
+-- implicit-forwarding-is-by-binding-name@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Q" (alg ["x"] [] [] [(.binary .add (.call (.resolve "P") [.param "x", .param "x"]) (.num 0))])] [(.call (.resolve "Q") [.num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- implicit-forwarding-is-by-binding-name@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Some" (alg ["x"] [] [] [(.binary .add (.call (.resolve "P") [.param "x", .param "x"]) (.num 0))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.resolve "Bad"])]) : Expr) == "err div0"
+
+-- implicit-forwarding-is-by-binding-name@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (alg ["x"] [] [] [(.binary .add (.call (.resolve "P") [.param "x", .param "x"]) (.num 0))]), privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- implicit-forwarding-is-by-binding-name@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Same" (.alias none [] [] (.resolve "Common")), privateProp "Common" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Same") [.num 7, .num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- implicit-forwarding-is-by-binding-name@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Same" (.alias none [] [] (.resolve "Common")), privateProp "Common" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Same") [.num 7])]) : Expr) == "err arity"
+
+-- implicit-forwarding-is-by-binding-name@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Q" (alg ["x"] [] [] [(.call (.resolve "P") [.param "x", .param "x"])])] [(.call (.resolve "Q") [.num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- formula-lifting-is-one-law-for-every-callable@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), privateProp "G" (alg ["x"] [.resolve "Lib"] [] [(.binary .add (.call (.resolve "Inc") [.param "x"]) (.num 0))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- formula-lifting-is-one-law-for-every-callable@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["step", "count"] [] [] [(.binary .add (.call (.resolve "repeat") [.param "step", .param "count"]) (.num 0))]), privateProp "Step" (alg ["s"] [] [] [(.binary .add (.param "s") (.num 1))])] [(.call (.resolve "G") [(.call (.resolve "Step") [.num 0]), .num 2])]) : Expr) == "ok raw=2 n=1"
+
+-- formula-lifting-is-one-law-for-every-callable@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["condition", "whenTrue", "whenFalse"] [] [] [(.binary .add (.call (.resolve "if") [.param "condition", .param "whenTrue", .param "whenFalse"]) (.num 0))])] [(.call (.resolve "G") [.boolLiteral false, .num 1, .num 2])]) : Expr) == "ok raw=2 n=1"
+
+-- formula-lifting-is-one-law-for-every-callable@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x", "y"] [] [] [(.binary .mul (.call (.resolve "P") [.param "x", .param "y"]) (.num 10))]), privateProp "P" (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "y"], (alg [] [] [] [.param "y"])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.param "x") (.param "y"))])⟩])] [(.call (.resolve "G") [.num 2, .num 5]), (.call (.resolve "G") [.num 0, .num 5])]) : Expr) == "ok raw=S[70, 50] n=2"
+
+-- formula-lifting-is-one-law-for-every-callable@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["collection"] [] [] [(.binary .add (.call (.resolve "count") [.param "collection"]) (.num 0))])] [(.call (.resolve "G") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- formula-lifting-is-one-law-for-every-callable@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["items"] [] [] [(.binary .add (.resolve "count") (.num 0))])] [(.call (.resolve "G") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "err arity"
+
+-- formula-lifting-is-one-law-for-every-callable@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [.resolve "count"]) : Expr) == "err arity"
+
+-- formula-lifting-is-one-law-for-every-callable@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [.resolve "E"]) : Expr) == "err branch"
+
+-- formula-lifting-is-one-law-for-every-callable@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "C" (.alias none [] [] (.resolve "count"))] [(.call (.resolve "C") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=2 n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Inc"])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "G"]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Inc") [.num 0]), .num 2])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "G"]) : Expr) == "ok raw=2 n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "Id") [(.binary .add (.call (.resolve "Inc") [.param "x"]) (.num 0))])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.capture [(.call (.resolve "Inc") [.param "x"]), .num 0])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=S[5, 0] n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.dotCall (.call (.resolve "Inc") [.param "x"]) "string" none)]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "S") [.num 4])]) : Expr) == "ok raw='5' n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.dotCall (.call (.resolve "Inc") [.param "x"]) "count" none)]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=1 n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["c", "x"] [] [] [(.call (.resolve "if") [.param "c", .num 1, (.call (.resolve "Bad") [.param "x"])])]), privateProp "Bad" (alg ["x"] [] [] [(.binary .div (.param "x") (.num 0))])] [(.call (.resolve "G") [.boolLiteral true, .num 5])]) : Expr) == "ok raw=1 n=1"
+
+-- formula-lifting-follows-the-consumers-role@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["c", "x"] [] [] [(.call (.resolve "if") [.param "c", .num 1, (.call (.resolve "Bad") [.param "x"])])]), privateProp "Bad" (alg ["x"] [] [] [(.binary .div (.param "x") (.num 0))])] [(.call (.resolve "G") [.boolLiteral false, .num 5])]) : Expr) == "err div0"
+
+-- unliftable-clause-family@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩]), privateProp "G" (alg ["v"] [] [] [(.binary .add (.call (.resolve "S") [.param "v"]) (.num 0))])] [(.call (.resolve "G") [(.binary .sub (.num 0) (.num 1))])]) : Expr) == "ok raw=-1 n=1"
+
+-- unliftable-clause-family@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["n"] [] [] [(.binary .add (.call (.resolve "E") [.param "n"]) (.num 0))]), privateProp "E" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "G") [.num 0])]) : Expr) == "ok raw=100 n=1"
+
+-- unliftable-clause-family@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩]), privateProp "P" (alg ["u"] [] [] [(.binary .add (.resolve "S") (.num 0))])] [(.call (.resolve "P") [.num 0])]) : Expr) == "err branch"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Alias" (alg ["a", "b"] [] [] [(.call (.resolve "P") [.param "a", .param "b"])])] [(.call (.resolve "Alias") [.num 7, .num 8])]) : Expr) == "err arity"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Alias" (alg ["a", "b"] [] [] [(.call (.resolve "P") [.param "a", .param "b"])])] [(.call (.resolve "Alias") [.resolve "Bad", .num 7])]) : Expr) == "err type"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Alias" (alg ["a", "b"] [] [] [(.call (.resolve "P") [.param "a", .param "b"])])] [(.call (.resolve "Alias") [(.call (.resolve "Bad") []), .num 7])]) : Expr) == "err div0"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (.alias none [] [] (.resolve "P")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.num 7, .num 8])]) : Expr) == "err arity"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Some" (.alias none [] [] (.resolve "P")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.resolve "Bad", .num 7])]) : Expr) == "err type"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Some" (.alias none [] [] (.resolve "P")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [(.call (.resolve "Bad") []), .num 7])]) : Expr) == "err div0"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "Same" (alg ["x"] [] [] [(.call (.resolve "P") [.param "x", .param "x"])])] [(.call (.resolve "Same") [.resolve "Bad"])]) : Expr) == "err div0"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Some" (alg ["x"] [] [] [(.index (.listLiteral [(.call (.resolve "P") [.param "x", .param "x"])]) [.num 0])]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Some") [.resolve "Bad"])]) : Expr) == "err div0"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "a" }], .capture { name := "x" }] [] [] [.param "a"]), privateProp "W" (alg ["p", "q"] [] [] [(.call (.resolve "P") [.param "p", .param "q"])])] [(.call (.resolve "W") [(.capture [.num 7, .num 8]), .num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- repeated-name-wrapper-keeps-independent-arguments@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Alias" (.alias none [] [] (.resolve "W")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"]), privateProp "W" (alg ["u", "v"] [] [] [(.call (.resolve "P") [.param "u", .param "v"])])] [(.call (.resolve "Alias") [.num 5, .num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.comparison (.call (.resolve "A") [(.listLiteral [(.listLiteral [.num 7])])]) [{ op := .eq, operand := (.call (.resolve "Single") [(.listLiteral [(.listLiteral [.num 7])])]) }])]) : Expr) == "ok raw=true n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "A") [.num 7])]) : Expr) == "err type"
+
+-- implicit-forwarding-preserves-structural-kind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] (.resolve "Add")), privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "B") [(.listLiteral [.num 10, .num 20])])]) : Expr) == "err type"
+
+-- implicit-forwarding-preserves-structural-kind@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (.alias none [] [] (.resolve "C")), privateProp "C" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Count") [.emptySequence])]) : Expr) == "ok raw=0 n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "F")), privateProp "F" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "A") [(.capture [(.listLiteral [.num 10, .num 20]), .num 30])])]) : Expr) == "ok raw=60 n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "F")), privateProp "F" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "A") [(.listLiteral [(.capture [.num 1, .num 2]), .num 3])])]) : Expr) == "ok raw=6 n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (.alias none [] [] (.resolve "P")), privateProp "Next" (.alias none [] [] (.resolve "Some")), privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Next") [(.listLiteral [(.capture [.num 7, .num 8]), (.capture [.num 7, .num 8])])])]) : Expr) == "ok raw=S[7, 8] n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Some" (.alias none [] [] (.resolve "P")), privateProp "Next" (.alias none [] [] (.resolve "Some")), privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Next") [(.listLiteral [(.capture [.num 7, .num 8])])])]) : Expr) == "err arity"
+
+-- implicit-forwarding-preserves-structural-kind@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [privateProp "K" (.alias none [] [] (.resolve "Single"))] [(.call (.resolve "K") [(.listLiteral [.param "x"])])])] [(.call (.resolve "F") [(.listLiteral [(.listLiteral [.num 7])])])]) : Expr) == "ok raw=L[7] n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "M" (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [(.listLiteral [.param "first", .param "middle", .param "last"])]), privateProp "W" (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [(.call (.resolve "M") [(.listLiteral [.param "first", (.sequenceSpread (.param "middle")), .param "last"])])])] [(.call (.resolve "W") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=L[1, L[2], 3] n=1"
+
+-- implicit-forwarding-preserves-structural-kind@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))]), privateProp "W" (algWithParameterPatterns [.sequenceValue [.listValue [.capture { name := "x" }, .capture { name := "y" }], .capture { name := "z" }]] [] [] [(.call (.resolve "F") [(.capture [(.listLiteral [.param "x", .param "y"]), .param "z"])])])] [(.call (.resolve "W") [(.capture [(.listLiteral [.num 1, .num 2]), .num 3])])]) : Expr) == "ok raw=6 n=1"
+
+-- alias-forwarding-and-explicit-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Double" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "Forward" (alg ["x"] [] [] [(.call (.resolve "Double") [.param "x"])])] [(.call (.resolve "Forward") [.num 5, .num 6])]) : Expr) == "err arity"
+
+-- alias-forwarding-and-explicit-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Double" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "Forward" (alg ["x", "unused"] [] [] [(.call (.resolve "Double") [.param "x"])])] [(.call (.resolve "Forward") [.num 5, .num 999])]) : Expr) == "ok raw=10 n=1"
+
+-- alias-forwarding-and-explicit-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ten" (alg [] [] [] [.num 10]), privateProp "Always" (alg ["p"] [] [] [.resolve "Ten"])] [(.call (.resolve "Always") [.num 999])]) : Expr) == "ok raw=10 n=1"
+
+-- alias-forwarding-and-explicit-call@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Sub" (alg ["y", "x"] [] [] [(.binary .sub (.param "y") (.param "x"))]), privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Sub") [.param "y", .param "x"])])] [(.call (.resolve "G") [.num 10, .num 3])]) : Expr) == "ok raw=-7 n=1"
+
+-- alias-forwarding-and-explicit-call@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Sub" (alg ["y", "x"] [] [] [(.binary .sub (.param "y") (.param "x"))]), privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Sub") [.param "x", .param "y"])])] [(.call (.resolve "G") [.num 10, .num 3])]) : Expr) == "ok raw=7 n=1"
+
+-- alias-forwarding-and-explicit-call@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.call (.resolve "F") [.param "x"]) (.call (.resolve "G") [.param "x"]))]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "G" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 10))])] [(.call (.resolve "A") [.num 5])]) : Expr) == "ok raw=25 n=1"
+
+-- alias-structural-forwarding-and-written-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Alias" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Alias") [.num 7])]) : Expr) == "err type"
+
+-- alias-structural-forwarding-and-written-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "SameShape" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [(.call (.resolve "Single") [(.listLiteral [.param "x"])])])] [(.call (.resolve "SameShape") [.num 7])]) : Expr) == "err type"
+
+-- alias-structural-forwarding-and-written-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "Explicit" (alg ["x"] [] [] [(.call (.resolve "Single") [.param "x"])])] [(.call (.resolve "Explicit") [.num 7])]) : Expr) == "err type"
+
+-- alias-structural-forwarding-and-written-call@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Alias" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"]), privateProp "SameShape" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [(.call (.resolve "Single") [(.listLiteral [.param "x"])])])] [(.call (.resolve "Alias") [(.listLiteral [(.listLiteral [.num 7])])]), (.call (.resolve "SameShape") [(.listLiteral [(.listLiteral [.num 7])])])]) : Expr) == "ok raw=S[L[7], L[7]] n=2"
+
+-- alias-structural-forwarding-and-written-call@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Construct" (alg ["x"] [] [] [(.call (.resolve "Single") [(.listLiteral [.param "x"])])]), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "Construct") [(.listLiteral [.num 7])])]) : Expr) == "ok raw=L[7] n=1"
+
+-- alias-structural-forwarding-and-written-call@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Pair" (alg ["a", "b"] [] [] [(.call (.resolve "Add") [(.capture [.param "a", .param "b"])])])] [(.call (.resolve "Pair") [.num 2, .num 3])]) : Expr) == "ok raw=5 n=1"
+
+-- alias-preserves-the-callee-signature@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "B" (.alias none [] [] (.resolve "A")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "B") [.num 7])]) : Expr) == "err type"
+
+-- alias-preserves-the-callee-signature@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "A") [(.capture [.num 1, .num 2])])]) : Expr) == "err type"
+
+-- alias-preserves-the-callee-signature@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Single")), privateProp "Single" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x"])] [(.call (.resolve "A") [(.listLiteral [])])]) : Expr) == "err arity"
+
+-- alias-preserves-the-callee-signature@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Add")), privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "A") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "err type"
+
+-- alias-preserves-the-callee-signature@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "P")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "A") [.num 5, .num 6])]) : Expr) == "err arity"
+
+-- alias-preserves-the-callee-signature@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "P")), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "A") [.num 5])]) : Expr) == "err arity"
+
+-- alias-preserves-the-callee-signature@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "E")), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "A") [])]) : Expr) == "err arity"
+
+-- alias-preserves-the-callee-signature@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "E")), privateProp "E" (algWithParameterPatterns [.sequenceValue [], .listValue []] [] [] [.num 1])] [(.call (.resolve "A") [(.listLiteral []), .emptySequence])]) : Expr) == "err type"
+
+-- alias-preserves-the-callee-signature@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "C")), privateProp "C" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "A") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- alias-preserves-the-callee-signature@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "C")), privateProp "C" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "A") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- alias-preserves-the-callee-signature@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "C")), privateProp "C" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "A") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- alias-preserves-the-callee-signature@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "C")), privateProp "C" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "A") [(.capture [.num 1, .num 2])])]) : Expr) == "err type"
+
+-- inline-alias-value-demand-is-the-target-contract@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Inc")), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [.resolve "A"])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Inc")), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "A") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [.resolve "Inc"])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Id" (alg ["v"] [] [] [.param "v"])] [(.call (.resolve "Id") [(.algorithmExpr (.alias none [] [] (.resolve "Inc") none false))])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.dotCall (.algorithmExpr (.alias none [] [] (.resolve "Inc") none false)) "string" none)])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.listLiteral [(.sequenceSpread (.algorithmExpr (.alias none [] [] (.resolve "Inc") none false)))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "Inc") none false))])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "Add") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "E") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err branch"
+
+-- inline-alias-value-demand-is-the-target-contract@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "count") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err arity"
+
+-- inline-alias-value-demand-is-the-target-contract@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (.alias none [] [] (.resolve "Only") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "ok raw=0 n=1"
+
+-- inline-alias-value-demand-is-the-target-contract@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Ignore" (alg ["f"] [] [] [.num 0])] [(.call (.resolve "Ignore") [(.algorithmExpr (.alias none [] [] (.resolve "Inc") none false))])]) : Expr) == "ok raw=0 n=1"
+
+-- inline-alias-value-demand-is-the-target-contract@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (.alias none [] [] (.resolve "Inc") none false))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- inline-formula-block-keeps-unresolved-implicit-params@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err unresolvedImplicitParams"
+
+-- inline-formula-block-keeps-unresolved-implicit-params@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg ["x"] [] [] [(.call (.resolve "Inc") [.param "x"]), .num 1]))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err unresolvedImplicitParams"
+
+-- inline-formula-block-keeps-unresolved-implicit-params@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["z"] [] [] [(.call (.resolve "count") [(.algorithmExpr (alg ["y"] [] [] [.param "y"]))])])] [(.call (.resolve "K") [.num 1])]) : Expr) == "err unresolvedImplicitParams"
+
+-- alias-of-a-builtin-is-the-builtin@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.alias none [] [] (.resolve "repeat")), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "R") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- alias-of-a-builtin-is-the-builtin@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "count")), privateProp "B" (.alias none [] [] (.resolve "A")), privateProp "C" (.alias none [] [] (.resolve "B"))] [(.call (.resolve "C") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=2 n=1"
+
+-- alias-of-a-builtin-is-the-builtin@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (.alias none [] [] (.resolve "take"))] [(.call (.resolve "T") [(.listLiteral [.num 1, .num 2, .num 3]), .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- alias-of-a-builtin-is-the-builtin@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (.alias none [] [] (.resolve "count"))] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1]), (.listLiteral [.num 1, .num 2])]), .resolve "Cnt"])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- alias-of-a-builtin-is-the-builtin@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "C" (.alias none [] [] (.resolve "count")), privateProp "W" (alg ["collection"] [] [] [(.call (.resolve "C") [.param "collection"])])] [(.call (.resolve "W") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=2 n=1"
+
+-- alias-of-a-builtin-is-the-builtin@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "C" (.alias none [] [] (.resolve "count")), privateProp "K" (alg ["collection"] [] [] [(.binary .add (.call (.resolve "C") [.param "collection"]) (.num 1))])] [(.call (.resolve "K") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=3 n=1"
+
+-- alias-of-a-clause-family-dispatches-as-the-family@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.alias none [] [] (.resolve "Fact")), privateProp "Fact" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.param "n") (.call (.resolve "Fact") [(.binary .sub (.param "n") (.num 1))]))])⟩])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "err arity"
+
+-- alias-of-a-clause-family-dispatches-as-the-family@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "SA" (.alias none [] [] (.resolve "S")), privateProp "S" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩])] [(.call (.resolve "SA") [(.unary .minus (.num 1))])]) : Expr) == "ok raw=-1 n=1"
+
+-- alias-of-a-clause-family-dispatches-as-the-family@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "SA" (.alias none [] [] (.resolve "S")), privateProp "S" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.num 1])⟩, ⟨.litInt (-1), (alg [] [] [] [(.unary .minus (.num 1))])⟩])] [(.call (.resolve "SA") [.num 0])]) : Expr) == "err branch"
+
+-- alias-arguments-take-the-targets-roles@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "C" (.alias none [] [] (.resolve "count")), privateProp "K" (alg ["x"] [] [] [(.call (.resolve "C") [(.call (.resolve "Pair") [.param "x"])])]), privateProp "Pair" (alg ["x"] [] [] [.param "x", .param "x"])] [(.call (.resolve "K") [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- reference-members-are-the-targets-carrier-members-its-own@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["K"] [] [privateProp "C" (.alias none [] [] (.resolve "Lib") none false), privateProp "Lib" (alg ["x"] [] [privateProp "K" (alg [] [] [] [.num 5])] [.param "x"])] [(.dotMember (.resolve "C") "K" (.param "K") none)]) : Expr) [["K"]]) == "err unresolvedImplicitParams"
+
+-- reference-and-carrier-transport-the-whole-definition@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 99]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] (.resolve "F") none false)] [(.call (.resolve "Box") [])]) : Expr) == "err arity"
+
+-- reference-and-carrier-transport-the-whole-definition@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["Q"] [] [privateProp "Box" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 99]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] (.resolve "F") none false), privateProp "B" (.alias none [] [] (.resolve "Box") none false)] [(.dotMember (.resolve "B") "Q" (.param "Q") none)]) : Expr) [["Q"]]) == "err unresolvedImplicitParams"
+
+-- reference-and-carrier-transport-the-whole-definition@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 99]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] (.resolve "F") none false), privateProp "A" (.alias none [] [] (.resolve "Box")), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "A", .resolve "Box"])]) : Expr) == "ok raw=0 n=1"
+
+-- reference-and-carrier-transport-the-whole-definition@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (.alias none [] [publicProp "Q" (alg [] [] [] [.num 99]), privateProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] (.resolve "F") none false), privateProp "B" (.alias none [] [] (.resolve "Box") none false), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "B", .resolve "Box"])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Numbers" (alg [] [] [] [(.listLiteral [.num 10, .num 20])]), privateProp "Sum" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "Sum") [.resolve "Numbers"])]) : Expr) == "ok raw=30 n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "Bad", .resolve "Bad"])]) : Expr) == "ok raw=true n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "Bad", .num 7])]) : Expr) == "ok raw=false n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.num 7, .resolve "Bad"])]) : Expr) == "ok raw=false n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [(.call (.resolve "Bad") []), (.call (.resolve "Bad") [])])]) : Expr) == "err div0"
+
+-- repeated-name-matches-definitions-by-identity@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "IsSeven" (.conditional none [] [⟨.litInt 7, (alg [] [] [] [.boolLiteral true])⟩, ⟨.bind "x", (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "IsSeven") [.resolve "Bad"])]) : Expr) == "err div0"
+
+-- repeated-name-matches-definitions-by-identity@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "A", (.call (.resolve "Bad") [])])]) : Expr) == "ok raw=false n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [(.call (.resolve "Bad") []), .resolve "A"])]) : Expr) == "err div0"
+
+-- repeated-name-matches-definitions-by-identity@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "P") [.resolve "A", .num 7])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "P") [.num 7, .resolve "A"])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "B" (alg [] [] [] [.num 7]), privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "P") [.resolve "A", .resolve "B"])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "P") [.num 7, .num 8])]) : Expr) == "err arity"
+
+-- repeated-name-matches-definitions-by-identity@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "Bad", .resolve "Bad"])]) : Expr) == "ok raw=0 n=1"
+
+-- repeated-name-matches-definitions-by-identity@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.resolve "Bad", .num 7])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [.num 7, .resolve "Bad"])]) : Expr) == "err type"
+
+-- repeated-name-matches-definitions-by-identity@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "G" (alg ["x", "y", "x"] [] [] [.param "y"])] [(.call (.resolve "G") [.resolve "A", .resolve "A", .resolve "A"]), (.call (.resolve "G") [.num 7, .resolve "A", .num 7]), (.call (.resolve "G") [.resolve "A", .num 9, .resolve "A"])]) : Expr) == "ok raw=S[7, 7, 9] n=3"
+
+-- repeated-name-matches-definitions-by-identity@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y", .bind "z"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "A", .resolve "A", .resolve "A"]), (.call (.resolve "Same") [.num 7, (.call (.resolve "A") []), .num 7]), (.call (.resolve "Same") [.resolve "A", .resolve "A", .num 7]), (.call (.resolve "Same") [.resolve "A", .num 7, .resolve "A"]), (.call (.resolve "Same") [.num 7, .resolve "A", .resolve "A"]), (.call (.resolve "Same") [.num 7, .num 7, .resolve "A"])]) : Expr) == "ok raw=S[true, true, false, false, false, false] n=6"
+
+-- open-through-a-reference-opens-the-target@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "K" (alg [] [] [] [.num 7])] [.num 0]), privateProp "C" (.alias none [] [publicProp "Own" (alg [] [] [] [.num 5])] (.resolve "Lib") none false), privateProp "P" (alg ["K"] [.resolve "C"] [] [(.binary .add (.param "K") (.resolve "Own"))])] [(.call (.resolve "P") [.num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- member-path-alias-is-a-member-reference@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Thousand" (alg ["v"] [] [] [(.binary .mul (.param "v") (.num 1000))]), privateProp "Use" (alg ["b"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["b"]) (.alias none [] [] ((.dotCall (.param "b") "G" none)))) with requiredOwnerDepths := some [("b", some 0)] }] [(.call (.resolve "A") [.resolve "Thousand"])])] [(.call (.resolve "Use") [.num 5])]) : Expr) == "err arity"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [.param "vs"]), privateProp "Many" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "vs"))])])] [(.call (.resolve "Many") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [.param "vs"]), privateProp "Many" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [(.call (.resolve "Coll") [(.sequenceSpread (.param "vs"))])])] [(.call (.resolve "Many") [.num 7])]) : Expr) == "ok raw=L[7] n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [.param "vs"]), privateProp "One" (alg ["vs"] [] [] [(.call (.resolve "Coll") [.param "vs"])])] [(.call (.resolve "One") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "One" (alg ["vs"] [] [] [.param "vs"]), privateProp "Many" (algWithParameters [{ name := "vs", kind := .collecting }] [] [] [(.call (.resolve "One") [.param "vs"])])] [(.call (.resolve "Many") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"]), privateProp "Outer" (alg ["x"] [] [{ (privateLocalProp "Local" (.localCapturedAncestorParams ["x"]) (alg ["y"] [] [] [(.call (.resolve "F") [.param "x"])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "Local") [.num 5])])] [(.call (.resolve "Outer") [.num 100])]) : Expr) == "ok raw=100 n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"]), privateProp "Outer" (alg ["x"] [] [privateProp "Local" (alg ["x"] [] [] [(.call (.resolve "F") [.param "x"])])] [(.call (.resolve "Local") [.num 5])])] [(.call (.resolve "Outer") [.num 100])]) : Expr) == "ok raw=5 n=1"
+
+-- bare-forwarding-keeps-each-parameter-kind@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))]), privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "F") [.param "n"])])⟩])] [(.call (.resolve "G") [.num 0]), (.call (.resolve "G") [.num 3])]) : Expr) == "ok raw=S[0, 30] n=2"
+
+-- written-call-infers-its-written-names@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Add") [(.capture [.param "x", .param "y"])])]), privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "left" }, .capture { name := "right" }]] [] [] [(.binary .add (.param "left") (.param "right"))])] [(.call (.resolve "G") [.num 2, .num 3])]) : Expr) == "ok raw=5 n=1"
+
+-- written-call-infers-its-written-names@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Add") [(.capture [.param "x", .param "y"])])]), privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "G") [.num 2])]) : Expr) == "err arity"
+
+-- written-call-infers-its-written-names@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["y", "x"] [] [] [(.call (.resolve "Sub") [(.capture [.param "y", .param "x"])])]), privateProp "Sub" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .sub (.param "a") (.param "b"))])] [(.call (.resolve "G") [.num 2, .num 3])]) : Expr) == "ok raw=-1 n=1"
+
+-- written-call-infers-its-written-names@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "G" (alg ["x", "y"] [] [] [(.call (.resolve "Add") [(.capture [.param "x", .param "y"])])])] [(.call (.resolve "G") [.num 2, .num 3])]) : Expr) == "ok raw=5 n=1"
+
+-- written-call-infers-its-written-names@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "Two") [.param "x", .param "x"])]), privateProp "Two" (alg ["a", "b"] [] [] [(.listLiteral [.param "a", .param "b"])])] [(.call (.resolve "G") [.num 7])]) : Expr) == "ok raw=L[7, 7] n=1"
+
+-- repeated-callable-success-preserves-both-channels@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f", "f", "f", "f"] [] [] [(.listLiteral [.param "f", (.call (.param "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .param "f"])])])] [(.call (.resolve "P") [.resolve "B", .num 5, .resolve "B", .num 5, .num 5])]) : Expr) == "err type"
+
+-- repeated-callable-success-preserves-both-channels@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f", "f", "f", "f"] [] [] [(.listLiteral [.param "f", (.call (.param "f") [.num 1]), (.call (.resolve "map") [(.listLiteral [.num 7]), .param "f"])])])] [(.call (.resolve "P") [.num 5, .resolve "B", .num 5, .num 5, .resolve "B"])]) : Expr) == "err type"
+
+-- repeated-callable-success-preserves-both-channels@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .add (.num 5) (.dotCall (.param "xs") "count" none))]), privateProp "P" (alg ["f", "f", "f", "f", "f"] [] [] [.param "f"])] [(.call (.resolve "P") [.num 5, (.call (.resolve "B") []), .num 5, .num 5, (.call (.resolve "B") [])])]) : Expr) == "ok raw=5 n=1"
+
+-- collecting-pattern-list-merges-after-the-collector@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "x" }, .capture { name := "rest", kind := .collecting }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [.num 1, .num 2, .resolve "Bad"])]) : Expr) == "err arity"
+
+-- collecting-pattern-list-merges-after-the-collector@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }, .capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [.num 1, .num 9, .num 2, .resolve "Bad"])]) : Expr) == "err arity"
+
+-- collecting-pattern-list-merges-after-the-collector@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }, { name := "x" }] [] [] [.param "rest"])] [(.call (.resolve "P") [.num 1, .num 9, .num 1])]) : Expr) == "ok raw=L[9] n=1"
+
+-- redundant-call-parens-canonical@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "NestedCount" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "values", kind := .collecting }]]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "NestedCount") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "err type"
+
+-- redundant-call-parens-canonical@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "NestedCount" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "values", kind := .collecting }]]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "NestedCount") [(.listLiteral [(.listLiteral [.num 1, .num 2, .num 3])])])]) : Expr) == "err type"
+
+-- redundant-call-parens-canonical@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "NestedCount" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "values", kind := .collecting }]]] [] [] [.param "values"])] [(.call (.resolve "NestedCount") [.num 7])]) : Expr) == "err type"
+
+-- redundant-call-parens-canonical@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "NestedCount" (algWithParameterPatterns [.listValue [.sequenceValue [.capture { name := "values", kind := .collecting }]]] [] [] [.param "values"])] [(.call (.resolve "NestedCount") [(.listLiteral [.emptySequence])]), (.call (.resolve "NestedCount") [(.listLiteral [(.capture [.num 1, .num 2])])])]) : Expr) == "ok raw=S[L[], L[1, 2]] n=2"
+
+-- redundant-call-parens-canonical@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountSequenceValue" (algWithParameterPatterns [.sequenceValue [.capture { name := "values", kind := .collecting }]] [] [] [(.dotCall (.param "values") "count" none)])] [(.call (.resolve "CountSequenceValue") [(.capture [(.capture [.num 1, .num 2]), .num 3])])]) : Expr) == "ok raw=2 n=1"
+
+-- redundant-call-parens-canonical@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [.num 1, .num 2]), privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "F") [(.algorithmExpr (.alias none [] [] (.resolve "S") none false))])]) : Expr) == "ok raw=3 n=1"
+
+-- redundant-call-parens-canonical@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3])])]), privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "P") [(.capture [(.sequenceSpread (.resolve "A"))])])]) : Expr) == "ok raw=L[L[1, 2], L[3]] n=1"
+
+-- call-spread-into-conditional-clauses@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "F" (.conditional none [] [⟨.sequenceValue [.litInt 0, .litInt 0], (alg [] [] [] [.num 100])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [(.binary .add (.param "x") (.param "y"))])⟩])] [(.call (.resolve "F") [.resolve "A"])]) : Expr) == "err arity"
+
+-- patterned-user-call-is-one-value-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "x" }]] [] [] [.param "x", .param "x"])] [(.call (.resolve "F") [(.listLiteral [.num 7])])]) : Expr) == "ok raw=S[7, 7] n=1"
+
+-- patterned-user-call-is-one-value-boundary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x", .param "y"])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- patterned-user-call-is-one-value-boundary@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.num 1, .num 2])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- conditional-one-element-list-pattern@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.param "x"])⟩, ⟨.bind "n", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=0 n=1"
+
+-- conditional-one-element-list-pattern@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.param "x"])⟩, ⟨.bind "n", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=0 n=1"
+
+-- conditional-one-element-list-pattern@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.param "x"])⟩, ⟨.bind "n", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.listLiteral [(.listLiteral [.num 1, .num 2])])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- conditional-one-element-list-pattern@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Kind" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.num 1])⟩, ⟨.sequenceValue [.listValue [.bind "x", .bind "y"]], (alg [] [] [] [.num 2])⟩, ⟨.bind "v", (alg [] [] [] [.num 9])⟩])] [(.call (.resolve "Kind") [(.listLiteral [])]), (.call (.resolve "Kind") [(.listLiteral [.num 5])]), (.call (.resolve "Kind") [(.listLiteral [.num 5, .num 6])]), (.call (.resolve "Kind") [(.listLiteral [.num 5, .num 6, .num 7])]), (.call (.resolve "Kind") [.emptySequence]), (.call (.resolve "Kind") [.num 5])]) : Expr) == "ok raw=S[0, 1, 2, 9, 9, 9] n=6"
+
+-- conditional-sequence-pattern-matches-sequence-values-only@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.param "x") (.param "y"))])⟩, ⟨.sequenceValue [.sequenceValue [.bind "x", .bind "y", .bind "z"]], (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "err branch"
+
+-- conditional-sequence-pattern-matches-sequence-values-only@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x", .bind "y"]], (alg [] [] [] [(.binary .add (.param "x") (.param "y"))])⟩, ⟨.bind "z", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-sequence-pattern-matches-sequence-values-only@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "PairSum" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.call (.resolve "PairSum") [(.listLiteral [.num 2, .num 3])])]) : Expr) == "err type"
+
+-- empty-structural-patterns-are-distinct-heads@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [.emptySequence]), (.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- empty-structural-patterns-are-distinct-heads@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [(.listLiteral [])]), (.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- empty-structural-patterns-are-distinct-heads@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [(.listLiteral [])])]) : Expr) == "ok raw=2 n=1"
+
+-- empty-structural-patterns-are-distinct-heads@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "G") [.emptySequence])]) : Expr) == "ok raw=2 n=1"
+
+-- empty-structural-patterns-are-distinct-heads@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "H" (.conditional none [] [⟨.sequenceValue [.sequenceValue []], (alg [] [] [] [.num 1])⟩, ⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "H") [.num 0])]) : Expr) == "err branch"
+
+-- empty-structural-patterns-are-distinct-heads@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (algWithParameterPatterns [.sequenceValue []] [] [] [.num 1])] [(.call (.resolve "E") [(.listLiteral [])])]) : Expr) == "err type"
+
+-- expression-is-not-a-pattern@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 2, (alg [] [] [] [.num 2])⟩, ⟨.bind "x", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.binary .add (.num 1) (.num 1))]), (.call (.resolve "F") [.num 3])]) : Expr) == "ok raw=S[2, 0] n=2"
+
+-- expression-is-not-a-pattern@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt (-1), (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "F") [(.binary .sub (.num 0) (.num 1))]), (.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=S[1, 0] n=2"
+
+-- conditional-clauses-share-top-level-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [(.binary .add (.param "x") (.num 1))])⟩])] [(.call (.resolve "F") [.num 0]), (.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 6] n=2"
+
+-- conditional-clauses-share-top-level-arity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [(.capture [.num 1, .num 2])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- conditional-clause-pair-is-one-output-row@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Choose" (.conditional none [] [⟨.litBool true, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.litBool false, (alg [] [] [] [.num 0])⟩]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "Choose") [(.comparison (.param "x") [{ op := .gt, operand := (.num 0) }])])])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=0 n=1"
+
+-- conditional-clause-pair-is-one-output-row@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Choose" (.conditional none [] [⟨.litBool true, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩, ⟨.litBool false, (alg [] [] [] [.num 0])⟩])] [(.call (.resolve "Choose") [.boolLiteral true]), (.call (.resolve "Choose") [.boolLiteral false])]) : Expr) == "ok raw=S[S[1, 2], 0] n=2"
+
+-- conditional-clause-head-rejects-extra-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [.num 0, .num 9])]) : Expr) == "err arity"
+
+-- conditional-clause-head-rejects-extra-arguments@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [])]) : Expr) == "err arity"
+
+-- conditional-clause-head-rejects-extra-arguments@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- call-spread-into-patterned-callee@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 7, .num 7])]), privateProp "F" (alg ["x", "x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "F") [.resolve "A"])]) : Expr) == "err arity"
+
+-- call-spread-into-patterned-callee@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 7, .num 8])]), privateProp "F" (alg ["x", "x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "err arity"
+
+-- family-list-pattern-collects-tail@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "Tail") [(.listLiteral [])])]) : Expr) == "ok raw=L[] n=1"
+
+-- family-list-pattern-collects-tail@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "Tail") [(.listLiteral [.stringLiteral "a"])])]) : Expr) == "ok raw=L[] n=1"
+
+-- family-list-pattern-collects-tail@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "Tail") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .stringLiteral "b"])])]) : Expr) == "err div0"
+
+-- family-list-pattern-collects-tail@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "Tail") [(.capture [.stringLiteral "a", .stringLiteral "b"])])]) : Expr) == "err branch"
+
+-- family-list-pattern-collects-tail@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "Tail") [.stringLiteral "a", .stringLiteral "b"])]) : Expr) == "err arity"
+
+-- family-list-pattern-collects-tail@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [(.listLiteral [])])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩]), privateProp "TailArgs" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.call (.resolve "Tail") [.param "items"])])] [(.call (.resolve "TailArgs") [.stringLiteral "a", .stringLiteral "b", .stringLiteral "c"])]) : Expr) == "ok raw=L['b', 'c'] n=1"
+
+-- family-list-pattern-collects-tail@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "OrdinaryTail" (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])] [(.call (.resolve "OrdinaryTail") [(.listLiteral [.stringLiteral "a", (.listLiteral [.stringLiteral "b", .stringLiteral "c"]), .stringLiteral "d"])])]) : Expr) == "ok raw=L[L['b', 'c'], 'd'] n=1"
+
+-- literal-clause-sequence-pattern-collects-between-fixed-positions@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Payload" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.param "fields"])⟩])] [(.call (.resolve "Payload") [(.capture [.stringLiteral "packet", .num 10, .stringLiteral "stop"])])]) : Expr) == "err branch"
+
+-- literal-clause-sequence-pattern-collects-between-fixed-positions@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Payload" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.param "fields"])⟩])] [(.call (.resolve "Payload") [(.capture [.stringLiteral "parcel", .num 10, .stringLiteral "end"])])]) : Expr) == "err branch"
+
+-- literal-clause-sequence-pattern-collects-between-fixed-positions@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Payload" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.param "fields"])⟩])] [(.call (.resolve "Payload") [.stringLiteral "packet"])]) : Expr) == "err branch"
+
+-- literal-clause-sequence-pattern-collects-between-fixed-positions@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Payload" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.param "fields"])⟩])] [(.call (.resolve "Payload") [(.listLiteral [.stringLiteral "packet", .stringLiteral "end"])])]) : Expr) == "err branch"
+
+-- literal-clause-sequence-pattern-collects-between-fixed-positions@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Payload" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "packet", .bind "fields" true, .litString "end"]], (alg [] [] [] [.param "fields"])⟩])] [(.call (.resolve "Payload") [.stringLiteral "packet", .num 10, .stringLiteral "end"])]) : Expr) == "err arity"
+
+-- family-direct-collector-is-invalid@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "head" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.call (.resolve "F") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- family-direct-collector-is-invalid@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [.resolve "Only", (.call (.resolve "Only") []), (.call (.resolve "Only") [.num 1])]) : Expr) == "ok raw=S[L[], L[], L[1]] n=3"
+
+-- family-direct-collector-is-invalid@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.litInt 0, .litInt 0], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "rest" true], .bind "x"], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2, .num 3]), .num 0])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- literal-clause-direct-collector-is-invalid@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litInt 0, .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "F") [(.capture [.num 0, .num 1, .num 2])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- literal-clause-direct-collector-is-invalid@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue [.litInt 0, .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 0])])]) : Expr) == "ok raw=L[] n=1"
+
+-- family-nested-collectors-keep-one-per-level@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "a" true, .sequenceValue [.bind "x", .bind "b" true]]], (alg [] [] [] [(.listLiteral [.param "a", .param "x", .param "b"])])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2, (.capture [.num 3, .num 4, .num 5])])])]) : Expr) == "ok raw=L[L[1, 2], 3, L[4, 5]] n=1"
+
+-- family-nested-collectors-keep-one-per-level@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.litInt 0, .litInt 0], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "a", .bind "as" true], .sequenceValue [.bind "b", .bind "bs" true]], (alg [] [] [] [(.listLiteral [.param "a", .param "as", .param "b", .param "bs"])])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2]), (.capture [.num 3, .num 4, .num 5])])]) : Expr) == "ok raw=L[1, L[2], 3, L[4, 5]] n=1"
+
+-- family-collector-name-is-never-repeated@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.stringLiteral "empty"])⟩, ⟨.sequenceValue [.listValue [.bind "x", .bind "x", .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 1, .num 2])]), (.call (.resolve "F") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=S[L[2], 'other'] n=2"
+
+-- family-collector-name-is-never-repeated@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "x", .bind "rest" true]], (alg [] [] [] [(.dotCall (.param "rest") "count" none)])⟩, ⟨.sequenceValue [.sequenceValue [.bind "x", .bind "rest" true]], (alg [] [] [] [(.binary .add (.num 10) (.dotCall (.param "rest") "count" none))])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2, .num 3])]), (.call (.resolve "F") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=S[2, 12] n=2"
+
+-- family-collecting-heads-fixed-and-collecting-are-distinct@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "xs" true]], (alg [] [] [] [.stringLiteral "any"])⟩, ⟨.sequenceValue [.listValue [.bind "x"]], (alg [] [] [] [.stringLiteral "one"])⟩])] [(.call (.resolve "K") [(.listLiteral [.num 1])]), (.call (.resolve "K") [(.listLiteral [])]), (.call (.resolve "K") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=S['any', 'any', 'any'] n=3"
+
+-- family-collecting-heads-fixed-and-collecting-are-distinct@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "x", .bind "r" true]], (alg [] [] [] [.stringLiteral "first"])⟩, ⟨.sequenceValue [.listValue [.bind "r" true, .bind "x"]], (alg [] [] [] [.stringLiteral "last"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "x", .bind "r" true]], (alg [] [] [] [.stringLiteral "seq"])⟩])] [(.call (.resolve "K") [(.listLiteral [.num 1])]), (.call (.resolve "K") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=S['first', 'seq'] n=2"
+
+-- family-nested-collector-fallback-and-demand@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lit" (.conditional none [] [⟨.sequenceValue [.listValue [.litInt 0, .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "Lit") [(.listLiteral [.num 0, .num 2, .num 3])]), (.call (.resolve "Lit") [(.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=S[L[2, 3], 'other'] n=2"
+
+-- family-nested-collector-fallback-and-demand@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lit" (.conditional none [] [⟨.sequenceValue [.listValue [.litInt 0, .bind "rest" true]], (alg [] [] [] [.param "rest"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "other"])⟩])] [(.call (.resolve "Lit") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])])]) : Expr) == "err div0"
+
+-- family-nested-collector-fallback-and-demand@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Size" (.conditional none [] [⟨.sequenceValue [.listValue [.litInt 0, .bind "rest" true]], (alg [] [] [] [(.dotCall (.param "rest") "count" none)])⟩, ⟨.bind "other", (alg [] [] [] [(.unary .minus (.num 1))])⟩])] [(.call (.resolve "Size") [(.listLiteral [.num 0, (.binary .div (.num 1) (.num 0)), (.binary .div (.num 1) (.num 0))])])]) : Expr) == "err div0"
+
+-- family-nested-collector-fallback-and-demand@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Deep" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.param "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.param "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩])] [(.call (.resolve "Deep") [(.capture [(.binary .div (.num 1) (.num 0)), (.listLiteral [.num 1, .num 2])])])]) : Expr) == "err div0"
+
+-- family-nested-collector-fallback-and-demand@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Deep" (.conditional none [] [⟨.sequenceValue [.sequenceValue [.litString "pair", .listValue [.bind "x", .sequenceValue [.bind "first", .bind "others" true]]]], (alg [] [] [] [.param "others"])⟩, ⟨.sequenceValue [.sequenceValue [.bind "tag", .listValue [.bind "x", .bind "more" true]]], (alg [] [] [] [.param "more"])⟩, ⟨.bind "other", (alg [] [] [] [.stringLiteral "fallback"])⟩])] [(.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, (.capture [.num 2, .num 3, .num 4])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "other", (.listLiteral [.num 1, (.capture [.num 2, .num 3])])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", (.listLiteral [.num 1, .num 2, .num 3])])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "pair", .num 7])]), (.call (.resolve "Deep") [(.capture [.stringLiteral "none", (.listLiteral [.num 8, .num 9])])])]) : Expr) == "ok raw=S[L[3, 4], L[S[2, 3]], L[2, 3], 'fallback', L[9]] n=5"
+
+-- family-nested-collector-forwards-the-whole-slot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "items", kind := .collecting }]] [] [] [(.dotCall (.param "items") "count" none)]), privateProp "G" (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "items", kind := .collecting }]] [] [] [(.call (.resolve "Target") [(.listLiteral [.param "head", (.sequenceSpread (.param "items"))])])])] [(.call (.resolve "G") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=2 n=1"
+
+-- family-nested-collector-forwards-the-whole-slot@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Target" (algWithParameterPatterns [.listValue [.capture { name := "head" }, .capture { name := "items", kind := .collecting }]] [] [] [(.dotCall (.param "items") "count" none)]), privateProp "F" (.conditional none [] [⟨.sequenceValue [.listValue []], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.listValue [.bind "head", .bind "items" true]], (alg [] [] [] [(.call (.resolve "Target") [.param "items"])])⟩])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=1 n=1"
+
+-- wrapped-pair-collapses@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.capture [.num 1, .num 2]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- wrapped-pair-collapses@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=2 n=1"
+
+-- pair-of-pairs-preserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])]) : Expr) == "ok raw=2 n=1"
+
+-- pair-of-pairs-preserved@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])] [(.index (.resolve "x") [.num 0])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- pair-of-pairs-preserved@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])] [(.comparison (.resolve "x") [{ op := .eq, operand := (.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]) }])]) : Expr) == "ok raw=true n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.comparison (.call (.resolve "CaptureItems") [(.listLiteral [.num 7])]) [{ op := .eq, operand := (.num 7) }])]) : Expr) == "ok raw=true n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.comparison (.call (.resolve "CaptureItems") [(.listLiteral [])]) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=true n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.comparison (.call (.resolve "CaptureItems") [(.listLiteral [(.listLiteral [.num 7])])]) [{ op := .eq, operand := (.listLiteral [.num 7]) }])]) : Expr) == "ok raw=true n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.comparison (.call (.resolve "CaptureItems") [(.listLiteral [(.capture [.num 7, .num 8])])]) [{ op := .eq, operand := (.capture [.num 7, .num 8]) }])]) : Expr) == "ok raw=true n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.dotCall (.call (.resolve "CaptureItems") [(.listLiteral [.num 7, .num 8])]) "count" none)]) : Expr) == "ok raw=2 n=1"
+
+-- captured-supply-of-one-item-is-that-item@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CaptureItems" (alg ["items"] [] [] [(.capture [(.sequenceSpread (.param "items"))])])] [(.comparison (.listLiteral [(.call (.resolve "CaptureItems") [(.listLiteral [.num 7])])]) [{ op := .eq, operand := (.listLiteral [.num 7]) }])]) : Expr) == "ok raw=true n=1"
+
+-- collecting-parameter-receives-a-list-at-every-length@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.comparison (.call (.resolve "Gather") [.num 7]) [{ op := .eq, operand := (.listLiteral [.num 7]) }])]) : Expr) == "ok raw=true n=1"
+
+-- collecting-parameter-receives-a-list-at-every-length@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.comparison (.call (.resolve "Gather") [.num 7]) [{ op := .eq, operand := (.num 7) }])]) : Expr) == "ok raw=false n=1"
+
+-- collecting-parameter-receives-a-list-at-every-length@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.call (.resolve "Gather") []) "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- collecting-parameter-receives-a-list-at-every-length@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.call (.resolve "Gather") [.num 7]) "count" none)]) : Expr) == "ok raw=1 n=1"
+
+-- collecting-parameter-receives-a-list-at-every-length@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Gather" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.call (.resolve "Gather") [(.capture [.num 7, .num 8])]) "count" none)]) : Expr) == "ok raw=1 n=1"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Row" (alg [] [] [] [(.capture [.stringLiteral "Ada", .num 10])]), privateProp "Captured" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.resolve "Row"]))])])] [(.comparison (.resolve "Captured") [{ op := .eq, operand := (.resolve "Row") }])]) : Expr) == "ok raw=true n=1"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Row" (alg [] [] [] [(.capture [.stringLiteral "Ada", .num 10])]), privateProp "Captured" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.resolve "Row"]))])])] [(.dotCall (.resolve "Captured") "count" none)]) : Expr) == "ok raw=2 n=1"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Row" (alg [] [] [] [(.capture [.stringLiteral "Ada", .num 10])]), privateProp "Rows" (alg [] [] [] [(.listLiteral [.resolve "Row"])])] [(.comparison (.resolve "Rows") [{ op := .eq, operand := (.resolve "Row") }])]) : Expr) == "ok raw=false n=1"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Row" (alg [] [] [] [(.capture [.stringLiteral "Ada", .num 10])]), privateProp "Rows" (alg [] [] [] [(.listLiteral [.resolve "Row"])])] [(.dotCall (.resolve "Rows") "count" none)]) : Expr) == "ok raw=1 n=1"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 7, (.binary .div (.num 1) (.num 0))]) [.num 0])]) : Expr) == "err div0"
+
+-- one-row-capture-is-the-row-and-a-list-keeps-it@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 7, (.binary .div (.num 1) (.num 0))]) "count" none)]) : Expr) == "err div0"
+
+-- dot-access-value-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1, .num 2, .num 3])] [])] [(.dotCall (.resolve "A") "X" (some []))]) : Expr) == "ok raw=S[1, 2, 3] n=1"
+
+-- dot-access-value-boundary@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [privateProp "X" (alg [] [] [] [.num 1, .num 2, .num 3])] [])] [(.call (.resolve "count") [(.dotCall (.resolve "A") "X" none)])]) : Expr) == "ok raw=3 n=1"
+
+-- open-local-only-through-capture-row@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["p"]) (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 1))])) with requiredOwnerDepths := some [("p", some 2)] }] [(.algorithmExpr (.alias none [] [] (.resolve "Q") none false))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- open-local-only-through-capture-row@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["p"]) (alg [] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 1))])) with requiredOwnerDepths := some [("p", some 2)] }] [(.call (.resolve "Id") [.resolve "Q"])])) with requiredOwnerDepths := some [("p", some 1)] }] []), privateProp "Id" (alg ["v"] [] [] [.param "v"])] [.resolve "G"])] [(.call (.resolve "Outer") [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- zero-param-block-higher-order@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Const" (alg [] [] [] [.num 42]), privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [.resolve "Const"])]) : Expr) == "ok raw=42 n=1"
+
+-- zero-param-block-higher-order@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [(.algorithmExpr (alg [] [] [] [.num 42]))])]) : Expr) == "ok raw=42 n=1"
+
+-- zero-param-block-higher-order@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Call0" (alg ["f"] [] [] [(.call (.param "f") [])])] [(.call (.resolve "Call0") [(.algorithmExpr (alg [] [] [] [.num 1, .num 2]))])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- dot-member-higher-order-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "t" (alg [] [] [] [.num 5]), privateProp "K" (alg ["a", "t"] [] [] [(.dotMember (.param "a") "t" (.param "t") none)])] [(.call (.resolve "K") [.num 7, (.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]))])]) : Expr) == "ok raw=8 n=1"
+
+-- dot-member-higher-order-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "t" (alg [] [] [] [.num 5]), privateProp "G" (alg ["x"] [] [] [(.dotCall (.param "x") "t" none)]), privateProp "K" (alg ["a", "t"] [] [] [(.call (.resolve "G") [.param "a"])])] [(.call (.resolve "K") [.num 7, (.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]))])]) : Expr) == "err arity"
+
+-- dot-member-higher-order-parameter@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 42])] []), privateProp "K" (alg ["a", "V"] [] [] [(.dotMember (.param "a") "V" (.param "V") none)])] [(.call (.resolve "K") [.resolve "Obj", (.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]))])]) : Expr) == "ok raw=42 n=1"
+
+-- dot-member-fallback-implicit-signature@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["a", "t"] [] [] [(.dotMember (.param "a") "t" (.param "t") none)])] [(.call (.resolve "K") [.num 7, (.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]))])]) : Expr) == "ok raw=8 n=1"
+
+-- dot-member-fallback-implicit-signature@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["a", "t", "b"] [] [] [(.dotMember (.param "a") "t" (.param "t") (some [.param "b"]))])] [(.call (.resolve "K") [.num 1, (.algorithmExpr (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])), .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-dot-higher-order-implicit@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["t", "a"] [] [] [(.dotMember (.param "a") "t" (.param "t") none)])] [(.call (.resolve "K") [(.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))])), .num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- grace-dot-higher-order-implicit@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["t", "a"] [] [] [(.dotMember (.param "a") "t" (.param "t") none)])] [(.call (.resolve "K") [(.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))])), .num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- grace-dot-higher-order-implicit@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["t", "a"] [] [] [(.dotMember (.param "a") "t" (.param "t") none)])] [(.call (.resolve "K") [(.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))])), .num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- grace-dot-keeps-structural-precedence@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 42])] [.num 0]), privateProp "Read" (alg ["V", "o"] [] [] [(.dotMember (.param "o") "V" (.param "V") none)])] [(.call (.resolve "Read") [(.algorithmExpr (alg ["x"] [] [] [.param "x"])), .resolve "Obj"])]) : Expr) == "ok raw=42 n=1"
+
+-- dot-member-fallback-in-closed-parameter-list@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (alg ["obj"] [] [] [(.dotCall (.param "obj") "size" none)]), privateProp "size" (alg ["v"] [] [] [.num 77])] [(.call (.resolve "Get") [.num 3])]) : Expr) == "ok raw=77 n=1"
+
+-- dot-fallback-on-known-receiver-stays-valid@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["Dubel"] [] [privateProp "Lib" (alg [] [] [publicProp "Double" (alg ["x"] [] [] [(.binary .mul (.num 2) (.param "x"))])] [])] [(.dotMember (.resolve "Lib") "Dubel" (.param "Dubel") (some [.num 4]))]) : Expr) [["Dubel"]]) == "err unresolvedImplicitParams"
+
+-- dot-string-declared-member-wins@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "string" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [.num 7])] [(.dotCall (.resolve "Obj") "string" (some [.num 5]))]) : Expr) == "ok raw=10 n=1"
+
+-- dot-string-declared-member-wins@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "string" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 3])] [.num 4])] [.num 7])] [(.dotCall (.dotCall (.resolve "Obj") "string" none) "Q" none)]) : Expr) == "ok raw=3 n=1"
+
+-- dot-string-declared-member-wins@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "string" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [.num 7]), privateProp "Apply" (alg ["f", "v"] [] [] [(.call (.param "f") [.param "v"])])] [(.call (.resolve "Apply") [(.dotCall (.resolve "Obj") "string" none), .num 5])]) : Expr) == "ok raw=10 n=1"
+
+-- dot-string-intrinsic-on-structural-miss@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]), privateProp "string" (alg ["x"] [] [] [.num 99])] [(.call (.resolve "string") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "ok raw=99 n=1"
+
+-- dot-string-intrinsic-on-structural-miss@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (alg ["o"] [] [] [(.dotCall (.param "o") "string" none)])] [(.call (.resolve "Use") [.num 12])]) : Expr) == "ok raw='12' n=1"
+
+-- grouped-structural-callee-is-the-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.param "n") (.num 2))])⟩])] [])] [(.call (.dotCall (.resolve "Lib") "F" none) [.num 4])]) : Expr) == "ok raw=8 n=1"
+
+-- grouped-structural-callee-is-the-member@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "M" (.alias none [] [] (.resolve "Inc"))] [.num 7]), privateProp "Inc" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] [(.call (.dotCall (.resolve "Obj") "M" none) [.num 5])]) : Expr) == "ok raw=50 n=1"
+
+-- grouped-structural-callee-is-the-member@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "M" (alg ["x"] [] [publicProp "Q" (alg [] [] [] [.num 7])] [.param "x"])] [])] [(.call (.dotCall (.resolve "Lib") "M" none) [.num 3])]) : Expr) == "ok raw=3 n=1"
+
+-- grouped-structural-callee-is-the-member@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Math" (alg [] [] [publicProp "Abs" (alg ["x"] [] [] [.num 100])] [])] [(.call (.dotCall (.resolve "Math") "Abs" none) [(.unary .minus (.num 3))])]) : Expr) == "ok raw=100 n=1"
+
+-- grouped-zero-arg-member-call-is-fresh@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Box"] [privateProp "Box" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [])] [.resolve "V", (.call (.resolve "V") []), (.call (.resolve "V") [])]) : Expr) == "ok raw=S[7, 7, 7] n=3"
+
+-- computed-dot-callee-is-not-callable@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.dotCall (.num 5) "string" none) [])]) : Expr) == "err notAnAlgorithm"
+
+-- computed-dot-callee-is-not-callable@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 1])] [.num 5]), privateProp "Other" (alg ["o"] [] [] [.num 7])] [(.call (.dotCall (.resolve "Obj") "Other" none) [])]) : Expr) == "err notAnAlgorithm"
+
+-- computed-dot-callee-is-not-callable@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.num 5) "Inc" none), (.call (.resolve "Inc") [.num 5])]) : Expr) == "ok raw=S[6, 6] n=2"
+
+-- closed-list-may-fallback-name-is-runtime@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Get" (alg ["obj"] [] [] [(.dotCall (.param "obj") "size" none)])] [.num 7]) : Expr) == "ok raw=7 n=1"
+
+-- branch-must-fallback-name-is-checked@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.dotCall (.param "n") "G" none)])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=0 n=1"
+
+-- dot-algorithm-miss-on-a-value-is-not-the-extension@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Foo" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 5) "Foo" none)]) : Expr) == "ok raw=99 n=1"
+
+-- open-local-only-member-inside-owner@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [])] [(.dotCall (.resolve "Inner") "X" none)])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- open-local-only-member-inside-owner@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Left" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Right" (.localCapturedAncestorParams ["n"]) (.alias none [.resolve "Left"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "Right"])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- open-local-only-member-inside-owner@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Left" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Right" (.localCapturedAncestorParams ["n"]) (.alias none [] [] ((.dotCall (.resolve "Left") "X" none)) none false)) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "Right"])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- open-local-only-member-inside-owner@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "Helper" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.binary .add (.param "n") (.num 1))])) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "Helper"))) with requiredOwnerDepths := some [("n", some 1)] }] [])] [(.dotCall (.resolve "Inner") "X" none)])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=6 n=1"
+
+-- open-local-only-member-inside-owner@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] []), { (privateLocalProp "G" (.localCapturedAncestorParams ["n"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("n", some 1)] }] [(.binary .add (.resolve "G") (.dotCall (.resolve "Lib") "X" none))])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=10 n=1"
+
+-- open-local-only-member-inside-owner@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "P" (.localCapturedAncestorParams ["n"]) (.alias none [] [] ((.dotCall (.resolve "Inner") "X" none)))) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "P"])] [(.call (.resolve "Outer") [.num 1]), (.call (.resolve "Outer") [.num 2])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- open-local-only-member-inside-owner@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "Lib" (.localCapturedAncestorParams ["n"]) (.alias none [] [publicProp "X" (alg [] [] [] [.num 10])] (.param "n") none false)) with requiredOwnerDepths := some [("n", some 0)] }, privateProp "P" (.alias none [.resolve "Lib"] [] (.resolve "X") none false), privateProp "Q" (.alias none [] [] ((.dotCall (.resolve "Lib") "X" none)))] [.num 0])] [(.dotCall (.resolve "Outer") "P" none), (.dotCall (.resolve "Outer") "Q" none)]) : Expr) == "ok raw=S[10, 10] n=2"
+
+-- open-local-only-member-inside-owner@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Read" (.localCapturedAncestorParams ["n"]) (alg ["n"] [] [] [(.dotCall (.resolve "Inner") "X" none)])) with requiredOwnerDepths := some [("n", some 0)] }] [(.call (.resolve "Read") [.num 7])])] [(.call (.resolve "Outer") [.num 5]), (.call (.resolve "Outer") [.num 9])]) : Expr) == "ok raw=S[5, 9] n=2"
+
+-- open-local-only-member-inside-owner@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Read" (.localCapturedAncestorParams ["n"]) (alg ["n"] [.resolve "Inner"] [] [.resolve "X"])) with requiredOwnerDepths := some [("n", some 0)] }] [(.call (.resolve "Read") [.num 7])])] [(.call (.resolve "Outer") [.num 5]), (.call (.resolve "Outer") [.num 9])]) : Expr) == "ok raw=S[5, 9] n=2"
+
+-- open-local-only-member-inside-owner@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "Mid" (.localCapturedAncestorParams ["n"]) (alg ["n"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.resolve "Q"))) with requiredOwnerDepths := some [("n", some 1)] }] [.resolve "X"])) with requiredOwnerDepths := some [("n", some 0)] }] [(.dotCall (.resolve "Mid") "X" none)])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- open-local-only-member-inside-owner@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [{ (privateLocalProp "Q" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "Mid" (.localCapturedAncestorParams ["n"]) (alg ["n"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.param "n"))])) with requiredOwnerDepths := some [("n", some 0), ("n", some 1)] }] [.resolve "X"])) with requiredOwnerDepths := some [("n", some 0)] }] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=12 n=1"
+
+-- open-local-only-member-inside-owner@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Step" (.localCapturedAncestorParams ["n"]) (alg ["n"] [] [] [(.binary .add (.dotCall (.resolve "Lib") "X" none) (.param "n"))])) with requiredOwnerDepths := some [("n", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), .num 2])])] [(.call (.resolve "Outer") [.num 5]), (.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=S[10, 14] n=2"
+
+-- dot-local-only-member-outside-owner@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.dotCall (.param "f") "X" none)]), privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [])] [(.call (.resolve "Apply") [.resolve "Inner"])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "err localOnlyProperty"
+
+-- dot-local-only-member-outside-owner@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Inner" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), privateProp "Apply" (alg ["f"] [] [] [(.dotCall (.param "f") "X" none)])] [(.call (.resolve "Apply") [.resolve "Inner"])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- dot-local-only-member-outside-owner@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["n"] [] [privateProp "Mid" (alg ["n"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }, { (privateLocalProp "Read" (.localCapturedAncestorParams ["n"]) (.alias none [] [] ((.dotCall (.dotCall (.resolve "Outer") "Mid" none) "X" none)))) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "Read"])] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=7 n=1"
+
+-- dot-local-only-member-outside-owner@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["m"] [] [publicProp "Mid" (alg ["n"] [] [publicProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] []), { (privateLocalProp "Read" (.localCapturedAncestorParams ["n"]) (.alias none [(.dotCall (.dotCall (.resolve "Outer") "Mid" none) "Lib" none)] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("n", some 0)] }] [.resolve "Read"])] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "ok raw=7 n=1"
+
+-- dot-local-only-member-outside-owner@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "H" (alg ["f", "n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .ne, operand := (.num 0) }]), (.call (.resolve "H") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 1)] }] [])), .num 0]), (.dotCall (.param "f") "X" none)])])] [(.call (.resolve "H") [(.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 0])] [])), .num 5])]) : Expr) == "err localOnlyProperty"
+
+-- dot-local-only-member-outside-owner@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["f", "k"] [] [{ (privateLocalProp "Lib" (.localCapturedAncestorParams ["f"]) (alg ["n"] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 0)] }] [(.dotCall (.param "f") "X" none)])) with requiredOwnerDepths := some [("f", some 0)] }] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .ne, operand := (.num 0) }]), (.call (.resolve "Outer") [.resolve "Lib", .num 0]), (.call (.resolve "Lib") [.num 7])])])] [(.call (.resolve "Outer") [(.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 0])] [])), .num 1])]) : Expr) == "err localOnlyProperty"
+
+-- dot-local-only-member-outside-owner@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "H" (alg ["f", "k"] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "H") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [])), .num 0])])⟩]), { (privateLocalProp "G" (.localCapturedAncestorParams ["f"]) (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.dotCall (.param "f") "X" none)])⟩])) with requiredOwnerDepths := some [("f", some 0)] }] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .ne, operand := (.num 0) }]), (.call (.resolve "F") [.param "k"]), (.call (.resolve "G") [.num 7])])])] [(.call (.resolve "H") [(.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 0])] [])), .num 5])]) : Expr) == "err localOnlyProperty"
+
+-- open-local-only-enclosing-level@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1]), publicProp "T" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), publicProp "G" (alg ["x"] [] [] [.param "x"])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 1)] }] [.num 0]), privateProp "X" (alg [] [] [] [.num 2]), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "X") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[2, 2] n=2"
+
+-- open-block-headed-reference-keeps-requirement@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L"] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 2)] }] [.num 0])] []), privateProp "L" (.alias none [] [] ((.dotCall (.resolve "Lib") "Sub" none))), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=S[5, 7] n=2"
+
+-- impossible-read-in-untaken-branch-charges-nothing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.binary .div (.num 1) (.num 0)), (.call (.resolve "tick") [])])])] [.resolve "R"])] [(.call (.resolve "G") [.num 1]), (.call (.resolve "G") [.num 2])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- open-block-headed-reference-target-must-resolve@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [(.dotCall (.resolve "L") "Sub2" none)] [privateProp "L" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Sub2" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] [.num 0])] [])) "Sub" none)))] [.resolve "Q"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=1 n=1"
+
+-- dot-exported-inline-block-head-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["y"]) (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [(.binary .add (.param "y") (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.resolve "B") "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[1, 1] n=2"
+
+-- open-exported-runtime-reference@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L1", .resolve "Other"] [{ (privateLocalProp "L0" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "L1" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.resolve "L0"))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[1, 1] n=2"
+
+-- open-exported-runtime-reference@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "L", .resolve "Other"] [{ (privateLocalProp "L" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "C" none)))) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Other" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] []), privateProp "A" (alg [] [] [] [(.binary .add (.resolve "Q") (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 5]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[1, 1] n=2"
+
+-- dot-path-fallback-edges-charge-their-callee@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "S" (alg [] [] [] [.num 1])] [.num 5]), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "T" none) "U" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "T" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [] [(.binary .add (.param "v") (.param "y"))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "U" (alg ["v"] [] [] [.param "v"])] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[6, 7] n=2"
+
+-- dot-path-fallback-edges-charge-their-callee@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [publicProp "S" (alg [] [] [] [.num 5])] []), { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Box") "S" none) "T" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "T" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [] [(.binary .add (.param "v") (.param "y"))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[6, 7] n=2"
+
+-- dot-path-fallback-edges-charge-their-callee@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 4])] [])] []), privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none) (.num 0))]), { (privateLocalProp "Sub" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [] [(.binary .add (.param "v") (.param "y"))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg ["v"] [] [] [(.binary .add (.param "v") (.param "y"))])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[4, 4, 4] n=3"
+
+-- dot-path-fallback-edges-inline-block-head@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) "Twice" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Twice" (alg ["v"] [] [] [(.binary .mul (.param "v") (.num 2))])] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[2, 4] n=2"
+
+-- dot-path-fallback-edges-inline-block-head@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.dotCall (.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "S" (.localCapturedAncestorParams ["y"]) (.alias none [] [publicProp "Q" (alg [] [] [] [.num 1])] (.param "y") none false)) with requiredOwnerDepths := some [("y", some 2)] }] [])) "S" none) "Twice" none) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, privateProp "Twice" (alg ["v"] [] [] [(.binary .mul (.param "v") (.num 2))])] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[2, 4] n=2"
+
+-- dot-path-fallback-edges-inline-block-head@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.binary .add (.dotCall (.algorithmExpr (.alias none [] [publicProp "Q" (alg [] [] [] [.num 5])] (.param "y") none false)) "Q" none) (.num 0))])] [.resolve "A"])] [(.call (.resolve "F") [.num 1]), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[5, 5] n=2"
+
+-- deconstruction-source-inline-block-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.capture [.param "y", (.binary .add (.param "y") (.num 1))])])) with requiredOwnerDepths := some [("y", some 1)] }] []), { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.dotCall (.resolve "Box") "Q" none)])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "a", .resolve "b"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[S[1, 2], S[2, 3]] n=2"
+
+-- deconstruction-source-inline-block-member@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [{ (publicLocalProp "Q" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.capture [.param "y", (.binary .add (.param "y") (.num 1))])])) with requiredOwnerDepths := some [("y", some 3)] }] [])] [])) "S" none) "Q" none)])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "a", .resolve "b"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[S[1, 2], S[2, 3]] n=2"
+
+-- deconstruction-source-inline-block-member@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.dotCall (.algorithmExpr (alg [] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["z"] [] [] [(.capture [(.binary .add (.param "z") (.param "y")), .param "z"])])) with requiredOwnerDepths := some [("y", some 2)] }] [])) "G" (some [.num 1]))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "a", .resolve "b"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[S[2, 1], S[3, 1]] n=2"
+
+-- open-distinct-declarations-stay-distinct-providers@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNA", .resolve "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNA"] [privateProp "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNA" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [.resolve "X"]) : Expr) == "ok raw=1 n=1"
+
+-- open-local-only-member-is-a-second-provider@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 101])] []), privateProp "Lib" (alg [] [] [privateProp "X" (alg [] [] [] [.num 202])] []), privateProp "A" (.alias none [.resolve "Pub", .resolve "Lib"] [] (.resolve "X") none false)] [.resolve "A"]) : Expr) == "ok raw=101 n=1"
+
+-- open-local-only-member-is-a-second-provider@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 101])] []), privateProp "A" (alg [] [.resolve "Pub", (.dotCall (.resolve "Outer") "Lib" none)] [] [.num 5]), privateProp "Outer" (alg ["p"] [] [publicProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (alg [] [] [] [(.binary .add (.param "p") (.num 202))])) with requiredOwnerDepths := some [("p", some 1)] }] [])] [.num 0])] [.resolve "A"]) : Expr) == "ok raw=5 n=1"
+
+-- open-two-spellings-one-provider@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), publicProp "R" (.alias none [(.dotCall (.resolve "Lib") "Sub" none), .resolve "Sub"] [] (.resolve "X") none false)] [])] [(.dotCall (.resolve "Lib") "R" none)]) : Expr) == "ok raw=1 n=1"
+
+-- open-two-spellings-one-provider@probe1
+#guard obs (.algorithmExpr (alg [] [.resolve "M", .resolve "M"] [privateProp "M" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [.resolve "X"]) : Expr) == "ok raw=1 n=1"
+
+-- open-two-spellings-one-provider@probe2
+#guard obs (.algorithmExpr (alg [] [.resolve "M", .resolve "M"] [privateProp "M" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [.resolve "X"]) : Expr) == "ok raw=1 n=1"
+
+-- open-two-spellings-one-provider@probe3
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.resolve "Lib") "Sub" none), (.dotCall (.resolve "Lib") "Sub" none)] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [])] [.resolve "X"]) : Expr) == "ok raw=1 n=1"
+
+-- open-identical-inline-blocks-two-providers@probe0
+#guard obs (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])), (.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []))] [] [.num 5]) : Expr) == "ok raw=5 n=1"
+
+-- open-identical-inline-blocks-two-providers@probe1
+#guard obs (.algorithmExpr (alg [] [(.algorithmExpr (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])), (.algorithmExpr (alg [] [] [publicProp "Y" (alg [] [] [] [.num 1])] []))] [] [.resolve "X"]) : Expr) == "ok raw=1 n=1"
+
+-- ambiguous-open-written-use-is-static@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "B" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] [(.binary .add (.dotCall (.resolve "A") "X" none) (.dotCall (.resolve "B") "X" none))]) : Expr) == "ok raw=3 n=1"
+
+-- ambiguous-open-unused-overlap-is-valid@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "B" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] []), privateProp "X" (alg [] [] [] [.num 9])] [.resolve "X"]) : Expr) == "ok raw=9 n=1"
+
+-- ambiguous-open-unused-overlap-is-valid@probe1
+#guard obs (.algorithmExpr (alg [] [.resolve "A", .resolve "B"] [privateProp "A" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "B" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] []), privateProp "C" (.alias none [.resolve "D"] [privateProp "D" (alg [] [] [publicProp "X" (alg [] [] [] [.num 3])] [])] (.resolve "X") none false)] [.resolve "C"]) : Expr) == "ok raw=3 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [privateProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] []), privateProp "Q" (alg ["x"] [] [] [.num 99])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none)]) : Expr) == "ok raw=1 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] []), privateProp "K" (alg ["Q"] [] [] [(.dotMember (.dotCall (.resolve "Lib") "Sub" none) "Q" (.param "Q") none)])] [(.call (.resolve "K") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "ok raw=1 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))])] [])] []), privateProp "Q" (alg ["x"] [] [] [.num 99])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" (some [.num 5]))]) : Expr) == "ok raw=6 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] []), privateProp "Outer" (.alias none [] [privateProp "Q" (alg ["x"] [] [] [.num 99])] ((.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none)) none false)] [.resolve "Outer"]) : Expr) == "ok raw=1 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg ["p"] [] [publicProp "Mid" (alg ["q"] [] [publicProp "Sub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] [])] [.param "q"])] [.param "p"])] [(.dotCall (.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none) "X" none)]) : Expr) == "ok raw=10 n=1"
+
+-- dot-chain-structural-member-beats-extension@probe5
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.dotCall (.resolve "Lib") "Mid" none) "Sub" none)] [privateProp "Lib" (alg ["p"] [] [publicProp "Mid" (alg ["q"] [] [publicProp "Sub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 10])] [])] [.param "q"])] [.param "p"])] [.resolve "X"]) : Expr) == "ok raw=10 n=1"
+
+-- dot-chain-extension-fallback-composes@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Q" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 2, .num 3]) "count" none) "Q" none)]) : Expr) == "ok raw=30 n=1"
+
+-- dot-chain-extension-fallback-composes@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Q" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.num 3) "Q" none)]) : Expr) == "ok raw=4 n=1"
+
+-- dot-chain-extension-fallback-composes@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [] [.num 5])] []), privateProp "F" (alg ["a", "b"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 100)) (.param "b"))])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "F" (some [.num 2]))]) : Expr) == "ok raw=502 n=1"
+
+-- dot-chain-nested-structural-members@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [])] [.param "x"]), privateProp "Q" (alg ["v"] [] [] [.num 99])] [(.dotCall (.dotCall (.resolve "G") "Sub" none) "Q" none)]) : Expr) == "ok raw=1 n=1"
+
+-- dot-chain-nested-structural-members@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.num 5])] []), privateProp "Q" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" (some [])) "Q" none)]) : Expr) == "ok raw=50 n=1"
+
+-- dot-chain-nested-structural-members@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.num 5])] []), privateProp "Q" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "Q" none)]) : Expr) == "ok raw=1 n=1"
+
+-- dot-chain-nested-structural-members@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Sub" (alg [] [] [] [.num 7])] [])] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "string" none)]) : Expr) == "ok raw='7' n=1"
+
+-- open-capture-target-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "M" (alg [] [] [publicProp "C" (alg [] [] [] [.num 5])] []), privateProp "R" (.alias none [.resolve "M"] [] (.resolve "C") none false)] [.resolve "R"]) : Expr) == "ok raw=5 n=1"
+
+-- open-capture-target-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "M" (alg [] [] [publicProp "C" (alg [] [] [] [.num 5])] []), privateProp "R" (.alias none [.resolve "M"] [] (.resolve "C") none false)] [.resolve "R"]) : Expr) == "ok raw=5 n=1"
+
+-- open-capture-target-rejected@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "M" (alg [] [] [publicProp "C" (alg [] [] [] [.num 5])] []), privateProp "R" (.alias none [.resolve "M"] [] (.resolve "C") none false)] [.resolve "R"]) : Expr) == "ok raw=5 n=1"
+
+-- open-capture-target-rejected@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.alias none [(.algorithmExpr (alg [] [] [publicProp "C" (alg [] [] [] [.num 6])] []))] [] (.resolve "C") none false)] [.resolve "R"]) : Expr) == "ok raw=6 n=1"
+
+-- open-target-head-must-name-an-algorithm@probe0
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.resolve "Lib") "S" none)] [privateProp "Lib" (alg [] [] [publicProp "S" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 3])] [])] [])] [.resolve "Q"]) : Expr) == "ok raw=3 n=1"
+
+-- open-target-head-must-name-an-algorithm@probe1
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 3])] [])] [])) "S" none)] [] [.resolve "Q"]) : Expr) == "ok raw=3 n=1"
+
+-- open-target-head-must-name-an-algorithm@probe2
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "T" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 4])] [])] [])] [])) "S" none) "T" none)] [] [.resolve "Q"]) : Expr) == "ok raw=4 n=1"
+
+-- inline-headed-open-paths-keep-distinct-providers@probe0
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] [])) "S" none), (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 5])] [])] [])) "S" none)] [] [.num 5]) : Expr) == "ok raw=5 n=1"
+
+-- inline-headed-open-paths-keep-distinct-providers@probe1
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "Y" (alg [] [] [] [.num 5])] [])] [])) "S" none), (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] [])) "S" none)] [] [.resolve "X"]) : Expr) == "ok raw=7 n=1"
+
+-- inline-headed-open-paths-keep-distinct-providers@probe2
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [privateProp "X" (alg [] [] [] [.num 5])] [])] [])) "S" none), (.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] [])) "S" none)] [] [.resolve "X"]) : Expr) == "ok raw=7 n=1"
+
+-- inline-headed-open-paths-keep-distinct-providers@probe3
+#guard obs (.algorithmExpr (alg [] [(.dotCall (.resolve "Lib") "S" none), (.dotCall (.resolve "Lib") "S" none)] [privateProp "Lib" (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] [])] [.resolve "X"]) : Expr) == "ok raw=7 n=1"
+
+-- open-inline-headed-path-must-resolve@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [(.dotCall (.algorithmExpr (alg [] [] [publicProp "S" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [])) "S" none)] [] (.resolve "X") none false)] [.resolve "A"]) : Expr) == "ok raw=1 n=1"
+
+-- open-after-clause-definition-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 4])] []), privateProp "P" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "P") [.resolve "X"])]) : Expr) == "ok raw=4 n=1"
+
+-- open-after-clause-definition-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 4])] []), privateProp "P" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .add (.param "n") (.resolve "X"))])⟩])] [(.call (.resolve "P") [.num 1])]) : Expr) == "ok raw=5 n=1"
+
+-- open-after-clause-definition-rejected@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 4])] []), privateProp "P" (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "P") [.num 0])]) : Expr) == "ok raw=4 n=1"
+
+-- capture-suppresses-higher-order-identity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Apply") [.resolve "Increment"])]) : Expr) == "ok raw=10 n=1"
+
+-- capture-suppresses-higher-order-identity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Apply") [.resolve "Increment"])]) : Expr) == "ok raw=10 n=1"
+
+-- capture-suppresses-higher-order-identity@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Apply") [.resolve "Increment"])]) : Expr) == "ok raw=10 n=1"
+
+-- capture-suppresses-higher-order-identity@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 9])]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "Apply") [(.capture [(.sequenceSpread (.resolve "Increment"))])])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err notAnAlgorithm"
+
+-- capture-suppresses-higher-order-identity@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "Id") [(.capture [(.call (.resolve "Increment") [.param "x"]), (.call (.resolve "Increment") [.param "x"])])])]), privateProp "Id" (alg ["v"] [] [] [.param "v"]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=S[5, 5] n=1"
+
+-- capture-suppresses-structural-members@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.num 3]), privateProp "F2" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))])] [(.dotCall (.resolve "X") "F2" (some [.num 4]))]) : Expr) == "ok raw=7 n=1"
+
+-- capture-suppresses-structural-members@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] []), privateProp "Q" (alg ["z"] [] [] [(.dotCall (.resolve "Obj") "V" none)])] [(.call (.resolve "Q") [.num 0])]) : Expr) == "ok raw=7 n=1"
+
+-- capture-suppresses-structural-members@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 0]), privateProp "V" (alg ["x"] [] [] [.num 99]), privateProp "Q" (alg ["z"] [] [] [(.dotCall (.capture [(.sequenceSpread (.resolve "Obj"))]) "V" none)])] [(.call (.resolve "Q") [.num 0])]) : Expr) == "ok raw=99 n=1"
+
+-- dot-call-structural-member-is-not-a-lexical-rewrite@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [privateProp "B" (alg ["c"] [] [] [(.binary .add (.param "c") (.num 1))])] []), privateProp "B" (alg ["a", "c"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 100)) (.param "c"))])] [(.dotCall (.resolve "Obj") "B" (some [.num 5]))]) : Expr) == "ok raw=6 n=1"
+
+-- dot-call-structural-member-is-not-a-lexical-rewrite@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "Q" (alg [] [] [] [.num 1])] [.num 3]), privateProp "B" (alg ["a", "c"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 100)) (.param "c"))])] [(.dotCall (.resolve "Obj") "B" (some [.num 5]))]) : Expr) == "ok raw=305 n=1"
+
+-- dot-call-structural-member-is-not-a-lexical-rewrite@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg ["a", "c"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 100)) (.param "c"))])] [(.dotCall (.capture [.num 3, .num 4]) "B" (some [.num 5]))]) : Expr) == "err type"
+
+-- visibility-private-member-is-structural-not-exported@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Area" (alg [] [] [] [.num 4]), privateProp "Helper" (alg [] [] [] [(.binary .div (.resolve "Area") (.num 2))])] [])] [.resolve "Area"]) : Expr) == "ok raw=4 n=1"
+
+-- visibility-private-member-is-structural-not-exported@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["Helper"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Area" (alg [] [] [] [.num 4]), privateProp "Helper" (alg [] [] [] [(.binary .div (.resolve "Area") (.num 2))])] [])] [.param "Helper"]) : Expr) [["Helper"]]) == "err unresolvedImplicitParams"
+
+-- visibility-private-member-is-structural-not-exported@probe2
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Area" (alg [] [] [] [.num 4]), privateProp "Helper" (alg [] [] [] [(.binary .div (.resolve "Area") (.num 2))])] [])] [(.dotCall (.resolve "Lib") "Helper" none)]) : Expr) == "ok raw=2 n=1"
+
+-- visibility-private-member-is-structural-not-exported@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["r"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "Area" (.localCapturedAncestorParams ["r"]) (alg [] [] [] [(.binary .mul (.param "r") (.param "r"))])) with requiredOwnerDepths := some [("r", some 1)] }] [])] [.resolve "Area"])] [(.call (.resolve "Outer") [.num 3])]) : Expr) == "ok raw=9 n=1"
+
+-- property-call-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.dotCall (.resolve "P") "count" none)]) : Expr) == "ok raw=3 n=1"
+
+-- builtin-result-reentry@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "I" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "I") [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- builtin-result-reentry@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2])])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- builtin-result-reentry@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (algWithParameters [{ name := "a", kind := .collecting }] [] [] [.param "a"])] [(.call (.resolve "G") [(.sequenceSpread (.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- builtin-result-reentry@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- builtin-result-reentry@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- builtin-result-reentry@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2])])]) : Expr) == "ok raw=2 n=1"
+
+-- take-single-survivor@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), .num 1])])]) : Expr) == "ok raw=1 n=1"
+
+-- take-single-survivor@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), .num 1]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- take-single-survivor@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.call (.resolve "take") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), .num 1])), .num 997]) : Expr) == "ok raw=S[S[1, 2], 997] n=2"
+
+-- skip-prefix@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), .num 1])]) : Expr) == "ok raw=L[S[3, 4]] n=1"
+
+-- skip-prefix@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.capture [.num 1, .num 2]), .num 5])]) : Expr) == "ok raw=L[] n=1"
+
+-- filter-none-empty@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "No" (alg ["a"] [] [] [.boolLiteral false])] [(.comparison (.call (.resolve "filter") [(.capture [.num 1, .num 2, .num 3]), .resolve "No"]) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=false n=1"
+
+-- filter-none-empty@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "No" (alg ["a"] [] [] [.boolLiteral false])] [(.comparison (.call (.resolve "filter") [(.capture [.num 1, .num 2, .num 3]), .resolve "No"]) [{ op := .eq, operand := (.listLiteral []) }])]) : Expr) == "ok raw=true n=1"
+
+-- map-pair-callback@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Swap" (alg ["a", "b"] [] [] [(.capture [.param "b", .param "a"])])] [(.call (.resolve "map") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), .resolve "Swap"])]) : Expr) == "err arity"
+
+-- map-pair-callback@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Swap" (algWithParameterPatterns [.sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.capture [.param "b", .param "a"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "Swap"])]) : Expr) == "err type"
+
+-- map-pair-callback@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "LSwap" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.listLiteral [.param "b", .param "a"])])] [(.call (.resolve "map") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "LSwap"])]) : Expr) == "ok raw=L[L[2, 1]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "F"])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (.alias none [] [] (.resolve "F")), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.call (.resolve "map") [(.listLiteral [.num 3]), .resolve "G"])]) : Expr) == "ok raw=L[S[3, 3]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Apply") [.resolve "F", (.listLiteral [.num 0])])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.dotCall (.listLiteral [.num 0, .num 3]) "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[S[1, 2], S[3, 3]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.call (.resolve "map") [(.listLiteral [.num 0, .num 3]), (.algorithmExpr (alg ["x"] [] [] [(.call (.resolve "F") [.param "x"])]))])]) : Expr) == "ok raw=L[S[1, 2], S[3, 3]] n=1"
+
+-- clause-family-multirow-callback-is-one-value@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.boolLiteral true, .boolLiteral true])⟩, ⟨.bind "n", (alg [] [] [] [.boolLiteral false, .boolLiteral false])⟩])] [(.call (.resolve "filter") [(.listLiteral [.num 0, .num 3]), .resolve "P"])]) : Expr) == "err type"
+
+-- clause-family-multirow-reduce-step-is-one-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.param "e", .num 0])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), .resolve "R", .num 0])]) : Expr) == "ok raw=S[1, 0] n=1"
+
+-- clause-family-multirow-reduce-step-is-one-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.param "e", .num 0])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [.param "e", .param "acc"])⟩])] [(.dotCall (.listLiteral [.num 1]) "reduce" (some [.resolve "R", .num 0]))]) : Expr) == "ok raw=S[1, 0] n=1"
+
+-- clause-family-multirow-reduce-step-is-one-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.param "e", .num 0])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [.param "e", .param "acc"])⟩])] [(.call (.resolve "R") [.num 1, .num 0])]) : Expr) == "ok raw=S[1, 0] n=1"
+
+-- clause-family-multirow-reduce-step-is-one-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [(.capture [.param "e", .num 0])])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [(.capture [.param "e", .param "acc"])])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), .resolve "R", .num 0])]) : Expr) == "ok raw=S[1, 0] n=1"
+
+-- clause-family-multirow-reduce-step-is-one-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "e", .litInt 0], (alg [] [] [] [.param "e", .num 0])⟩, ⟨.sequenceValue [.bind "e", .bind "acc"], (alg [] [] [] [.param "e", .param "acc"])⟩])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "R", .num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- clause-family-callback-single-value-accepted@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.capture [.num 1, .num 2])])⟩])] [(.call (.resolve "map") [(.listLiteral [.num 0]), .resolve "P"])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- clause-family-callback-single-value-accepted@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.call (.resolve "D") [.num 0])])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "D") [.param "n"])])⟩])] [(.call (.resolve "map") [(.listLiteral [.num 0, .num 3]), .resolve "F"])]) : Expr) == "ok raw=L[S[0, 0], S[3, 3]] n=1"
+
+-- clause-family-callback-single-value-accepted@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "IsZero" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.boolLiteral true])⟩, ⟨.bind "n", (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "filter") [(.listLiteral [.num 0, .num 1, .num 0]), .resolve "IsZero"])]) : Expr) == "ok raw=L[0, 0] n=1"
+
+-- clause-family-callback-single-value-accepted@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1, .num 2])⟩, ⟨.bind "n", (alg [] [] [] [.param "n", .param "n"])⟩])] [(.call (.resolve "repeat") [(.call (.resolve "S") [.num 0]), .num 1])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- callback-result-is-the-ordinary-call-result@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"])] [(.dotCall (.call (.resolve "map") [(.listLiteral [.num 1, .num 2, .num 3]), .resolve "D"]) "count" none)]) : Expr) == "ok raw=3 n=1"
+
+-- callback-result-is-the-ordinary-call-result@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"]), privateProp "S" (alg ["x"] [] [] [(.sequenceSpread (.call (.resolve "D") [.param "x"]))])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "S"])]) : Expr) == "ok raw=L[S[1, 1]] n=1"
+
+-- callback-result-is-the-ordinary-call-result@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [.param "x", .param "acc"])] [(.comparison (.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0]) [{ op := .eq, operand := (.call (.resolve "R") [.num 2, (.call (.resolve "R") [.num 1, .num 0])]) }])]) : Expr) == "ok raw=true n=1"
+
+-- callback-result-is-the-ordinary-call-result@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "D" (alg ["x"] [] [] [.param "x", .param "x"])] [(.call (.resolve "map") [(.listLiteral []), .resolve "D"])]) : Expr) == "ok raw=L[] n=1"
+
+-- list-completes-before-selection@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, (.binary .div (.num 1) (.num 0))]) [.num 1])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 10, (.binary .div (.num 1) (.num 0))]) "count" none)]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 10, (.binary .div (.num 1) (.num 0))]) "first" none)]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, (.binary .div (.num 1) (.num 0))]) [.num 5])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.capture [.num 10, (.binary .div (.num 1) (.num 0))]) [.num 0])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [(.listLiteral [(.binary .div (.num 1) (.num 0))])])])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [(.binary .div (.num 1) (.num 0))]) [.num 99])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [(.binary .div (.num 1) (.num 0))]) "take" (some [.num 0]))]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe8
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0))]), (.binary .add (.param "x") (.num 1))]) : Expr) [[], ["x"]]) == "err div0"
+
+-- list-completes-before-selection@probe9
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.listLiteral [(.binary .div (.num 1) (.num 0))])]) : Expr) [["x"], []]) == "err unresolvedImplicitParams"
+
+-- list-completes-before-selection@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Unused" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0))])])] [.num 7]) : Expr) == "ok raw=7 n=1"
+
+-- list-completes-before-selection@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ignore" (alg ["x"] [] [] [.num 5])] [(.call (.resolve "Ignore") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "ok raw=5 n=1"
+
+-- list-completes-before-selection@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Choose" (alg ["c", "a", "b"] [] [] [(.call (.resolve "if") [.param "c", .param "a", .param "b"])])] [(.call (.resolve "Choose") [.boolLiteral true, .num 5, (.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=5 n=1"
+
+-- list-completes-before-selection@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "One" (alg ["x"] [] [] [.num 0])] [(.call (.resolve "One") [(.binary .div (.num 1) (.num 0)), .num 5])]) : Expr) == "err arity"
+
+-- list-completes-before-selection@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "One" (alg ["x"] [] [] [.num 0])] [(.call (.resolve "One") [(.sequenceSpread (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 5]))])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [(.listLiteral [.num 10])])] [(.index (.resolve "Data") [.num 9, (.binary .div (.num 1) (.num 0))])]) : Expr) == "err index"
+
+-- list-completes-before-selection@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [(.listLiteral [.num 10])])] [(.index (.resolve "Data") [(.sequenceSpread (.listLiteral [.num 9, (.binary .div (.num 1) (.num 0))]))])]) : Expr) == "err div0"
+
+-- list-completes-before-selection@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Second" (alg ["a", "b"] [] [] [.param "b"])] [(.call (.resolve "Second") [(.binary .div (.num 1) (.num 0)), .num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- list-completes-before-selection@probe18
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Second" (alg ["a", "b"] [] [] [.param "b"])] [(.call (.resolve "Second") [(.sequenceSpread (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 5]))])]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [(.algorithmExpr (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), .num 10, (.binary .div (.num 1) (.num 0))])]))])) "last" none)]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "map") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2]), .num 7])])]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.call (.resolve "map") [(.listLiteral [(.binary .div (.num 1) (.num 0))]), .num 7])])]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.call (.resolve "map") [(.listLiteral [.num 1]), .num 7])])]) : Expr) == "err notAnAlgorithm"
+
+-- map-completes-before-first@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral []), .num 7])]) : Expr) == "ok raw=L[] n=1"
+
+-- map-completes-before-first@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Draw" (alg ["x"] [] [] [(.binary .add (.param "x") (.call (.resolve "tick") []))])] [(.call (.resolve "map") [(.call (.resolve "map") [(.listLiteral [.num 0, .num 0]), .resolve "Draw"]), .resolve "Draw"])]) : Expr) == "ok raw=L[4, 6] n=1"
+
+-- map-completes-before-first@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "M" (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 0, .num 0, .num 0]), .resolve "Draw"])]), privateProp "Draw" (alg ["x"] [] [] [(.binary .add (.param "x") (.call (.resolve "tick") []))])] [(.index (.resolve "M") [.num 1]), (.index (.resolve "M") [.num 1]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[2, 2, 4] n=3"
+
+-- map-completes-before-first@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .num 7])])]) : Expr) == "err notAnAlgorithm"
+
+-- map-completes-before-first@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "filter") [(.listLiteral []), .num 7])]) : Expr) == "ok raw=L[] n=1"
+
+-- map-completes-before-first@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Reciprocal" (alg ["x"] [] [] [(.binary .div (.num 1) (.param "x"))])] [(.call (.resolve "first") [(.call (.resolve "map") [(.listLiteral [.num 1, .num 0]), .resolve "Reciprocal"])])]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Reciprocal" (alg ["x"] [] [] [(.binary .div (.num 1) (.param "x"))])] [(.call (.resolve "first") [(.call (.resolve "map") [(.call (.resolve "take") [(.listLiteral [.num 1, .num 0]), .num 1]), .resolve "Reciprocal"])])]) : Expr) == "ok raw=1 n=1"
+
+-- map-completes-before-first@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.num 0) }]), .num 0, (.binary .div (.num 1) (.num 0))])]), privateProp "Outer" (alg ["x"] [] [] [(.index (.listLiteral [.num 1]) [.num 9])])] [(.call (.resolve "map") [(.call (.resolve "map") [(.listLiteral [.num 0, .num 1]), .resolve "Inner"]), .resolve "Outer"])]) : Expr) == "err div0"
+
+-- map-completes-before-first@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Pick", (.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=2 n=1"
+
+-- filter-completes-before-take@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "first" none)]) : Expr) == "err div0"
+
+-- filter-completes-before-take@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "take" (some [.num 2]))]) : Expr) == "err div0"
+
+-- filter-completes-before-take@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "count" none)]) : Expr) == "err div0"
+
+-- filter-completes-before-take@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg [] [] [] [(.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))]))])] [(.dotCall (.resolve "F") "first" none), (.dotCall (.resolve "F") "take" (some [.num 1]))]) : Expr) == "err div0"
+
+-- filter-completes-before-take@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.dotCall (.listLiteral [.num 1, .num 0]) "filter" (some [(.algorithmExpr (alg ["n"] [] [] [(.comparison (.binary .div (.num 1) (.param "n")) [{ op := .gt, operand := (.num 0) }])]))])) "take" (some [.num 0]))]) : Expr) == "err div0"
+
+-- list-completes-in-written-order-and-shares@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])])] [(.index (.call (.resolve "F") []) [.num 0]), (.index (.call (.resolve "F") []) [.num 0])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- list-completes-in-written-order-and-shares@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [(.binary .add (.index (.listLiteral [.param "a", .param "a"]) [.num 1]) (.param "a"))])] [(.call (.resolve "F") [(.call (.resolve "tick") [])])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-next-output-row@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[L[1, L[2, 3]], 4] n=2"
+
+-- list-completes-before-next-output-row@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- list-completes-before-next-output-row@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [.resolve "L", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[L[1, 2], 3] n=2"
+
+-- list-completes-before-next-output-row@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [(.capture [.resolve "L", (.call (.resolve "tick") [])])]) : Expr) == "ok raw=S[L[1, 2], 3] n=1"
+
+-- list-completes-before-next-output-row@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- list-completes-before-next-output-row@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [(.capture [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- list-completes-before-next-output-row@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [.resolve "L", (.index (.resolve "L") [.num 1])]) : Expr) == "ok raw=S[L[1, 2], 2] n=2"
+
+-- list-completes-before-next-output-row@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 0, (.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])])] [.resolve "r", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[L[1, 2], 3] n=2"
+
+-- list-completes-before-next-output-row@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.listLiteral [(.listLiteral [(.call (.resolve "tick") [])]), (.call (.resolve "tick") [])]))]) : Expr) == "ok raw=S[L[1], 2] n=2"
+
+-- list-completes-before-next-output-row@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])]), privateProp "P" (alg [] [] [] [(.capture [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [(.call (.resolve "count") [.resolve "P"]), .resolve "P"]) : Expr) == "ok raw=S[1, L[1]] n=2"
+
+-- list-completes-before-next-output-row@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])]), privateProp "P" (alg [] [] [] [(.capture [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [.resolve "P", (.call (.resolve "count") [.resolve "P"])]) : Expr) == "ok raw=S[L[1], 1] n=2"
+
+-- list-completes-before-next-output-row@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])]), privateProp "P" (alg [] [] [] [(.capture [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [.num 7]), (.listLiteral [])])])] [(.call (.resolve "count") [.resolve "P"]), (.call (.resolve "P") []), .resolve "P", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, L[1], L[1], 4] n=4"
+
+-- list-completes-before-next-output-row@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") [])])]), privateProp "P" (alg [] [] [] [(.capture [.resolve "L", (.sequenceSpread (.call (.resolve "More") []))])]), privateProp "More" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.listLiteral [(.binary .div (.num 1) (.num 0))]), (.listLiteral [])])])] [(.call (.resolve "count") [.resolve "P"]), (.call (.resolve "P") []), .resolve "P", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, L[1], L[1], 4] n=4"
+
+-- list-completes-before-next-output-row@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "A") []), .resolve "A", (.call (.resolve "A") []), .resolve "A", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, 2, 1, 3] n=5"
+
+-- list-completes-before-next-output-row@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Stop" (alg ["x"] [] [] [(.binary .div (.num 1) (.num 0)), .boolLiteral false, (.sequenceSpread (.listLiteral []))])] [(.call (.resolve "while") [(.call (.resolve "Stop") [.num 7])])]) : Expr) == "ok raw=7 n=1"
+
+-- list-completes-before-next-output-row@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x", "y"] [] [] [(.listLiteral [(.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "Step") [.num 0, .num 0])]) : Expr) == "ok raw=S[L[1], 2] n=1"
+
+-- list-completes-before-next-output-row@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x", "y"] [] [] [(.listLiteral [(.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0, .num 0]), .num 1])]) : Expr) == "ok raw=S[L[1], 2] n=1"
+
+-- list-completes-before-next-output-row@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["xs", "i"] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0))]), (.binary .add (.param "i") (.num 1))])] [(.index (.call (.resolve "repeat") [(.call (.resolve "Step") [(.listLiteral []), .num 0]), .num 1000]) [.num 1])]) : Expr) == "err div0"
+
+-- take-obtains-ordinary-input-before-count@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [(.binary .div (.num 1) (.num 0))]) "take" (some [.stringLiteral "a"]))]) : Expr) == "err div0"
+
+-- take-obtains-ordinary-input-before-count@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2]) "take" (some [.num 1]))]) : Expr) == "err div0"
+
+-- take-obtains-ordinary-input-before-count@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])])]), privateProp "P" (alg [] [] [] [(.dotCall (.resolve "L") "take" (some [.num 1]))])] [(.index (.resolve "P") [.num 0]), (.index (.resolve "L") [.num 0]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, 3] n=3"
+
+-- list-completes-before-pattern-inspection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])] [(.call (.resolve "P") [(.listLiteral [(.binary .div (.num 1) (.num 0))])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.sequenceValue [.listValue [.bind "a"]], (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "P") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "x", (alg [] [] [] [.num 2])⟩])] [(.call (.resolve "P") [(.listLiteral [(.binary .div (.num 1) (.num 0))])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.dotCall (.param "rest") "count" none)])] [(.call (.resolve "P") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), (.binary .div (.num 1) (.num 0))])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.binary .add (.num 1) (.num 1)), (.binary .div (.num 1) (.num 0))])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [.resolve "a"]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Count") [(.binary .div (.num 1) (.num 0)), .num 5])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-pattern-inspection@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Count") [(.sequenceSpread (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 5]))])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Count") [(.sequenceSpread (.sequenceSpread (.listLiteral [(.binary .div (.num 1) (.num 0)), .num 5])))])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Copy" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.listLiteral [(.sequenceSpread (.param "xs"))])])] [(.index (.call (.resolve "Copy") [.num 10, (.binary .div (.num 1) (.num 0))]) [.num 0])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.listValue [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]]] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0))])])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])])] [.num 7]) : Expr) == "ok raw=7 n=1"
+
+-- list-completes-before-pattern-inspection@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Count") [(.sequenceSpread (.resolve "r"))])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 7, .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Count") [(.sequenceSpread (.resolve "r"))])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-pattern-inspection@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "count") [.resolve "r"])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 7, .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "count") [.resolve "r"])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-pattern-inspection@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.index (.resolve "r") [.num 1])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 7, .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.index (.resolve "r") [.num 1])]) : Expr) == "ok raw=5 n=1"
+
+-- list-completes-before-pattern-inspection@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [.resolve "a"]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe18
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 7, .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [.resolve "a"]) : Expr) == "ok raw=1 n=1"
+
+-- list-completes-before-pattern-inspection@probe19
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [.resolve "r"]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe20
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 7, .num 5])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])])] [.resolve "r"]) : Expr) == "ok raw=L[7, 5] n=1"
+
+-- list-completes-before-pattern-inspection@probe21
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.call (.resolve "Count") [(.sequenceSpread (.param "r"))])])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe22
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.call (.resolve "Count") [(.sequenceSpread (.param "r"))])])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 7, .num 5])])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-pattern-inspection@probe23
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.call (.resolve "count") [.param "r"])])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe24
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.call (.resolve "count") [.param "r"])])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 7, .num 5])])]) : Expr) == "ok raw=2 n=1"
+
+-- list-completes-before-pattern-inspection@probe25
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.index (.param "r") [.num 1])])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe26
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [(.index (.param "r") [.num 1])])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 7, .num 5])])]) : Expr) == "ok raw=5 n=1"
+
+-- list-completes-before-pattern-inspection@probe27
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe28
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 7, .num 5])])]) : Expr) == "ok raw=1 n=1"
+
+-- list-completes-before-pattern-inspection@probe29
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]) : Expr) == "err div0"
+
+-- list-completes-before-pattern-inspection@probe30
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])] [(.call (.resolve "F") [(.listLiteral [.num 1, .num 7, .num 5])])]) : Expr) == "ok raw=L[7, 5] n=1"
+
+-- list-equality-compares-complete-values@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [.num 1, (.binary .div (.num 1) (.num 0))]) [{ op := .eq, operand := (.listLiteral [.num 2, .num 3]) }])]) : Expr) == "err div0"
+
+-- list-equality-compares-complete-values@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral [(.listLiteral [(.binary .add (.num 1) (.num 1))])]), (.listLiteral [.num 2])])]) : Expr) == "ok raw=true n=1"
+
+-- list-equality-compares-complete-values@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral [.num 1, (.binary .div (.num 1) (.num 0))]))])]) : Expr) == "err div0"
+
+-- list-equality-compares-complete-values@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "F") [(.listLiteral [.num 1, (.binary .div (.num 1) (.num 0))])])]) : Expr) == "ok raw=1 n=1"
+
+-- list-equality-compares-complete-values@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [(.binary .add (.num 1) (.num 1)), (.binary .mul (.num 2) (.num 3))])])]) : Expr) == "ok raw=8 n=1"
+
+-- reduce-accumulators-are-evaluated-on-demand@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "Pick") [.num 2, (.call (.resolve "Pick") [.num 1, (.binary .div (.num 1) (.num 0))])])]) : Expr) == "ok raw=2 n=1"
+
+-- reduce-accumulators-are-evaluated-on-demand@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["item", "acc"] [] [] [(.binary .add (.param "item") (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- reduce-accumulators-are-evaluated-on-demand@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Digits" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.param "acc") (.num 10)) (.param "item"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2, .num 3]), .resolve "Digits", .num 0])]) : Expr) == "ok raw=123 n=1"
+
+-- reduce-accumulators-are-evaluated-on-demand@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.dotCall (.listLiteral [.num 1, .num 2]) "reduce" (some [.resolve "Pick", (.binary .div (.num 1) (.num 0))]))]) : Expr) == "ok raw=2 n=1"
+
+-- reduce-demands-only-the-steps-it-needs@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.param "item") [{ op := .eq, operand := (.num 1) }]), (.binary .div (.num 1) (.num 0)), (.binary .add (.param "item") (.param "acc"))])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])]) : Expr) == "err div0"
+
+-- reduce-demands-only-the-steps-it-needs@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameterPatterns [.capture { name := "item" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- reduce-demands-only-the-steps-it-needs@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.bind "item", .litInt 0], (alg [] [] [] [.param "item"])⟩, ⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [(.binary .add (.param "item") (.param "acc"))])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- reduce-demands-only-the-steps-it-needs@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (.conditional none [] [⟨.sequenceValue [.litInt 0, .bind "acc"], (alg [] [] [] [.num 0])⟩, ⟨.sequenceValue [.bind "item", .bind "acc"], (alg [] [] [] [.param "item"])⟩])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.binary .div (.num 1) (.num 0))])]) : Expr) == "ok raw=2 n=1"
+
+-- reduce-effects-follow-accumulator-demand@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.param "item")) (.param "acc"))])] [(.call (.resolve "R") [.num 2, (.call (.resolve "R") [.num 1, .num 0])])]) : Expr) == "ok raw=4 n=1"
+
+-- reduce-effects-follow-accumulator-demand@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .add (.call (.resolve "tick") []) (.param "acc")) (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", (.call (.resolve "tick") [])])]) : Expr) == "ok raw=17 n=1"
+
+-- reduce-effects-follow-accumulator-demand@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Sub" (alg ["x", "acc"] [] [] [(.binary .sub (.param "x") (.param "acc"))])] [(.dotCall (.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]) "reduce" (some [.resolve "Sub", .num 0])), (.call (.resolve "Sub") [(.call (.resolve "tick") []), (.call (.resolve "Sub") [(.call (.resolve "tick") []), .num 0])])]) : Expr) == "ok raw=S[1, -1] n=2"
+
+-- reduce-empty-collection-demands-initial-once@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "Pick", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- reduce-empty-collection-demands-initial-once@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "reduce") [(.listLiteral []), (.binary .div (.num 1) (.num 0)), .num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- reduce-empty-collection-demands-initial-once@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2]), .resolve "Pick", .num 0])]) : Expr) == "err div0"
+
+-- map-finishes-input-before-transform@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])]), privateProp "F" (alg ["x"] [] [] [.num 0])] [(.call (.resolve "count") [(.call (.resolve "map") [.resolve "L", .resolve "F"])])]) : Expr) == "err div0"
+
+-- map-finishes-input-before-transform@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])]), privateProp "F" (alg ["x"] [] [] [.num 0])] [(.index (.call (.resolve "map") [.resolve "L", .resolve "F"]) [.num 1])]) : Expr) == "err div0"
+
+-- map-finishes-input-before-transform@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])]), privateProp "F" (alg ["x"] [] [] [.num 0])] [(.listLiteral [(.call (.resolve "F") [(.index (.resolve "L") [.num 0])]), (.call (.resolve "F") [(.index (.resolve "L") [.num 1])])])]) : Expr) == "ok raw=L[0, 0] n=1"
+
+-- expanded-map-calls-may-skip-indexed-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [(.binary .div (.num 1) (.num 0)), .num 2])]), privateProp "F" (alg ["x"] [] [] [.num 0])] [(.call (.resolve "map") [.resolve "L", .resolve "F"])]) : Expr) == "err div0"
+
+-- map-identity-preserves-empty-elements@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (alg [] [] [] [(.listLiteral [.emptySequence, (.listLiteral []), (.capture [.num 1, .emptySequence]), .num 1])]), privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.comparison (.call (.resolve "map") [.resolve "L", .resolve "Id"]) [{ op := .eq, operand := (.resolve "L") }])]) : Expr) == "ok raw=true n=1"
+
+-- map-identity-preserves-empty-elements@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Empty" (alg ["x"] [] [] [.emptySequence])] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Empty"])]) : Expr) == "ok raw=L[S[], S[]] n=1"
+
+-- map-identity-preserves-empty-elements@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Keep" (alg ["x"] [] [] [.boolLiteral true]), privateProp "Id" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "map") [(.call (.resolve "filter") [(.listLiteral [.emptySequence, .num 1]), .resolve "Keep"]), .resolve "Id"])]) : Expr) == "ok raw=L[S[], 1] n=1"
+
+-- reduce-accumulator-may-be-empty@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [.param "acc"])] [(.listLiteral [(.call (.resolve "reduce") [(.listLiteral []), .resolve "R", .emptySequence]), (.call (.resolve "reduce") [(.listLiteral [.num 1]), .resolve "R", .emptySequence])])]) : Expr) == "ok raw=L[S[], S[]] n=1"
+
+-- reduce-accumulator-may-be-empty@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Keep" (alg ["x", "acc"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .lt, operand := (.num 0) }]), .emptySequence, (.capture [(.sequenceSpread (.param "acc")), .param "x"])])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2, (.unary .minus (.num 1)), .num 3]), .resolve "Keep", .emptySequence])]) : Expr) == "ok raw=3 n=1"
+
+-- reduce-accumulator-may-be-empty@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [(.capture [.param "acc", .param "x"])])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .emptySequence])]) : Expr) == "ok raw=S[S[S[], 1], 2] n=1"
+
+-- reduce-accumulator-may-be-empty@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [.param "x", .param "acc"])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])]) : Expr) == "ok raw=S[2, S[1, 0]] n=1"
+
+-- callback-variadic-collects@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.listLiteral [(.listLiteral [])]) "map" (some [.resolve "Collect"]))]) : Expr) == "ok raw=L[L[L[]]] n=1"
+
+-- callback-variadic-collects@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.listLiteral [.emptySequence]) "map" (some [.resolve "Collect"]))]) : Expr) == "ok raw=L[L[S[]]] n=1"
+
+-- callback-variadic-collects@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.dotCall (.listLiteral [(.capture [(.capture [.num 1, .num 2]), .num 3])]) "map" (some [.resolve "Collect"]))]) : Expr) == "ok raw=L[L[S[S[1, 2], 3]]] n=1"
+
+-- callback-variadic-collects@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "map") [(.capture [.num 7, .num 8]), .resolve "Collect"])]) : Expr) == "ok raw=L[L[7], L[8]] n=1"
+
+-- callback-variadic-collects@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "IsSingleSeven" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.comparison (.param "items") [{ op := .eq, operand := (.listLiteral [.num 7]) }])])] [(.dotCall (.listLiteral [.num 7, .num 8]) "filter" (some [.resolve "IsSingleSeven"]))]) : Expr) == "ok raw=L[7] n=1"
+
+-- callback-variadic-collects@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "IsPair" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.comparison (.dotCall (.param "items") "count" none) [{ op := .eq, operand := (.num 2) }])])] [(.dotCall (.dotCall (.capture [(.capture [.num 1, .num 2]), .num 3, (.capture [.num 4, .num 5]), (.listLiteral [.num 6, .num 7])]) "filter" (some [.resolve "IsPair"])) "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- callback-variadic-collects@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "IsPair" (alg ["x"] [] [] [(.comparison (.dotCall (.param "x") "count" none) [{ op := .eq, operand := (.num 2) }])])] [(.dotCall (.dotCall (.capture [(.capture [.num 1, .num 2]), .num 3, (.capture [.num 4, .num 5]), (.listLiteral [.num 6, .num 7])]) "filter" (some [.resolve "IsPair"])) "count" none)]) : Expr) == "ok raw=3 n=1"
+
+-- callback-variadic-collects@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [(.comparison (.param "items") [{ op := .eq, operand := (.listLiteral [.num 10]) }])])] [(.call (.resolve "reduce") [(.listLiteral [.num 10]), .resolve "R", .num 99])]) : Expr) == "ok raw=true n=1"
+
+-- callback-variadic-collects@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [.param "items"])] [(.call (.resolve "reduce") [(.listLiteral [(.capture [.num 1, .num 2])]), .resolve "R", .num 99])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- callback-variadic-collects@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [.param "items"])] [(.call (.resolve "reduce") [(.listLiteral [.emptySequence]), .resolve "R", .num 99])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- callback-variadic-collects@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [.param "items"])] [(.call (.resolve "reduce") [(.listLiteral [(.listLiteral [.num 1, .num 2])]), .resolve "R", .num 99])]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- callback-variadic-collects@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }, { name := "acc" }] [] [] [.param "items"])] [(.call (.resolve "reduce") [(.listLiteral [(.capture [(.capture [.num 1, .num 2]), .num 3])]), .resolve "R", .num 99])]) : Expr) == "ok raw=L[S[S[1, 2], 3]] n=1"
+
+-- callback-variadic-collects@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "reduce") [(.listLiteral [.num 10]), .resolve "R", .num 99])]) : Expr) == "ok raw=L[10, 99] n=1"
+
+-- callback-variadic-collects@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Acc" (algWithParameters [{ name := "x" }, { name := "acc", kind := .collecting }] [] [] [.param "acc"])] [(.call (.resolve "reduce") [(.listLiteral [.num 9]), .resolve "Acc", (.capture [(.capture [.num 1, .num 2]), .num 3])])]) : Expr) == "ok raw=L[S[S[1, 2], 3]] n=1"
+
+-- callback-mixed-variadic-rows@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Rows" (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2, .num 3, .num 4])])]), privateProp "F" (algWithParameters [{ name := "first" }, { name := "middle", kind := .collecting }, { name := "last" }] [] [] [.param "middle"])] [(.dotCall (.resolve "Rows") "map" (some [.resolve "F"]))]) : Expr) == "err arity"
+
+-- callback-mixed-variadic-rows@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Rows" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2, .num 3, .num 4])])]), privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [.param "middle"])] [(.dotCall (.resolve "Rows") "map" (some [.resolve "F"]))]) : Expr) == "err type"
+
+-- callback-mixed-variadic-rows@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Rows" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2, .num 3, .num 4])])]), privateProp "F" (algWithParameterPatterns [.listValue [.capture { name := "first" }, .capture { name := "middle", kind := .collecting }, .capture { name := "last" }]] [] [] [.param "middle"])] [(.dotCall (.resolve "Rows") "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[L[2, 3]] n=1"
+
+-- callback-mixed-variadic-rows@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.dotCall (.listLiteral [(.capture [.num 1, .num 2, .num 3])]) "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- callback-mixed-variadic-rows@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "first" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])] [(.dotCall (.listLiteral [(.capture [.num 1, .num 2, .num 3])]) "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[L[2, 3]] n=1"
+
+-- callback-mixed-variadic-rows@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "first" }, { name := "rest", kind := .collecting }] [] [] [.param "rest"])] [(.dotCall (.listLiteral [.num 7]) "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- callback-mixed-variadic-rows@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "init", kind := .collecting }, { name := "last" }] [] [] [.param "init"])] [(.dotCall (.listLiteral [(.capture [.num 1, .num 2, .num 3])]) "map" (some [.resolve "F"]))]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- callback-nested-pattern-binds-like-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "x", .param "rest"])])] [(.call (.resolve "Head") [.num 7])]) : Expr) == "err type"
+
+-- callback-nested-pattern-binds-like-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "x", .param "rest"])])] [(.dotCall (.listLiteral [.num 7]) "map" (some [.resolve "Head"]))]) : Expr) == "err type"
+
+-- callback-nested-pattern-binds-like-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.listLiteral [.param "x", .param "y"])])] [(.dotCall (.listLiteral [(.capture [.num 1, .num 2, .num 3])]) "map" (some [.resolve "Pair"]))]) : Expr) == "err arity"
+
+-- callback-nested-pattern-binds-like-call@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "LHead" (algWithParameterPatterns [.listValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "x", .param "rest"])])] [(.dotCall (.listLiteral [(.listLiteral [.num 7]), (.listLiteral [.num 8, .num 9])]) "map" (some [.resolve "LHead"]))]) : Expr) == "ok raw=L[L[7, L[]], L[8, L[9]]] n=1"
+
+-- callback-nested-pattern-binds-like-call@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Last" (algWithParameterPatterns [.sequenceValue [.capture { name := "init", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])] [(.dotCall (.listLiteral [(.capture [.boolLiteral true, .num 1]), (.capture [.num 1, .num 2])]) "map" (some [.resolve "Last"]))]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- callback-nested-pattern-binds-like-call@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Big" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 1) }])])] [(.dotCall (.listLiteral [(.capture [.num 7, .num 0]), (.capture [.num 1, .num 0])]) "filter" (some [.resolve "Big"]))]) : Expr) == "ok raw=L[S[7, 0]] n=1"
+
+-- callback-nested-pattern-binds-like-call@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }], .capture { name := "acc" }] [] [] [(.binary .add (.param "acc") (.param "x"))])] [(.call (.resolve "reduce") [(.listLiteral [(.capture [.num 7, .num 0]), (.capture [.num 8, .num 0])]), .resolve "R", .num 0])]) : Expr) == "ok raw=15 n=1"
+
+-- callback-nested-pattern-binds-like-call@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "x", .param "rest"])])] [(.dotCall (.listLiteral []) "map" (some [.resolve "Head"]))]) : Expr) == "ok raw=L[] n=1"
+
+-- callback-nested-pattern-binds-like-call@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [(.listLiteral [.param "x", .param "rest"])])] [(.dotCall (.listLiteral [.emptySequence]) "map" (some [.resolve "Head"]))]) : Expr) == "err arity"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Apply") [.resolve "Cnt", (.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[1, 1] n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Big" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.comparison (.dotCall (.param "xs") "sum" none) [{ op := .gt, operand := (.num 1) }])]), privateProp "Keep" (alg ["f", "xs"] [] [] [(.dotCall (.param "xs") "filter" (some [.param "f"]))])] [(.call (.resolve "Keep") [.resolve "Big", (.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Big" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.comparison (.dotCall (.param "xs") "sum" none) [{ op := .gt, operand := (.num 1) }])]), privateProp "Hits" (alg ["f", "xs"] [] [] [(.dotCall (.dotCall (.param "xs") "filter" (some [.param "f"])) "count" none)])] [(.call (.resolve "Hits") [.resolve "Big", (.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=2 n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "SumAll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "sum" none)]), privateProp "Fold" (alg ["f", "xs"] [] [] [(.dotCall (.param "xs") "reduce" (some [.param "f", .num 0]))])] [(.call (.resolve "Fold") [.resolve "SumAll", (.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=6 n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "CountStep" (algWithParameters [{ name := "s", kind := .collecting }] [] [] [(.binary .add (.dotCall (.param "s") "count" none) (.num 1))]), privateProp "Run" (alg ["g"] [] [] [(.call (.resolve "repeat") [(.call (.param "g") [.num 9]), .num 3])])] [(.call (.resolve "Run") [.resolve "CountStep"])]) : Expr) == "ok raw=2 n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "G" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Only") [(.sequenceSpread (.param "xs"))])]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Apply") [.resolve "G", (.listLiteral [.num 1])])]) : Expr) == "ok raw=L[L[1]] n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (.alias none [] [] (.resolve "Only")), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Apply") [.resolve "G", (.listLiteral [.num 1])])]) : Expr) == "ok raw=L[L[1]] n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"]), privateProp "Size" (alg ["xs"] [] [] [(.call (.resolve "count") [.param "xs"])])] [(.call (.resolve "Size") [.resolve "Only"])]) : Expr) == "ok raw=0 n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Seven" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7]), privateProp "R" (alg ["x", "acc"] [] [] [(.binary .add (.param "acc") (.param "x"))]), privateProp "Start" (alg ["i"] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .param "i"])])] [(.call (.resolve "Start") [.resolve "Seven"])]) : Expr) == "ok raw=10 n=1"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f", "xs"] [] [] [(.dotCall (.param "xs") "map" (some [.param "f"]))])] [(.call (.resolve "Apply") [.num 5, (.listLiteral [.num 1])])]) : Expr) == "err notAnAlgorithm"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 1]) "map" (some [.num 5]))]) : Expr) == "err notAnAlgorithm"
+
+-- forwarded-callable-keeps-its-algorithm-channel@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Z" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .div (.num 10) (.dotCall (.param "xs") "count" none))]), privateProp "Apply" (alg ["f", "xs"] [] [] [(.dotCall (.param "xs") "map" (some [.param "f"]))])] [(.call (.resolve "Apply") [.resolve "Z", (.listLiteral [.num 1, .num 2])])]) : Expr) == "ok raw=L[10, 10] n=1"
+
+-- builtin-call-assembly-respects-argument-roles@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [.emptySequence]), privateProp "D" (alg [] [] [] [(.dotCall (.resolve "E") "filter" (some [.resolve "D"]))])] [(.dotCall (.resolve "D") "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- builtin-call-assembly-respects-argument-roles@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [(.call (.resolve "map") [(.listLiteral []), .resolve "A"]), (.call (.resolve "repeat") [(.call (.resolve "A") [.num 5]), .num 0])]) : Expr) == "ok raw=S[L[], 5] n=2"
+
+-- builtin-call-assembly-respects-argument-roles@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5])] [(.call (.resolve "map") [(.listLiteral [.num 1]), .resolve "A"])]) : Expr) == "err arity"
+
+-- builtin-call-assembly-respects-argument-roles@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "Add", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- builtin-call-assembly-respects-argument-roles@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- builtin-call-assembly-respects-argument-roles@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", .resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- builtin-call-assembly-respects-argument-roles@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [(.call (.resolve "take") [(.sequenceSpread (.resolve "Bad"))])]) : Expr) == "err div0"
+
+-- builtin-call-assembly-respects-argument-roles@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [(.call (.resolve "map") [(.listLiteral []), (.sequenceSpread (.resolve "Bad"))])]) : Expr) == "err div0"
+
+-- builtin-call-assembly-respects-argument-roles@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [(.call (.resolve "reduce") [(.listLiteral []), (.sequenceSpread (.resolve "Bad")), .num 0])]) : Expr) == "err div0"
+
+-- builtin-call-assembly-respects-argument-roles@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.num 1, (.sequenceSpread (.algorithmExpr (alg [] [] [] [])))])]) : Expr) == "err spreadMissingOutput"
+
+-- builtin-call-assembly-respects-argument-roles@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3]), .num 2])] [(.call (.resolve "take") [(.sequenceSpread (.resolve "P"))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- distinct-empties-collapse@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "distinct") [.emptySequence, .emptySequence])]) : Expr) == "err arity"
+
+-- order-sorts-atoms@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.num 5])]) : Expr) == "ok raw=L[5] n=1"
+
+-- order-sorts-atoms@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "order") [.emptySequence])]) : Expr) == "ok raw=L[] n=1"
+
+-- range-inclusive@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "range") [.num 1, .num 5])])]) : Expr) == "ok raw=5 n=1"
+
+-- range-inclusive@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.call (.resolve "range") [.num 1, .num 3]) [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- range-inclusive@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.call (.resolve "range") [.num 1, .num 3]))])])] [(.index (.resolve "x") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- spread-arguments-keep-written-order@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lo" (alg [] [] [] [.num 2]), privateProp "Hi" (alg [] [] [] [.num 4])] [(.call (.resolve "range") [(.sequenceSpread (.resolve "Hi")), (.sequenceSpread (.resolve "Lo"))])]) : Expr) == "ok raw=L[4, 3, 2] n=1"
+
+-- spread-arguments-keep-written-order@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bounds" (alg [] [] [] [.num 2, .num 4])] [(.call (.resolve "range") [(.sequenceSpread (.resolve "Bounds"))])]) : Expr) == "ok raw=L[2, 3, 4] n=1"
+
+-- spread-arguments-keep-written-order@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bounds" (alg [] [] [] [.num 4, .num 2])] [(.call (.resolve "range") [(.sequenceSpread (.resolve "Bounds"))])]) : Expr) == "ok raw=L[4, 3, 2] n=1"
+
+-- atoms-exact-list-result@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [.num 7]) [{ op := .eq, operand := (.listLiteral [.num 7]) }])]) : Expr) == "ok raw=true n=1"
+
+-- atoms-exact-list-result@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [.num 7]) [{ op := .eq, operand := (.num 7) }])]) : Expr) == "ok raw=false n=1"
+
+-- atoms-exact-list-result@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [(.capture [.num 1, .num 2])]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- atoms-exact-list-result@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [(.capture [.num 1, .num 2])]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- atoms-exact-list-result@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [.emptySequence]) [{ op := .eq, operand := (.listLiteral []) }])]) : Expr) == "ok raw=true n=1"
+
+-- atoms-exact-list-result@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "atoms") [.emptySequence]) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=false n=1"
+
+-- atoms-exact-list-result@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [.stringLiteral "text"])]) : Expr) == "ok raw=L[] n=1"
+
+-- atoms-list-traversal@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [.num 1, .num 2])]) : Expr) == "err arity"
+
+-- atoms-list-traversal@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])]) : Expr) == "err arity"
+
+-- atoms-list-traversal@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.capture [(.sequenceSpread (.listLiteral [.num 1, .num 2]))])])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- atoms-list-traversal@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.dotCall (.listLiteral [.num 1, (.listLiteral [.num 2, .num 3])]) "atoms" none) [{ op := .eq, operand := (.call (.resolve "atoms") [(.listLiteral [.num 1, (.listLiteral [.num 2, .num 3])])]) }])]) : Expr) == "ok raw=true n=1"
+
+-- atoms-mixed-traversal@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.listLiteral [.num 3, (.capture [.num 1, (.listLiteral [.num 4, .num 2])])])])]) : Expr) == "ok raw=L[3, 1, 4, 2] n=1"
+
+-- atoms-mixed-traversal@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "atoms") [(.listLiteral [(.listLiteral []), .emptySequence, (.listLiteral [.num 1])])])]) : Expr) == "ok raw=L[1] n=1"
+
+-- atoms-mixed-traversal@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.call (.resolve "atoms") [(.listLiteral [.num 10, (.listLiteral [.num 20, .num 30])])]) [.num 2])]) : Expr) == "ok raw=30 n=1"
+
+-- atoms-list-composition@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.call (.resolve "range") [.num 1, .num 3]) "atoms" none)]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- atoms-list-composition@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.call (.resolve "atoms") [(.capture [.num 3, .num 1, .num 2])]) "order" none)]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- atoms-list-composition@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.call (.resolve "atoms") [(.capture [.num 1, .num 2, .num 3])]) "count" none)]) : Expr) == "ok raw=3 n=1"
+
+-- atoms-no-truthiness@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.listLiteral [.num 1]), .num 10, .num 20])]) : Expr) == "err type"
+
+-- atoms-no-truthiness@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.listLiteral []), .num 10, .num 20])]) : Expr) == "err type"
+
+-- atoms-no-truthiness@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.capture [.num 1, (.listLiteral [.num 2])]), .num 10, .num 20])]) : Expr) == "err type"
+
+-- atoms-no-truthiness@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.capture [(.listLiteral [.num 1]), .num 0]), .num 10, .num 20])]) : Expr) == "err type"
+
+-- atoms-no-truthiness@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.num 1, .num 10, .num 20])]) : Expr) == "err type"
+
+-- atoms-no-truthiness@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "atoms") [(.capture [.num 1, (.listLiteral [.num 2])])]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }]), .num 10, .num 20])]) : Expr) == "ok raw=10 n=1"
+
+-- atoms-no-truthiness@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.comparison (.dotCall (.call (.resolve "atoms") [.emptySequence]) "count" none) [{ op := .gt, operand := (.num 0) }]), .num 10, .num 20])]) : Expr) == "ok raw=20 n=1"
+
+-- sum-of-range-collection@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.sequenceSpread (.call (.resolve "range") [.num 1, .num 3]))])]) : Expr) == "err arity"
+
+-- sum-of-range-collection@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.capture [(.sequenceSpread (.call (.resolve "range") [.num 1, .num 3]))])])]) : Expr) == "ok raw=6 n=1"
+
+-- count-scalar-and-string@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.stringLiteral "hello"])]) : Expr) == "ok raw=1 n=1"
+
+-- if-value-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.sequenceSpread (.call (.resolve "if") [.boolLiteral true, .resolve "X", .resolve "X"])), .num 997]) : Expr) == "ok raw=S[1, 2, 3, 997] n=4"
+
+-- builtin-fixed-collection-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.num 1, .num 2, .num 3])]) : Expr) == "err arity"
+
+-- builtin-fixed-collection-arity@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [])]) : Expr) == "err arity"
+
+-- builtin-fixed-collection-arity@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.num 3])]) : Expr) == "ok raw=1 n=1"
+
+-- builtin-fixed-collection-arity@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3]), .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- builtin-fixed-collection-arity@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3]), .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- builtin-fixed-collection-arity@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "err arity"
+
+-- builtin-fixed-collection-arity@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "err arity"
+
+-- builtin-fixed-collection-arity@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3])), .num 2])]) : Expr) == "err arity"
+
+-- builtin-fixed-collection-arity@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inspect" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Inspect") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- reduce-accumulates-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Append" (algWithParameterPatterns [.capture { name := "item" }, .sequenceValue [.capture { name := "history", kind := .collecting }]] [] [] [(.capture [(.sequenceSpread (.param "history")), .param "item"])]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "reduce") [.num 2, .num 3, .num 4, .resolve "Append", (.capture [.num 0, .num 1])])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- reduce-accumulates-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Append" (algWithParameters [{ name := "item" }, { name := "history", kind := .collecting }] [] [] [(.capture [(.sequenceSpread (.param "history")), .param "item"])])] [(.call (.resolve "reduce") [(.capture [.num 2, .num 3, .num 4]), .resolve "Append", .num 1])]) : Expr) == "ok raw=S[S[S[1, 2], 3], 4] n=1"
+
+-- reduce-accumulates-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Append" (algWithParameterPatterns [.capture { name := "item" }, .listValue [.capture { name := "history", kind := .collecting }]] [] [] [(.listLiteral [(.sequenceSpread (.param "history")), .param "item"])])] [(.call (.resolve "reduce") [(.capture [.num 2, .num 3, .num 4]), .resolve "Append", (.listLiteral [.num 1])])]) : Expr) == "ok raw=L[1, 2, 3, 4] n=1"
+
+-- reduce-accumulates-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Append" (algWithParameterPatterns [.capture { name := "item" }, .sequenceValue [.capture { name := "history", kind := .collecting }]] [] [] [(.capture [(.sequenceSpread (.param "history")), .param "item"])])] [(.call (.resolve "reduce") [(.capture [.num 2, .num 3, .num 4]), .resolve "Append", .num 1])]) : Expr) == "err type"
+
+-- reduce-accumulates-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "reduce") [(.capture [.num 1, .num 2, .num 3, .num 4]), .resolve "Add", .num 0])]) : Expr) == "ok raw=10 n=1"
+
+-- reduce-empty-initial-is-one-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg ["x", "acc"] [] [] [(.binary .add (.param "acc") (.param "x"))])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "R", (.listLiteral [.num 5])])]) : Expr) == "ok raw=L[5] n=1"
+
+-- reduce-empty-initial-is-one-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "reduce") [.emptySequence, .resolve "Add", .num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- eq-structural-nested@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, (.capture [.num 2, .num 3])]), privateProp "C" (alg [] [] [] [.num 1, (.capture [.num 2, .num 4])])] [(.comparison (.resolve "A") [{ op := .eq, operand := (.resolve "C") }])]) : Expr) == "ok raw=false n=1"
+
+-- eq-structural-nested@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- index-selects-one-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])] [(.dotCall (.index (.resolve "Pairs") [.num 0]) "count" none)]) : Expr) == "ok raw=2 n=1"
+
+-- index-selects-one-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), privateProp "G" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "G") [(.index (.resolve "Pairs") [.num 0])])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- index-selects-one-value@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])] [(.call (.resolve "first") [.resolve "Pairs"])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- index-selects-one-value@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]), privateProp "X" (alg [] [] [] [(.index (.resolve "Pairs") [.num 0])])] [.resolve "X"]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- index-selects-one-value@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])] [(.sequenceSpread (.index (.resolve "Pairs") [.num 0])), .num 997]) : Expr) == "ok raw=S[1, 2, 997] n=3"
+
+-- index-selects-one-value@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pairs" (alg [] [] [] [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])] [(.sequenceSpread (.index (.resolve "Pairs") [.num 0])), .num 997]) : Expr) == "ok raw=S[1, 2, 997] n=3"
+
+-- selection-forms-agree@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.index (.resolve "A") [.num 0]) "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- selection-forms-agree@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "first") [.resolve "A"]) "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- selection-forms-agree@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .emptySequence])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "last") [.resolve "A"]) "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- selection-forms-agree@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.index (.resolve "A") [.num 0]) "Coll" (some [.num 3]))]) : Expr) == "ok raw=L[S[], 3] n=1"
+
+-- selection-forms-agree@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.emptySequence, .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.index (.resolve "A") [.num 0]))])]) : Expr) == "ok raw=L[] n=1"
+
+-- selection-forms-agree@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [(.listLiteral []), .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "first") [.resolve "A"]) "Coll" none)]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- selection-forms-agree@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [(.listLiteral []), .num 1])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.index (.resolve "A") [.num 0]))])]) : Expr) == "ok raw=L[] n=1"
+
+-- selection-forms-agree@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 3, (.listLiteral [.num 1, .num 2])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "last") [.resolve "A"]) "Coll" none)]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- selection-forms-agree@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 3, (.capture [.num 1, .num 2])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.call (.resolve "last") [.resolve "A"]))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- selection-forms-agree@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 3, (.capture [.num 1, .num 2])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "last") [.resolve "A"]) "Coll" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- selection-forms-agree@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [(.capture [(.capture [.num 1, .num 2]), .num 3]), .num 9])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.index (.resolve "A") [.num 0]) "Coll" none)]) : Expr) == "ok raw=L[S[S[1, 2], 3]] n=1"
+
+-- selection-forms-agree@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [.emptySequence]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.resolve "E") "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- selection-forms-agree@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [.emptySequence]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.resolve "E"])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- selection-forms-agree@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "V" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.resolve "V") "Coll" none)]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- index-empty-item-visible@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.index (.resolve "x") [.num 0]) "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- index-empty-item-visible@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.call (.resolve "first") [.resolve "x"]) "Coll" none)]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- index-empty-item-visible@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.index (.resolve "x") [.num 0]) "Coll" (some [.num 1]))]) : Expr) == "ok raw=L[S[], 1] n=1"
+
+-- index-empty-item-visible@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.index (.resolve "x") [.num 0]))])]) : Expr) == "ok raw=L[] n=1"
+
+-- index-empty-item-visible@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "x" (alg [] [] [] [(.capture [.emptySequence, .emptySequence])]), privateProp "One" (alg ["a"] [] [] [.num 1])] [(.dotCall (.index (.resolve "x") [.num 0]) "One" none)]) : Expr) == "ok raw=1 n=1"
+
+-- variadic-selection-several-values@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.index (.resolve "Data") [.num 1])]) : Expr) == "ok raw=20 n=1"
+
+-- variadic-selection-several-values@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.call (.resolve "count") [(.index (.resolve "Data") [])])]) : Expr) == "ok raw=0 n=1"
+
+-- variadic-selection-several-values@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.comparison (.index (.resolve "Data") []) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=true n=1"
+
+-- variadic-selection-several-values@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30]), privateProp "Is" (alg [] [] [] [(.listLiteral [.num 2, .num 0])])] [(.index (.resolve "Data") [(.sequenceSpread (.resolve "Is"))])]) : Expr) == "ok raw=S[30, 10] n=1"
+
+-- variadic-selection-several-values@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30]), privateProp "Is" (alg [] [] [] [(.listLiteral [.num 2, .num 0])])] [(.index (.resolve "Data") [.num 1, (.sequenceSpread (.resolve "Is")), .num 1])]) : Expr) == "ok raw=S[20, 30, 10, 20] n=1"
+
+-- variadic-selection-several-values@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.index (.index (.resolve "Data") [.num 2, .num 0]) [.num 1])]) : Expr) == "ok raw=10 n=1"
+
+-- variadic-selection-several-values@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.sequenceSpread (.index (.resolve "Data") [.num 2, .num 0])), .num 997]) : Expr) == "ok raw=S[30, 10, 997] n=3"
+
+-- variadic-selection-several-values@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.index (.resolve "Data") [.num 1])]) : Expr) == "ok raw=20 n=1"
+
+-- variadic-selection-several-values@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Data" (alg [] [] [] [.num 10, .num 20, .num 30])] [(.index (.resolve "Data") [.num 2, .num 0])]) : Expr) == "ok raw=S[30, 10] n=1"
+
+-- variadic-selection-keeps-empty-values@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.listLiteral []), .num 1])])] [(.call (.resolve "count") [(.index (.resolve "X") [.num 0, .num 1])])]) : Expr) == "ok raw=2 n=1"
+
+-- variadic-selection-keeps-empty-values@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.listLiteral []), .num 1])])] [(.index (.resolve "X") [.num 1])]) : Expr) == "ok raw=L[] n=1"
+
+-- variadic-selection-keeps-empty-values@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [(.capture [.emptySequence, (.listLiteral []), .num 1])])] [(.index (.resolve "X") [.num 1, .num 2])]) : Expr) == "ok raw=S[L[], 1] n=1"
+
+-- variadic-selection-spread-forms-before-selection@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [.num 99, (.binary .div (.num 1) (.num 0))])]) : Expr) == "err index"
+
+-- variadic-selection-spread-forms-before-selection@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [.num 0, (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
+
+-- variadic-selection-spread-forms-before-selection@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [(.binary .div (.num 1) (.num 0)), .num 99])]) : Expr) == "err div0"
+
+-- variadic-selection-spread-forms-before-selection@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [.num 1, .stringLiteral "x"])]) : Expr) == "err type"
+
+-- variadic-selection-spread-forms-before-selection@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 10, .num 20]) [.num 9, .stringLiteral "x"])]) : Expr) == "err index"
+
+-- variadic-selection-shares-the-positional-view@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.stringLiteral "abc") [.num 1])]) : Expr) == "err index"
+
+-- variadic-selection-shares-the-positional-view@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.index (.stringLiteral "") [.num 0]) [{ op := .eq, operand := (.stringLiteral "") }])]) : Expr) == "ok raw=true n=1"
+
+-- variadic-selection-shares-the-positional-view@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.call (.resolve "first") [.stringLiteral "abc"]) [{ op := .eq, operand := (.index (.stringLiteral "abc") [.num 0]) }])]) : Expr) == "ok raw=true n=1"
+
+-- variadic-selection-shares-the-positional-view@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.boolLiteral true) [.num 0])]) : Expr) == "ok raw=true n=1"
+
+-- variadic-selection-shares-the-positional-view@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [])])]) : Expr) == "ok raw=0 n=1"
+
+-- variadic-selection-shares-the-positional-view@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral []) [.num 0])]) : Expr) == "err index"
+
+-- variadic-selection-bracket-on-a-later-line-is-a-list@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2])] [(.binary .mul (.resolve "A") (.listLiteral [.num 3]))]) : Expr) == "err type"
+
+-- variadic-selection-bracket-on-a-later-line-is-a-list@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])])] [(.index (.capture [(.sequenceSpread (.resolve "A"))]) [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- output-rows-interleave-definitions@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 3])] [.resolve "A", (.binary .add (.resolve "A") (.num 1))]) : Expr) == "ok raw=S[3, 4] n=2"
+
+-- star-before-operand-row-is-multiplication@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6])] [(.binary .mul (.resolve "A") (.resolve "B"))]) : Expr) == "ok raw=24 n=1"
+
+-- star-before-operand-row-is-multiplication@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6])] [(.binary .mul (.resolve "A") (.resolve "B"))]) : Expr) == "ok raw=24 n=1"
+
+-- star-before-operand-row-is-multiplication@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6])] [(.binary .mul (.resolve "A") (.resolve "B"))]) : Expr) == "ok raw=24 n=1"
+
+-- star-before-operand-row-is-multiplication@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6])] [(.binary .mul (.resolve "A") (.resolve "B"))]) : Expr) == "ok raw=24 n=1"
+
+-- star-before-operand-row-is-multiplication@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6]), privateProp "X" (alg [] [] [] [(.binary .mul (.resolve "A") (.resolve "B"))])] [.resolve "X"]) : Expr) == "ok raw=24 n=1"
+
+-- star-before-operand-row-is-multiplication@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6])] [(.sequenceSpread (.resolve "A")), .resolve "B"]) : Expr) == "ok raw=S[4, 6] n=2"
+
+-- star-before-operand-row-is-multiplication@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 4]), privateProp "B" (alg [] [] [] [.num 6]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [.resolve "B", .resolve "X"]) : Expr) == "ok raw=S[6, 4] n=2"
+
+-- star-before-operand-row-is-multiplication@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "B" (alg [] [] [] [.num 5])] [(.sequenceSpread (.resolve "A")), .resolve "B"]) : Expr) == "ok raw=S[1, 2, 5] n=3"
+
+-- star-before-declaration-or-boundary-is-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])])] [(.sequenceSpread (.resolve "A")), .num 997]) : Expr) == "ok raw=S[1, 2, 997] n=3"
+
+-- star-before-declaration-or-boundary-is-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "F" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "A")), .num 3])]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- star-before-declaration-or-boundary-is-spread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "X" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])])] [.resolve "X"]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- star-before-declaration-or-boundary-is-spread@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "B" (alg [] [] [] [.num 3]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [.resolve "B", .resolve "X"]) : Expr) == "ok raw=S[3, S[1, 2]] n=2"
+
+-- star-before-declaration-or-boundary-is-spread@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "B" (alg [] [] [] [.num 5])] [(.sequenceSpread (.resolve "A")), .resolve "B"]) : Expr) == "ok raw=S[1, 2, 5] n=3"
+
+-- star-before-declaration-or-boundary-is-spread@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "F" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "F") [(.sequenceSpread (.resolve "A"))])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- line-final-star-in-definition-continues@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "X" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])])] [.num 3, .resolve "X"]) : Expr) == "ok raw=S[3, S[1, 2]] n=2"
+
+-- line-final-star-in-definition-continues@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [.num 3, .resolve "X"]) : Expr) == "ok raw=S[3, S[1, 2]] n=2"
+
+-- line-final-star-in-definition-continues@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [.num 3, .resolve "X"]) : Expr) == "ok raw=S[3, S[1, 2]] n=2"
+
+-- line-final-star-in-definition-continues@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [.num 3, .resolve "X"]) : Expr) == "ok raw=S[3, 2] n=2"
+
+-- line-final-star-in-definition-continues@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2]), privateProp "B" (alg [] [] [] [.num 3]), privateProp "X" (alg [] [] [] [(.binary .add (.binary .mul (.resolve "A") (.resolve "B")) (.num 1))])] [.resolve "X"]) : Expr) == "ok raw=7 n=1"
+
+-- line-final-star-in-definition-continues@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2]), privateProp "B" (alg [] [] [] [.num 3]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))])] [(.binary .add (.resolve "B") (.num 1)), .resolve "X"]) : Expr) == "ok raw=S[4, 2] n=2"
+
+-- line-final-star-in-definition-continues@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2]), privateProp "X" (alg [] [] [] [(.binary .mul (.resolve "A") (.num 3))])] [.resolve "X"]) : Expr) == "ok raw=6 n=1"
+
+-- line-final-star-in-definition-continues@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.capture [.num 1, .num 2])]), privateProp "X" (alg [] [] [] [(.sequenceSpread (.resolve "A"))]), privateProp "Y" (alg [] [] [] [.num 3])] [.resolve "X"]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- grace-in-branch-deconstruction-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.capture [.param "n", .num 1])])) with requiredOwnerDepths := some [("n", some 1)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 1)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("n", some 1)] }] [(.binary .add (.resolve "a") (.resolve "b"))])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=6 n=1"
+
+-- grace-in-branch-deconstruction-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "P" (alg ["x", "y"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.capture [.param "y", .param "x"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }] [(.binary .div (.resolve "a") (.resolve "b"))])] [(.binary .add (.call (.resolve "P") [.num 2, .num 10]) (.param "n"))])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- grace-in-branch-deconstruction-rejected@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 2, .num 10])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .add (.call (.resolve "Apply") [(.algorithmExpr (alg ["x", "y"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.capture [.param "y", .param "x"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["x", "y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0), ("y", some 0)] }] [(.binary .div (.resolve "a") (.resolve "b"))]))]) (.param "n"))])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- grace-in-branch-nested-block-belongs-to-the-block@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1, .num 10])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [(.call (.resolve "Apply") [(.algorithmExpr (alg ["y", "x"] [] [] [(.binary .sub (.param "y") (.param "x"))]))])])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=-9 n=1"
+
+-- grace-in-branch-nested-block-belongs-to-the-block@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1, .num 10])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "B" (alg ["x", "y"] [] [] [(.binary .sub (.param "y") (.param "x"))])] [(.call (.resolve "Apply") [.resolve "B"])])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=9 n=1"
+
+-- grace-in-branch-nested-block-belongs-to-the-block@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1, .num 10])]), privateProp "G" (alg ["k"] [] [] [(.binary .add (.call (.resolve "Apply") [(.algorithmExpr (alg ["x", "y"] [] [] [(.binary .sub (.param "y") (.param "x"))]))]) (.param "k"))])] [(.call (.resolve "G") [.num 1])]) : Expr) == "ok raw=10 n=1"
+
+-- grace-in-branch-nested-block-belongs-to-the-block@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1, .num 10])]), privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "k", (alg [] [] [] [(.binary .add (.call (.resolve "Apply") [(.algorithmExpr (alg ["x", "y"] [] [] [(.binary .sub (.param "y") (.param "x"))]))]) (.param "k"))])⟩])] [(.call (.resolve "G") [.num 1])]) : Expr) == "ok raw=10 n=1"
+
+-- grace-saturation-is-valid@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-saturation-is-valid@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-saturation-is-valid@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-saturation-is-valid@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-saturation-is-valid@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x", "y"] [] [] [(.binary .add (.binary .add (.param "x") (.binary .mul (.param "y") (.num 10))) (.binary .mul (.num 0) (.param "x")))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-saturation-is-valid@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["y", "x"] [] [] [(.binary .add (.param "x") (.binary .mul (.param "y") (.num 10)))])] [(.call (.resolve "K") [.num 1, .num 2])]) : Expr) == "ok raw=12 n=1"
+
+-- grace-on-branch-binder-in-nested-block-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "Apply") [(.algorithmExpr (alg ["x"] [] [] [(.binary .sub (.param "x") (.param "n"))]))])])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=0 n=1"
+
+-- grace-on-branch-binder-in-nested-block-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 1])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "Apply") [(.algorithmExpr (alg ["x"] [] [] [(.binary .sub (.param "x") (.param "n"))]))])])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=0 n=1"
+
+-- grace-weights-accumulate@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["a", "c", "b"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c")))])] [(.call (.resolve "Weighted") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=231 n=1"
+
+-- grace-weights-accumulate@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c")))])] [(.call (.resolve "Weighted") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=321 n=1"
+
+-- grace-weights-accumulate@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["c", "a", "b"] [] [] [(.binary .add (.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c"))) (.param "c"))])] [(.call (.resolve "Weighted") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=133 n=1"
+
+-- grace-weights-accumulate@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["c", "a", "b"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c")))])] [(.call (.resolve "Weighted") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=132 n=1"
+
+-- grace-weights-accumulate@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["b", "c", "a"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c")))])] [(.call (.resolve "Weighted") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=213 n=1"
+
+-- grace-weights-accumulate@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weighted" (alg ["c", "a", "b"] [] [] [(.binary .add (.binary .add (.param "a") (.binary .mul (.num 10) (.param "b"))) (.binary .mul (.num 100) (.param "c")))])] [(.call (.resolve "Weighted") [.num 1])]) : Expr) == "err arity"
+
+-- grace-front-first-movement@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.binary .mul (.param "a") (.num 100)) (.binary .mul (.param "b") (.num 10))) (.param "c"))])] [(.call (.resolve "K") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=123 n=1"
+
+-- grace-front-first-movement@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "SumOfParams" (alg ["b", "a"] [] [] [(.binary .add (.binary .mul (.param "a") (.num 10)) (.param "b"))])] [(.call (.resolve "SumOfParams") [.num 1, .num 2])]) : Expr) == "ok raw=21 n=1"
+
+-- grace-front-first-movement@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["d", "a", "b", "c"] [] [] [(.binary .add (.binary .add (.binary .add (.binary .mul (.param "a") (.num 1000)) (.binary .mul (.param "b") (.num 100))) (.binary .mul (.param "c") (.num 10))) (.param "d"))])] [(.call (.resolve "K") [.num 1, .num 2, .num 3, .num 4])]) : Expr) == "ok raw=2341 n=1"
+
+-- grace-front-first-movement@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["b", "c", "d", "a"] [] [] [(.binary .add (.binary .add (.binary .add (.binary .mul (.param "a") (.num 1000)) (.binary .mul (.param "b") (.num 100))) (.binary .mul (.param "c") (.num 10))) (.param "d"))])] [(.call (.resolve "K") [.num 1, .num 2, .num 3, .num 4])]) : Expr) == "ok raw=4123 n=1"
+
+-- grace-front-first-movement@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["e", "a", "b", "c", "d"] [] [] [(.binary .add (.binary .add (.binary .add (.binary .add (.binary .mul (.param "a") (.num 10000)) (.binary .mul (.param "b") (.num 1000))) (.binary .mul (.param "c") (.num 100))) (.binary .mul (.param "d") (.num 10))) (.param "e"))])] [(.call (.resolve "K") [.num 1, .num 2, .num 3, .num 4, .num 5])]) : Expr) == "ok raw=23451 n=1"
+
+-- grace-front-first-movement@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["c", "a", "b"] [] [] [(.binary .add (.binary .add (.binary .mul (.param "a") (.num 100)) (.binary .mul (.param "b") (.num 10))) (.param "c"))])] [(.call (.resolve "K") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=231 n=1"
+
+-- grace-prefix-marker-led-row@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1]), privateProp "K" (alg ["b"] [] [] [.resolve "A", .param "b"])] [(.call (.resolve "K") [.num 2])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- newline-grammar-priority-continuation@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [.num 10, (.unary .minus (.num 2))]) : Expr) == "ok raw=S[10, -2] n=2"
+
+-- newline-grammar-priority-continuation@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .sub (.num 10) (.num 2))]) : Expr) == "ok raw=8 n=1"
+
+-- newline-grammar-priority-continuation@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .sub (.num 10) (.unary .minus (.num 2)))]) : Expr) == "ok raw=12 n=1"
+
+-- newline-grammar-priority-continuation@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mul (.num 10) (.num 2))]) : Expr) == "ok raw=20 n=1"
+
+-- newline-grammar-priority-continuation@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1, .num 2])] [.resolve "P"]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- newline-grammar-priority-continuation@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt (-2), (alg [] [] [] [.num 7])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [(.unary .minus (.num 2))])]) : Expr) == "ok raw=7 n=1"
+
+-- line-final-star-attached-at-eof-is-spread@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.sequenceSpread (.resolve "A")), .num 42]) : Expr) == "ok raw=S[1, 2, 3, 42] n=4"
+
+-- line-final-star-attached-at-eof-is-spread@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.sequenceSpread (.sequenceSpread (.resolve "A")))]) : Expr) == "ok raw=S[1, 2, 3] n=3"
+
+-- line-final-star-attached-at-eof-is-spread@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2, .num 3])] [(.sequenceSpread (.resolve "A"))]) : Expr) == "ok raw=S[1, 2, 3] n=3"
+
+-- line-final-star-attached-at-eof-is-spread@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.num 7))]) : Expr) == "ok raw=7 n=1"
+
+-- line-final-star-attached-at-eof-is-spread@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 2]), privateProp "B" (alg [] [] [] [.num 3])] [(.binary .mul (.resolve "A") (.resolve "B"))]) : Expr) == "ok raw=6 n=1"
+
+-- missing-output-not-a-value@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [])] [(.comparison (.resolve "A") [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "err missingOutput"
+
+-- missing-output-not-a-value@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [])] [(.sequenceSpread (.resolve "A")), .num 997]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.sequenceSpread (.resolve "G"))]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.sequenceSpread (.call (.resolve "G") []))]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.num 1])] [])))]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "H" (alg [] [] [] [(.binary .add (.resolve "G") (.num 1))])] [(.sequenceSpread (.call (.resolve "H") []))]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.sequenceSpread (.call (.resolve "F") [(.algorithmExpr (alg [] [] [] []))]))]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.sequenceSpread (.algorithmExpr (.alias none [] [] (.resolve "G") none false)))]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.sequenceSpread (.capture [.resolve "G", .num 1]))]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.sequenceSpread (.listLiteral [.resolve "G"]))]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.binary .div (.num 1) (.num 0)))]) : Expr) == "err div0"
+
+-- spread-preserves-nested-missing-output@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.sequenceSpread (.capture [(.sequenceSpread (.algorithmExpr (alg [] [] [] [])))]))]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "H" (alg [] [] [] [(.binary .add (.resolve "G") (.num 1))])] [(.call (.resolve "count") [.num 1, (.sequenceSpread (.resolve "H"))])]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe11
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.num 1, (.sequenceSpread (.algorithmExpr (alg [] [] [] [])))])]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "H" (alg [] [] [] [(.binary .add (.resolve "G") (.num 1))])] [(.call (.resolve "map") [(.listLiteral []), (.sequenceSpread (.resolve "H"))])]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg ["x"] [] [] [(.sequenceSpread (.param "x"))])] [(.call (.resolve "P") [(.algorithmExpr (alg [] [] [] []))])]) : Expr) == "err spreadMissingOutput"
+
+-- spread-preserves-nested-missing-output@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "H" (alg [] [] [] [(.binary .add (.resolve "G") (.num 1))]), privateProp "P" (alg ["x"] [] [] [(.sequenceSpread (.param "x"))])] [(.call (.resolve "P") [.resolve "H"])]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [] []), privateProp "C" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.sequenceSpread (.param "xs"))])] [(.call (.resolve "C") [.resolve "G"])]) : Expr) == "err missingOutput"
+
+-- spread-preserves-nested-missing-output@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [] []), privateProp "P" (alg ["x"] [] [] [(.sequenceSpread (.param "x"))]), privateProp "C" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "P") [.param "xs"])])] [(.call (.resolve "C") [.resolve "G"])]) : Expr) == "err missingOutput"
+
+-- output-less-argument-is-not-an-omitted-argument@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- output-less-argument-is-not-an-omitted-argument@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.emptySequence])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- output-less-argument-is-not-an-omitted-argument@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Empty" (alg [] [] [] [.emptySequence]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.resolve "Empty"))])]) : Expr) == "ok raw=L[] n=1"
+
+-- output-less-argument-is-not-an-omitted-argument@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.listLiteral [])])]) : Expr) == "ok raw=L[L[]] n=1"
+
+-- output-less-argument-is-not-an-omitted-argument@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [(.sequenceSpread (.algorithmExpr (alg [] [] [] [])))])]) : Expr) == "err spreadMissingOutput"
+
+-- output-less-argument-is-not-an-omitted-argument@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Coll") [.num 1, (.algorithmExpr (alg [] [] [] [])), .num 3])]) : Expr) == "err missingOutput"
+
+-- output-less-argument-is-not-an-omitted-argument@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [])]) : Expr) == "err arity"
+
+-- output-less-argument-is-not-an-omitted-argument@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [(.algorithmExpr (alg [] [] [] []))])]) : Expr) == "err missingOutput"
+
+-- output-less-argument-is-not-an-omitted-argument@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [(.listLiteral [])])]) : Expr) == "ok raw=L[] n=1"
+
+-- output-less-argument-is-not-an-omitted-argument@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [.emptySequence])]) : Expr) == "ok raw=S[] n=1"
+
+-- argument-value-outcome-is-final@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])])] [(.call (.resolve "Apply") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])), .num 5])]) : Expr) == "ok raw=6 n=1"
+
+-- argument-value-outcome-is-final@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (alg ["g"] [] [] [.param "g"])] [(.call (.resolve "Only") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "err unresolvedImplicitParams"
+
+-- argument-value-outcome-is-final@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["v"] [] [] [(.call (.resolve "sum") [.param "v"])])] [(.call (.resolve "G") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "err unresolvedImplicitParams"
+
+-- argument-value-outcome-is-final@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["v"] [] [] [(.call (.resolve "if") [.boolLiteral true, .param "v", .num 0])])] [(.call (.resolve "G") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "err unresolvedImplicitParams"
+
+-- argument-value-outcome-is-final@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["v"] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1]), (.algorithmExpr (alg ["e", "a"] [] [] [(.binary .add (.param "e") (.param "a"))])), .param "v"])])] [(.call (.resolve "G") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "err unresolvedImplicitParams"
+
+-- argument-value-outcome-is-final@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "Plus" (alg ["f", "x"] [] [] [(.binary .add (.param "f") (.param "x"))])] [(.call (.resolve "Plus") [.resolve "Inc", .num 5])]) : Expr) == "err arity"
+
+-- argument-value-outcome-is-final@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩]), privateProp "Apply" (alg ["f"] [] [] [.param "f"])] [(.call (.resolve "Apply") [.resolve "F"])]) : Expr) == "err branch"
+
+-- argument-value-outcome-is-final@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Pair" (alg ["x"] [] [] [.param "x", .param "x"])] [(.call (.resolve "Pair") [.resolve "Bad"])]) : Expr) == "err div0"
+
+-- argument-value-outcome-is-final@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "First" (alg ["x", "y"] [] [] [.param "x"])] [(.call (.resolve "First") [.num 1, .resolve "Bad"])]) : Expr) == "ok raw=1 n=1"
+
+-- argument-value-outcome-is-final@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Bad" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Second" (alg ["x", "y"] [] [] [.param "y"])] [(.call (.resolve "Second") [.num 1, .resolve "Bad"])]) : Expr) == "err div0"
+
+-- argument-value-outcome-is-final@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "X" (alg [] [] [] [.num 5])] []), privateProp "Member" (alg ["o"] [] [] [(.dotCall (.param "o") "X" none)])] [(.call (.resolve "Member") [.resolve "Box"])]) : Expr) == "ok raw=5 n=1"
+
+-- scalar-op-rejects-sequence@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .gt, operand := (.num 1) }])]) : Expr) == "err type"
+
+-- scalar-op-rejects-sequence@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.num 1))]) : Expr) == "err type"
+
+-- scalar-op-rejects-sequence@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.emptySequence))]) : Expr) == "err type"
+
+-- scalar-op-rejects-sequence@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.listLiteral []) (.num 1))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .gt, operand := (.num 10) }])]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .and (.emptySequence) (.boolLiteral true))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.stringLiteral "text"))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.num 1))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.num 1) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .sub (.emptySequence) (.num 1))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .sub (.num 1) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mul (.emptySequence) (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mul (.num 2) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .div (.emptySequence) (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .idiv (.emptySequence) (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe11
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .mod (.emptySequence) (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe12
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.emptySequence) (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe13
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 2) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe14
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .lt, operand := (.num 1) }])]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe15
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .lt, operand := (.emptySequence) }])]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe16
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .ge, operand := (.num 1) }])]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe17
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .ge, operand := (.emptySequence) }])]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe18
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.emptySequence) (.boolLiteral false))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe19
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .or (.boolLiteral false) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe20
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.emptySequence) (.boolLiteral true))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe21
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe22
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.emptySequence) (.num 1))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe23
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence])] [(.binary .div (.resolve "A") (.num 2))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe24
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe25
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.emptySequence))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe26
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.capture [.num 1, .num 2]))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe27
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.capture [.num 1, .num 2]))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe28
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.listLiteral [.num 1, .num 2]))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe29
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.listLiteral [.num 1, .num 2]))]) : Expr) == "err type"
+
+-- empty-sequence-is-not-an-operator-identity@probe30
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.num 7))]) : Expr) == "ok raw=-7 n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe31
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.boolLiteral false))]) : Expr) == "ok raw=true n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe32
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .not (.boolLiteral true))]) : Expr) == "ok raw=false n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe33
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=true n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe34
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.emptySequence) [{ op := .ne, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe35
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 10) [{ op := .gt, operand := (.num 1) }])]) : Expr) == "ok raw=true n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe36
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.num 1) [{ op := .gt, operand := (.num 10) }])]) : Expr) == "ok raw=false n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe37
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Empty" (alg [] [] [] [.emptySequence])] [(.sequenceSpread (.resolve "Empty")), .num 7]) : Expr) == "ok raw=7 n=1"
+
+-- empty-sequence-is-not-an-operator-identity@probe38
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.emptySequence])]) : Expr) == "ok raw=0 n=1"
+
+-- order-rejects-non-numeric@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])])]) : Expr) == "err type"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.binary .div (.num 1) (.num 0))])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "filter") [(.listLiteral [.num 1]), .boolLiteral true])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .num 5, .num 0])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.call (.resolve "filter") [(.listLiteral [.num 1, .num 2]), .num 5])])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [.num 5]))]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Run" (alg ["f"] [] [] [(.call (.resolve "repeat") [(.call (.param "f") [.num 0]), .num 1])])] [(.call (.resolve "Run") [.num 5])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Run" (alg ["f"] [] [] [(.call (.resolve "while") [(.call (.param "f") [.num 0])])])] [(.call (.resolve "Run") [.boolLiteral true])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "repeat") [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .num 5]), .num 1])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Through" (alg ["xs", "f"] [] [] [(.call (.resolve "map") [.param "xs", .param "f"])])] [(.call (.resolve "Through") [(.listLiteral [.num 1]), .num 5])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "App" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])])] [(.call (.resolve "App") [.num 5, .num 1])]) : Expr) == "err notAnAlgorithm"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral []), .num 5])]) : Expr) == "ok raw=L[] n=1"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe11
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "reduce") [(.listLiteral []), .num 5, .num 7])]) : Expr) == "ok raw=7 n=1"
+
+-- invoking-slot-without-callable-is-not-an-algorithm@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Run" (alg ["f"] [] [] [(.call (.resolve "repeat") [(.call (.param "f") [.num 1]), .num 0])])] [(.call (.resolve "Run") [.num 5])]) : Expr) == "ok raw=1 n=1"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg [] [] [] [.num 5]))])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "V" (alg [] [] [] [.num 5])] [])] [(.call (.resolve "map") [(.listLiteral [.num 1]), (.dotCall (.resolve "Lib") "V" none)])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Z" (alg [] [] [] [.num 5])] [(.call (.resolve "repeat") [(.call (.resolve "Z") [.num 0]), .num 1])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "App" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])])] [(.call (.resolve "App") [.resolve "A", .num 1])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "take"])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 1, .num 2])]) : Expr) == "err arity"
+
+-- zero-parameter-callable-in-invoking-slot-is-arity@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .num 7])]) : Expr) == "err notAnAlgorithm"
+
+-- kind-errors-are-type-mismatch@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.listLiteral [.num 1]))]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.unary .minus (.stringLiteral "a"))]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 1, .num 2])] [(.index (.resolve "A") [(.listLiteral [.num 0])])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "range") [(.listLiteral [.num 1]), .num 3])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), (.listLiteral [.num 1])])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.capture [.num 1, .boolLiteral true])])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "order") [(.capture [.num 3, (.listLiteral [.num 1])])])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2]), .stringLiteral "x"])]) : Expr) == "err type"
+
+-- kind-errors-are-type-mismatch@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1, .num 2]), .emptySequence])]) : Expr) == "err type"
+
+-- first-last-empty-is-bad-index@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.listLiteral [])])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "last") [.emptySequence])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "last") [(.listLiteral [])])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.emptySequence) "first" none)]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.listLiteral []) "last" none)]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [.emptySequence])] [(.call (.resolve "last") [.resolve "E"])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.emptySequence, .num 1])] [(.call (.resolve "first") [(.index (.resolve "A") [.num 0])])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.call (.resolve "filter") [(.listLiteral [.num 1, .num 2]), (.algorithmExpr (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 5) }])]))])])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.emptySequence) [.num 0])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral []) [(.binary .sub (.call (.resolve "count") [(.listLiteral [])]) (.num 1))])]) : Expr) == "err index"
+
+-- first-last-empty-is-bad-index@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "first") [(.capture [.num 1, .num 2])]), (.index (.capture [.num 1, .num 2]) [.num 0]), (.call (.resolve "last") [(.listLiteral [.num 3, .num 4])]), (.index (.listLiteral [.num 3, .num 4]) [.num 1])]) : Expr) == "ok raw=S[1, 1, 4, 4] n=4"
+
+-- aggregate-empty-is-domain-error@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "max") [(.listLiteral [])])]) : Expr) == "err illegalInEval"
+
+-- aggregate-empty-is-domain-error@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "avg") [(.listLiteral [])])]) : Expr) == "err illegalInEval"
+
+-- aggregate-empty-is-domain-error@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "avg") [.emptySequence])]) : Expr) == "err illegalInEval"
+
+-- aggregate-empty-is-domain-error@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.call (.resolve "filter") [(.listLiteral [.num 1]), (.algorithmExpr (alg ["x"] [] [] [(.comparison (.param "x") [{ op := .gt, operand := (.num 5) }])]))])])]) : Expr) == "err illegalInEval"
+
+-- aggregate-empty-is-domain-error@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [.emptySequence])]) : Expr) == "ok raw=0 n=1"
+
+-- aggregate-empty-is-domain-error@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [])])]) : Expr) == "ok raw=0 n=1"
+
+-- spread-arguments-fail-left-to-right@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg [] [] [] [(.binary .add (.stringLiteral "x") (.num 1))])] [(.call (.resolve "range") [(.sequenceSpread (.resolve "Q")), (.sequenceSpread (.resolve "P"))])]) : Expr) == "err type"
+
+-- spread-arguments-fail-left-to-right@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg [] [] [] [(.binary .add (.stringLiteral "x") (.num 1))])] [(.call (.resolve "if") [(.sequenceSpread (.resolve "P")), (.sequenceSpread (.resolve "Q")), .num 0])]) : Expr) == "err div0"
+
+-- spread-arguments-fail-left-to-right@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg [] [] [] [(.binary .add (.stringLiteral "x") (.num 1))])] [(.call (.resolve "if") [(.sequenceSpread (.resolve "Q")), (.sequenceSpread (.resolve "P")), .num 0])]) : Expr) == "err type"
+
+-- spread-arguments-fail-left-to-right@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg [] [] [] [(.binary .add (.stringLiteral "x") (.num 1))])] [(.call (.resolve "repeat") [(.sequenceSpread (.resolve "P")), (.sequenceSpread (.resolve "Q"))])]) : Expr) == "err div0"
+
+-- spread-arguments-fail-left-to-right@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Q" (alg [] [] [] [(.binary .add (.stringLiteral "x") (.num 1))])] [(.call (.resolve "repeat") [(.sequenceSpread (.resolve "Q")), (.sequenceSpread (.resolve "P"))])]) : Expr) == "err type"
+
+-- string-equality-exact@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.stringLiteral "ab"])]) : Expr) == "ok raw=1 n=1"
+
+-- list-literal@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])]) : Expr) == "ok raw=L[L[1, 2], L[3, 4]] n=1"
+
+-- list-literal@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [.emptySequence])]) : Expr) == "ok raw=L[S[]] n=1"
+
+-- list-literal@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [(.capture [.num 1, .num 2])])]) : Expr) == "ok raw=L[S[1, 2]] n=1"
+
+-- list-exactness@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [.num 1, .num 2]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- list-exactness@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [(.listLiteral [.num 1]), (.listLiteral [.num 2, .num 3])]) [{ op := .eq, operand := (.listLiteral [(.listLiteral [.num 1]), (.listLiteral [.num 2, .num 3])]) }])]) : Expr) == "ok raw=true n=1"
+
+-- list-exactness@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.listLiteral [.num 1, (.listLiteral [.num 2])]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- list-index-selects-element@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- list-index-selects-element@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 7]) [.num 0])]) : Expr) == "ok raw=7 n=1"
+
+-- list-index-selects-element@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.index (.capture [.num 1, .num 2, .num 3]) [.num 1]) [{ op := .eq, operand := (.index (.listLiteral [.num 1, .num 2, .num 3]) [.num 1]) }])]) : Expr) == "ok raw=true n=1"
+
+-- list-index-nested-element-stays-exact@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.index (.listLiteral [(.listLiteral [.num 1, .num 2])]) [.num 0]) [{ op := .eq, operand := (.listLiteral [.num 1, .num 2]) }])]) : Expr) == "ok raw=true n=1"
+
+-- list-index-nested-element-stays-exact@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.index (.listLiteral [(.listLiteral [.num 1, .num 2])]) [.num 0]) [{ op := .eq, operand := (.capture [.num 1, .num 2]) }])]) : Expr) == "ok raw=false n=1"
+
+-- list-index-nested-element-stays-exact@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])]) [.num 0])]) : Expr) == "ok raw=S[1, 2] n=1"
+
+-- list-index-out-of-range@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 1, .num 2]) [.num 2])]) : Expr) == "err index"
+
+-- list-index-out-of-range@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.listLiteral [.num 1, .num 2]) [.num 100])]) : Expr) == "err index"
+
+-- list-index-out-of-range@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [])])] [(.index (.resolve "A") [.num 0])]) : Expr) == "err index"
+
+-- list-index-builtin-results@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3]), .num 1]) [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- list-index-builtin-results@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.index (.dotCall (.listLiteral [.num 3, .num 1, .num 2]) "order" none) [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- list-index-builtin-results@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "range") [.num 1, .num 3])])] [(.index (.resolve "A") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- list-redundant-parens-canonicalize@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [.num 1])]) : Expr) == "ok raw=L[1] n=1"
+
+-- list-spread-edges@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [])]), privateProp "x" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])])] [.resolve "x"]) : Expr) == "ok raw=S[] n=1"
+
+-- list-written-slot-reifies-selection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), privateProp "z" (alg [] [] [] [(.capture [(.index (.resolve "S") [.num 0]), .num 5])])] [.resolve "z"]) : Expr) == "ok raw=S[S[1, 2], 5] n=1"
+
+-- list-written-slot-reifies-selection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }]] [] [] [(.binary .add (.call (.resolve "if") [(.comparison (.param "x") [{ op := .eq, operand := (.capture [.num 1, .num 2]) }]), .num 1, .num 0]) (.param "y"))])] [(.call (.resolve "F") [(.capture [(.index (.resolve "S") [.num 0]), .num 5])])]) : Expr) == "ok raw=6 n=1"
+
+-- list-written-slot-reifies-selection@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [(.capture [(.capture [.num 1, .num 2]), (.capture [.num 3, .num 4])])]), privateProp "F" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [(.binary .add (.binary .add (.param "x") (.param "y")) (.param "z"))])] [(.call (.resolve "F") [(.capture [(.sequenceSpread (.index (.resolve "S") [.num 0])), .num 5])])]) : Expr) == "ok raw=8 n=1"
+
+-- list-empty-spread-neutral@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))])] [(.call (.resolve "F") [.num 1, (.sequenceSpread (.listLiteral [])), .num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- list-empty-spread-neutral@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.listLiteral [.num 1, (.listLiteral []), .num 2])]) : Expr) == "ok raw=L[1, L[], 2] n=1"
+
+-- list-call-boundary@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["a"] [] [] [.param "a"])] [(.call (.resolve "F") [(.sequenceSpread (.listLiteral []))])]) : Expr) == "err arity"
+
+-- list-lone-deconstruction@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [(.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y", .resolve "z"]) : Expr) == "ok raw=S[1, 2, 3] n=3"
+
+-- list-lone-deconstruction@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y", .resolve "z"]) : Expr) == "ok raw=S[1, 2, 3] n=3"
+
+-- list-lone-deconstruction@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2])])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "xs", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "xs" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])) [.resolve "$deconstruct$0"])]), privateProp "$deconstruct$1" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "y" }, .capture { name := "ys", kind := .collecting }]] [] [] [.param "y"])) [.resolve "$deconstruct$1"])]), privateProp "ys" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "y" }, .capture { name := "ys", kind := .collecting }]] [] [] [.param "ys"])) [.resolve "$deconstruct$1"])])] [.resolve "x", .resolve "xs", .resolve "y", .resolve "ys"]) : Expr) == "ok raw=S[L[1, 2], L[], 1, L[2]] n=4"
+
+-- list-lone-deconstruction@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "A"]), privateProp "xs" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])) [.resolve "$deconstruct$0"])]), privateProp "$deconstruct$1" (alg [] [] [] [(.capture [(.sequenceSpread (.resolve "A"))])]), privateProp "ys" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "ys", kind := .collecting }]] [] [] [.param "ys"])) [.resolve "$deconstruct$1"])])] [.resolve "xs", .resolve "ys"]) : Expr) == "ok raw=S[L[], L[]] n=2"
+
+-- list-deconstruction-not-recursive@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 2]), .num 3]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[L[1, 2], 3] n=2"
+
+-- collecting-binding-exact-list@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.comparison (.resolve "rest") [{ op := .eq, operand := (.listLiteral []) }])]) : Expr) == "ok raw=true n=1"
+
+-- collecting-binding-exact-list@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.comparison (.resolve "rest") [{ op := .eq, operand := (.emptySequence) }])]) : Expr) == "ok raw=false n=1"
+
+-- collecting-binding-exact-list@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 2])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [.resolve "rest"]) : Expr) == "ok raw=L[2] n=1"
+
+-- collecting-binding-exact-list@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2, .num 3])])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [.resolve "x"]) : Expr) == "ok raw=L[1, 2, 3] n=1"
+
+-- collecting-binding-exact-list@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [.num 1, (.listLiteral [.num 2, .num 3]), .num 4]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [.resolve "rest"]) : Expr) == "ok raw=L[L[2, 3], 4] n=1"
+
+-- collecting-binding-exact-list@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.capture [.num 1, (.sequenceSpread (.listLiteral [.num 2, .num 3])), (.sequenceSpread (.capture [.num 4, .num 5]))])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [.resolve "rest"]) : Expr) == "ok raw=L[2, 3, 4, 5] n=1"
+
+-- collecting-binding-exact-list@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Rows" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "Rows"]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [.resolve "rest"]) : Expr) == "ok raw=L[L[3, 4]] n=1"
+
+-- collecting-binding-exact-list@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Rows" (alg [] [] [] [(.listLiteral [(.listLiteral [.num 1, .num 2]), (.listLiteral [.num 3, .num 4])])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "Rows"]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.dotCall (.resolve "rest") "count" none)]) : Expr) == "ok raw=1 n=1"
+
+-- collecting-binding-exact-list@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1, .num 2, .num 3]), .num 1])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- collecting-binding-exact-list@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 2, .num 3])]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])])] [(.comparison (.resolve "rest") [{ op := .eq, operand := (.call (.resolve "skip") [(.listLiteral [.num 1, .num 2, .num 3]), .num 1]) }])]) : Expr) == "ok raw=true n=1"
+
+-- list-lone-collecting-assignment@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [])]), privateProp "items" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "items", kind := .collecting }]] [] [] [.param "items"])) [.resolve "$deconstruct$0"])])] [.resolve "items"]) : Expr) == "ok raw=L[] n=1"
+
+-- list-lone-collecting-assignment@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 7])]), privateProp "items" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "items", kind := .collecting }]] [] [] [.param "items"])) [.resolve "$deconstruct$0"])])] [.resolve "items"]) : Expr) == "ok raw=L[7] n=1"
+
+-- list-builtin-collection@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3]))])]) : Expr) == "err arity"
+
+-- list-builtin-collection@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.listLiteral [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=6 n=1"
+
+-- list-builtin-collection@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "sum") [(.capture [(.sequenceSpread (.listLiteral [.num 1, .num 2, .num 3]))])])]) : Expr) == "ok raw=6 n=1"
+
+-- list-builtin-collection@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.listLiteral [.num 1, .num 2])])] [(.dotCall (.resolve "A") "count" none)]) : Expr) == "ok raw=2 n=1"
+
+-- list-builtin-collection@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral []), (.listLiteral [])])]) : Expr) == "err arity"
+
+-- list-builtin-collection@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [(.listLiteral []), (.listLiteral [])])])]) : Expr) == "ok raw=2 n=1"
+
+-- list-builtin-collection@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [.num 1, (.listLiteral [.num 2]), .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- list-builtin-collection@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1, .num 2, .num 3]), .num 1])]) : Expr) == "ok raw=L[1] n=1"
+
+-- list-builtin-collection@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "contains") [(.listLiteral [.num 1, .num 2, .num 3]), .num 2])]) : Expr) == "ok raw=true n=1"
+
+-- negative-zero-display@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .minus (.num 0)) [{ op := .eq, operand := (.num 0) }])]) : Expr) == "ok raw=true n=1"
+
+-- negative-zero-display@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .div (.num 1) (.unary .minus (.num 0)))]) : Expr) == "err div0"
+
+-- pow-zero-base-negative-exponent@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 0) (.unary .minus (.num 1)))]) : Expr) == "err illegalInEval"
+
+-- pow-zero-base-negative-exponent@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 0) (.num 0))]) : Expr) == "ok raw=1 n=1"
+
+-- pow-zero-base-negative-exponent@probe7
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .pow (.num 0) (.num 1))]) : Expr) == "ok raw=0 n=1"
+
+-- callable-argument-parameter-shadowing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "Add1" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["zz"] [] [] [(.call (.resolve "Add1") [.resolve "A"])])] [(.call (.resolve "F") [.num 7])]) : Expr) == "err arity"
+
+-- callable-argument-parameter-shadowing@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "P" (algWithParameterPatterns [.capture { name := "x" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.binary .add (.param "x") (.param "a"))]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "P") [.resolve "A", (.capture [.num 1, .num 2])])])] [(.call (.resolve "F") [.num 7])]) : Expr) == "err arity"
+
+-- callable-argument-parameter-shadowing@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "C" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "C") [.resolve "A", .num 5])])] [(.call (.resolve "F") [.num 7])]) : Expr) == "err arity"
+
+-- callable-argument-parameter-shadowing@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "Apply" (alg ["x"] [] [] [(.call (.param "x") [.num 10])]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "Apply") [.resolve "A"])])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=11 n=1"
+
+-- callable-argument-parameter-shadowing@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]), privateProp "Outer" (alg ["v"] [] [] [(.call (.resolve "Inner") [.param "v"])])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- value-argument-parameter-shadowing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["f"] [] [] [(.call (.param "f") [.num 2])])] [(.call (.resolve "Inner") [.num 5])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (algWithParameterPatterns [.capture { name := "f" }, .sequenceValue [.capture { name := "a" }, .capture { name := "b" }]] [] [] [(.call (.param "f") [.num 2])])] [(.call (.resolve "Inner") [.num 5, (.capture [.num 1, .num 2])])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (algWithParameters [{ name := "f" }, { name := "rest", kind := .collecting }] [] [] [(.call (.param "f") [.num 2])])] [(.call (.resolve "Inner") [.num 5, .num 1])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [] [(.call (.param "f") [.num 2])])] [(.dotCall (.listLiteral [.num 5]) "map" (some [.resolve "Inner"]))])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [] [(.call (.param "f") [.num 2])])] [(.call (.resolve "repeat") [(.call (.resolve "Inner") [.num 5]), .num 1])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [] [(.dotMember (.num 2) "f" (.param "f") none)])] [(.call (.resolve "Inner") [.num 5])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Pass" (alg ["g"] [] [] [(.call (.param "g") [.num 1])]), privateProp "Inner" (alg ["f"] [] [] [(.call (.resolve "Pass") [.param "f"])])] [(.call (.resolve "Inner") [.num 5])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- value-argument-parameter-shadowing@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Outer" (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [] [(.binary .add (.param "f") (.num 1))])] [(.call (.resolve "Inner") [.resolve "Inc"])])] [(.call (.resolve "Outer") [.num 5])]) : Expr) == "err arity"
+
+-- value-parameter-shadowing-through-nested-scope@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [privateProp "Inner" (alg ["f"] [] [{ (privateLocalProp "Local" (.localCapturedAncestorParams ["f"]) (alg [] [] [] [(.call (.param "f") [.num 2])])) with requiredOwnerDepths := some [("f", some 0)] }] [.resolve "Local"])] [(.call (.resolve "Inner") [.num 5])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err notAnAlgorithm"
+
+-- ancestor-callable-visible-without-same-named-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]), privateProp "Outer" (alg ["v"] [] [] [(.call (.resolve "Inner") [.param "v"])])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ancestor-callable-visible-without-same-named-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["f"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["f"]) (alg ["x"] [] [] [(.call (.param "f") [.param "x"])])) with requiredOwnerDepths := some [("f", some 0)] }] [(.dotCall (.listLiteral [.num 5]) "map" (some [.resolve "Inner"]))])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "ok raw=L[6] n=1"
+
+-- forwarded-parameter-leaves-an-opened-reference@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 99))]), privateProp "Outer" (alg ["x", "v"] [] [privateProp "Inner" (.alias none [] [] (.resolve "v")), privateProp "Need" (alg ["v"] [] [] [.param "v"])] [(.binary .add (.call (.resolve "Inner") [.param "x"]) (.call (.resolve "Need") [.param "v"]))])] [(.call (.resolve "Outer") [.num 2, .num 7])]) : Expr) == "ok raw=108 n=1"
+
+-- forwarded-parameter-leaves-an-opened-reference@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [privateProp "Inner" (.alias none [] [] (.resolve "v"))] [(.binary .add (.resolve "Inner") (.call (.resolve "Need") [.param "v"]))]), privateProp "Need" (alg ["v"] [] [] [.param "v"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=106 n=1"
+
+-- forwarded-parameter-leaves-an-opened-reference@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (alg ["v"] [.resolve "Lib"] [] [(.binary .add (.resolve "v") (.call (.resolve "Need") [.param "v"]))]), privateProp "Need" (alg ["v"] [] [] [.param "v"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=106 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "y") (.num 1000)) (.binary .add (.param "y") (.num 1)))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "H" (.localCapturedAncestorParams ["y"]) (alg ["y"] [] [] [.resolve "G"])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "H") [.num 100])])] [(.call (.resolve "F") [.num 3])]) : Expr) == "ok raw=3004 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Area" (alg ["width", "height"] [] [] [(.binary .mul (.param "width") (.param "height"))]), privateProp "Report" (alg ["width", "height"] [] [{ (privateLocalProp "Doubled" (.localCapturedAncestorParams ["height", "width"]) (alg [] [] [] [(.binary .mul (.call (.resolve "Area") [.param "width", .param "height"]) (.num 2))])) with requiredOwnerDepths := some [("height", some 0), ("width", some 0)] }] [(.call (.resolve "if") [(.comparison (.param "width") [{ op := .gt, operand := (.num 1) }]), .resolve "Doubled", .num 0])])] [(.call (.resolve "Report") [.num 3, .num 4])]) : Expr) == "ok raw=24 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["n"] [] [] [(.binary .mul (.param "n") (.num 10))]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["n"]) (alg [] [] [] [(.binary .add (.binary .mul (.param "n") (.num 100)) (.call (.resolve "A") [.param "n"]))])) with requiredOwnerDepths := some [("n", some 1)] }, { (privateLocalProp "H" (.localCapturedAncestorParams ["n"]) (alg ["n"] [] [] [.resolve "G"])) with requiredOwnerDepths := some [("n", some 1)] }] [(.call (.resolve "H") [.num 9])])⟩])] [(.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=220 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "G" (alg ["y"] [] [{ (privateLocalProp "F" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.binary .add (.call (.resolve "A") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .add (.call (.resolve "F") [.num 1]) (.param "y"))])] [(.call (.resolve "G") [.num 10])]) : Expr) == "ok raw=21 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "G" (alg ["y"] [] [{ (privateLocalProp "F" (.localCapturedAncestorParams ["y"]) (alg ["x"] [] [] [(.call (.resolve "A") [.param "y"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .add (.call (.resolve "F") [.num 1]) (.param "y"))])] [(.call (.resolve "G") [.num 10])]) : Expr) == "ok raw=21 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "Outer" (alg ["y"] [] [privateProp "Inner" (alg ["y"] [] [] [(.binary .mul (.call (.resolve "A") [.param "y"]) (.num 2))])] [(.binary .add (.call (.resolve "Inner") [.num 10]) (.param "y"))])] [(.call (.resolve "Outer") [.num 3])]) : Expr) == "ok raw=25 n=1"
+
+-- forwarding-reuses-a-captured-ancestor-parameter@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "F" (.alias none [] [privateProp "G" (alg ["y"] [] [] [(.binary .mul (.call (.resolve "A") [.param "y"]) (.num 2))])] (.resolve "G") none false)] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=12 n=1"
+
+-- forwarding-never-supplies-a-property-an-open-or-a-builtin@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Safe" (alg ["x", "min", "max"] [] [] [(.binary .add (.call (.resolve "Clamp") [.param "x", .param "min", .param "max"]) (.num 0))]), privateProp "Clamp" (alg ["x", "min", "max"] [] [] [(.call (.resolve "if") [(.comparison (.param "x") [{ op := .lt, operand := (.param "min") }]), .param "min", (.call (.resolve "if") [(.comparison (.param "x") [{ op := .gt, operand := (.param "max") }]), .param "max", .param "x"])])])] [(.call (.resolve "Safe") [.num 15, .num 0, .num 10])]) : Expr) == "ok raw=10 n=1"
+
+-- forwarding-never-supplies-a-property-an-open-or-a-builtin@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Safe" (alg ["min"] [] [] [(.binary .add (.call (.resolve "NeedMin") [.param "min"]) (.call (.resolve "min") [(.capture [.num 3, .num 4])]))]), privateProp "NeedMin" (alg ["min"] [] [] [(.binary .add (.param "min") (.num 1))])] [(.call (.resolve "Safe") [.num 10])]) : Expr) == "ok raw=14 n=1"
+
+-- forwarding-never-supplies-a-property-an-open-or-a-builtin@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (alg ["v"] [.resolve "Lib"] [] [(.binary .add (.call (.resolve "Need") [.param "v"]) (.num 1))]), privateProp "Need" (alg ["v"] [] [] [.param "v"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [(.binary .add (.resolve "Inner") (.param "v"))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=15 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Wrapper" (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])])] [.resolve "Wrapper"]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["v"]) (.alias none [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "v", (alg [] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 1)] }] [.resolve "Inner"])⟩])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (algWithParameterPatterns [.sequenceValue [.capture { name := "v" }, .capture { name := "w" }]] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [(.capture [.num 7, .num 1])])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (algWithParameters [{ name := "v", kind := .collecting }] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (.alias none [] [] ((.dotCall (.param "v") "count" none)))) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7, .num 8])]) : Expr) == "ok raw=2 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.call (.param "v") [.num 1])])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [(.algorithmExpr (alg ["a"] [] [] [(.binary .add (.param "a") (.num 1))]))])]) : Expr) == "ok raw=2 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Add1" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (.alias none [] [] ((.dotCall (.param "v") "Add1" none)))) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Add" (.localCapturedAncestorParams ["v"]) (alg ["n"] [] [] [(.binary .add (.param "n") (.param "v"))])) with requiredOwnerDepths := some [("v", some 0)] }] [(.dotCall (.listLiteral [.num 1, .num 2]) "map" (some [.resolve "Add"]))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=L[8, 9] n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Step" (.localCapturedAncestorParams ["v"]) (alg ["s"] [] [] [(.binary .add (.param "s") (.param "v"))])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), .num 2])])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=14 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "S" (.localCapturedAncestorParams ["v"]) (alg ["x"] [] [] [(.binary .add (.param "x") (.param "v"))])) with requiredOwnerDepths := some [("v", some 0)] }] [(.dotCall (.call (.resolve "S") [.num 0]) "repeat" (some [.num 2]))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=14 n=1"
+
+-- ownership-captured-parameter-beats-outer-property@probe14
+#guard obs (withRootRows (.algorithmExpr (alg ["Inner"] [] [privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7]), (.call (.param "Inner") [.num 7])]) : Expr) [[], ["Inner"]]) == "err unresolvedImplicitParams"
+
+-- ownership-captured-parameter-beats-outer-property@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inner" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))]), privateProp "Outer" (alg ["v"] [] [] [(.call (.resolve "Inner") [.param "v"])])] [(.call (.resolve "Outer") [.num 7]), (.call (.resolve "Inner") [.num 7])]) : Expr) == "ok raw=S[8, 8] n=2"
+
+-- ownership-nearer-property-beats-outer-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["v"]) (.alias none [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-nearer-property-beats-outer-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["q"] [] [privateProp "Mid" (alg [] [] [privateProp "v" (alg [] [] [] [.num 5])] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=6 n=1"
+
+-- ownership-nearer-property-beats-outer-parameter@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["q"] [] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=100 n=1"
+
+-- ownership-nearest-enclosing-parameter-wins@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["v"] [] [privateProp "Mid" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 20])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-nearest-enclosing-parameter-wins@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "v" (alg [] [] [] [.num 99]), privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["v"]) (alg ["w"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 1)] }] [.resolve "Inner"])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "Mid") [.num 7])])] [(.call (.resolve "Outer") [.num 20])]) : Expr) == "ok raw=21 n=1"
+
+-- ownership-nearest-property-declaration-wins@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "Mid" (.alias none [] [privateProp "Leaf" (.alias none [] [] (.resolve "P"))] (.resolve "Leaf") none false)] [.resolve "Mid"]) : Expr) == "ok raw=1 n=1"
+
+-- ownership-nearest-property-declaration-wins@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "Outer" (.alias none [] [privateProp "P" (alg [] [] [] [.num 2]), privateProp "Mid" (.alias none [] [privateProp "P" (alg [] [] [] [.num 3]), privateProp "Leaf" (.alias none [] [] (.resolve "P"))] (.resolve "Leaf") none false)] (.resolve "Mid") none false)] [.resolve "Outer"]) : Expr) == "ok raw=3 n=1"
+
+-- ownership-nearest-property-declaration-wins@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 1]), privateProp "Mid" (.alias none [] [privateProp "P" (alg [] [] [] [.num 2]), privateProp "Leaf" (.alias none [] [] (.resolve "P"))] (.resolve "Leaf") none false)] [(.dotCall (.resolve "Mid") "Leaf" none), .resolve "P"]) : Expr) == "ok raw=S[2, 1] n=2"
+
+-- ownership-parameter-beats-prelude-alias@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["count"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["count"]) (alg [] [] [] [(.binary .add (.param "count") (.num 1))])) with requiredOwnerDepths := some [("count", some 0)] }] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-parameter-beats-prelude-alias@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["q"] [] [privateProp "Inner" (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [.num 1, .num 2, .num 3])])])] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=3 n=1"
+
+-- ownership-parameter-beats-opened-name@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (alg ["v"] [.resolve "Lib"] [] [(.binary .add (.param "v") (.num 1))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-parameter-beats-opened-name@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (alg ["q"] [.resolve "Lib"] [privateProp "Inner" (alg [] [] [] [(.binary .add (.resolve "v") (.num 1))])] [.resolve "Inner"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=100 n=1"
+
+-- ownership-parameter-beats-opened-name@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (.alias none [] [privateProp "v" (alg [] [] [] [.num 5]), privateProp "Inner" (alg [] [.resolve "Lib"] [] [(.binary .add (.resolve "v") (.num 1))])] (.resolve "Inner") none false)] [.resolve "Outer"]) : Expr) == "ok raw=6 n=1"
+
+-- ownership-open-target-parameter-rejected@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Other" (alg [] [] [publicProp "X" (alg [] [] [] [.num 8])] []), privateProp "F" (alg ["Lib"] [] [] [(.dotCall (.param "Lib") "X" none)])] [(.call (.resolve "F") [.resolve "Other"])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-open-target-parameter-rejected@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] []), privateProp "F" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] [.resolve "F"]) : Expr) == "ok raw=7 n=1"
+
+-- ownership-open-target-parameter-rejected@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Root" (alg [] [] [publicProp "Sub" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] [])] []), privateProp "F" (.alias none [(.dotCall (.resolve "Root") "Sub" none)] [] (.resolve "X") none false)] [.resolve "F"]) : Expr) == "ok raw=7 n=1"
+
+-- ownership-open-target-parameter-rejected@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "v" (alg [] [] [] [.num 99])] []), privateProp "Outer" (alg ["v"] [.resolve "Lib"] [] [(.binary .add (.param "v") (.num 1))])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- ownership-open-target-parameter-rejected@probe4
+#guard obs (withRootRows (.algorithmExpr (alg ["Q", "X"] [] [privateProp "M" (.alias none [.resolve "Q"] [privateProp "Q" (alg [] [] [publicProp "Z" (alg [] [] [] [.num 1])] [])] (.resolve "Z") none false)] [(.dotMember (.param "Q") "X" (.param "X") none), .resolve "M"]) : Expr) [["Q", "X"], []]) == "err unresolvedImplicitParams"
+
+-- closed-list-strict-value-forwarding@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "Apply" (alg ["f"] [] [] [(.call (.param "f") [.num 10])]), privateProp "F" (alg ["x"] [] [] [(.call (.resolve "Apply") [.resolve "A"])])] [(.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=11 n=1"
+
+-- clause-family-nested-in-branch-body-binds-its-own-binders@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "n" (alg [] [] [] [.num 99]), privateProp "K" (alg [] [] [privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "G") [.num 5])])] [.resolve "K"]) : Expr) == "ok raw=5 n=1"
+
+-- clause-family-nested-in-branch-body-binds-its-own-binders@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "n" (alg [] [] [] [.num 99]), privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "G") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-pattern-is-a-closed-input-specification@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .add (.call (.resolve "A") [.param "n"]) (.num 0))])⟩])] [(.call (.resolve "F") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-pattern-is-a-closed-input-specification@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["k"] [] [] [(.binary .add (.resolve "A") (.num 0))])] [(.call (.resolve "F") [.num 0])]) : Expr) == "err arity"
+
+-- conditional-branch-pattern-is-a-closed-input-specification@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["n"] [] [] [(.binary .add (.param "n") (.num 1))]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [] [(.call (.resolve "A") [.param "n"])])⟩])] [(.call (.resolve "F") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-pattern-is-a-closed-input-specification@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), privateProp "F" (alg ["k"] [] [] [(.call (.resolve "A") [.param "k"])])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- expression-position-block-closed-list-is-diagnosed@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [] [.param "x"])] [(.call (.resolve "F") [.num 1])]))]) : Expr) == "ok raw=1 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Helpers" (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "Helpers"] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg ["x"] [] [] [.param "x"])] []))] [] [(.call (.resolve "Helper") [.num 5])])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg ["x"] [] [] [.param "x"])] []))] [] [(.call (.resolve "Helper") [.param "n"])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg ["n"] [] [] [.param "n"])] []))] [] [(.call (.resolve "Helper") [(.binary .add (.param "n") (.num 1))])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=6 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg ["n"] [] [] [.param "n"])] []))] [] [(.call (.resolve "Helper") [.param "n"])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Helpers" (alg [] [] [publicProp "Helper" (alg ["n"] [] [] [.param "n"])] []), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [.resolve "Helpers"] [] [(.call (.resolve "Helper") [.param "n"])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["Helper"] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0]), .param "Helper"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=S[1, 7] n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["Helper"] [] [{ (privateLocalProp "F" (.localCapturedAncestorParams ["Helper"]) (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.param "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])) with requiredOwnerDepths := some [("Helper", some 0)] }] [(.call (.resolve "F") [.num 0]), .param "Helper"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=S[7, 7] n=1"
+
+-- conditional-branch-inline-open-exposes-members-to-the-branch@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg [] [] [privateProp "Helper" (alg [] [] [] [.num 9]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])])] [.resolve "Outer"]) : Expr) == "ok raw=9 n=1"
+
+-- conditional-branch-inline-open-does-not-leak-to-sibling-branches@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.litInt 1, (alg [] [] [privateProp "Helper" (alg [] [] [] [.num 6])] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- conditional-branch-inline-open-does-not-shadow-an-enclosing-open-in-sibling-branches@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 7])] []), privateProp "F" (.conditional none [] [⟨.litInt 1, (alg [] [] [] [.resolve "Helper"])⟩, ⟨.litInt 0, (alg [] [(.algorithmExpr (alg [] [] [publicProp "Helper" (alg [] [] [] [.num 5])] []))] [] [.resolve "Helper"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0]), (.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[5, 7, 2] n=3"
+
+-- conditional-branch-inline-open-does-not-shadow-an-enclosing-open-in-sibling-branches@probe1
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "Y" (alg [] [] [] [.num 9])] []), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "L"] [privateProp "L" (alg [] [] [publicProp "H" (alg [] [] [] [.num 1])] [])] [.resolve "Y"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=9 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg ["n"] [] [] [.param "n"])] []), privateProp "G" (alg [] [.resolve "Lib"] [] [(.call (.resolve "X") [.num 5])])] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] [])] [(.dotCall (.resolve "Lib") "X" none)])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (.alias none [] [privateProp "H" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] (.resolve "H") none false)] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (.conditional none [] [⟨.litInt 0, (alg [] [.resolve "Lib"] [] [.resolve "X"])⟩, ⟨.bind "k", (alg [] [] [] [.param "k"])⟩])] [(.call (.resolve "G") [.num 0])])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=1 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] []), { (privateLocalProp "G" (.localCapturedAncestorParams ["n"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("n", some 1)] }] [.resolve "G"])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["f"] [] [] [(.dotCall (.param "f") "X" none)]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 0])⟩, ⟨.bind "n", (alg [] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["n"]) (.alias none [] [] (.param "n"))) with requiredOwnerDepths := some [("n", some 2)] }] [])] [(.call (.resolve "Apply") [.resolve "Lib"])])⟩])] [(.call (.resolve "F") [.num 5])]) : Expr) == "err localOnlyProperty"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 0])])] [.resolve "Outer"]) : Expr) == "ok raw=1 n=1"
+
+-- conditional-branch-local-library-is-openable-within-the-branch@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "Outer" (alg ["X"] [] [{ (privateLocalProp "F" (.localCapturedAncestorParams ["X"]) (.conditional none [] [⟨.litInt 0, (alg [] [] [{ (privateLocalProp "G" (.localCapturedAncestorParams ["X"]) (.alias none [.resolve "Lib"] [] (.param "X") none false)) with requiredOwnerDepths := some [("X", some 2)] }] [.resolve "G"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])) with requiredOwnerDepths := some [("X", some 0)] }] [(.call (.resolve "F") [.num 0]), .param "X"])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=S[7, 7] n=1"
+
+-- conditional-branch-local-library-does-not-leak-to-sibling-branches@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), privateProp "G" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] [.resolve "G"])⟩, ⟨.litInt 1, (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 2])] [])] [.resolve "X"])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=2 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "count" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "count") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "sum" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 100))])] [(.call (.resolve "sum") [.num 5])]) : Expr) == "ok raw=105 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["if", "x"] [] [] [(.call (.param "if") [.param "x"])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Apply") [.resolve "Inc", .num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["count"] [] [] [(.binary .add (.param "count") (.num 1))])] [(.call (.resolve "F") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 10, .num 20])]) : Expr) == "ok raw=10 n=1"
+
+-- builtin-callable-is-an-ordinary-prelude-binding@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.capture [.num 1, .num 2, .num 3])])]) : Expr) == "ok raw=3 n=1"
+
+-- no-arity-based-callable-selection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "if" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "a") (.param "b")) (.param "c"))])] [(.call (.resolve "if") [.num 1, .num 10, .num 20])]) : Expr) == "ok raw=31 n=1"
+
+-- no-arity-based-callable-selection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "if" (alg ["a", "b", "c"] [] [] [(.binary .add (.binary .add (.param "a") (.param "b")) (.param "c"))])] [(.dotCall (.num 1) "if" (some [.num 10, .num 20]))]) : Expr) == "ok raw=31 n=1"
+
+-- no-arity-based-callable-selection@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "count" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "count") [.num 1, .num 2])]) : Expr) == "err arity"
+
+-- no-arity-based-callable-selection@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 2])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.num 1])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 2, .num 3, .num 4])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.sequenceSpread (.capture [.num 1, .num 2]))])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.sequenceSpread (.capture [.num 1, .num 2, .num 3, .num 4]))])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.boolLiteral true) "if" (some [.num 2]))]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe6
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.boolLiteral true) "if" (some [.num 2, .num 3, .num 4]))]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply2" (alg ["f", "a", "b"] [] [] [(.call (.param "f") [.param "a", .param "b"])])] [(.call (.resolve "Apply2") [.resolve "if", .num 1, .num 2])]) : Expr) == "err arity"
+
+-- if-arity-is-uniform-across-spellings@probe8
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [(.sequenceSpread (.capture [.boolLiteral true, .num 10, .num 20]))])]) : Expr) == "ok raw=10 n=1"
+
+-- if-arity-is-uniform-across-spellings@probe9
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.boolLiteral true, (.sequenceSpread (.capture [.num 10, .num 20]))])]) : Expr) == "ok raw=10 n=1"
+
+-- if-arity-is-uniform-across-spellings@probe10
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.boolLiteral true) "if" (some [(.sequenceSpread (.capture [.num 10, .num 20]))]))]) : Expr) == "ok raw=10 n=1"
+
+-- if-laziness-follows-the-resolved-identity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Boom" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Apply3" (alg ["f", "a", "b", "c"] [] [] [(.call (.param "f") [.param "a", .param "b", .param "c"])])] [(.call (.resolve "Apply3") [.resolve "if", .boolLiteral true, .num 10, .resolve "Boom"])]) : Expr) == "ok raw=10 n=1"
+
+-- if-laziness-follows-the-resolved-identity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Boom" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "Apply3" (alg ["f", "a", "b", "c"] [] [] [(.call (.param "f") [.param "a", .param "b", .param "c"])])] [(.call (.resolve "Apply3") [.resolve "if", .boolLiteral true, .resolve "Boom", .num 20])]) : Expr) == "err div0"
+
+-- if-laziness-follows-the-resolved-identity@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Boom" (alg [] [] [] [(.binary .div (.num 1) (.num 0))]), privateProp "if" (alg ["a", "b", "c"] [] [] [(.binary .add (.param "b") (.param "c"))])] [(.call (.resolve "if") [.boolLiteral true, .num 10, .resolve "Boom"])]) : Expr) == "err div0"
+
+-- if-laziness-follows-the-resolved-identity@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Risky" (alg [] [] [] [(.capture [.num 10, (.binary .div (.num 1) (.num 0))])])] [(.call (.resolve "if") [.boolLiteral true, (.sequenceSpread (.resolve "Risky"))])]) : Expr) == "err div0"
+
+-- if-laziness-follows-the-resolved-identity@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Risky" (alg [] [] [] [(.capture [.num 10, (.binary .div (.num 1) (.num 0))])]), privateProp "MyIf" (alg ["a", "b", "c"] [] [] [(.call (.resolve "if") [.param "a", .param "b", .param "c"])])] [(.call (.resolve "MyIf") [.boolLiteral true, (.sequenceSpread (.resolve "Risky"))])]) : Expr) == "err div0"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral false, .num 0, .resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.resolve "Inc", .num 1, .num 0])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral false, .resolve "Inc", .num 7])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "ok raw=7 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .num 7, .resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "ok raw=7 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7])] [(.call (.resolve "if") [.boolLiteral true, .resolve "A", .num 0])]) : Expr) == "ok raw=7 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["v"] [] [{ (privateLocalProp "Inner" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.binary .add (.param "v") (.num 1))])) with requiredOwnerDepths := some [("v", some 0)] }] [(.call (.resolve "if") [.boolLiteral true, .resolve "Inner", .num 0])])] [(.call (.resolve "Outer") [.num 7])]) : Expr) == "ok raw=8 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "K", .num 0])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Inc") [.num 4]), .num 0])]) : Expr) == "ok raw=5 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Inc") []), .num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["q"] [] [] [(.binary .add (.param "q") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "A", .num 0])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "if") [.boolLiteral true, .resolve "Collect", .num 0])]) : Expr) == "ok raw=L[] n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Collect" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Collect") []), .num 0])]) : Expr) == "ok raw=L[] n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [.param "x"]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "Head", .num 0])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 10])⟩, ⟨.bind "x", (alg [] [] [] [(.binary .add (.param "x") (.num 1))])⟩]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "if") [.boolLiteral true, .resolve "F", .num 0])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err branch"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Apply" (alg ["g"] [] [] [(.call (.resolve "if") [.boolLiteral true, .param "g", .num 0])])] [(.call (.resolve "Apply") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Boom" (alg [] [] [] [(.binary .div (.num 1) (.num 0))])] [(.call (.resolve "if") [.boolLiteral true, .resolve "Boom", .num 0])]) : Expr) == "err div0"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Inc") [.param "x"]), .num 0])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "Inc") [.param "x"]), .num 7])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=7 n=1"
+
+-- lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe18
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "if") [.boolLiteral true, (.call (.resolve "Inc") [.param "x"]), .num 0])]) : Expr) [["x"]]) == "err unresolvedImplicitParams"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Step" (alg ["s"] [] [] [(.binary .add (.param "s") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.resolve "Inc"]), .num 1])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Down" (alg ["s"] [] [] [(.binary .sub (.param "s") (.num 1)), .param "s"]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "while") [(.call (.resolve "Down") [.resolve "Inc"])])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "atoms") [.resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "range") [.num 1, .resolve "Inc"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 0]), privateProp "Step" (alg ["s"] [] [] [(.binary .add (.param "s") (.num 1))])] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.resolve "A"]), .num 1])]) : Expr) == "ok raw=1 n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7])] [(.call (.resolve "atoms") [.resolve "A"])]) : Expr) == "ok raw=L[7] n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "repeat") [(.call (.resolve "Inc") [.num 0]), .num 2])]) : Expr) == "ok raw=2 n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Inc"])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Add" (alg ["e", "a"] [] [] [(.binary .add (.param "e") (.param "a"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", .num 0])]) : Expr) == "ok raw=3 n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Add" (alg ["e", "a"] [] [] [(.binary .add (.param "e") (.param "a"))]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "Add", .resolve "K"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "count") [.resolve "K"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "contains") [(.listLiteral [.num 1]), .resolve "K"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "take") [(.listLiteral [.num 1]), .resolve "K"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [.num 5]), privateProp "Probe" (alg ["u"] [] [] [(.call (.resolve "skip") [(.listLiteral [.num 1]), .resolve "K"])])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "repeat") [(.call (.resolve "Step") [.num 0]), (.call (.resolve "Inc") [.param "x"])])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Step" (alg ["s"] [] [] [(.binary .add (.param "s") (.num 1))])] [(.call (.resolve "G") [.num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.call (.resolve "count") [(.call (.resolve "Inc") [.param "x"])])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "G") [.num 4])]) : Expr) == "ok raw=1 n=1"
+
+-- lazy-slot-demand-covers-every-builtin-value-slot@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg [] [] [] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Inc"])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "G"]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- dot-string-receiver-is-a-zero-argument-value-demand@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7])] [(.dotCall (.resolve "A") "string" none)]) : Expr) == "ok raw='7' n=1"
+
+-- dot-string-receiver-is-a-zero-argument-value-demand@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [.num 4]) "string" none)]) : Expr) == "ok raw='5' n=1"
+
+-- dot-string-receiver-is-a-zero-argument-value-demand@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [privateProp "Sub" (alg ["x"] [] [] [.param "x"])] []), privateProp "Probe" (alg ["u"] [] [] [(.dotCall (.dotCall (.resolve "Lib") "Sub" none) "string" none)])] [(.call (.resolve "Probe") [.num 0])]) : Expr) == "err arity"
+
+-- dot-string-receiver-is-a-zero-argument-value-demand@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["g"] [] [] [(.dotCall (.param "g") "string" none)])] [(.call (.resolve "F") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- dot-string-receiver-is-a-zero-argument-value-demand@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg ["x"] [] [] [(.dotCall (.call (.resolve "Inc") [.param "x"]) "string" none)]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "S") [.num 4])]) : Expr) == "ok raw='5' n=1"
+
+-- dot-string-parameter-receiver-reports-the-written-argument@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Plus" (alg ["v", "y"] [] [] [(.binary .add (.param "v") (.param "y"))])] [(.call (.resolve "Plus") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])), .num 5])]) : Expr) == "err unresolvedImplicitParams"
+
+-- dot-string-parameter-receiver-reports-the-written-argument@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "Show" (alg ["v"] [] [] [(.dotCall (.param "v") "string" none)])] [(.call (.resolve "Show") [.resolve "Inc"])]) : Expr) == "err arity"
+
+-- dot-string-parameter-receiver-reports-the-written-argument@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 1])⟩, ⟨.bind "n", (alg [] [] [] [.param "n"])⟩]), privateProp "Show" (alg ["v"] [] [] [(.dotCall (.param "v") "string" none)])] [(.call (.resolve "Show") [.resolve "F"])]) : Expr) == "err branch"
+
+-- dot-string-parameter-receiver-reports-the-written-argument@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Z" (alg [] [] [] [.num 5]), privateProp "Show" (alg ["v"] [] [] [(.dotCall (.param "v") "string" none)])] [(.call (.resolve "Show") [.resolve "Z"])]) : Expr) == "ok raw='5' n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "Only") [])]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [.resolve "Only"]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [.resolve "Only"]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "if") [.boolLiteral true, .resolve "Only", .num 0])]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "count") [.resolve "Only"])]) : Expr) == "ok raw=0 n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.resolve "Only") "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.dotCall (.resolve "Only") "count" none)]) : Expr) == "ok raw=0 n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "sum") [.resolve "Only"])]) : Expr) == "ok raw=0 n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "V" (alg [] [] [] [(.call (.resolve "Only") [])]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [.resolve "V"]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "M" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [])] [(.dotCall (.resolve "Obj") "M" none)]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [.param "x"])] [.resolve "Head"]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "Head") [])]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (algWithParameters [{ name := "rest", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [.resolve "Tail"]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe13
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Tail" (algWithParameters [{ name := "rest", kind := .collecting }, { name := "z" }] [] [] [.param "z"])] [(.call (.resolve "Tail") [])]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe14
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])] [.resolve "P"]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe15
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "x" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "x"])] [(.call (.resolve "P") [])]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe16
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [.resolve "P"]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe17
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.sequenceValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [(.call (.resolve "P") [.emptySequence])]) : Expr) == "ok raw=L[] n=1"
+
+-- zero-argument-demand-follows-actual-call-arity@probe18
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (algWithParameterPatterns [.listValue [.capture { name := "xs", kind := .collecting }]] [] [] [.param "xs"])] [.resolve "P"]) : Expr) == "err arity"
+
+-- zero-argument-demand-follows-actual-call-arity@probe19
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "map") [(.capture [.num 1, .num 2]), .resolve "Only"])]) : Expr) == "ok raw=L[L[1], L[2]] n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Alias" (.alias none [] [] (.resolve "Cnt")), privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)])] [(.call (.resolve "Alias") [.num 1, .num 2])]) : Expr) == "ok raw=2 n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Alias" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "Cnt") [(.sequenceSpread (.param "xs"))])])] [(.call (.resolve "Alias") [.num 1, .num 2])]) : Expr) == "ok raw=2 n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cnt" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.dotCall (.param "xs") "count" none)]), privateProp "Twice" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Cnt") [(.sequenceSpread (.param "items"))]) (.call (.resolve "Cnt") [(.sequenceSpread (.param "items"))]))])] [(.call (.resolve "Twice") [.num 1, .num 2, .num 3])]) : Expr) == "ok raw=6 n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "H" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [(.binary .add (.call (.resolve "Head") [.param "x", (.sequenceSpread (.param "rest"))]) (.num 0))]), privateProp "Head" (algWithParameters [{ name := "x" }, { name := "rest", kind := .collecting }] [] [] [.param "x"])] [(.call (.resolve "H") [.num 5, .num 6])]) : Expr) == "ok raw=5 n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [(.binary .mul (.call (.resolve "Inc") [.param "x"]) (.num 2))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "K") [.num 4])]) : Expr) == "ok raw=10 n=1"
+
+-- zero-argument-callable-name-is-read-not-lifted@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 10, .num 20])] [(.comparison (.call (.resolve "first") [.resolve "Pair"]) [{ op := .eq, operand := (.index (.resolve "Pair") [.num 0]) }]), (.comparison (.call (.resolve "last") [.resolve "Pair"]) [{ op := .eq, operand := (.index (.resolve "Pair") [.num 1]) }])]) : Expr) == "ok raw=S[true, true] n=2"
+
+-- dot-string-intrinsic-rejects-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 42])] [(.dotCall (.resolve "A") "string" (some []))]) : Expr) == "ok raw='42' n=1"
+
+-- dot-string-intrinsic-rejects-arguments@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 42])] [(.dotCall (.resolve "A") "string" (some [.num 1, .num 2]))]) : Expr) == "err arity"
+
+-- dot-string-intrinsic-rejects-arguments@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [.num 1, .num 2]), privateProp "A" (alg [] [] [] [.num 42])] [(.dotCall (.resolve "A") "string" (some [(.sequenceSpread (.resolve "S"))]))]) : Expr) == "err arity"
+
+-- dot-string-intrinsic-rejects-arguments@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [] [.num 5])] [(.dotCall (.resolve "Obj") "string" (some [.num 1]))]) : Expr) == "err arity"
+
+-- ownership-open-provided-captured-member-read-by-sibling-is-local-only@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), { (publicLocalProp "Y" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.resolve "X"))) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Y"])] [(.call (.resolve "Outer") [.num 4])]) : Expr) == "ok raw=4 n=1"
+
+-- ownership-open-provided-captured-member-read-by-sibling-is-local-only@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] []), publicProp "Z" (.alias none [] [] (.resolve "X"))] [(.binary .add (.resolve "Z") (.param "p"))])] [(.dotCall (.resolve "Outer") "Z" none)]) : Expr) == "ok raw=7 n=1"
+
+-- ownership-open-head-between-opener-and-settling-level-charges-the-capture@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [{ (privateLocalProp "Mid" (.localCapturedAncestorParams ["p"]) (.alias none [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 2)] }] []), { (privateLocalProp "Inner" (.localCapturedAncestorParams ["p"]) (.alias none [.resolve "Lib"] [] (.resolve "X") none false)) with requiredOwnerDepths := some [("p", some 1)] }] (.resolve "Inner") none false)) with requiredOwnerDepths := some [("p", some 0)] }] [.resolve "Mid"])] [(.call (.resolve "Outer") [.num 1]), (.call (.resolve "Outer") [.num 2])]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- ownership-open-head-between-opener-and-settling-level-charges-the-capture@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["p"] [] [privateProp "Lib" (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 1)] }] []), privateProp "Mid" (.alias none [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 100])] []), privateProp "Inner" (.alias none [.resolve "Lib"] [] (.resolve "X") none false)] (.resolve "Inner") none false)] [.resolve "Mid"])] [(.dotCall (.resolve "Outer") "Mid" none)]) : Expr) == "ok raw=100 n=1"
+
+-- grace-in-redundant-group-is-grace-on-the-name@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["b", "a"] [] [] [(.binary .add (.param "b") (.dotCall (.param "a") "V" none))]), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [(.call (.resolve "F") [.num 5, .num 1])]) : Expr) == "ok raw=7 n=1"
+
+-- grace-in-redundant-group-is-grace-on-the-name@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 1]), privateProp "F" (alg ["a"] [] [] [(.dotCall (.param "a") "V" none)]), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [(.call (.resolve "F") [.resolve "Obj"])]) : Expr) == "ok raw=7 n=1"
+
+-- grace-in-redundant-group-is-grace-on-the-name@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Obj" (alg [] [] [publicProp "V" (alg [] [] [] [.num 7])] [.num 1]), privateProp "F" (alg ["a"] [] [] [(.dotCall (.param "a") "V" none)]), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] [(.call (.resolve "F") [.resolve "Obj"])]) : Expr) == "ok raw=7 n=1"
+
+-- min-max-signed-zero@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.capture [.num 0, .num 0])])]) : Expr) == "ok raw=0 n=1"
+
+-- min-max-signed-zero@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "max") [(.capture [(.unary .minus (.num 1)), (.unary .minus (.num 0)), .num 0])])]) : Expr) == "ok raw=0 n=1"
+
+-- min-max-signed-zero@probe4
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "min") [(.capture [(.unary .minus (.num 1)), (.unary .minus (.num 0)), .num 0])])]) : Expr) == "ok raw=-1 n=1"
+
+-- min-max-signed-zero@probe5
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.unary .minus (.num 0)) [{ op := .lt, operand := (.num 0) }])]) : Expr) == "ok raw=false n=1"
+
+-- string-single-quoted-text-is-raw@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [.stringLiteral "a\\nb"]) : Expr) == "ok raw='a\\nb' n=1"
+
+-- string-single-quoted-text-is-raw@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.stringLiteral "{x}") [{ op := .eq, operand := (.stringLiteral "{x}") }])]) : Expr) == "ok raw=true n=1"
+
+-- string-single-quoted-text-is-raw@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [.stringLiteral "C:\\temp"])]) : Expr) == "ok raw=1 n=1"
+
+-- string-literal-pattern-selects-a-clause@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.stringLiteral "ab") [{ op := .ne, operand := (.stringLiteral "ba") }])]) : Expr) == "ok raw=true n=1"
+
+-- string-literal-pattern-selects-a-clause@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.comparison (.stringLiteral "1") [{ op := .eq, operand := (.num 1) }])]) : Expr) == "ok raw=false n=1"
+
+-- string-and-number-stay-separate-items@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.stringLiteral "a") (.stringLiteral "b"))]) : Expr) == "err type"
+
+-- string-and-number-stay-separate-items@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "count") [(.listLiteral [.stringLiteral "a", .num 1, .stringLiteral "b"])])]) : Expr) == "ok raw=3 n=1"
+
+-- string-and-number-stay-separate-items@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Total" (alg [] [] [] [(.binary .add (.num 3) (.num 8))])] [(.binary .add (.index (.capture [.stringLiteral "Total", .resolve "Total"]) [.num 1]) (.num 1))]) : Expr) == "ok raw=12 n=1"
+
+-- meta-capture-invokes-the-original-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.comparison (.resolve "R") [{ op := .eq, operand := (.resolve "R") }])]) : Expr) == "ok raw=true n=1"
+
+-- meta-capture-invokes-the-original-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.index (.listLiteral [.num 0, .resolve "R"]) [.num 1]) "Invoke" (some []))]) : Expr) == "ok raw=25 n=1"
+
+-- meta-capture-invokes-the-original-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.comparison (.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])]) [{ op := .eq, operand := (.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])]) }])]) : Expr) == "ok raw=false n=1"
+
+-- meta-refuses-anything-but-a-written-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Capture") [.num 5])]) : Expr) == "err notAnAlgorithm"
+
+-- meta-refuses-anything-but-a-written-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Capture") [.resolve "Square"])]) : Expr) == "err notAnAlgorithm"
+
+-- invoke-needs-its-argument-list@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Invoke" (some [.num 8]))]) : Expr) == "err arity"
+
+-- invoke-is-not-an-extension-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Invoke" (alg ["r"] [] [] [(.binary .add (.param "r") (.num 1))])] [(.dotCall (.num 5) "Invoke" (some []))]) : Expr) == "err type"
+
+-- invoke-is-not-an-extension-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Invoke" (alg [] [] [] [.num 3])] [])] [(.dotCall (.resolve "Box") "Invoke" none)]) : Expr) == "ok raw=3 n=1"
+
+-- call-reference-never-leaves-its-run@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "string" none)]) : Expr) == "err type"
+
+-- call-reference-never-leaves-its-run@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.binary .add (.resolve "R") (.num 1))]) : Expr) == "err type"
+
+-- call-reference-arguments-view@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.index (.dotCall (.resolve "R") "Arguments" none) [.num 1, .num 0])]) : Expr) == "ok raw=S[20, 10] n=1"
+
+-- call-reference-arguments-view@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "last") [(.dotCall (.resolve "R") "Arguments" none)])]) : Expr) == "ok raw=20 n=1"
+
+-- call-reference-arguments-view@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 5, (.binary .div (.num 1) (.num 0))])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.dotCall (.resolve "R") "Arguments" none) "count" none), (.index (.dotCall (.resolve "R") "Arguments" none) [.num 0])]) : Expr) == "ok raw=S[2, 5] n=2"
+
+-- call-reference-arguments-view@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 1, .num 2])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.comparison (.dotCall (.resolve "R") "Arguments" none) [{ op := .eq, operand := (.dotCall (.resolve "R") "Arguments" none) }]), (.comparison (.resolve "R") [{ op := .eq, operand := (.dotCall (.resolve "R") "Arguments" none) }])]) : Expr) == "ok raw=S[true, false] n=2"
+
+-- arguments-spread-forwards-the-original-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Mul" (alg ["x", "y"] [] [] [(.binary .mul (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Mul") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))]), (.dotCall (.resolve "R") "Invoke" (some []))]) : Expr) == "ok raw=S[200, 30] n=2"
+
+-- arguments-spread-forwards-the-original-arguments@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Apply") [.resolve "Square", .num 5])])]), privateProp "Apply" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Apply") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])]) : Expr) == "ok raw=25 n=1"
+
+-- arguments-view-is-not-a-collection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "sum") [(.dotCall (.resolve "R") "Arguments" none)])]) : Expr) == "err type"
+
+-- arguments-view-is-not-a-collection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Arguments" (some []))]) : Expr) == "err illegalInEval"
+
+-- arguments-view-is-not-a-collection@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Arguments" none)]) : Expr) == "err type"
+
+-- arguments-is-not-an-extension-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Arguments" (alg ["r"] [] [] [(.binary .add (.param "r") (.num 1))])] [(.dotCall (.num 5) "Arguments" none)]) : Expr) == "err type"
+
+-- arguments-is-not-an-extension-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Arguments" (alg [] [] [] [.num 3])] [])] [(.dotCall (.resolve "Box") "Arguments" none)]) : Expr) == "ok raw=3 n=1"
+
+-- call-reference-algorithm-projection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Apply" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "Apply") [(.dotCall (.resolve "R") "Algorithm" none), .num 7])]) : Expr) == "ok raw=49 n=1"
+
+-- call-reference-algorithm-projection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.listLiteral [.num 1, .num 2, .num 3]) "map" (some [(.dotCall (.resolve "R") "Algorithm" none)]))]) : Expr) == "ok raw=L[1, 4, 9] n=1"
+
+-- call-reference-algorithm-projection@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Algorithm" (some [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))]))]) : Expr) == "ok raw=25 n=1"
+
+-- call-reference-algorithm-projection@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Algorithm" (some []))]) : Expr) == "err arity"
+
+-- call-reference-algorithm-projection@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 0])])]), privateProp "F" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.num 100])⟩, ⟨.bind "n", (alg [] [] [] [(.binary .mul (.param "n") (.num 2))])⟩]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Algorithm" (some [.num 3])), (.dotCall (.resolve "R") "Invoke" (some []))]) : Expr) == "ok raw=S[6, 100] n=2"
+
+-- call-reference-algorithm-projection@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.resolve "R") "Algorithm" none)]) : Expr) == "err arity"
+
+-- call-reference-algorithm-loops@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Step") [.num 0])])]), privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.dotCall (.resolve "R") "Algorithm" (some [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])) "while" none)]) : Expr) == "ok raw=3 n=1"
+
+-- call-reference-algorithm-loops@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Increment") [.num 0])])]), privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.dotCall (.resolve "S") "Algorithm" (some [(.sequenceSpread (.dotCall (.resolve "S") "Arguments" none))])) "repeat" (some [.num 5]))]) : Expr) == "ok raw=5 n=1"
+
+-- call-reference-algorithm-loops@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Step") [.num 0])])]), privateProp "RA" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))), privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.dotCall (.call (.resolve "RA") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))]) "while" none)]) : Expr) == "ok raw=3 n=1"
+
+-- call-reference-algorithm-loops@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "Loop" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "op") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "op") "Arguments" none))])) "while" none)]), privateProp "Loop2" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [(.dotCall (.dotCall (.param "op") "Algorithm" (some [(.sequenceSpread (.dotCall (.param "op") "Arguments" none))])) "Loop" none)])] [(.dotCall (.call (.resolve "Step") [.num 0]) "Loop2" none)]) : Expr) == "ok raw=3 n=1"
+
+-- call-reference-algorithm-loops@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.comparison (.param "x") [{ op := .lt, operand := (.num 3) }])]), privateProp "Loop" (alg ["operation"] [] [] [(.call (.resolve "while") [.param "operation"])])] [(.dotCall (.call (.resolve "Step") [.num 0]) "Loop" none)]) : Expr) == "ok raw=3 n=1"
+
+-- algorithm-is-not-an-extension-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Algorithm" (alg ["r"] [] [] [(.binary .add (.param "r") (.num 1))])] [(.dotCall (.num 5) "Algorithm" none)]) : Expr) == "err type"
+
+-- algorithm-is-not-an-extension-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg [] [] [] [.num 3])] [])] [(.dotCall (.resolve "Box") "Algorithm" none)]) : Expr) == "ok raw=3 n=1"
+
+-- algorithm-is-not-an-extension-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Algorithm" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1000))])] []), privateProp "Apply" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])])] [(.dotCall (.resolve "Lib") "Algorithm" (some [.num 1])), (.call (.resolve "Apply") [(.dotCall (.resolve "Lib") "Algorithm" none), .num 2])]) : Expr) == "ok raw=S[1001, 1002] n=2"
+
+-- algorithm-projection-cycle@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Hold") [(.dotCall (.resolve "R") "Algorithm" none)])]), privateProp "Hold" (alg ["g"] [] [] [(.call (.resolve "Capture") [(.call (.param "g") [.num 0])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Apply" (alg ["f", "x"] [] [] [(.call (.param "f") [.param "x"])])] [(.call (.resolve "Apply") [(.dotCall (.resolve "R") "Algorithm" none), .num 1])]) : Expr) == "err demandCycle"
+
+-- runtime-alias-of-a-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (alg ["f"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["f"]) (.alias none [] [] (.param "f"))) with requiredOwnerDepths := some [("f", some 0)] }] [(.binary .add (.resolve "A") (.num 1))])] [(.call (.resolve "Use") [.num 5])]) : Expr) == "ok raw=6 n=1"
+
+-- runtime-alias-of-a-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (alg ["f"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["f"]) (.alias none [] [] (.param "f"))) with requiredOwnerDepths := some [("f", some 0)] }] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "Use") [.num 5])]) : Expr) == "err arity"
+
+-- runtime-alias-of-a-parameter@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Describe" (.conditional none [] [⟨.litInt 0, (alg [] [] [] [.stringLiteral "zero"])⟩, ⟨.bind "n", (alg [] [] [] [.stringLiteral "other"])⟩]), privateProp "Use" (alg ["f"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["f"]) (.alias none [] [] (.param "f"))) with requiredOwnerDepths := some [("f", some 0)] }] [(.call (.resolve "A") [.num 0]), (.call (.resolve "A") [.num 5])])] [(.call (.resolve "Use") [.resolve "Describe"])]) : Expr) == "ok raw=S['zero', 'other'] n=1"
+
+-- runtime-alias-of-a-projection@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "A"]) : Expr) == "err arity"
+
+-- runtime-alias-of-a-projection@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S1" (.alias none [] [] (.resolve "S2")), privateProp "S2" (.alias none [] [] (.resolve "S3")), privateProp "S3" (.alias none [] [] (.resolve "S4")), privateProp "S4" (.alias none [] [] (.resolve "S5")), privateProp "S5" (.alias none [] [] (.resolve "S6")), privateProp "S6" (.alias none [] [] (.resolve "S7")), privateProp "S7" (.alias none [] [] (.resolve "S8")), privateProp "S8" (.alias none [] [] (.resolve "S9")), privateProp "S9" (.alias none [] [] (.resolve "S10")), privateProp "S10" (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none))), privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Square") [.num 5])])]), privateProp "Square" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "S1") [.num 9])]) : Expr) == "ok raw=81 n=1"
+
+-- runtime-alias-of-a-parameter-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["o"] [] [] [(.binary .add (.param "o") (.num 100))]), privateProp "Use" (alg ["b"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["b"]) (.alias none [] [] ((.dotCall (.param "b") "G" none)))) with requiredOwnerDepths := some [("b", some 0)] }] [.resolve "A", (.call (.resolve "A") [.num 3])])] [(.call (.resolve "Use") [.num 5])]) : Expr) == "err arity"
+
+-- runtime-alias-transport-reads-the-target-members@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (algWithParameters [{ name := "xs", kind := .collecting }] [] [publicProp "K" (alg [] [] [] [.num 99])] [.num 0]), privateProp "Use" (alg ["f"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["f"]) (.alias none [] [publicProp "K" (alg [] [] [] [.num 5])] (.param "f") none false)) with requiredOwnerDepths := some [("f", some 0)] }] [(.dotCall (.resolve "A") "K" none)])] [(.call (.resolve "Use") [.resolve "Lib"])]) : Expr) == "ok raw=5 n=1"
+
+-- runtime-alias-cell-read-and-path-share-one-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.param "x") (.num 0)))]), privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "P" (.localCapturedAncestorParams ["b"]) (alg [] [] [] [(.binary .add (.dotCall (.param "b") "G" none) (.num 0))])) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "P") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }] [(.dotCall (.resolve "B") "P" none), .resolve "B"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- runtime-alias-cell-read-and-path-share-one-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.param "x") (.num 0)))]), privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["b"]) (.alias none [] [] ((.dotCall (.param "b") "G" none)))) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "A") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }, { (privateLocalProp "C" (.localCapturedAncestorParams ["b"]) (alg [] [.resolve "B"] [] [(.binary .add (.resolve "A") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }] [.resolve "B", .resolve "C"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- runtime-alias-cell-read-and-path-share-one-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.param "x") (.num 0)))]), privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["b"]) (.alias none [] [] ((.dotCall (.param "b") "G" none)))) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "A") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }] [(.dotCall (.resolve "B") "A" none), .resolve "B"])] [(.call (.resolve "F") [.num 5]), (.call (.resolve "F") [.num 7])]) : Expr) == "ok raw=S[S[1, 1], S[2, 2]] n=2"
+
+-- runtime-alias-cell-read-and-path-share-one-call@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["b"]) (.alias none [] [] ((.dotCall (.param "b") "G" none)))) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "A") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }, { (privateLocalProp "G" (.localCapturedAncestorParams ["b"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .lt, operand := (.num 3) }]), (.binary .add (.resolve "B") (.num 1)), .param "x"])])) with requiredOwnerDepths := some [("b", some 0)] }] [.resolve "B"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "err demandCycle"
+
+-- runtime-alias-cell-read-and-path-share-one-call@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "P" (.localCapturedAncestorParams ["b"]) (alg [] [] [] [(.binary .add (.dotCall (.param "b") "G" none) (.num 0))])) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "P") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }, { (privateLocalProp "G" (.localCapturedAncestorParams ["b"]) (alg ["x"] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .lt, operand := (.num 3) }]), (.binary .add (.resolve "B") (.num 1)), .param "x"])])) with requiredOwnerDepths := some [("b", some 0)] }] [.resolve "B"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=7 n=1"
+
+-- runtime-alias-cell-explicit-call-is-fresh@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [] [(.binary .add (.call (.resolve "tick") []) (.binary .mul (.param "x") (.num 0)))]), privateProp "F" (alg ["b"] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["b"]) (alg [] [] [{ (publicLocalProp "P" (.localCapturedAncestorParams ["b"]) (alg [] [] [] [(.binary .add (.dotCall (.param "b") "G" none) (.num 0))])) with requiredOwnerDepths := some [("b", some 1)] }] [(.binary .add (.resolve "P") (.num 0))])) with requiredOwnerDepths := some [("b", some 0)] }] [.resolve "B", .resolve "B", (.dotCall (.resolve "B") "P" none), (.dotCall (.resolve "B") "P" none), (.call (.resolve "B") []), (.dotCall (.resolve "B") "P" none)])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=S[1, 1, 1, 1, 2, 1] n=1"
+
+-- runtime-alias-cell-fresh-in-every-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [privateProp "P" (alg [] [] [] [(.call (.resolve "Pick") [(.call (.resolve "tick") [])])])] [(.dotCall (.resolve "P") "Algorithm" (some [.num 1]))])] [(.call (.resolve "Outer") [.num 0]), (.call (.resolve "Outer") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=2"
+
+-- runtime-alias-cell-fresh-in-every-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1]), (.call (.resolve "A") [.num 2]), (.call (.resolve "A") [.num 3])])] [(.call (.resolve "Outer") [.num 0])]) : Expr) == "ok raw=S[10, 20, 30] n=1"
+
+-- runtime-alias-cell-fresh-in-every-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["k"]) (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.param "k"))]) "Algorithm" none)))) with requiredOwnerDepths := some [("k", some 0)] }] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "Outer") [.num 0]), (.call (.resolve "Outer") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=2"
+
+-- runtime-alias-cell-fresh-in-every-call@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [{ (privateLocalProp "P" (.localCapturedAncestorParams ["k"]) (alg [] [] [] [(.call (.resolve "Pick") [(.binary .add (.call (.resolve "tick") []) (.param "k"))])])) with requiredOwnerDepths := some [("k", some 0)] }] [(.dotCall (.resolve "P") "Algorithm" (some [.num 1]))])] [(.call (.resolve "Outer") [.num 0]), (.call (.resolve "Outer") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=2"
+
+-- runtime-alias-cell-unused-sibling-changes-nothing@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "F" (alg ["k"] [] [privateProp "Outer" (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])] [(.call (.resolve "Outer") []), (.call (.resolve "Outer") [])])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=1"
+
+-- runtime-alias-cell-unused-sibling-changes-nothing@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "F" (alg ["k"] [] [privateProp "Outer" (alg [] [] [{ (privateLocalProp "U" (.localCapturedAncestorParams ["k"]) (alg [] [] [] [(.binary .add (.param "k") (.num 0))])) with requiredOwnerDepths := some [("k", some 1)] }, privateProp "P" (alg [] [] [] [(.call (.resolve "Pick") [(.call (.resolve "tick") [])])])] [(.dotCall (.resolve "P") "Algorithm" (some [.num 1]))])] [(.call (.resolve "Outer") []), (.call (.resolve "Outer") [])])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=1"
+
+-- runtime-alias-cell-unused-sibling-changes-nothing@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "F" (alg ["k"] [] [privateProp "Outer" (alg [] [] [{ (privateLocalProp "U" (.localCapturedAncestorParams ["k"]) (alg [] [] [] [(.binary .add (.param "k") (.num 0))])) with requiredOwnerDepths := some [("k", some 1)] }, privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])] [.resolve "Outer", .resolve "Outer"])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[10, 10] n=1"
+
+-- runtime-alias-cell-unused-sibling-changes-nothing@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "F" (alg ["k"] [] [privateProp "Outer" (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])] [.resolve "Outer", .resolve "Outer"])] [(.call (.resolve "F") [.num 0])]) : Expr) == "ok raw=S[10, 10] n=1"
+
+-- runtime-alias-cell-read-from-outside-after-a-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [publicProp "P" (alg [] [] [] [(.call (.resolve "Pick") [(.call (.resolve "tick") [])])])] [(.dotCall (.resolve "P") "Algorithm" (some [.num 1]))])] [(.call (.resolve "Outer") [.num 0]), (.dotCall (.dotCall (.resolve "Outer") "P" none) "Algorithm" (some [.num 1]))]) : Expr) == "ok raw=S[10, 100] n=2"
+
+-- runtime-alias-cell-read-from-outside-after-a-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [publicProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])] [(.dotCall (.resolve "Outer") "A" (some [.num 1])), (.call (.resolve "Outer") [.num 0])]) : Expr) == "ok raw=S[10, 100] n=2"
+
+-- runtime-alias-cell-read-from-outside-after-a-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Ten" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))]), privateProp "Hun" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 100))]), privateProp "Pick" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Cap") [(.call (.resolve "Ten") [.num 0])]), (.call (.resolve "Cap") [(.call (.resolve "Hun") [.num 0])])])]), privateProp "Outer" (alg ["k"] [] [publicProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Pick") [(.call (.resolve "tick") [])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1])])] [(.dotCall (.resolve "Outer") "A" (some [.num 1])), (.call (.resolve "Outer") [.num 0]), (.dotCall (.resolve "Outer") "A" (some [.num 1]))]) : Expr) == "ok raw=S[10, 100, 10] n=3"
+
+-- runtime-alias-map-callback-projects-when-applied@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.dotCall (.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "A"]) "count" none), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[2, 2] n=1"
+
+-- runtime-alias-map-callback-projects-when-applied@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "A"]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[L[2, 3], 2] n=1"
+
+-- runtime-alias-map-callback-projects-when-applied@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "map") [(.listLiteral []), .resolve "K"]), (.index (.call (.resolve "map") [(.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]), .resolve "K"]) [.num 1]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[L[], 3, 3] n=1"
+
+-- runtime-alias-forwarded-callable-projects-when-called@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "G" (alg ["f"] [] [] [.num 0]), privateProp "Use" (alg ["f", "t"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .gt, operand := (.num 0) }]), (.call (.param "f") [.param "t"]), .num 0])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "G") [.resolve "A"]), (.call (.resolve "Use") [.resolve "A", (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[0, 2, 3] n=1"
+
+-- runtime-alias-forwarded-callable-projects-when-called@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "G" (alg ["f"] [] [] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "G") [.resolve "B"]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[0, 1] n=1"
+
+-- runtime-alias-forwarded-callable-projects-when-called@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Ref" (alg [] [] [] [(.call (.resolve "Cap") [(.call (.resolve "K") [.num 1])])]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Mark" (alg ["t", "v"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .ge, operand := (.num 0) }]), .param "v", .param "v"])]), privateProp "K" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "G" (alg ["f"] [] [] [.num 0]), privateProp "Use" (alg ["f", "t"] [] [] [(.call (.resolve "if") [(.comparison (.param "t") [{ op := .gt, operand := (.num 0) }]), (.call (.param "f") [.param "t"]), .num 0])]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Algorithm" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "G") [.resolve "K"]), (.call (.resolve "Use") [.resolve "K", (.call (.resolve "tick") [])]), (.call (.resolve "tick") [])])] [(.call (.resolve "F") [(.dotCall (.call (.resolve "Mark") [(.call (.resolve "tick") []), (.call (.resolve "Cap") [(.call (.resolve "Ref") [])])]) "Algorithm" none)])]) : Expr) == "ok raw=S[0, 2, 2] n=1"
+
+-- runtime-alias-member-alias-of-a-runtime-alias@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Algorithm" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))]), publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Inc" none)))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "C" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "C") [.num 5]), (.call (.resolve "A") [.num 6])])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "ok raw=S[6, 7] n=1"
+
+-- runtime-alias-member-value-alias-of-a-runtime-alias@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "V" (alg [] [] [] [(.call (.resolve "tick") [])])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "V" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "A", (.call (.resolve "A") []), .resolve "A"])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "ok raw=S[1, 2, 1] n=1"
+
+-- runtime-alias-member-path-infers-no-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "Dbl" (alg ["t"] [] [] [.num 2]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.param "y") "Twice" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.resolve "Dbl"])])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "err arity"
+
+-- runtime-alias-member-path-infers-no-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "Inc" (alg ["k"] [] [] [(.binary .add (.param "k") (.num 1))])] [.num 0]), privateProp "F" (alg ["y"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["y"]) (.alias none [] [] (.param "y"))) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "A" (.localCapturedAncestorParams ["y"]) (.alias none [] [] ((.dotCall (.resolve "R") "Nope" none)))) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "A") [.num 5])])] [(.call (.resolve "F") [.resolve "Box"])]) : Expr) == "err arity"
+
+-- inner-property-lifetime-every-call-is-fresh@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.binary .add (.resolve "T") (.resolve "T")) (.param "x"))])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[3, 6] n=2"
+
+-- inner-property-lifetime-every-call-is-fresh@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "P" (alg [] [] [] [(.binary .add (.resolve "T") (.num 1))])] [(.binary .add (.resolve "P") (.param "y"))])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2]), (.dotCall (.resolve "F") "P" none)]) : Expr) == "ok raw=S[3, 5, 4] n=3"
+
+-- inner-property-lifetime-every-call-is-fresh@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.param "y"])] [(.call (.resolve "F") [.num 10]), (.call (.resolve "F") [.num 20]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[10, 20, 1] n=3"
+
+-- inner-property-lifetime-every-call-is-fresh@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Step" (alg ["s"] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.binary .add (.param "s") (.resolve "T")) (.resolve "T"))])] [(.dotCall (.call (.resolve "Step") [.num 0]) "repeat" (some [.num 3]))]) : Expr) == "ok raw=12 n=1"
+
+-- inner-property-lifetime-inside-and-outside-a-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.dotCall (.resolve "F") "A" none)])] [(.call (.resolve "F") [.num 10]), (.call (.resolve "F") [.num 20]), (.dotCall (.resolve "F") "A" none), (.dotCall (.resolve "F") "A" none), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[1, 1], S[2, 2], 3, 3, 4] n=5"
+
+-- inner-property-lifetime-inside-and-outside-a-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.dotCall (.resolve "F") "A" none)])] [(.dotCall (.resolve "F") "A" none), (.call (.resolve "F") [.num 10]), (.dotCall (.resolve "F") "A" none), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, S[2, 2], 1, 3] n=4"
+
+-- inner-property-lifetime-inside-and-outside-a-call@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [publicProp "U" (alg [] [] [] [(.call (.resolve "tick") [])])] []), privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])]), privateProp "H" (alg [] [] [] [(.binary .add (.resolve "T") (.num 0))]), privateProp "G" (alg ["k"] [] [] [(.binary .add (.resolve "T") (.param "k"))])] [.resolve "T", .resolve "H", (.call (.resolve "G") [.num 0]), (.dotCall (.listLiteral [.num 0, .num 0]) "map" (some [.resolve "G"])), .resolve "U", (.dotCall (.resolve "Lib") "U" none)])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[S[1, 1, 1, L[1, 1], 2, 2], S[3, 3, 3, L[3, 3], 4, 4]] n=2"
+
+-- inner-property-lifetime-explicit-call-from-outside@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [publicProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A"])] [(.dotCall (.resolve "F") "A" none), (.dotCall (.resolve "F") "A" (some [])), (.dotCall (.resolve "F") "A" none)]) : Expr) == "ok raw=S[1, 2, 1] n=3"
+
+-- inner-property-lifetime-explicit-call-from-outside@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["y"] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "A") []), .resolve "A", (.call (.resolve "A") []), .resolve "A"])] [(.call (.resolve "F") [.num 1]), (.call (.resolve "F") [.num 2])]) : Expr) == "ok raw=S[S[1, 1, 2, 1], S[3, 3, 4, 3]] n=2"
+
+-- inner-property-lifetime-explicit-call-from-outside@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "T") (.resolve "T"))])] [.resolve "B", (.call (.resolve "B") []), (.call (.resolve "B") []), .resolve "B"]) : Expr) == "ok raw=S[2, 4, 6, 2] n=4"
+
+-- inner-property-lifetime-alias-in-every-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .gt, operand := (.num 0) }]), .param "r", .param "r"])]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["y"] [] [publicProp "A" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 5])]) "Algorithm" none)))] [(.call (.resolve "A") [.num 1]), (.call (.resolve "tick") [])])] [(.dotCall (.resolve "F") "A" (some [.num 1])), (.call (.resolve "F") [.num 1]), (.dotCall (.resolve "F") "A" (some [.num 1])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[2, S[2, 3], 2, 4] n=4"
+
+-- runtime-alias-self-link-is-a-demand-cycle@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "Algorithm" none))), privateProp "B" (.alias none [] [] (.resolve "A"))] [(.call (.resolve "B") [.num 1])]) : Expr) == "err demandCycle"
+
+-- runtime-alias-self-link-is-a-demand-cycle@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "Algorithm" none))), privateProp "B" (.alias none [] [] (.resolve "A"))] [.resolve "A"]) : Expr) == "err demandCycle"
+
+-- reference-head-resolves-in-its-own-scope@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [privateProp "Lib2" (alg [] [] [publicProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), publicProp "A" (.alias none [] [] (.resolve "Lib2"))] []), privateProp "F" (alg [] [(.dotCall (.resolve "Box") "A" none)] [privateProp "G" (.alias none [] [] (.resolve "Inc"))] [(.call (.resolve "G") [.num 5])])] [.resolve "F"]) : Expr) == "ok raw=6 n=1"
+
+-- reference-head-resolves-in-its-own-scope@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib2" (alg [] [] [publicProp "Inc" (alg [] [] [] [.num 100])] []), privateProp "Box" (alg [] [] [privateProp "Lib2" (alg [] [] [publicProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] []), publicProp "A" (.alias none [] [] (.resolve "Lib2"))] []), privateProp "F" (alg [] [(.dotCall (.resolve "Box") "A" none)] [privateProp "G" (.alias none [] [] (.resolve "Inc"))] [(.call (.resolve "G") [.num 5])])] [.resolve "F"]) : Expr) == "ok raw=6 n=1"
+
+-- reference-receiver-is-its-target-structure@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Lib"] [privateProp "Lib" (alg [] [] [privateProp "Defaults" (alg [] [] [publicProp "Rate" (alg [] [] [] [.num 2])] []), publicProp "Cfg" (.alias none [] [] (.resolve "Defaults"))] []), privateProp "Tax" (alg [] [] [] [(.binary .mul (.dotCall (.resolve "Cfg") "Rate" none) (.num 100))])] [.resolve "Tax"]) : Expr) == "ok raw=200 n=1"
+
+-- reference-receiver-is-its-target-structure@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (.alias none [] [privateProp "Lib" (alg [] [] [privateProp "Defaults" (alg [] [] [publicProp "Rate" (alg [] [] [] [.num 2])] []), publicProp "Cfg" (.alias none [] [] (.resolve "Defaults"))] []), privateProp "T" (alg [] [.resolve "Lib"] [] [(.binary .mul (.dotCall (.resolve "Cfg") "Rate" none) (.num 100))])] (.resolve "T") none false)] [.resolve "Outer"]) : Expr) == "ok raw=200 n=1"
+
+-- block-headed-reference-navigates-its-block@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "V" (.alias none [] [] (.resolve "A")), privateProp "A" (.alias none [] [] ((.dotCall (.algorithmExpr (alg [] [] [privateProp "V" (alg [] [] [publicProp "W" (alg [] [] [] [.num 7])] []), privateProp "K" (.alias none [] [] (.resolve "V"))] [])) "K" none)))] [(.dotCall (.resolve "A") "W" none)]) : Expr) == "ok raw=7 n=1"
+
+-- block-headed-reference-navigates-its-block@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "K" none))), privateProp "B" (alg [] [] [privateProp "V" (alg [] [] [publicProp "W" (alg [] [] [] [.num 7])] []), privateProp "K" (.alias none [] [] (.resolve "V")), privateProp "U" (.alias none [] [] (.resolve "A"))] []), privateProp "V" (.alias none [] [] (.resolve "A"))] [(.dotCall (.resolve "A") "W" none)]) : Expr) == "ok raw=7 n=1"
+
+-- block-headed-reference-navigates-its-block@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [privateProp "V" (alg [] [] [publicProp "W" (alg [] [] [] [.num 7])] []), privateProp "K" (.alias none [] [] (.resolve "V")), privateProp "U" (.alias none [] [] (.resolve "A"))] []), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "K" none))), privateProp "V" (.alias none [] [] (.resolve "A"))] [(.dotCall (.resolve "A") "W" none)]) : Expr) == "ok raw=7 n=1"
+
+-- reference-behind-a-carrier-that-reads-it-back@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "B")), privateProp "B" (.alias none [] [publicProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] ((.dotCall (.resolve "A") "F" none)) none false)] [(.call (.resolve "B") [.num 3]), (.call (.resolve "A") [.num 3])]) : Expr) == "ok raw=S[9, 9] n=2"
+
+-- reference-behind-a-carrier-that-reads-it-back@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [publicProp "F" (alg ["x"] [] [] [(.binary .mul (.param "x") (.param "x"))])] ((.dotCall (.resolve "A") "F" none)) none false), privateProp "A" (.alias none [] [] (.resolve "B"))] [(.call (.resolve "B") [.num 3])]) : Expr) == "ok raw=9 n=1"
+
+-- carrier-of-a-parameter-in-every-activation@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "F" (alg ["f", "n"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["f"]) (.alias none [] [] (.param "f"))) with requiredOwnerDepths := some [("f", some 0)] }] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 0) }]), (.call (.resolve "A") [.num 5]), (.call (.resolve "F") [.resolve "A", (.binary .sub (.param "n") (.num 1))])])])] [(.call (.resolve "F") [.resolve "Inc", .num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- sibling-cycle-member-path-is-read-statically@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "C" (alg [] [] [publicProp "X" (alg [] [] [] [.num 1])] []), publicProp "D" (.alias none [] [] (.resolve "A"))] []), privateProp "B" (.alias none [] [] (.resolve "Lib")), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "C" none)))] [(.dotCall (.resolve "A") "X" none)]) : Expr) == "ok raw=1 n=1"
+
+-- sibling-cycle-member-path-is-read-statically@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "K" none))), privateProp "B" (alg [] [] [privateProp "K" (.alias none [] [] (.resolve "V")), privateProp "U" (.alias none [] [] (.resolve "A")), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] []), privateProp "Z" (alg ["x"] [] [] [(.binary .add (.call (.resolve "A") [.param "x"]) (.num 1))])] [(.call (.resolve "Z") [.num 4])]) : Expr) == "ok raw=41 n=1"
+
+-- sibling-cycle-member-path-is-read-statically@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (alg [] [] [privateProp "K" (.alias none [] [] (.resolve "V")), privateProp "U" (.alias none [] [] (.resolve "A")), privateProp "V" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 10))])] []), privateProp "A" (.alias none [] [] ((.dotCall (.resolve "B") "K" none))), privateProp "Z" (alg ["x"] [] [] [(.binary .add (.call (.resolve "A") [.param "x"]) (.num 1))])] [(.call (.resolve "Z") [.num 4])]) : Expr) == "ok raw=41 n=1"
+
+-- reference-cycle-only-the-final-providers-close-is-no-alias@probe0
+#guard obs (.algorithmExpr (alg [] [.resolve "Back"] [privateProp "G" (alg [] [.resolve "A"] [publicProp "Z" (alg [] [] [] [.resolve "N"])] [.num 0]), privateProp "Back" (alg [] [] [publicProp "N" (alg [] [] [] [(.dotCall (.resolve "G") "Z" none)])] []), privateProp "B" (alg [] [] [publicProp "N" (alg [] [] [] [.num 5])] [.resolve "A"]), privateProp "A" (alg [] [] [] [.resolve "B"]), privateProp "Same" (alg ["x", "x"] [] [] [.num 0])] [(.call (.resolve "Same") [(.dotCall (.resolve "G") "Z" none), (.dotCall (.resolve "G") "Z" none)])]) : Expr) == "ok raw=0 n=1"
+
+-- tick-counts-executions-in-the-run@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 10)) (.call (.resolve "tick") []))]) : Expr) == "ok raw=12 n=1"
+
+-- tick-counts-executions-in-the-run@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.call (.resolve "if") [.boolLiteral false, (.call (.resolve "tick") []), .num 0]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[0, 1] n=2"
+
+-- tick-property-is-cached-call-is-fresh@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.resolve "A") (.resolve "A"))]) : Expr) == "ok raw=2 n=1"
+
+-- tick-property-is-cached-call-is-fresh@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.binary .add (.call (.resolve "A") []) (.call (.resolve "A") []))]) : Expr) == "ok raw=3 n=1"
+
+-- tick-property-is-cached-call-is-fresh@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "A", (.call (.resolve "A") []), .resolve "A"]) : Expr) == "ok raw=S[1, 2, 1] n=3"
+
+-- tick-callable-reference-is-not-an-execution@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (.alias none [] [] (.resolve "tick")), privateProp "Ignore" (alg ["f"] [] [] [.num 7])] [(.call (.resolve "Ignore") [.resolve "tick"]), (.call (.resolve "Ignore") [.resolve "T"])]) : Expr) == "ok raw=S[7, 7] n=2"
+
+-- tick-bare-value-requires-invocation@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [.resolve "tick"]) : Expr) == "err illegalInEval"
+
+-- tick-bare-value-requires-invocation@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "tick"))] [.resolve "A"]) : Expr) == "err illegalInEval"
+
+-- tick-argument-is-an-arity-error@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.dotCall (.num 5) "tick" none)]) : Expr) == "err arity"
+
+-- grouped-runtime-member-value-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Use" (alg ["v"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["v"]) (.alias none [] [] (.param "v"))) with requiredOwnerDepths := some [("v", some 1)] }] [.num 0])] [(.dotCall (.resolve "Box") "A" (some []))])] [(.call (.resolve "Use") [.num 5])]) : Expr) == "ok raw=5 n=1"
+
+-- grouped-runtime-member-value-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["v"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["v"]) (.alias none [] [] (.param "v"))) with requiredOwnerDepths := some [("v", some 1)] }] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [.num 2])])] [(.call (.resolve "Use") [.resolve "Inc"])]) : Expr) == "ok raw=3 n=1"
+
+-- check-site-unrelated-declaration-keeps-requirement@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "W" (.localCapturedAncestorParams ["x"]) (.alias none [] [] ((.dotCall (.resolve "F") "G" none)))) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "X" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "X"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=7 n=1"
+
+-- hunt-need-repeated-name-value-contribution-anchors@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [(.binary .add (.call (.resolve "tick") []) (.num 4)), .resolve "P"]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[false, 2] n=2"
+
+-- hunt-need-repeated-name-value-contribution-anchors@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [.resolve "P", .resolve "P"]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 1] n=2"
+
+-- hunt-need-repeated-name-value-contribution-anchors@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [(.binary .add (.call (.resolve "tick") []) (.num 4)), (.call (.resolve "P") [])]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 3] n=2"
+
+-- hunt-need-repeated-name-value-contribution-anchors@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (alg ["x", "x"] [] [] [.param "x"])] [(.call (.resolve "Same") [.resolve "P", (.binary .add (.call (.resolve "tick") []) (.num 4))])]) : Expr) == "err type"
+
+-- exported-property-reads-through-callable-of-its-own-call@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.dotCall (.resolve "F") "P" none)]) : Expr) == "ok raw=1 n=1"
+
+-- exported-property-reads-through-callable-of-its-own-call@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "B" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 1]) "Algorithm" none))), privateProp "C" (.alias none [] [] ((.dotCall (.call (.resolve "F") [.num 2]) "Algorithm" none))), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "F" (alg ["y"] [] [privateProp "P" (alg [] [] [] [(.binary .add (.call (.resolve "B") [.num 0]) (.num 0))]), { (privateLocalProp "G" (.localCapturedAncestorParams ["y"]) (alg ["k"] [] [] [(.call (.resolve "if") [(.comparison (.param "k") [{ op := .eq, operand := (.num 0) }]), .param "y", .resolve "P"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.call (.resolve "Cap") [(.call (.resolve "G") [.num 0])])])] [(.call (.resolve "C") [.num 1])]) : Expr) == "ok raw=1 n=1"
+
+-- hunt-logical-xor-operands-both-evaluated@probe0
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.boolLiteral false) (.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }])), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[true, 2] n=2"
+
+-- hunt-logical-xor-operands-both-evaluated@probe1
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.boolLiteral false) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))]) : Expr) == "err div0"
+
+-- hunt-logical-xor-operands-both-evaluated@probe2
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.boolLiteral true) (.comparison (.binary .div (.num 1) (.num 0)) [{ op := .gt, operand := (.num 0) }]))]) : Expr) == "err div0"
+
+-- hunt-logical-xor-operands-both-evaluated@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .xor (.boolLiteral true) (.num 1))]) : Expr) == "err type"
+
+-- decon-target-calls-reuse-the-shared-source@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.call (.resolve "tick") []), .num 20]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])] [(.call (.resolve "a") []), (.call (.resolve "a") []), .resolve "b", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, 20, 2] n=4"
+
+-- empty-parameter-list-declares-zero-parameters@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "UnitPrice" (alg [] [] [] [(.binary .add (.resolve "BasePrice") (.num 5))])] [(.call (.resolve "UnitPrice") []), .resolve "UnitPrice"]) : Expr) == "ok raw=S[105, 105] n=2"
+
+-- empty-parameter-list-declares-zero-parameters@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "UnitPrice" (alg [] [] [] [(.binary .add (.resolve "BasePrice") (.num 5))]), privateProp "PairPrice" (alg [] [] [] [(.binary .add (.resolve "UnitPrice") (.resolve "UnitPrice"))])] [.resolve "PairPrice"]) : Expr) == "ok raw=210 n=1"
+
+-- inferred-definition-turns-a-misspelled-name-into-a-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "UnitPrice" (alg ["BasePrce"] [] [] [(.binary .add (.param "BasePrce") (.num 5))]), privateProp "PairPrice" (alg ["BasePrce"] [] [] [(.binary .add (.call (.resolve "UnitPrice") [.param "BasePrce"]) (.call (.resolve "UnitPrice") [.param "BasePrce"]))])] [.resolve "PairPrice"]) : Expr) == "err arity"
+
+-- inferred-definition-turns-a-misspelled-name-into-a-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "BasePrice" (alg [] [] [] [.num 100]), privateProp "UnitPrice" (alg ["BasePrce"] [] [] [(.binary .add (.param "BasePrce") (.num 5))])] [(.call (.resolve "UnitPrice") [.num 1])]) : Expr) == "ok raw=6 n=1"
+
+-- empty-parameter-list-reads-an-enclosing-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [privateProp "Q" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))])] [(.call (.resolve "Q") [.num 5])])] [.resolve "P"]) : Expr) == "ok raw=6 n=1"
+
+-- empty-parameter-list-reads-an-enclosing-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Outer" (alg ["rate"] [] [{ (privateLocalProp "Fee" (.localCapturedAncestorParams ["rate"]) (alg [] [] [] [(.binary .mul (.param "rate") (.num 2))])) with requiredOwnerDepths := some [("rate", some 0)] }, { (privateLocalProp "Net" (.localCapturedAncestorParams ["rate"]) (alg ["gross"] [] [] [(.binary .sub (.param "gross") (.resolve "Fee"))])) with requiredOwnerDepths := some [("rate", some 0)] }] [(.call (.resolve "Net") [.num 200])])] [(.call (.resolve "Outer") [.num 25])]) : Expr) == "ok raw=150 n=1"
+
+-- empty-parameter-list-read-is-cached-and-call-is-fresh@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [.resolve "Next", .resolve "Next", (.call (.resolve "Next") [])]) : Expr) == "ok raw=S[1, 1, 2] n=3"
+
+-- empty-parameter-list-read-is-cached-and-call-is-fresh@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "Next") []), .resolve "Next", (.call (.resolve "Next") []), .resolve "Next"]) : Expr) == "ok raw=S[1, 1, 2, 1] n=4"
+
+-- empty-parameter-list-read-is-cached-and-call-is-fresh@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Twice" (alg ["f"] [] [] [(.binary .add (.call (.param "f") []) (.call (.param "f") []))]), privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "Twice") [.resolve "Next"])]) : Expr) == "ok raw=3 n=1"
+
+-- empty-parameter-list-accepts-no-argument@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Next" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.dotCall (.num 5) "Next" none)]) : Expr) == "err arity"
+
+-- empty-parameter-list-bare-forwarding-is-closed@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (.alias none [] [] (.resolve "Inc")), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "A") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- empty-parameter-list-bare-forwarding-is-closed@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Wrap" (alg ["x"] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), { (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.resolve "Inc") [.param "x"])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.call (.resolve "A") [])])] [(.call (.resolve "Wrap") [.num 4])]) : Expr) == "ok raw=5 n=1"
+
+-- empty-parameter-list-never-gains-a-lifted-parameter@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "K" (alg [] [] [] [(.binary .add (.resolve "Inc") (.num 1))])] [.num 1]) : Expr) == "ok raw=1 n=1"
+
+-- empty-parameter-list-never-gains-a-lifted-parameter@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "K" (alg ["x"] [] [] [(.binary .add (.call (.resolve "Inc") [.param "x"]) (.num 1))]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "K") [.num 4])]) : Expr) == "ok raw=6 n=1"
+
+-- empty-parameter-list-is-not-an-empty-pattern@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "S" (algWithParameterPatterns [.sequenceValue []] [] [] [.stringLiteral "sequence"])] [(.call (.resolve "S") [])]) : Expr) == "err arity"
+
+-- empty-parameter-list-is-not-an-empty-pattern@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Z" (alg [] [] [] [.stringLiteral "none"])] [(.call (.resolve "Z") [.emptySequence])]) : Expr) == "err arity"
+
+-- empty-parameter-list-is-not-an-empty-pattern@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "L" (algWithParameterPatterns [.listValue []] [] [] [.stringLiteral "list"])] [(.call (.resolve "L") [.emptySequence])]) : Expr) == "err type"
+
+-- empty-parameter-list-composes-with-public-and-output-spreading@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Lib" (alg [] [] [publicProp "Rate" (alg [] [] [] [.num 21])] [])] [(.binary .add (.dotCall (.resolve "Lib") "Rate" none) (.dotCall (.resolve "Lib") "Rate" (some [])))]) : Expr) == "ok raw=42 n=1"
+
+-- empty-parameter-list-composes-with-public-and-output-spreading@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Prices" (alg [] [] [publicProp "Rate" (alg [] [] [] [.num 21])] [])] [(.dotCall (.resolve "Prices") "Rate" none)]) : Expr) == "ok raw=21 n=1"
+
+-- empty-parameter-list-composes-with-public-and-output-spreading@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Prices" (alg [] [] [publicProp "Rate" (alg [] [] [] [.num 21])] [])] [.resolve "Prices"]) : Expr) == "err missingOutput"
+
+-- decon-argument-view-binds-its-argument-positions@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [.resolve "firstArg"]) : Expr) == "ok raw=10 n=1"
+
+-- decon-argument-view-binds-its-argument-positions@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [(.call (.resolve "count") [.resolve "V"]), (.index (.resolve "V") [.num 0]), (.call (.resolve "count") [.resolve "others"])]) : Expr) == "err div0"
+
+-- decon-argument-view-collected-position-fails-as-its-argument@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [(.index (.resolve "V") [.num 1])]) : Expr) == "err div0"
+
+-- decon-argument-view-collected-position-fails-as-its-argument@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [.resolve "others"]) : Expr) == "err div0"
+
+-- decon-argument-view-collected-position-fails-as-its-argument@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0))])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "firstArg" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "firstArg"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "firstArg" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [(.call (.resolve "count") [.resolve "others"])]) : Expr) == "err div0"
+
+-- decon-argument-view-binds-each-fixed-target@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "b", .resolve "a"]) : Expr) == "ok raw=S[20, 10] n=2"
+
+-- decon-argument-view-binds-each-fixed-target@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "E" (alg [] [] [] [(.call (.resolve "Capture") [(.dotCall (.num 5) "Add" (some [.num 1]))])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "E") "Arguments" none)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "x", .resolve "y"]) : Expr) == "ok raw=S[5, 1] n=2"
+
+-- decon-argument-view-lone-collector-lists-every-position@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "all" (alg [] [] [] [(.listLiteral [.resolve "V"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "count") [.resolve "all"]), (.index (.index (.resolve "all") [.num 0]) [.num 1])]) : Expr) == "ok raw=S[1, 20] n=2"
+
+-- decon-argument-view-lone-collector-lists-every-position@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "saved" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "count") [.resolve "saved"]), (.index (.resolve "saved") [.num 1])]) : Expr) == "ok raw=S[2, 20] n=2"
+
+-- decon-argument-view-lone-collector-lists-every-position@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Add") [.num 10, .num 20])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.resolve "V"])]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])]), privateProp "Add" (alg ["x", "y"] [] [] [(.binary .add (.param "x") (.param "y"))]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [(.call (.resolve "count") [.resolve "rest"]), (.index (.resolve "a") [.num 1])]) : Expr) == "ok raw=S[0, 20] n=2"
+
+-- decon-argument-view-lone-collector-lists-every-position@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Box" (alg [] [] [publicProp "G" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))])] []), privateProp "M" (alg [] [] [] [(.call (.resolve "Capture") [(.dotCall (.resolve "Box") "G" (some [.num 2]))])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "M") "Arguments" none)]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"])] [.resolve "all"]) : Expr) == "ok raw=L[2] n=1"
+
+-- decon-argument-view-empty-view@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Zero") [])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Zero" (alg [] [] [] [.num 7])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-argument-view-empty-view@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Zero") [])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "rest" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "rest", kind := .collecting }]] [] [] [.param "rest"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Zero" (alg [] [] [] [.num 7])] [.num 1]) : Expr) == "ok raw=1 n=1"
+
+-- decon-argument-view-prefix-collector-suffix@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 2, .num 3, .num 4])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "middle" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "middle"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a", .resolve "b", .resolve "middle", .resolve "y", .resolve "z"]) : Expr) == "ok raw=S[1, 2, L[], 3, 4] n=5"
+
+-- decon-argument-view-prefix-collector-suffix@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "init" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "init", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "init"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "init", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "init", .resolve "z"]) : Expr) == "ok raw=S[L[1, 2], 3] n=2"
+
+-- decon-argument-view-prefix-collector-suffix@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "middle" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "middle"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "middle", kind := .collecting }, .capture { name := "y" }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-argument-view-prefix-collector-suffix@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.sequenceSpread (.capture [.num 2, .num 3])), .num 4])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "middle", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "middle" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "middle", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "middle"])) [.resolve "$deconstruct$0"])]), privateProp "z" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "middle", kind := .collecting }, .capture { name := "z" }]] [] [] [.param "z"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a", .resolve "middle", .resolve "z"]) : Expr) == "ok raw=S[1, L[2, 3], 4] n=3"
+
+-- decon-argument-view-keeps-a-structured-argument-whole@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.capture [.num 1, .num 2])])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-argument-view-keeps-a-structured-argument-whole@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.capture [.num 1, .num 2])])])]), privateProp "pair" (alg [] [] [] [(.index (.dotCall (.resolve "R") "Arguments" none) [.num 0])]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "pair"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a", .resolve "b"]) : Expr) == "ok raw=S[1, 2] n=2"
+
+-- decon-argument-view-keeps-a-structured-argument-whole@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.listLiteral [.num 1, .num 2])])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "all" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "all", kind := .collecting }]] [] [] [.param "all"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "all"]) : Expr) == "ok raw=L[L[1, 2]] n=1"
+
+-- decon-argument-view-wrong-count-precedes-arguments@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "c"])) [.resolve "$deconstruct$0"])]), privateProp "d" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d" }]] [] [] [.param "d"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-argument-view-wrong-count-precedes-arguments@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d", kind := .collecting }, .capture { name := "e" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d", kind := .collecting }, .capture { name := "e" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d", kind := .collecting }, .capture { name := "e" }]] [] [] [.param "c"])) [.resolve "$deconstruct$0"])]), privateProp "d" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d", kind := .collecting }, .capture { name := "e" }]] [] [] [.param "d"])) [.resolve "$deconstruct$0"])]), privateProp "e" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }, .capture { name := "d", kind := .collecting }, .capture { name := "e" }]] [] [] [.param "e"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err arity"
+
+-- decon-argument-view-wrong-count-precedes-arguments@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.num 7]) : Expr) == "ok raw=7 n=1"
+
+-- decon-argument-view-wrong-count-precedes-arguments@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.binary .div (.num 1) (.num 0)), .num 2, .num 3])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "c" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }, .capture { name := "c" }]] [] [] [.param "c"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err div0"
+
+-- decon-argument-view-target-shares-the-arguments-one-evaluation@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 5])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0])] [(.index (.resolve "V") [.num 0]), .resolve "a", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, 2] n=3"
+
+-- decon-argument-view-target-shares-the-arguments-one-evaluation@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [(.call (.resolve "tick") []), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.param "a"])] [(.dotCall (.resolve "R") "Invoke" (some [])), .resolve "a", (.index (.dotCall (.resolve "R") "Arguments" none) [.num 0]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, 1, 2] n=4"
+
+-- decon-argument-view-target-shares-the-arguments-one-evaluation@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 1, .num 2])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "b" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [(.call (.resolve "tick") [])])] [.resolve "a", .resolve "b", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 2, 1] n=3"
+
+-- decon-argument-view-collector-completes-its-slice@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0)), .num 30])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [(.index (.resolve "others") [.num 0])]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.binary .div (.num 1) (.num 0)), .num 30])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [.resolve "others"]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 10, (.call (.resolve "tick") []), .num 30])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [.resolve "V"]), privateProp "first" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "first"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "first" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b", "c"] [] [] [.num 0])] [(.index (.resolve "others") [.num 0]), (.index (.resolve "V") [.num 1]), .resolve "others", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 1, L[1, 30], 2] n=4"
+
+-- decon-argument-view-collector-completes-its-slice@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "Count") [(.sequenceSpread (.resolve "r"))])]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 7, .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "Count") [(.sequenceSpread (.resolve "r"))])]) : Expr) == "ok raw=2 n=1"
+
+-- decon-argument-view-collector-completes-its-slice@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "count") [.resolve "r"])]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 7, .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "count") [.resolve "r"])]) : Expr) == "ok raw=2 n=1"
+
+-- decon-argument-view-collector-completes-its-slice@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.index (.resolve "r") [.num 1])]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 7, .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.index (.resolve "r") [.num 1])]) : Expr) == "ok raw=5 n=1"
+
+-- decon-argument-view-collector-completes-its-slice@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a"]) : Expr) == "ok raw=1 n=1"
+
+-- decon-argument-view-collector-completes-its-slice@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 7, .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "a"]) : Expr) == "ok raw=1 n=1"
+
+-- decon-argument-view-collector-completes-its-slice@probe11
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "r"]) : Expr) == "err div0"
+
+-- decon-argument-view-collector-completes-its-slice@probe12
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, .num 7, .num 5])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "r"]) : Expr) == "ok raw=L[7, 5] n=1"
+
+-- decon-argument-view-unused-leaves-the-supply-unprepared@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.sequenceSpread (.binary .div (.num 1) (.num 0)))])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [.resolve "x"]) : Expr) == "err div0"
+
+-- decon-argument-view-unused-leaves-the-supply-unprepared@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.sequenceSpread (.binary .div (.num 1) (.num 0)))])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "count") [(.dotCall (.resolve "R") "Arguments" none)])]) : Expr) == "err div0"
+
+-- decon-argument-view-unused-leaves-the-supply-unprepared@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.sequenceSpread (.capture [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]))])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "x" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "x"])) [.resolve "$deconstruct$0"])]), privateProp "y" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "x" }, .capture { name := "y" }]] [] [] [.param "y"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "tick") []), .resolve "x", .resolve "y", (.call (.resolve "count") [(.dotCall (.resolve "R") "Arguments" none)]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[1, 2, 3, 2, 4] n=5"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 5, .resolve "Inc"])])]), privateProp "V" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "$deconstruct$0" (alg [] [] [] [(.sequenceSpread (.resolve "V"))]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "f" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "f"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "F" (alg ["a", "f"] [] [] [.num 0])] [.resolve "a"]) : Expr) == "err type"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 5, .resolve "Inc"])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "f" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "f"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "F" (alg ["a", "f"] [] [] [.num 0])] [(.call (.resolve "f") [.num 1])]) : Expr) == "err arity"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 5, .resolve "Inc"])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "f" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "f"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "F" (alg ["a", "f"] [] [] [.num 0])] [.resolve "f"]) : Expr) == "err arity"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "count") [(.dotCall (.resolve "R") "Arguments" none)])]) : Expr) == "ok raw=3 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "Count" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.call (.resolve "count") [.param "xs"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.call (.resolve "Count") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])]) : Expr) == "ok raw=3 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.index (.dotCall (.resolve "R") "Arguments" none) [.num 2])]) : Expr) == "ok raw=5 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 1, (.binary .div (.num 1) (.num 0)), .num 5])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0])] [(.listLiteral [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])]) : Expr) == "err type"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 5, .resolve "Inc"])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "Use" (alg ["x", "f"] [] [] [(.binary .add (.call (.param "f") [.num 1]) (.param "x"))])] [(.call (.resolve "Use") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])]) : Expr) == "ok raw=7 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [.num 5, .resolve "Inc"])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "a" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])]), privateProp "f" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "f" }]] [] [] [.param "f"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0]), privateProp "Inc" (alg ["z"] [] [] [(.binary .add (.param "z") (.num 1))]), privateProp "Use" (alg ["x", "f"] [] [] [(.binary .add (.call (.param "f") [.num 1]) (.param "x"))])] [.resolve "f"]) : Expr) == "err arity"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.call (.resolve "Twice") [.num 3])])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0]), privateProp "Twice" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "Run" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [(.dotCall (.param "op") "Invoke" (some []))])] [(.call (.resolve "Run") [(.sequenceSpread (.dotCall (.resolve "R") "Arguments" none))])]) : Expr) == "ok raw=6 n=1"
+
+-- decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Pack") [(.call (.resolve "Twice") [.num 3])])])]), privateProp "$deconstruct$0" (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)]), privateProp "r" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "r", kind := .collecting }]] [] [] [.param "r"])) [.resolve "$deconstruct$0"])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "Pack" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.num 0]), privateProp "Twice" (alg ["x"] [] [] [(.binary .mul (.param "x") (.num 2))]), privateProp "Run" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [(.dotCall (.param "op") "Invoke" (some []))])] [(.call (.resolve "Run") [(.sequenceSpread (.resolve "r"))])]) : Expr) == "err notAnAlgorithm"
+
+-- decon-argument-view-stored-in-a-member@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0]), privateProp "K" (alg ["z"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["z"]) (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.param "z", (.binary .add (.param "z") (.num 1))])])])) with requiredOwnerDepths := some [("z", some 0)] }, { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["z"]) (alg [] [] [] [(.dotCall (.resolve "R") "Arguments" none)])) with requiredOwnerDepths := some [("z", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["z"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("z", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["z"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("z", some 0)] }] [(.binary .add (.binary .mul (.resolve "a") (.num 10)) (.resolve "b"))])] [(.call (.resolve "K") [.num 1]), (.call (.resolve "K") [.num 5])]) : Expr) == "ok raw=S[12, 56] n=2"
+
+-- decon-argument-view-stored-in-a-member@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "F") [.num 1, .num 2])])]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["a", "b"] [] [] [.num 0]), privateProp "Pick" (alg ["v"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [.param "v"])) with requiredOwnerDepths := some [("v", some 0)] }, { (privateLocalProp "a" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "a"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("v", some 0)] }, { (privateLocalProp "b" (.localCapturedAncestorParams ["v"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "a" }, .capture { name := "b" }]] [] [] [.param "b"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("v", some 0)] }] [.resolve "b"])] [(.call (.resolve "Pick") [(.dotCall (.resolve "R") "Arguments" none)])]) : Expr) == "ok raw=2 n=1"
+
+-- root-input-earlier-failing-row-wins@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.binary .div (.num 1) (.num 0)), (.binary .add (.param "x") (.num 1))]) : Expr) [[], ["x"]]) == "err div0"
+
+-- root-input-earlier-failing-row-wins@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.num 1) (.num 1)), (.binary .div (.num 1) (.num 0)), (.binary .add (.call (.resolve "A") [.param "x"]) (.num 0))]) : Expr) [[], [], ["x"]]) == "err div0"
+
+-- root-input-stops-at-the-requiring-row@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1)), (.binary .div (.num 1) (.num 0))]) : Expr) [["x"], []]) == "err unresolvedImplicitParams"
+
+-- root-input-stops-at-the-requiring-row@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.num 1) (.num 1)), (.binary .add (.call (.resolve "A") [.param "x"]) (.num 0)), (.binary .div (.num 1) (.num 0))]) : Expr) [[], ["x"], []]) == "err unresolvedImplicitParams"
+
+-- root-input-rows-report-their-own-inputs@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["y", "x"] [] [] [(.binary .add (.param "y") (.num 2)), (.binary .add (.param "x") (.num 1))]) : Expr) [["y"], ["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-row-is-refused-on-entry@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.call (.resolve "if") [.boolLiteral false, .param "x", .num 5])]) : Expr) [["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-row-is-refused-on-entry@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.binary .and (.boolLiteral false) (.param "x"))]) : Expr) [["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-row-is-refused-on-entry@probe2
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "Ignore" (alg ["v"] [] [] [.num 7])] [(.call (.resolve "Ignore") [.param "x"])]) : Expr) [["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-row-is-refused-on-entry@probe3
+#guard obs (.algorithmExpr (alg [] [] [] [(.binary .add (.binary .div (.num 1) (.num 0)) (.num 5))]) : Expr) == "err div0"
+
+-- root-input-bare-callable-row-keeps-its-arity-error@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.num 1) (.num 1)), (.call (.resolve "A") [])]) : Expr) == "err arity"
+
+-- root-input-bare-callable-row-keeps-its-arity-error@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "A" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.binary .add (.num 1) (.num 1)), (.binary .add (.call (.resolve "A") [.param "x"]) (.num 0))]) : Expr) [[], ["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .div (.num 1) (.num 0)), .resolve "A", .param "x"]) : Expr) [[], ["x"], ["x"]]) == "err div0"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "Lib" (alg [] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 1)] }] [])] [(.dotCall (.resolve "Lib") "M" none), (.binary .div (.num 1) (.num 0)), .param "x"]) : Expr) [["x"], [], ["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader@probe2
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "Lib" (alg [] [] [{ (privateLocalProp "M" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 1)] }, privateProp "N" (alg [] [] [] [.num 2])] [])] [(.dotCall (.resolve "Lib") "N" none), (.binary .div (.num 1) (.num 0)), .param "x"]) : Expr) [[], [], ["x"]]) == "err div0"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader@probe3
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.algorithmExpr (alg [] [] [] [(.binary .add (.param "x") (.num 1))])), (.binary .div (.num 1) (.num 0)), .param "x"]) : Expr) [["x"], [], ["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-captured-by-a-declaration-is-required-by-its-reader@probe4
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [{ (privateLocalProp "A" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "B" (.localCapturedAncestorParams ["x"]) (.alias none [] [] (.resolve "A"))) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "B", (.binary .div (.num 1) (.num 0)), .param "x"]) : Expr) [["x"], [], ["x"]]) == "err unresolvedImplicitParams"
+
+-- root-input-deconstruction-target-requires-its-source-inputs@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [{ (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [.param "x"])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "left" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "left"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }, { (privateLocalProp "right" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "right"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("x", some 0)] }] [(.binary .div (.num 1) (.num 0)), .resolve "left"]) : Expr) [[], ["x"]]) == "err div0"
+
+-- root-input-deconstruction-target-requires-its-source-inputs@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["y"] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "left" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "left"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "right" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "right"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [(.binary .div (.num 1) (.num 0)), .resolve "right"]) : Expr) [[], ["y"]]) == "err div0"
+
+-- root-input-deconstruction-target-requires-its-source-inputs@probe2
+#guard obs (withRootRows (.algorithmExpr (alg ["y"] [] [privateProp "A" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), { (privateLocalProp "$deconstruct$0" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.binary .add (.call (.resolve "A") [.param "y"]) (.num 0))])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "left" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "left"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }, { (privateLocalProp "right" (.localCapturedAncestorParams ["y"]) (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "left" }, .capture { name := "right" }]] [] [] [.param "right"])) [.resolve "$deconstruct$0"])])) with requiredOwnerDepths := some [("y", some 0)] }] [.resolve "right", (.binary .div (.num 1) (.num 0))]) : Expr) [["y"], []]) == "err unresolvedImplicitParams"
+
+-- root-input-nested-parameter-is-not-a-root-input@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "G" (alg ["y"] [] [] [(.binary .add (.param "y") (.num 1))]), privateProp "F" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "F") [.num 2]), (.call (.resolve "G") [.num 3])]) : Expr) == "ok raw=S[3, 4] n=2"
+
+-- root-input-nested-parameter-is-not-a-root-input@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "F" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.param "x", (.binary .div (.num 1) (.num 0))]) : Expr) [["x"], []]) == "err unresolvedImplicitParams"
+
+-- root-input-spread-rows-are-ordered-like-other-rows@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [privateProp "Pair" (alg [] [] [] [.num 1, .num 2]), privateProp "Empty" (alg [] [] [] [.emptySequence])] [(.sequenceSpread (.resolve "Empty")), (.sequenceSpread (.resolve "Pair")), (.binary .div (.num 1) (.num 0)), .param "x"]) : Expr) [[], [], [], ["x"]]) == "err div0"
+
+-- root-input-spread-rows-are-ordered-like-other-rows@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["x"] [] [] [(.sequenceSpread (.listLiteral [.param "x", .num 2])), (.binary .div (.num 1) (.num 0))]) : Expr) [["x"], []]) == "err unresolvedImplicitParams"
+
+-- root-input-spread-rows-are-ordered-like-other-rows@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Pair" (alg [] [] [] [.num 1, .num 2]), privateProp "Empty" (alg [] [] [] [.emptySequence])] [(.sequenceSpread (.resolve "Empty")), (.sequenceSpread (.resolve "Pair")), .num 7]) : Expr) == "ok raw=S[1, 2, 7] n=3"
+
+-- load-is-reserved-for-module-imports@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Increment"])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- load-is-reserved-for-module-imports@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Load" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "map") [(.listLiteral [.num 1, .num 2]), .resolve "Load"])]) : Expr) == "ok raw=L[2, 3] n=1"
+
+-- load-declaration-is-rejected-even-when-unused@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Increment" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.num 42]) : Expr) == "ok raw=42 n=1"
+
+-- load-parameter-name-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Apply" (alg ["step"] [] [] [(.call (.param "step") [.num 2])])] [(.call (.resolve "Apply") [(.algorithmExpr (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]))])]) : Expr) == "ok raw=3 n=1"
+
+-- load-member-name-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Meter" (alg [] [] [publicProp "Read" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [])] [(.dotCall (.resolve "Meter") "Read" (some [.num 2]))]) : Expr) == "ok raw=3 n=1"
+
+-- load-property-name-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Weight" (alg [] [] [] [.num 5])] [(.binary .add (.resolve "Weight") (.num 1))]) : Expr) == "ok raw=6 n=1"
+
+-- load-name-inside-a-list-pattern-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Read" (algWithParameterPatterns [.listValue [.capture { name := "item" }]] [] [] [.param "item"])] [(.call (.resolve "Read") [(.listLiteral [.num 7])])]) : Expr) == "ok raw=7 n=1"
+
+-- load-collecting-parameter-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Read" (algWithParameters [{ name := "items", kind := .collecting }] [] [] [.param "items"])] [(.call (.resolve "Read") [.num 1, .num 2])]) : Expr) == "ok raw=L[1, 2] n=1"
+
+-- load-deconstruction-target-is-reserved@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "$deconstruct$0" (alg [] [] [] [(.listLiteral [.num 1, .num 2])]), privateProp "head" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "head" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "head"])) [.resolve "$deconstruct$0"])]), privateProp "others" (alg [] [] [] [(.call (.algorithmExpr (algWithParameterPatterns [.unpacking [.capture { name := "head" }, .capture { name := "others", kind := .collecting }]] [] [] [.param "others"])) [.resolve "$deconstruct$0"])])] [.resolve "others"]) : Expr) == "ok raw=L[2] n=1"
+
+-- capitalized-load-is-an-ordinary-name@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Loader" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.call (.resolve "Loader") [.num 2])]) : Expr) == "ok raw=3 n=1"
+
+-- capitalized-load-is-an-ordinary-name@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "X" (alg [] [] [] [.stringLiteral "load"])] [.resolve "X"]) : Expr) == "ok raw='load' n=1"
+
+-- capitalized-load-is-an-ordinary-name@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Read" (alg ["meter"] [] [] [(.dotCall (.param "meter") "load" none)])] [.num 1]) : Expr) == "ok raw=1 n=1"
+
+/--
+One guard per comparable standalone probe. The surface runners also check the excluded probes.
+-/
+def specProbeIds : List String := [
+  "collector-alias-keeps-known-slice@probe0",
+  "collector-alias-keeps-known-slice@probe1",
+  "collector-alias-keeps-known-slice@probe2",
+  "collector-alias-keeps-known-slice@probe3",
+  "collector-alias-keeps-known-slice@probe4",
+  "collector-alias-keeps-known-slice@probe5",
+  "collector-alias-keeps-known-slice@probe6",
+  "collector-alias-keeps-callable-elements@probe0",
+  "collector-carrier-spread-is-arbitrary@probe0",
+  "collector-carrier-spread-is-arbitrary@probe1",
+  "collector-carrier-spread-is-arbitrary@probe2",
+  "collector-carrier-spread-is-arbitrary@probe3",
+  "collector-carrier-spread-is-arbitrary@probe4",
+  "collector-reference-argument-keeps-known-slice@probe0",
+  "collector-reference-argument-keeps-known-slice@probe1",
+  "collector-reference-argument-keeps-known-slice@probe2",
+  "collector-reference-argument-keeps-known-slice@probe3",
+  "collector-reference-argument-keeps-known-slice@probe4",
+  "collector-reference-argument-carrier-stays-arbitrary@probe0",
+  "collector-reference-argument-carrier-stays-arbitrary@probe1",
+  "collector-reference-argument-carrier-stays-arbitrary@probe2",
+  "collector-member-path-keeps-known-slice@probe0",
+  "collector-member-path-keeps-known-slice@probe1",
+  "collector-member-path-keeps-known-slice@probe2",
+  "collector-member-path-keeps-known-slice@probe3",
+  "collector-member-path-keeps-known-slice@probe4",
+  "collector-member-path-keeps-known-slice@probe5",
+  "collector-member-path-keeps-known-slice@probe6",
+  "collector-member-path-keeps-known-slice@probe7",
+  "collector-member-path-keeps-known-slice@probe8",
+  "collector-member-nontransparent-spread-is-arbitrary@probe0",
+  "collector-member-nontransparent-spread-is-arbitrary@probe1",
+  "collector-member-nontransparent-spread-is-arbitrary@probe2",
+  "collector-member-nontransparent-spread-is-arbitrary@probe3",
+  "collector-member-nontransparent-spread-is-arbitrary@probe4",
+  "collector-member-nontransparent-spread-is-arbitrary@probe5",
+  "collector-member-nontransparent-spread-is-arbitrary@probe6",
+  "collected-callable-survives-explicit-respread@probe0",
+  "collected-callable-survives-explicit-respread@probe1",
+  "collected-callable-survives-explicit-respread@probe2",
+  "collected-callable-survives-explicit-respread@probe3",
+  "collected-callable-survives-explicit-respread@probe4",
+  "collected-callable-survives-explicit-respread@probe5",
+  "logical-and-or-short-circuit@probe0",
+  "logical-and-or-short-circuit@probe1",
+  "logical-and-or-short-circuit@probe2",
+  "logical-and-or-short-circuit@probe3",
+  "logical-and-or-short-circuit@probe4",
+  "logical-and-or-short-circuit@probe5",
+  "logical-and-or-short-circuit@probe6",
+  "logical-and-or-short-circuit@probe7",
+  "logical-short-circuit-skips-effects@probe0",
+  "logical-short-circuit-skips-effects@probe1",
+  "logical-short-circuit-skips-effects@probe2",
+  "logical-short-circuit-skips-effects@probe3",
+  "logical-short-circuit-skips-effects@probe4",
+  "logical-short-circuit-skips-effects@probe5",
+  "logical-short-circuit-skips-effects@probe6",
+  "logical-left-operand-is-judged-first@probe0",
+  "logical-left-operand-is-judged-first@probe1",
+  "logical-left-operand-is-judged-first@probe2",
+  "logical-left-operand-is-judged-first@probe3",
+  "logical-left-operand-is-judged-first@probe4",
+  "logical-left-operand-is-judged-first@probe5",
+  "logical-left-operand-is-judged-first@probe6",
+  "logical-left-operand-is-judged-first@probe7",
+  "xor-binds-between-or-and-and@probe0",
+  "xor-binds-between-or-and-and@probe1",
+  "xor-binds-between-or-and-and@probe2",
+  "power-unary-precedence@probe2",
+  "power-unary-precedence@probe3",
+  "power-unary-precedence@probe4",
+  "power-unary-precedence@probe6",
+  "power-unary-precedence@probe7",
+  "not-binds-below-comparisons@probe0",
+  "not-binds-below-comparisons@probe1",
+  "not-binds-below-comparisons@probe2",
+  "not-binds-below-comparisons@probe3",
+  "not-binds-below-comparisons@probe4",
+  "not-binds-below-comparisons@probe5",
+  "not-binds-below-comparisons@probe6",
+  "not-binds-below-comparisons@probe7",
+  "not-binds-below-comparisons@probe8",
+  "not-binds-below-comparisons@probe9",
+  "not-binds-below-comparisons@probe10",
+  "not-binds-below-comparisons@probe11",
+  "not-binds-below-comparisons@probe12",
+  "comparison-chains-compare-adjacent-pairs@probe0",
+  "comparison-chains-compare-adjacent-pairs@probe1",
+  "comparison-chains-compare-adjacent-pairs@probe2",
+  "comparison-chains-compare-adjacent-pairs@probe3",
+  "comparison-chains-compare-adjacent-pairs@probe4",
+  "comparison-chains-compare-adjacent-pairs@probe5",
+  "comparison-chains-compare-adjacent-pairs@probe6",
+  "comparison-chains-compare-adjacent-pairs@probe7",
+  "comparison-chains-compare-adjacent-pairs@probe8",
+  "comparison-chains-compare-adjacent-pairs@probe9",
+  "comparison-chains-compare-adjacent-pairs@probe10",
+  "comparison-chains-compare-adjacent-pairs@probe11",
+  "comparison-chains-compare-adjacent-pairs@probe12",
+  "comparison-chains-compare-adjacent-pairs@probe13",
+  "comparison-chains-compare-adjacent-pairs@probe14",
+  "comparison-chains-compare-adjacent-pairs@probe15",
+  "comparison-chains-compare-adjacent-pairs@probe16",
+  "comparison-chains-compare-adjacent-pairs@probe17",
+  "comparison-chain-is-eager-after-false@probe0",
+  "comparison-chain-is-eager-after-false@probe1",
+  "comparison-chain-is-eager-after-false@probe2",
+  "comparison-chain-is-eager-after-false@probe3",
+  "comparison-chain-is-eager-after-false@probe4",
+  "comparison-chain-is-eager-after-false@probe5",
+  "integer-division-truncates@probe0",
+  "integer-division-truncates@probe1",
+  "integer-division-exact-quotient@probe2",
+  "integer-division-exact-quotient@probe3",
+  "integer-division-exact-quotient@probe4",
+  "integer-division-exact-quotient@probe5",
+  "integer-division-exact-quotient@probe6",
+  "integer-division-exact-quotient@probe7",
+  "integer-division-exact-quotient@probe8",
+  "integer-division-exact-quotient@probe9",
+  "integer-division-beyond-consecutive-integers@probe4",
+  "output-is-ordinary-property@probe0",
+  "output-is-ordinary-property@probe1",
+  "output-is-ordinary-property@probe2",
+  "output-is-ordinary-property@probe3",
+  "empty-wrapped@probe0",
+  "empty-wrapped@probe1",
+  "singleton-paren@probe0",
+  "singleton-paren@probe1",
+  "empty-capture@probe0",
+  "empty-capture@probe1",
+  "empty-capture@probe2",
+  "capture-supply@probe0",
+  "capture-supply@probe1",
+  "capture-supply@probe2",
+  "capture-supply@probe3",
+  "call-value-boundary@probe0",
+  "call-value-boundary@probe1",
+  "call-value-boundary@probe2",
+  "call-value-boundary@probe3",
+  "call-value-boundary@probe4",
+  "call-value-boundary@probe5",
+  "call-value-boundary@probe6",
+  "loop-result-is-one-value@probe0",
+  "loop-result-is-one-value@probe1",
+  "loop-result-is-one-value@probe2",
+  "loop-step-patterns-only-bind@probe0",
+  "loop-step-patterns-only-bind@probe1",
+  "loop-step-patterns-only-bind@probe2",
+  "loop-nested-step-row-is-one-slot@probe0",
+  "loop-nested-step-row-is-one-slot@probe1",
+  "loop-step-clause-family@probe0",
+  "loop-step-clause-family@probe1",
+  "loop-step-family-while@probe0",
+  "loop-step-family-while@probe1",
+  "loop-while-condition-first-skips-transition@probe0",
+  "loop-while-condition-first-skips-transition@probe1",
+  "loop-while-condition-first-skips-transition@probe2",
+  "loop-while-condition-first-trailing-empty-spread@probe0",
+  "loop-while-condition-first-trailing-empty-spread@probe1",
+  "loop-while-condition-first-row-granular@probe0",
+  "loop-while-condition-first-row-granular@probe1",
+  "loop-step-family-multi-slot@probe0",
+  "loop-step-family-multi-slot@probe1",
+  "loop-step-builtin-is-one-row-wrapper@probe0",
+  "loop-step-builtin-is-one-row-wrapper@probe1",
+  "loop-step-builtin-empty-result-is-one-slot@probe0",
+  "loop-step-builtin-empty-result-is-one-slot@probe1",
+  "loop-step-alias-follows-target@probe0",
+  "loop-step-value-is-rejected@probe0",
+  "loop-step-value-is-rejected@probe1",
+  "loop-step-zero-iterations-never-projects@probe0",
+  "loop-step-zero-iterations-never-projects@probe1",
+  "loop-step-runtime-alias-callee-setup-projects-nothing@probe0",
+  "loop-step-runtime-alias-callee-setup-projects-nothing@probe1",
+  "loop-step-runtime-alias-member-route-setup-projects-nothing@probe0",
+  "loop-step-runtime-alias-callee-projects-when-the-step-runs@probe0",
+  "loop-step-extension-runtime-alias-projects-when-the-step-runs@probe0",
+  "loop-step-extension-runtime-alias-projects-when-the-step-runs@probe1",
+  "loop-step-extension-runtime-alias-projects-when-the-step-runs@probe2",
+  "loop-step-inline-algorithm-setup-projects-nothing@probe0",
+  "loop-step-inline-algorithm-setup-projects-nothing@probe1",
+  "loop-step-inline-algorithm-setup-projects-nothing@probe2",
+  "loop-step-inline-algorithm-setup-projects-nothing@probe3",
+  "loop-step-inline-algorithm-setup-projects-nothing@probe4",
+  "loop-step-inline-algorithm-projects-when-the-step-runs@probe0",
+  "loop-step-inline-algorithm-projects-when-the-step-runs@probe1",
+  "loop-step-inline-algorithm-projects-when-the-step-runs@probe2",
+  "loop-step-inline-algorithm-projects-when-the-step-runs@probe3",
+  "loop-step-inline-algorithm-projects-when-the-step-runs@probe4",
+  "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe0",
+  "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe1",
+  "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe2",
+  "loop-step-inline-algorithm-failing-receiver-fails-at-the-first-iteration@probe3",
+  "loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe0",
+  "loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe1",
+  "loop-step-algorithm-member-admission-waits-for-the-first-iteration@probe2",
+  "loop-step-member-selection-reads-a-runtime-receiver-at-the-setup@probe0",
+  "loop-step-alias-of-runtime-alias-selects-the-declared-member@probe0",
+  "loop-step-alias-of-runtime-alias-calls-the-declared-member@probe0",
+  "loop-step-lazy-builtin-roles@probe0",
+  "loop-step-builtin-argument-blame@probe0",
+  "loop-step-builtin-argument-blame@probe1",
+  "loop-step-builtin-argument-blame@probe2",
+  "loop-step-builtin-argument-blame@probe3",
+  "loop-step-builtin-argument-blame@probe4",
+  "loop-step-builtin-argument-blame@probe5",
+  "loop-meta-plain-and-dot@probe0",
+  "loop-meta-plain-and-dot@probe1",
+  "loop-meta-plain-and-dot@probe2",
+  "loop-meta-no-implicit-provenance@probe0",
+  "loop-meta-no-implicit-provenance@probe1",
+  "loop-meta-no-implicit-provenance@probe2",
+  "loop-meta-no-implicit-provenance@probe3",
+  "loop-meta-zero-state@probe0",
+  "loop-meta-zero-state@probe1",
+  "loop-meta-spread-before-count@probe0",
+  "loop-meta-spread-before-count@probe1",
+  "loop-meta-spread-before-count@probe2",
+  "loop-meta-qualified-step@probe0",
+  "loop-meta-qualified-step@probe1",
+  "loop-meta-qualified-step@probe2",
+  "loop-meta-qualified-step@probe3",
+  "loop-meta-exact-arity@probe0",
+  "loop-meta-exact-arity@probe1",
+  "loop-meta-forwarding@probe0",
+  "spread-capture-count@probe0",
+  "repeated-spread-fixed-point@probe0",
+  "repeated-spread-fixed-point@probe1",
+  "repeated-spread-fixed-point@probe2",
+  "repeated-spread-singleton-opens@probe0",
+  "repeated-spread-singleton-opens@probe1",
+  "repeated-spread-singleton-opens@probe2",
+  "select-spread-vs-capture-select@probe0",
+  "select-spread-vs-capture-select@probe1",
+  "select-spread-vs-capture-select@probe2",
+  "fixed-call-preserves-boundaries@probe0",
+  "fixed-call-preserves-boundaries@probe1",
+  "spread-fills-remaining-slots@probe0",
+  "spread-fills-remaining-slots@probe1",
+  "empty-count-two-args@probe0",
+  "variadic-empty-arg-vs-spread@probe0",
+  "variadic-empty-arg-vs-spread@probe1",
+  "variadic-empty-arg-vs-spread@probe2",
+  "variadic-empty-arg-vs-spread@probe3",
+  "variadic-empty-arg-vs-spread@probe4",
+  "variadic-empty-arg-vs-spread@probe5",
+  "variadic-empty-arg-vs-spread@probe6",
+  "decon-rhs-implicit-parameter@probe0",
+  "decon-rhs-implicit-parameter@probe1",
+  "decon-rhs-brace-scope@probe0",
+  "decon-rhs-brace-scope@probe1",
+  "decon-rhs-lifted-parameter-order@probe0",
+  "decon-empty-collecting@probe0",
+  "decon-empty-collecting@probe1",
+  "decon-empty-collecting@probe2",
+  "decon-unpacks-stored-value@probe0",
+  "decon-unpacks-stored-value@probe1",
+  "decon-unpacks-stored-value@probe2",
+  "decon-unpacks-stored-value@probe3",
+  "decon-unpacks-stored-value@probe4",
+  "decon-unpacks-stored-value@probe5",
+  "decon-unpacks-stored-value@probe6",
+  "decon-named-spread-intermediate-binds-its-element@probe0",
+  "decon-named-spread-intermediate-binds-its-element@probe1",
+  "decon-named-spread-intermediate-binds-its-element@probe2",
+  "decon-list-spread-binds-each-whole-item@probe0",
+  "decon-list-spread-binds-each-whole-item@probe1",
+  "decon-list-spread-binds-each-whole-item@probe2",
+  "decon-lone-collecting@probe0",
+  "decon-lone-collecting@probe1",
+  "variadic-grouped-and-spread@probe0",
+  "variadic-grouped-and-spread@probe1",
+  "variadic-grouped-and-spread@probe2",
+  "variadic-grouped-and-spread@probe3",
+  "variadic-grouped-and-spread@probe4",
+  "variadic-grouped-and-spread@probe5",
+  "variadic-grouped-and-spread@probe6",
+  "variadic-capture-collects-list@probe0",
+  "variadic-capture-collects-list@probe1",
+  "variadic-capture-collects-list@probe2",
+  "variadic-capture-collects-list@probe3",
+  "variadic-capture-collects-list@probe4",
+  "variadic-capture-collects-list@probe5",
+  "variadic-forwarding-list-spread@probe0",
+  "variadic-forwarding-list-spread@probe1",
+  "variadic-forwarding-list-spread@probe2",
+  "variadic-forwarding-list-spread@probe3",
+  "implicit-forwarding-source-kind@probe0",
+  "implicit-forwarding-source-kind@probe1",
+  "implicit-forwarding-source-kind@probe2",
+  "implicit-forwarding-source-kind@probe3",
+  "implicit-forwarding-source-kind@probe4",
+  "implicit-forwarding-source-kind@probe5",
+  "implicit-forwarding-source-kind@probe6",
+  "implicit-forwarding-source-kind@probe7",
+  "implicit-forwarding-source-kind@probe8",
+  "implicit-forwarding-source-kind@probe9",
+  "implicit-forwarding-source-kind@probe10",
+  "variadic-receiver-distinction@probe0",
+  "variadic-receiver-distinction@probe1",
+  "variadic-receiver-distinction@probe2",
+  "variadic-receiver-distinction@probe3",
+  "variadic-receiver-distinction@probe4",
+  "variadic-receiver-distinction@probe5",
+  "variadic-receiver-distinction@probe6",
+  "variadic-receiver-distinction@probe7",
+  "variadic-receiver-distinction@probe8",
+  "dot-receiver-passes-a-value@probe3",
+  "dot-receiver-passes-a-value@probe4",
+  "dot-receiver-passes-a-value@probe5",
+  "dot-receiver-passes-a-value@probe6",
+  "dot-receiver-passes-a-value@probe7",
+  "dot-receiver-passes-a-value@probe8",
+  "dot-receiver-passes-a-value@probe9",
+  "dot-receiver-passes-a-value@probe10",
+  "dot-receiver-passes-a-value@probe11",
+  "dot-receiver-passes-a-value@probe12",
+  "dot-receiver-passes-a-value@probe13",
+  "dot-receiver-passes-a-value@probe14",
+  "dot-receiver-passes-a-value@probe15",
+  "dot-receiver-passes-a-value@probe16",
+  "dot-receiver-passes-a-value@probe17",
+  "dot-receiver-passes-a-value@probe18",
+  "dot-receiver-passes-a-value@probe19",
+  "dot-receiver-passes-a-value@probe20",
+  "dot-receiver-passes-a-value@probe21",
+  "dot-receiver-passes-a-value@probe22",
+  "dot-receiver-passes-a-value@probe23",
+  "dot-receiver-passes-a-value@probe24",
+  "values-stay-values@probe0",
+  "values-stay-values@probe1",
+  "values-stay-values@probe2",
+  "values-stay-values@probe3",
+  "values-stay-values@probe4",
+  "values-stay-values@probe5",
+  "values-stay-values@probe6",
+  "values-stay-values@probe7",
+  "values-stay-values@probe8",
+  "values-stay-values@probe9",
+  "values-stay-values@probe10",
+  "values-stay-values@probe11",
+  "values-stay-values@probe12",
+  "values-stay-values@probe13",
+  "values-stay-values@probe14",
+  "values-stay-values@probe15",
+  "values-stay-values@probe16",
+  "values-stay-values@probe17",
+  "callback-element-is-one-argument@probe0",
+  "callback-element-is-one-argument@probe1",
+  "callback-element-is-one-argument@probe2",
+  "callback-element-is-one-argument@probe3",
+  "callback-element-is-one-argument@probe4",
+  "callback-element-is-one-argument@probe5",
+  "parentheses-group-syntax@probe0",
+  "parentheses-group-syntax@probe1",
+  "parentheses-group-syntax@probe2",
+  "parentheses-group-syntax@probe3",
+  "parentheses-group-syntax@probe4",
+  "parentheses-group-syntax@probe5",
+  "parentheses-group-syntax@probe6",
+  "parentheses-group-syntax@probe7",
+  "parentheses-group-syntax@probe8",
+  "parentheses-group-syntax@probe9",
+  "parentheses-group-syntax@probe10",
+  "parentheses-group-syntax@probe11",
+  "parentheses-group-syntax@probe12",
+  "parentheses-group-syntax@probe13",
+  "parentheses-group-syntax@probe14",
+  "mixed-collecting-parameter@probe0",
+  "mixed-collecting-parameter@probe1",
+  "mixed-collecting-parameter@probe2",
+  "mixed-collecting-parameter@probe3",
+  "mixed-collecting-parameter@probe4",
+  "mixed-collecting-parameter@probe5",
+  "mixed-collecting-parameter@probe6",
+  "mixed-front-back-family@probe0",
+  "mixed-front-back-family@probe1",
+  "mixed-front-back-family@probe2",
+  "mixed-front-back-family@probe3",
+  "mixed-front-back-family@probe4",
+  "mixed-front-back-family@probe5",
+  "collecting-minimum-arity@probe0",
+  "variadic-grouped-vs-spread@probe0",
+  "variadic-nested-not-flattened@probe0",
+  "variadic-nested-not-flattened@probe1",
+  "supply-vs-value-patterns@probe0",
+  "supply-vs-value-patterns@probe1",
+  "supply-vs-value-patterns@probe2",
+  "supply-vs-value-patterns@probe3",
+  "supply-vs-value-patterns@probe4",
+  "singleton-sequence-pattern-is-invalid@probe0",
+  "singleton-sequence-pattern-is-invalid@probe1",
+  "singleton-sequence-pattern-is-invalid@probe2",
+  "list-patterns-cover-every-cardinality@probe0",
+  "list-patterns-cover-every-cardinality@probe1",
+  "list-patterns-cover-every-cardinality@probe2",
+  "list-patterns-cover-every-cardinality@probe3",
+  "list-patterns-cover-every-cardinality@probe4",
+  "list-patterns-cover-every-cardinality@probe5",
+  "list-patterns-cover-every-cardinality@probe6",
+  "nested-structural-patterns-keep-their-kind@probe0",
+  "nested-structural-patterns-keep-their-kind@probe1",
+  "nested-structural-patterns-keep-their-kind@probe2",
+  "nested-structural-patterns-keep-their-kind@probe3",
+  "nested-structural-patterns-keep-their-kind@probe4",
+  "nested-structural-patterns-keep-their-kind@probe5",
+  "structural-patterns-open-only-their-own-kind@probe0",
+  "structural-patterns-open-only-their-own-kind@probe1",
+  "structural-patterns-open-only-their-own-kind@probe2",
+  "structural-patterns-open-only-their-own-kind@probe3",
+  "structural-patterns-open-only-their-own-kind@probe4",
+  "structural-patterns-open-only-their-own-kind@probe5",
+  "structural-patterns-open-only-their-own-kind@probe6",
+  "structural-patterns-open-only-their-own-kind@probe7",
+  "structural-patterns-open-only-their-own-kind@probe8",
+  "structural-patterns-open-only-their-own-kind@probe9",
+  "binding-failure-outranks-repeated-name-conflict@probe0",
+  "binding-failure-outranks-repeated-name-conflict@probe1",
+  "binding-failure-outranks-repeated-name-conflict@probe2",
+  "binding-failure-outranks-repeated-name-conflict@probe3",
+  "binding-failure-outranks-repeated-name-conflict@probe4",
+  "binding-failure-outranks-repeated-name-conflict@probe5",
+  "binding-failure-outranks-repeated-name-conflict@probe6",
+  "binding-failure-outranks-repeated-name-conflict@probe7",
+  "binding-failure-outranks-repeated-name-conflict@probe8",
+  "repeated-name-binding-is-order-independent@probe0",
+  "repeated-name-binding-is-order-independent@probe1",
+  "repeated-name-binding-is-order-independent@probe2",
+  "repeated-name-binding-is-order-independent@probe3",
+  "repeated-name-binding-is-order-independent@probe4",
+  "repeated-name-binding-is-order-independent@probe5",
+  "repeated-name-binding-is-order-independent@probe6",
+  "repeated-name-binding-is-order-independent@probe7",
+  "repeated-name-binding-is-order-independent@probe8",
+  "repeated-name-binding-is-order-independent@probe9",
+  "repeated-name-binding-is-order-independent@probe10",
+  "repeated-name-binding-is-order-independent@probe11",
+  "repeated-name-binding-is-order-independent@probe12",
+  "repeated-name-binding-is-order-independent@probe13",
+  "repeated-name-is-a-constraint-not-a-merge@probe0",
+  "repeated-name-is-a-constraint-not-a-merge@probe1",
+  "repeated-name-is-a-constraint-not-a-merge@probe2",
+  "repeated-name-is-a-constraint-not-a-merge@probe3",
+  "repeated-name-is-a-constraint-not-a-merge@probe4",
+  "repeated-name-is-a-constraint-not-a-merge@probe5",
+  "repeated-name-is-a-constraint-not-a-merge@probe6",
+  "repeated-name-is-a-constraint-not-a-merge@probe7",
+  "repeated-name-is-a-constraint-not-a-merge@probe8",
+  "repeated-name-is-a-constraint-not-a-merge@probe9",
+  "repeated-name-is-a-constraint-not-a-merge@probe10",
+  "repeated-name-is-a-constraint-not-a-merge@probe11",
+  "repeated-equal-values-require-one-callable-identity@probe0",
+  "repeated-equal-values-require-one-callable-identity@probe1",
+  "repeated-equal-values-require-one-callable-identity@probe2",
+  "family-collector-only-sequence-pattern-and-the-singleton-rule@probe0",
+  "family-collector-only-sequence-pattern-and-the-singleton-rule@probe1",
+  "forwarding-single-collector-by-shape@probe0",
+  "forwarding-single-collector-by-shape@probe1",
+  "forwarding-single-collector-by-shape@probe2",
+  "forwarding-single-collector-by-shape@probe3",
+  "forwarding-grouped-collector-by-the-same-name@probe0",
+  "forwarding-grouped-collector-by-the-same-name@probe1",
+  "forwarding-grouped-collector-by-the-same-name@probe2",
+  "forwarding-grouped-collector-by-the-same-name@probe3",
+  "forwarding-grouped-collector-by-the-same-name@probe4",
+  "forwarding-grouped-collector-by-the-same-name@probe5",
+  "forwarding-grouped-collector-by-an-explicit-call@probe0",
+  "forwarding-grouped-collector-by-an-explicit-call@probe1",
+  "forwarding-grouped-collector-by-an-explicit-call@probe2",
+  "forwarding-grouped-collector-from-an-enclosing-binding@probe0",
+  "forwarding-grouped-collector-from-an-enclosing-binding@probe1",
+  "forwarding-grouped-collector-from-an-enclosing-binding@probe2",
+  "forwarding-grouped-collector-from-an-enclosing-binding@probe3",
+  "forwarding-grouped-collector-takes-a-fixed-binding-whole@probe0",
+  "forwarding-grouped-collector-takes-a-fixed-binding-whole@probe1",
+  "forwarding-grouped-collector-property-is-never-a-source@probe0",
+  "forwarding-grouped-collector-into-an-inferring-body@probe0",
+  "forwarding-grouped-collector-into-an-inferring-body@probe1",
+  "forwarding-grouped-collector-into-an-inferring-body@probe2",
+  "forwarding-grouped-collector-into-an-inferring-body@probe3",
+  "forwarding-grouped-collector-into-an-inferring-body@probe4",
+  "forwarding-grouped-collector-into-an-inferring-body@probe5",
+  "implicit-forwarding-is-by-binding-name@probe0",
+  "implicit-forwarding-is-by-binding-name@probe1",
+  "implicit-forwarding-is-by-binding-name@probe2",
+  "implicit-forwarding-is-by-binding-name@probe3",
+  "implicit-forwarding-is-by-binding-name@probe4",
+  "implicit-forwarding-is-by-binding-name@probe5",
+  "implicit-forwarding-is-by-binding-name@probe6",
+  "implicit-forwarding-is-by-binding-name@probe7",
+  "implicit-forwarding-is-by-binding-name@probe8",
+  "implicit-forwarding-is-by-binding-name@probe9",
+  "formula-lifting-is-one-law-for-every-callable@probe0",
+  "formula-lifting-is-one-law-for-every-callable@probe1",
+  "formula-lifting-is-one-law-for-every-callable@probe2",
+  "formula-lifting-is-one-law-for-every-callable@probe5",
+  "formula-lifting-is-one-law-for-every-callable@probe6",
+  "formula-lifting-is-one-law-for-every-callable@probe7",
+  "formula-lifting-is-one-law-for-every-callable@probe8",
+  "formula-lifting-is-one-law-for-every-callable@probe9",
+  "formula-lifting-is-one-law-for-every-callable@probe10",
+  "formula-lifting-follows-the-consumers-role@probe0",
+  "formula-lifting-follows-the-consumers-role@probe1",
+  "formula-lifting-follows-the-consumers-role@probe2",
+  "formula-lifting-follows-the-consumers-role@probe3",
+  "formula-lifting-follows-the-consumers-role@probe4",
+  "formula-lifting-follows-the-consumers-role@probe5",
+  "formula-lifting-follows-the-consumers-role@probe6",
+  "formula-lifting-follows-the-consumers-role@probe7",
+  "unliftable-clause-family@probe0",
+  "unliftable-clause-family@probe1",
+  "unliftable-clause-family@probe2",
+  "repeated-name-wrapper-keeps-independent-arguments@probe0",
+  "repeated-name-wrapper-keeps-independent-arguments@probe1",
+  "repeated-name-wrapper-keeps-independent-arguments@probe2",
+  "repeated-name-wrapper-keeps-independent-arguments@probe3",
+  "repeated-name-wrapper-keeps-independent-arguments@probe4",
+  "repeated-name-wrapper-keeps-independent-arguments@probe5",
+  "repeated-name-wrapper-keeps-independent-arguments@probe6",
+  "repeated-name-wrapper-keeps-independent-arguments@probe7",
+  "repeated-name-wrapper-keeps-independent-arguments@probe8",
+  "repeated-name-wrapper-keeps-independent-arguments@probe9",
+  "implicit-forwarding-preserves-structural-kind@probe0",
+  "implicit-forwarding-preserves-structural-kind@probe1",
+  "implicit-forwarding-preserves-structural-kind@probe2",
+  "implicit-forwarding-preserves-structural-kind@probe3",
+  "implicit-forwarding-preserves-structural-kind@probe4",
+  "implicit-forwarding-preserves-structural-kind@probe5",
+  "implicit-forwarding-preserves-structural-kind@probe6",
+  "implicit-forwarding-preserves-structural-kind@probe7",
+  "implicit-forwarding-preserves-structural-kind@probe8",
+  "implicit-forwarding-preserves-structural-kind@probe9",
+  "implicit-forwarding-preserves-structural-kind@probe10",
+  "alias-forwarding-and-explicit-call@probe0",
+  "alias-forwarding-and-explicit-call@probe1",
+  "alias-forwarding-and-explicit-call@probe2",
+  "alias-forwarding-and-explicit-call@probe3",
+  "alias-forwarding-and-explicit-call@probe4",
+  "alias-forwarding-and-explicit-call@probe5",
+  "alias-structural-forwarding-and-written-call@probe0",
+  "alias-structural-forwarding-and-written-call@probe1",
+  "alias-structural-forwarding-and-written-call@probe2",
+  "alias-structural-forwarding-and-written-call@probe3",
+  "alias-structural-forwarding-and-written-call@probe4",
+  "alias-structural-forwarding-and-written-call@probe5",
+  "alias-preserves-the-callee-signature@probe0",
+  "alias-preserves-the-callee-signature@probe1",
+  "alias-preserves-the-callee-signature@probe2",
+  "alias-preserves-the-callee-signature@probe3",
+  "alias-preserves-the-callee-signature@probe4",
+  "alias-preserves-the-callee-signature@probe5",
+  "alias-preserves-the-callee-signature@probe6",
+  "alias-preserves-the-callee-signature@probe7",
+  "alias-preserves-the-callee-signature@probe8",
+  "alias-preserves-the-callee-signature@probe9",
+  "alias-preserves-the-callee-signature@probe10",
+  "alias-preserves-the-callee-signature@probe11",
+  "inline-alias-value-demand-is-the-target-contract@probe0",
+  "inline-alias-value-demand-is-the-target-contract@probe1",
+  "inline-alias-value-demand-is-the-target-contract@probe2",
+  "inline-alias-value-demand-is-the-target-contract@probe3",
+  "inline-alias-value-demand-is-the-target-contract@probe4",
+  "inline-alias-value-demand-is-the-target-contract@probe5",
+  "inline-alias-value-demand-is-the-target-contract@probe6",
+  "inline-alias-value-demand-is-the-target-contract@probe7",
+  "inline-alias-value-demand-is-the-target-contract@probe9",
+  "inline-alias-value-demand-is-the-target-contract@probe10",
+  "inline-alias-value-demand-is-the-target-contract@probe11",
+  "inline-alias-value-demand-is-the-target-contract@probe12",
+  "inline-alias-value-demand-is-the-target-contract@probe13",
+  "inline-formula-block-keeps-unresolved-implicit-params@probe0",
+  "inline-formula-block-keeps-unresolved-implicit-params@probe1",
+  "inline-formula-block-keeps-unresolved-implicit-params@probe2",
+  "alias-of-a-builtin-is-the-builtin@probe0",
+  "alias-of-a-builtin-is-the-builtin@probe1",
+  "alias-of-a-builtin-is-the-builtin@probe2",
+  "alias-of-a-builtin-is-the-builtin@probe3",
+  "alias-of-a-builtin-is-the-builtin@probe4",
+  "alias-of-a-builtin-is-the-builtin@probe5",
+  "alias-of-a-clause-family-dispatches-as-the-family@probe0",
+  "alias-of-a-clause-family-dispatches-as-the-family@probe1",
+  "alias-of-a-clause-family-dispatches-as-the-family@probe2",
+  "alias-arguments-take-the-targets-roles@probe1",
+  "reference-members-are-the-targets-carrier-members-its-own@probe0",
+  "reference-and-carrier-transport-the-whole-definition@probe0",
+  "reference-and-carrier-transport-the-whole-definition@probe1",
+  "reference-and-carrier-transport-the-whole-definition@probe2",
+  "reference-and-carrier-transport-the-whole-definition@probe3",
+  "repeated-name-matches-definitions-by-identity@probe0",
+  "repeated-name-matches-definitions-by-identity@probe1",
+  "repeated-name-matches-definitions-by-identity@probe2",
+  "repeated-name-matches-definitions-by-identity@probe3",
+  "repeated-name-matches-definitions-by-identity@probe4",
+  "repeated-name-matches-definitions-by-identity@probe5",
+  "repeated-name-matches-definitions-by-identity@probe6",
+  "repeated-name-matches-definitions-by-identity@probe7",
+  "repeated-name-matches-definitions-by-identity@probe8",
+  "repeated-name-matches-definitions-by-identity@probe9",
+  "repeated-name-matches-definitions-by-identity@probe10",
+  "repeated-name-matches-definitions-by-identity@probe11",
+  "repeated-name-matches-definitions-by-identity@probe12",
+  "repeated-name-matches-definitions-by-identity@probe13",
+  "repeated-name-matches-definitions-by-identity@probe14",
+  "repeated-name-matches-definitions-by-identity@probe15",
+  "repeated-name-matches-definitions-by-identity@probe16",
+  "open-through-a-reference-opens-the-target@probe0",
+  "member-path-alias-is-a-member-reference@probe0",
+  "bare-forwarding-keeps-each-parameter-kind@probe0",
+  "bare-forwarding-keeps-each-parameter-kind@probe1",
+  "bare-forwarding-keeps-each-parameter-kind@probe2",
+  "bare-forwarding-keeps-each-parameter-kind@probe3",
+  "bare-forwarding-keeps-each-parameter-kind@probe4",
+  "bare-forwarding-keeps-each-parameter-kind@probe5",
+  "bare-forwarding-keeps-each-parameter-kind@probe6",
+  "written-call-infers-its-written-names@probe0",
+  "written-call-infers-its-written-names@probe1",
+  "written-call-infers-its-written-names@probe2",
+  "written-call-infers-its-written-names@probe3",
+  "written-call-infers-its-written-names@probe4",
+  "repeated-callable-success-preserves-both-channels@probe0",
+  "repeated-callable-success-preserves-both-channels@probe1",
+  "repeated-callable-success-preserves-both-channels@probe2",
+  "collecting-pattern-list-merges-after-the-collector@probe0",
+  "collecting-pattern-list-merges-after-the-collector@probe1",
+  "collecting-pattern-list-merges-after-the-collector@probe2",
+  "redundant-call-parens-canonical@probe0",
+  "redundant-call-parens-canonical@probe1",
+  "redundant-call-parens-canonical@probe2",
+  "redundant-call-parens-canonical@probe3",
+  "redundant-call-parens-canonical@probe4",
+  "redundant-call-parens-canonical@probe5",
+  "redundant-call-parens-canonical@probe6",
+  "call-spread-into-conditional-clauses@probe0",
+  "patterned-user-call-is-one-value-boundary@probe0",
+  "patterned-user-call-is-one-value-boundary@probe1",
+  "patterned-user-call-is-one-value-boundary@probe2",
+  "conditional-one-element-list-pattern@probe0",
+  "conditional-one-element-list-pattern@probe1",
+  "conditional-one-element-list-pattern@probe2",
+  "conditional-one-element-list-pattern@probe3",
+  "conditional-sequence-pattern-matches-sequence-values-only@probe0",
+  "conditional-sequence-pattern-matches-sequence-values-only@probe1",
+  "conditional-sequence-pattern-matches-sequence-values-only@probe2",
+  "empty-structural-patterns-are-distinct-heads@probe0",
+  "empty-structural-patterns-are-distinct-heads@probe1",
+  "empty-structural-patterns-are-distinct-heads@probe2",
+  "empty-structural-patterns-are-distinct-heads@probe3",
+  "empty-structural-patterns-are-distinct-heads@probe4",
+  "empty-structural-patterns-are-distinct-heads@probe5",
+  "expression-is-not-a-pattern@probe0",
+  "expression-is-not-a-pattern@probe1",
+  "conditional-clauses-share-top-level-arity@probe0",
+  "conditional-clauses-share-top-level-arity@probe1",
+  "conditional-clause-pair-is-one-output-row@probe0",
+  "conditional-clause-pair-is-one-output-row@probe1",
+  "conditional-clause-head-rejects-extra-arguments@probe0",
+  "conditional-clause-head-rejects-extra-arguments@probe1",
+  "conditional-clause-head-rejects-extra-arguments@probe2",
+  "call-spread-into-patterned-callee@probe0",
+  "call-spread-into-patterned-callee@probe1",
+  "family-list-pattern-collects-tail@probe0",
+  "family-list-pattern-collects-tail@probe1",
+  "family-list-pattern-collects-tail@probe2",
+  "family-list-pattern-collects-tail@probe3",
+  "family-list-pattern-collects-tail@probe4",
+  "family-list-pattern-collects-tail@probe5",
+  "family-list-pattern-collects-tail@probe6",
+  "literal-clause-sequence-pattern-collects-between-fixed-positions@probe0",
+  "literal-clause-sequence-pattern-collects-between-fixed-positions@probe1",
+  "literal-clause-sequence-pattern-collects-between-fixed-positions@probe2",
+  "literal-clause-sequence-pattern-collects-between-fixed-positions@probe3",
+  "literal-clause-sequence-pattern-collects-between-fixed-positions@probe4",
+  "family-direct-collector-is-invalid@probe0",
+  "family-direct-collector-is-invalid@probe1",
+  "family-direct-collector-is-invalid@probe2",
+  "literal-clause-direct-collector-is-invalid@probe0",
+  "literal-clause-direct-collector-is-invalid@probe1",
+  "family-nested-collectors-keep-one-per-level@probe0",
+  "family-nested-collectors-keep-one-per-level@probe1",
+  "family-collector-name-is-never-repeated@probe0",
+  "family-collector-name-is-never-repeated@probe1",
+  "family-collecting-heads-fixed-and-collecting-are-distinct@probe0",
+  "family-collecting-heads-fixed-and-collecting-are-distinct@probe1",
+  "family-nested-collector-fallback-and-demand@probe0",
+  "family-nested-collector-fallback-and-demand@probe1",
+  "family-nested-collector-fallback-and-demand@probe2",
+  "family-nested-collector-fallback-and-demand@probe3",
+  "family-nested-collector-fallback-and-demand@probe4",
+  "family-nested-collector-forwards-the-whole-slot@probe0",
+  "family-nested-collector-forwards-the-whole-slot@probe1",
+  "wrapped-pair-collapses@probe0",
+  "wrapped-pair-collapses@probe1",
+  "pair-of-pairs-preserved@probe0",
+  "pair-of-pairs-preserved@probe1",
+  "pair-of-pairs-preserved@probe2",
+  "captured-supply-of-one-item-is-that-item@probe0",
+  "captured-supply-of-one-item-is-that-item@probe1",
+  "captured-supply-of-one-item-is-that-item@probe2",
+  "captured-supply-of-one-item-is-that-item@probe3",
+  "captured-supply-of-one-item-is-that-item@probe4",
+  "captured-supply-of-one-item-is-that-item@probe5",
+  "collecting-parameter-receives-a-list-at-every-length@probe0",
+  "collecting-parameter-receives-a-list-at-every-length@probe1",
+  "collecting-parameter-receives-a-list-at-every-length@probe2",
+  "collecting-parameter-receives-a-list-at-every-length@probe3",
+  "collecting-parameter-receives-a-list-at-every-length@probe4",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe0",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe1",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe2",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe3",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe4",
+  "one-row-capture-is-the-row-and-a-list-keeps-it@probe5",
+  "dot-access-value-boundary@probe0",
+  "dot-access-value-boundary@probe1",
+  "open-local-only-through-capture-row@probe0",
+  "open-local-only-through-capture-row@probe1",
+  "zero-param-block-higher-order@probe0",
+  "zero-param-block-higher-order@probe1",
+  "zero-param-block-higher-order@probe2",
+  "dot-member-higher-order-parameter@probe0",
+  "dot-member-higher-order-parameter@probe1",
+  "dot-member-higher-order-parameter@probe2",
+  "dot-member-fallback-implicit-signature@probe0",
+  "dot-member-fallback-implicit-signature@probe1",
+  "grace-dot-higher-order-implicit@probe0",
+  "grace-dot-higher-order-implicit@probe1",
+  "grace-dot-higher-order-implicit@probe2",
+  "grace-dot-keeps-structural-precedence@probe0",
+  "dot-member-fallback-in-closed-parameter-list@probe0",
+  "dot-fallback-on-known-receiver-stays-valid@probe1",
+  "dot-string-declared-member-wins@probe0",
+  "dot-string-declared-member-wins@probe1",
+  "dot-string-declared-member-wins@probe2",
+  "dot-string-intrinsic-on-structural-miss@probe0",
+  "dot-string-intrinsic-on-structural-miss@probe1",
+  "grouped-structural-callee-is-the-member@probe0",
+  "grouped-structural-callee-is-the-member@probe1",
+  "grouped-structural-callee-is-the-member@probe2",
+  "grouped-structural-callee-is-the-member@probe4",
+  "grouped-zero-arg-member-call-is-fresh@probe0",
+  "computed-dot-callee-is-not-callable@probe0",
+  "computed-dot-callee-is-not-callable@probe1",
+  "computed-dot-callee-is-not-callable@probe2",
+  "closed-list-may-fallback-name-is-runtime@probe0",
+  "branch-must-fallback-name-is-checked@probe0",
+  "dot-algorithm-miss-on-a-value-is-not-the-extension@probe0",
+  "open-local-only-member-inside-owner@probe0",
+  "open-local-only-member-inside-owner@probe1",
+  "open-local-only-member-inside-owner@probe2",
+  "open-local-only-member-inside-owner@probe3",
+  "open-local-only-member-inside-owner@probe4",
+  "open-local-only-member-inside-owner@probe5",
+  "open-local-only-member-inside-owner@probe6",
+  "open-local-only-member-inside-owner@probe7",
+  "open-local-only-member-inside-owner@probe8",
+  "open-local-only-member-inside-owner@probe9",
+  "open-local-only-member-inside-owner@probe10",
+  "open-local-only-member-inside-owner@probe11",
+  "dot-local-only-member-outside-owner@probe0",
+  "dot-local-only-member-outside-owner@probe1",
+  "dot-local-only-member-outside-owner@probe2",
+  "dot-local-only-member-outside-owner@probe3",
+  "dot-local-only-member-outside-owner@probe4",
+  "dot-local-only-member-outside-owner@probe5",
+  "dot-local-only-member-outside-owner@probe6",
+  "open-local-only-enclosing-level@probe0",
+  "open-block-headed-reference-keeps-requirement@probe0",
+  "impossible-read-in-untaken-branch-charges-nothing@probe0",
+  "open-block-headed-reference-target-must-resolve@probe0",
+  "dot-exported-inline-block-head-member@probe0",
+  "open-exported-runtime-reference@probe0",
+  "open-exported-runtime-reference@probe1",
+  "dot-path-fallback-edges-charge-their-callee@probe0",
+  "dot-path-fallback-edges-charge-their-callee@probe1",
+  "dot-path-fallback-edges-charge-their-callee@probe2",
+  "dot-path-fallback-edges-inline-block-head@probe0",
+  "dot-path-fallback-edges-inline-block-head@probe1",
+  "dot-path-fallback-edges-inline-block-head@probe2",
+  "deconstruction-source-inline-block-member@probe0",
+  "deconstruction-source-inline-block-member@probe1",
+  "deconstruction-source-inline-block-member@probe2",
+  "open-distinct-declarations-stay-distinct-providers@probe0",
+  "open-local-only-member-is-a-second-provider@probe0",
+  "open-local-only-member-is-a-second-provider@probe1",
+  "open-two-spellings-one-provider@probe0",
+  "open-two-spellings-one-provider@probe1",
+  "open-two-spellings-one-provider@probe2",
+  "open-two-spellings-one-provider@probe3",
+  "open-identical-inline-blocks-two-providers@probe0",
+  "open-identical-inline-blocks-two-providers@probe1",
+  "ambiguous-open-written-use-is-static@probe0",
+  "ambiguous-open-unused-overlap-is-valid@probe0",
+  "ambiguous-open-unused-overlap-is-valid@probe1",
+  "dot-chain-structural-member-beats-extension@probe0",
+  "dot-chain-structural-member-beats-extension@probe1",
+  "dot-chain-structural-member-beats-extension@probe2",
+  "dot-chain-structural-member-beats-extension@probe3",
+  "dot-chain-structural-member-beats-extension@probe4",
+  "dot-chain-structural-member-beats-extension@probe5",
+  "dot-chain-extension-fallback-composes@probe0",
+  "dot-chain-extension-fallback-composes@probe1",
+  "dot-chain-extension-fallback-composes@probe2",
+  "dot-chain-nested-structural-members@probe0",
+  "dot-chain-nested-structural-members@probe1",
+  "dot-chain-nested-structural-members@probe2",
+  "dot-chain-nested-structural-members@probe3",
+  "open-capture-target-rejected@probe0",
+  "open-capture-target-rejected@probe1",
+  "open-capture-target-rejected@probe2",
+  "open-capture-target-rejected@probe3",
+  "open-target-head-must-name-an-algorithm@probe0",
+  "open-target-head-must-name-an-algorithm@probe1",
+  "open-target-head-must-name-an-algorithm@probe2",
+  "inline-headed-open-paths-keep-distinct-providers@probe0",
+  "inline-headed-open-paths-keep-distinct-providers@probe1",
+  "inline-headed-open-paths-keep-distinct-providers@probe2",
+  "inline-headed-open-paths-keep-distinct-providers@probe3",
+  "open-inline-headed-path-must-resolve@probe0",
+  "open-after-clause-definition-rejected@probe0",
+  "open-after-clause-definition-rejected@probe1",
+  "open-after-clause-definition-rejected@probe2",
+  "capture-suppresses-higher-order-identity@probe0",
+  "capture-suppresses-higher-order-identity@probe1",
+  "capture-suppresses-higher-order-identity@probe2",
+  "capture-suppresses-higher-order-identity@probe3",
+  "capture-suppresses-higher-order-identity@probe4",
+  "capture-suppresses-structural-members@probe0",
+  "capture-suppresses-structural-members@probe1",
+  "capture-suppresses-structural-members@probe2",
+  "dot-call-structural-member-is-not-a-lexical-rewrite@probe0",
+  "dot-call-structural-member-is-not-a-lexical-rewrite@probe1",
+  "dot-call-structural-member-is-not-a-lexical-rewrite@probe2",
+  "visibility-private-member-is-structural-not-exported@probe0",
+  "visibility-private-member-is-structural-not-exported@probe1",
+  "visibility-private-member-is-structural-not-exported@probe2",
+  "visibility-private-member-is-structural-not-exported@probe3",
+  "property-call-boundary@probe0",
+  "builtin-result-reentry@probe0",
+  "builtin-result-reentry@probe1",
+  "builtin-result-reentry@probe2",
+  "builtin-result-reentry@probe3",
+  "builtin-result-reentry@probe4",
+  "builtin-result-reentry@probe5",
+  "take-single-survivor@probe0",
+  "take-single-survivor@probe1",
+  "take-single-survivor@probe2",
+  "skip-prefix@probe0",
+  "skip-prefix@probe1",
+  "filter-none-empty@probe0",
+  "filter-none-empty@probe1",
+  "map-pair-callback@probe0",
+  "map-pair-callback@probe1",
+  "map-pair-callback@probe2",
+  "clause-family-multirow-callback-is-one-value@probe0",
+  "clause-family-multirow-callback-is-one-value@probe1",
+  "clause-family-multirow-callback-is-one-value@probe2",
+  "clause-family-multirow-callback-is-one-value@probe3",
+  "clause-family-multirow-callback-is-one-value@probe4",
+  "clause-family-multirow-callback-is-one-value@probe5",
+  "clause-family-multirow-callback-is-one-value@probe6",
+  "clause-family-multirow-reduce-step-is-one-value@probe0",
+  "clause-family-multirow-reduce-step-is-one-value@probe1",
+  "clause-family-multirow-reduce-step-is-one-value@probe2",
+  "clause-family-multirow-reduce-step-is-one-value@probe3",
+  "clause-family-multirow-reduce-step-is-one-value@probe4",
+  "clause-family-callback-single-value-accepted@probe0",
+  "clause-family-callback-single-value-accepted@probe1",
+  "clause-family-callback-single-value-accepted@probe2",
+  "clause-family-callback-single-value-accepted@probe3",
+  "callback-result-is-the-ordinary-call-result@probe0",
+  "callback-result-is-the-ordinary-call-result@probe1",
+  "callback-result-is-the-ordinary-call-result@probe2",
+  "callback-result-is-the-ordinary-call-result@probe3",
+  "list-completes-before-selection@probe0",
+  "list-completes-before-selection@probe1",
+  "list-completes-before-selection@probe2",
+  "list-completes-before-selection@probe3",
+  "list-completes-before-selection@probe4",
+  "list-completes-before-selection@probe5",
+  "list-completes-before-selection@probe6",
+  "list-completes-before-selection@probe7",
+  "list-completes-before-selection@probe8",
+  "list-completes-before-selection@probe9",
+  "list-completes-before-selection@probe10",
+  "list-completes-before-selection@probe11",
+  "list-completes-before-selection@probe12",
+  "list-completes-before-selection@probe13",
+  "list-completes-before-selection@probe14",
+  "list-completes-before-selection@probe15",
+  "list-completes-before-selection@probe16",
+  "list-completes-before-selection@probe17",
+  "list-completes-before-selection@probe18",
+  "map-completes-before-first@probe0",
+  "map-completes-before-first@probe1",
+  "map-completes-before-first@probe2",
+  "map-completes-before-first@probe3",
+  "map-completes-before-first@probe4",
+  "map-completes-before-first@probe5",
+  "map-completes-before-first@probe6",
+  "map-completes-before-first@probe7",
+  "map-completes-before-first@probe8",
+  "map-completes-before-first@probe9",
+  "map-completes-before-first@probe10",
+  "map-completes-before-first@probe11",
+  "map-completes-before-first@probe12",
+  "filter-completes-before-take@probe0",
+  "filter-completes-before-take@probe1",
+  "filter-completes-before-take@probe2",
+  "filter-completes-before-take@probe3",
+  "filter-completes-before-take@probe4",
+  "list-completes-in-written-order-and-shares@probe0",
+  "list-completes-in-written-order-and-shares@probe1",
+  "list-completes-before-next-output-row@probe0",
+  "list-completes-before-next-output-row@probe1",
+  "list-completes-before-next-output-row@probe2",
+  "list-completes-before-next-output-row@probe3",
+  "list-completes-before-next-output-row@probe4",
+  "list-completes-before-next-output-row@probe5",
+  "list-completes-before-next-output-row@probe6",
+  "list-completes-before-next-output-row@probe7",
+  "list-completes-before-next-output-row@probe8",
+  "list-completes-before-next-output-row@probe9",
+  "list-completes-before-next-output-row@probe10",
+  "list-completes-before-next-output-row@probe11",
+  "list-completes-before-next-output-row@probe12",
+  "list-completes-before-next-output-row@probe13",
+  "list-completes-before-next-output-row@probe14",
+  "list-completes-before-next-output-row@probe15",
+  "list-completes-before-next-output-row@probe16",
+  "list-completes-before-next-output-row@probe17",
+  "take-obtains-ordinary-input-before-count@probe0",
+  "take-obtains-ordinary-input-before-count@probe1",
+  "take-obtains-ordinary-input-before-count@probe2",
+  "list-completes-before-pattern-inspection@probe0",
+  "list-completes-before-pattern-inspection@probe1",
+  "list-completes-before-pattern-inspection@probe2",
+  "list-completes-before-pattern-inspection@probe3",
+  "list-completes-before-pattern-inspection@probe4",
+  "list-completes-before-pattern-inspection@probe5",
+  "list-completes-before-pattern-inspection@probe6",
+  "list-completes-before-pattern-inspection@probe7",
+  "list-completes-before-pattern-inspection@probe8",
+  "list-completes-before-pattern-inspection@probe9",
+  "list-completes-before-pattern-inspection@probe10",
+  "list-completes-before-pattern-inspection@probe11",
+  "list-completes-before-pattern-inspection@probe12",
+  "list-completes-before-pattern-inspection@probe13",
+  "list-completes-before-pattern-inspection@probe14",
+  "list-completes-before-pattern-inspection@probe15",
+  "list-completes-before-pattern-inspection@probe16",
+  "list-completes-before-pattern-inspection@probe17",
+  "list-completes-before-pattern-inspection@probe18",
+  "list-completes-before-pattern-inspection@probe19",
+  "list-completes-before-pattern-inspection@probe20",
+  "list-completes-before-pattern-inspection@probe21",
+  "list-completes-before-pattern-inspection@probe22",
+  "list-completes-before-pattern-inspection@probe23",
+  "list-completes-before-pattern-inspection@probe24",
+  "list-completes-before-pattern-inspection@probe25",
+  "list-completes-before-pattern-inspection@probe26",
+  "list-completes-before-pattern-inspection@probe27",
+  "list-completes-before-pattern-inspection@probe28",
+  "list-completes-before-pattern-inspection@probe29",
+  "list-completes-before-pattern-inspection@probe30",
+  "list-equality-compares-complete-values@probe0",
+  "list-equality-compares-complete-values@probe1",
+  "list-equality-compares-complete-values@probe2",
+  "list-equality-compares-complete-values@probe3",
+  "list-equality-compares-complete-values@probe4",
+  "reduce-accumulators-are-evaluated-on-demand@probe0",
+  "reduce-accumulators-are-evaluated-on-demand@probe1",
+  "reduce-accumulators-are-evaluated-on-demand@probe2",
+  "reduce-accumulators-are-evaluated-on-demand@probe3",
+  "reduce-demands-only-the-steps-it-needs@probe0",
+  "reduce-demands-only-the-steps-it-needs@probe1",
+  "reduce-demands-only-the-steps-it-needs@probe2",
+  "reduce-demands-only-the-steps-it-needs@probe3",
+  "reduce-effects-follow-accumulator-demand@probe0",
+  "reduce-effects-follow-accumulator-demand@probe1",
+  "reduce-effects-follow-accumulator-demand@probe2",
+  "reduce-empty-collection-demands-initial-once@probe0",
+  "reduce-empty-collection-demands-initial-once@probe1",
+  "reduce-empty-collection-demands-initial-once@probe2",
+  "map-finishes-input-before-transform@probe0",
+  "map-finishes-input-before-transform@probe1",
+  "map-finishes-input-before-transform@probe2",
+  "expanded-map-calls-may-skip-indexed-arguments@probe0",
+  "map-identity-preserves-empty-elements@probe0",
+  "map-identity-preserves-empty-elements@probe1",
+  "map-identity-preserves-empty-elements@probe2",
+  "reduce-accumulator-may-be-empty@probe0",
+  "reduce-accumulator-may-be-empty@probe1",
+  "reduce-accumulator-may-be-empty@probe2",
+  "reduce-accumulator-may-be-empty@probe3",
+  "callback-variadic-collects@probe0",
+  "callback-variadic-collects@probe1",
+  "callback-variadic-collects@probe2",
+  "callback-variadic-collects@probe3",
+  "callback-variadic-collects@probe4",
+  "callback-variadic-collects@probe5",
+  "callback-variadic-collects@probe6",
+  "callback-variadic-collects@probe7",
+  "callback-variadic-collects@probe8",
+  "callback-variadic-collects@probe9",
+  "callback-variadic-collects@probe10",
+  "callback-variadic-collects@probe11",
+  "callback-variadic-collects@probe12",
+  "callback-variadic-collects@probe13",
+  "callback-mixed-variadic-rows@probe0",
+  "callback-mixed-variadic-rows@probe1",
+  "callback-mixed-variadic-rows@probe2",
+  "callback-mixed-variadic-rows@probe3",
+  "callback-mixed-variadic-rows@probe4",
+  "callback-mixed-variadic-rows@probe5",
+  "callback-mixed-variadic-rows@probe6",
+  "callback-nested-pattern-binds-like-call@probe0",
+  "callback-nested-pattern-binds-like-call@probe1",
+  "callback-nested-pattern-binds-like-call@probe2",
+  "callback-nested-pattern-binds-like-call@probe3",
+  "callback-nested-pattern-binds-like-call@probe4",
+  "callback-nested-pattern-binds-like-call@probe5",
+  "callback-nested-pattern-binds-like-call@probe6",
+  "callback-nested-pattern-binds-like-call@probe7",
+  "callback-nested-pattern-binds-like-call@probe8",
+  "forwarded-callable-keeps-its-algorithm-channel@probe0",
+  "forwarded-callable-keeps-its-algorithm-channel@probe1",
+  "forwarded-callable-keeps-its-algorithm-channel@probe2",
+  "forwarded-callable-keeps-its-algorithm-channel@probe3",
+  "forwarded-callable-keeps-its-algorithm-channel@probe4",
+  "forwarded-callable-keeps-its-algorithm-channel@probe5",
+  "forwarded-callable-keeps-its-algorithm-channel@probe6",
+  "forwarded-callable-keeps-its-algorithm-channel@probe7",
+  "forwarded-callable-keeps-its-algorithm-channel@probe8",
+  "forwarded-callable-keeps-its-algorithm-channel@probe9",
+  "forwarded-callable-keeps-its-algorithm-channel@probe10",
+  "forwarded-callable-keeps-its-algorithm-channel@probe11",
+  "builtin-call-assembly-respects-argument-roles@probe0",
+  "builtin-call-assembly-respects-argument-roles@probe1",
+  "builtin-call-assembly-respects-argument-roles@probe2",
+  "builtin-call-assembly-respects-argument-roles@probe3",
+  "builtin-call-assembly-respects-argument-roles@probe4",
+  "builtin-call-assembly-respects-argument-roles@probe5",
+  "builtin-call-assembly-respects-argument-roles@probe6",
+  "builtin-call-assembly-respects-argument-roles@probe7",
+  "builtin-call-assembly-respects-argument-roles@probe8",
+  "builtin-call-assembly-respects-argument-roles@probe9",
+  "builtin-call-assembly-respects-argument-roles@probe10",
+  "distinct-empties-collapse@probe0",
+  "order-sorts-atoms@probe0",
+  "order-sorts-atoms@probe1",
+  "range-inclusive@probe0",
+  "range-inclusive@probe1",
+  "range-inclusive@probe2",
+  "spread-arguments-keep-written-order@probe0",
+  "spread-arguments-keep-written-order@probe1",
+  "spread-arguments-keep-written-order@probe2",
+  "atoms-exact-list-result@probe0",
+  "atoms-exact-list-result@probe1",
+  "atoms-exact-list-result@probe2",
+  "atoms-exact-list-result@probe3",
+  "atoms-exact-list-result@probe4",
+  "atoms-exact-list-result@probe5",
+  "atoms-exact-list-result@probe6",
+  "atoms-list-traversal@probe0",
+  "atoms-list-traversal@probe1",
+  "atoms-list-traversal@probe2",
+  "atoms-list-traversal@probe3",
+  "atoms-mixed-traversal@probe0",
+  "atoms-mixed-traversal@probe1",
+  "atoms-mixed-traversal@probe2",
+  "atoms-list-composition@probe0",
+  "atoms-list-composition@probe1",
+  "atoms-list-composition@probe2",
+  "atoms-no-truthiness@probe0",
+  "atoms-no-truthiness@probe1",
+  "atoms-no-truthiness@probe2",
+  "atoms-no-truthiness@probe3",
+  "atoms-no-truthiness@probe4",
+  "atoms-no-truthiness@probe5",
+  "atoms-no-truthiness@probe6",
+  "sum-of-range-collection@probe0",
+  "sum-of-range-collection@probe1",
+  "count-scalar-and-string@probe0",
+  "if-value-boundary@probe0",
+  "builtin-fixed-collection-arity@probe0",
+  "builtin-fixed-collection-arity@probe1",
+  "builtin-fixed-collection-arity@probe2",
+  "builtin-fixed-collection-arity@probe3",
+  "builtin-fixed-collection-arity@probe4",
+  "builtin-fixed-collection-arity@probe5",
+  "builtin-fixed-collection-arity@probe6",
+  "builtin-fixed-collection-arity@probe7",
+  "builtin-fixed-collection-arity@probe8",
+  "reduce-accumulates-value@probe0",
+  "reduce-accumulates-value@probe1",
+  "reduce-accumulates-value@probe2",
+  "reduce-accumulates-value@probe3",
+  "reduce-accumulates-value@probe4",
+  "reduce-empty-initial-is-one-value@probe0",
+  "reduce-empty-initial-is-one-value@probe1",
+  "eq-structural-nested@probe0",
+  "eq-structural-nested@probe1",
+  "index-selects-one-value@probe0",
+  "index-selects-one-value@probe1",
+  "index-selects-one-value@probe2",
+  "index-selects-one-value@probe3",
+  "index-selects-one-value@probe4",
+  "index-selects-one-value@probe5",
+  "selection-forms-agree@probe0",
+  "selection-forms-agree@probe1",
+  "selection-forms-agree@probe2",
+  "selection-forms-agree@probe3",
+  "selection-forms-agree@probe4",
+  "selection-forms-agree@probe5",
+  "selection-forms-agree@probe6",
+  "selection-forms-agree@probe7",
+  "selection-forms-agree@probe8",
+  "selection-forms-agree@probe9",
+  "selection-forms-agree@probe10",
+  "selection-forms-agree@probe11",
+  "selection-forms-agree@probe12",
+  "selection-forms-agree@probe13",
+  "index-empty-item-visible@probe0",
+  "index-empty-item-visible@probe1",
+  "index-empty-item-visible@probe2",
+  "index-empty-item-visible@probe3",
+  "index-empty-item-visible@probe4",
+  "variadic-selection-several-values@probe0",
+  "variadic-selection-several-values@probe1",
+  "variadic-selection-several-values@probe2",
+  "variadic-selection-several-values@probe3",
+  "variadic-selection-several-values@probe4",
+  "variadic-selection-several-values@probe5",
+  "variadic-selection-several-values@probe6",
+  "variadic-selection-several-values@probe7",
+  "variadic-selection-several-values@probe8",
+  "variadic-selection-keeps-empty-values@probe0",
+  "variadic-selection-keeps-empty-values@probe1",
+  "variadic-selection-keeps-empty-values@probe2",
+  "variadic-selection-spread-forms-before-selection@probe0",
+  "variadic-selection-spread-forms-before-selection@probe1",
+  "variadic-selection-spread-forms-before-selection@probe2",
+  "variadic-selection-spread-forms-before-selection@probe3",
+  "variadic-selection-spread-forms-before-selection@probe4",
+  "variadic-selection-shares-the-positional-view@probe0",
+  "variadic-selection-shares-the-positional-view@probe1",
+  "variadic-selection-shares-the-positional-view@probe2",
+  "variadic-selection-shares-the-positional-view@probe3",
+  "variadic-selection-shares-the-positional-view@probe4",
+  "variadic-selection-shares-the-positional-view@probe5",
+  "variadic-selection-bracket-on-a-later-line-is-a-list@probe0",
+  "variadic-selection-bracket-on-a-later-line-is-a-list@probe1",
+  "output-rows-interleave-definitions@probe0",
+  "star-before-operand-row-is-multiplication@probe0",
+  "star-before-operand-row-is-multiplication@probe1",
+  "star-before-operand-row-is-multiplication@probe2",
+  "star-before-operand-row-is-multiplication@probe3",
+  "star-before-operand-row-is-multiplication@probe4",
+  "star-before-operand-row-is-multiplication@probe5",
+  "star-before-operand-row-is-multiplication@probe6",
+  "star-before-operand-row-is-multiplication@probe7",
+  "star-before-declaration-or-boundary-is-spread@probe0",
+  "star-before-declaration-or-boundary-is-spread@probe1",
+  "star-before-declaration-or-boundary-is-spread@probe2",
+  "star-before-declaration-or-boundary-is-spread@probe3",
+  "star-before-declaration-or-boundary-is-spread@probe4",
+  "star-before-declaration-or-boundary-is-spread@probe5",
+  "line-final-star-in-definition-continues@probe0",
+  "line-final-star-in-definition-continues@probe1",
+  "line-final-star-in-definition-continues@probe2",
+  "line-final-star-in-definition-continues@probe3",
+  "line-final-star-in-definition-continues@probe4",
+  "line-final-star-in-definition-continues@probe5",
+  "line-final-star-in-definition-continues@probe6",
+  "line-final-star-in-definition-continues@probe7",
+  "grace-in-branch-deconstruction-rejected@probe0",
+  "grace-in-branch-deconstruction-rejected@probe1",
+  "grace-in-branch-deconstruction-rejected@probe2",
+  "grace-in-branch-nested-block-belongs-to-the-block@probe0",
+  "grace-in-branch-nested-block-belongs-to-the-block@probe1",
+  "grace-in-branch-nested-block-belongs-to-the-block@probe2",
+  "grace-in-branch-nested-block-belongs-to-the-block@probe3",
+  "grace-saturation-is-valid@probe0",
+  "grace-saturation-is-valid@probe1",
+  "grace-saturation-is-valid@probe2",
+  "grace-saturation-is-valid@probe3",
+  "grace-saturation-is-valid@probe4",
+  "grace-saturation-is-valid@probe5",
+  "grace-on-branch-binder-in-nested-block-rejected@probe0",
+  "grace-on-branch-binder-in-nested-block-rejected@probe1",
+  "grace-weights-accumulate@probe0",
+  "grace-weights-accumulate@probe1",
+  "grace-weights-accumulate@probe2",
+  "grace-weights-accumulate@probe3",
+  "grace-weights-accumulate@probe4",
+  "grace-weights-accumulate@probe5",
+  "grace-front-first-movement@probe0",
+  "grace-front-first-movement@probe1",
+  "grace-front-first-movement@probe2",
+  "grace-front-first-movement@probe3",
+  "grace-front-first-movement@probe4",
+  "grace-front-first-movement@probe5",
+  "grace-prefix-marker-led-row@probe0",
+  "newline-grammar-priority-continuation@probe0",
+  "newline-grammar-priority-continuation@probe1",
+  "newline-grammar-priority-continuation@probe2",
+  "newline-grammar-priority-continuation@probe3",
+  "newline-grammar-priority-continuation@probe4",
+  "newline-grammar-priority-continuation@probe5",
+  "line-final-star-attached-at-eof-is-spread@probe0",
+  "line-final-star-attached-at-eof-is-spread@probe1",
+  "line-final-star-attached-at-eof-is-spread@probe2",
+  "line-final-star-attached-at-eof-is-spread@probe3",
+  "line-final-star-attached-at-eof-is-spread@probe4",
+  "missing-output-not-a-value@probe0",
+  "missing-output-not-a-value@probe1",
+  "spread-preserves-nested-missing-output@probe0",
+  "spread-preserves-nested-missing-output@probe1",
+  "spread-preserves-nested-missing-output@probe2",
+  "spread-preserves-nested-missing-output@probe3",
+  "spread-preserves-nested-missing-output@probe4",
+  "spread-preserves-nested-missing-output@probe5",
+  "spread-preserves-nested-missing-output@probe6",
+  "spread-preserves-nested-missing-output@probe7",
+  "spread-preserves-nested-missing-output@probe8",
+  "spread-preserves-nested-missing-output@probe9",
+  "spread-preserves-nested-missing-output@probe10",
+  "spread-preserves-nested-missing-output@probe11",
+  "spread-preserves-nested-missing-output@probe12",
+  "spread-preserves-nested-missing-output@probe13",
+  "spread-preserves-nested-missing-output@probe14",
+  "spread-preserves-nested-missing-output@probe15",
+  "spread-preserves-nested-missing-output@probe16",
+  "output-less-argument-is-not-an-omitted-argument@probe0",
+  "output-less-argument-is-not-an-omitted-argument@probe1",
+  "output-less-argument-is-not-an-omitted-argument@probe2",
+  "output-less-argument-is-not-an-omitted-argument@probe3",
+  "output-less-argument-is-not-an-omitted-argument@probe4",
+  "output-less-argument-is-not-an-omitted-argument@probe5",
+  "output-less-argument-is-not-an-omitted-argument@probe6",
+  "output-less-argument-is-not-an-omitted-argument@probe7",
+  "output-less-argument-is-not-an-omitted-argument@probe8",
+  "output-less-argument-is-not-an-omitted-argument@probe9",
+  "argument-value-outcome-is-final@probe0",
+  "argument-value-outcome-is-final@probe1",
+  "argument-value-outcome-is-final@probe2",
+  "argument-value-outcome-is-final@probe3",
+  "argument-value-outcome-is-final@probe4",
+  "argument-value-outcome-is-final@probe5",
+  "argument-value-outcome-is-final@probe6",
+  "argument-value-outcome-is-final@probe7",
+  "argument-value-outcome-is-final@probe8",
+  "argument-value-outcome-is-final@probe9",
+  "argument-value-outcome-is-final@probe10",
+  "scalar-op-rejects-sequence@probe0",
+  "scalar-op-rejects-sequence@probe1",
+  "scalar-op-rejects-sequence@probe2",
+  "scalar-op-rejects-sequence@probe3",
+  "empty-sequence-is-not-an-operator-identity@probe0",
+  "empty-sequence-is-not-an-operator-identity@probe1",
+  "empty-sequence-is-not-an-operator-identity@probe2",
+  "empty-sequence-is-not-an-operator-identity@probe3",
+  "empty-sequence-is-not-an-operator-identity@probe4",
+  "empty-sequence-is-not-an-operator-identity@probe5",
+  "empty-sequence-is-not-an-operator-identity@probe6",
+  "empty-sequence-is-not-an-operator-identity@probe7",
+  "empty-sequence-is-not-an-operator-identity@probe8",
+  "empty-sequence-is-not-an-operator-identity@probe9",
+  "empty-sequence-is-not-an-operator-identity@probe10",
+  "empty-sequence-is-not-an-operator-identity@probe11",
+  "empty-sequence-is-not-an-operator-identity@probe12",
+  "empty-sequence-is-not-an-operator-identity@probe13",
+  "empty-sequence-is-not-an-operator-identity@probe14",
+  "empty-sequence-is-not-an-operator-identity@probe15",
+  "empty-sequence-is-not-an-operator-identity@probe16",
+  "empty-sequence-is-not-an-operator-identity@probe17",
+  "empty-sequence-is-not-an-operator-identity@probe18",
+  "empty-sequence-is-not-an-operator-identity@probe19",
+  "empty-sequence-is-not-an-operator-identity@probe20",
+  "empty-sequence-is-not-an-operator-identity@probe21",
+  "empty-sequence-is-not-an-operator-identity@probe22",
+  "empty-sequence-is-not-an-operator-identity@probe23",
+  "empty-sequence-is-not-an-operator-identity@probe24",
+  "empty-sequence-is-not-an-operator-identity@probe25",
+  "empty-sequence-is-not-an-operator-identity@probe26",
+  "empty-sequence-is-not-an-operator-identity@probe27",
+  "empty-sequence-is-not-an-operator-identity@probe28",
+  "empty-sequence-is-not-an-operator-identity@probe29",
+  "empty-sequence-is-not-an-operator-identity@probe30",
+  "empty-sequence-is-not-an-operator-identity@probe31",
+  "empty-sequence-is-not-an-operator-identity@probe32",
+  "empty-sequence-is-not-an-operator-identity@probe33",
+  "empty-sequence-is-not-an-operator-identity@probe34",
+  "empty-sequence-is-not-an-operator-identity@probe35",
+  "empty-sequence-is-not-an-operator-identity@probe36",
+  "empty-sequence-is-not-an-operator-identity@probe37",
+  "empty-sequence-is-not-an-operator-identity@probe38",
+  "order-rejects-non-numeric@probe0",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe0",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe1",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe2",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe3",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe4",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe5",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe6",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe7",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe8",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe9",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe10",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe11",
+  "invoking-slot-without-callable-is-not-an-algorithm@probe12",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe0",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe1",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe3",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe4",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe5",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe6",
+  "zero-parameter-callable-in-invoking-slot-is-arity@probe7",
+  "kind-errors-are-type-mismatch@probe0",
+  "kind-errors-are-type-mismatch@probe1",
+  "kind-errors-are-type-mismatch@probe3",
+  "kind-errors-are-type-mismatch@probe4",
+  "kind-errors-are-type-mismatch@probe5",
+  "kind-errors-are-type-mismatch@probe6",
+  "kind-errors-are-type-mismatch@probe7",
+  "kind-errors-are-type-mismatch@probe8",
+  "kind-errors-are-type-mismatch@probe9",
+  "first-last-empty-is-bad-index@probe0",
+  "first-last-empty-is-bad-index@probe1",
+  "first-last-empty-is-bad-index@probe2",
+  "first-last-empty-is-bad-index@probe3",
+  "first-last-empty-is-bad-index@probe4",
+  "first-last-empty-is-bad-index@probe5",
+  "first-last-empty-is-bad-index@probe6",
+  "first-last-empty-is-bad-index@probe7",
+  "first-last-empty-is-bad-index@probe8",
+  "first-last-empty-is-bad-index@probe9",
+  "first-last-empty-is-bad-index@probe10",
+  "aggregate-empty-is-domain-error@probe0",
+  "aggregate-empty-is-domain-error@probe1",
+  "aggregate-empty-is-domain-error@probe2",
+  "aggregate-empty-is-domain-error@probe3",
+  "aggregate-empty-is-domain-error@probe4",
+  "aggregate-empty-is-domain-error@probe5",
+  "spread-arguments-fail-left-to-right@probe0",
+  "spread-arguments-fail-left-to-right@probe1",
+  "spread-arguments-fail-left-to-right@probe2",
+  "spread-arguments-fail-left-to-right@probe3",
+  "spread-arguments-fail-left-to-right@probe4",
+  "string-equality-exact@probe0",
+  "list-literal@probe0",
+  "list-literal@probe1",
+  "list-literal@probe2",
+  "list-exactness@probe0",
+  "list-exactness@probe1",
+  "list-exactness@probe2",
+  "list-index-selects-element@probe0",
+  "list-index-selects-element@probe1",
+  "list-index-selects-element@probe2",
+  "list-index-nested-element-stays-exact@probe0",
+  "list-index-nested-element-stays-exact@probe1",
+  "list-index-nested-element-stays-exact@probe2",
+  "list-index-out-of-range@probe0",
+  "list-index-out-of-range@probe1",
+  "list-index-out-of-range@probe2",
+  "list-index-builtin-results@probe0",
+  "list-index-builtin-results@probe1",
+  "list-index-builtin-results@probe2",
+  "list-redundant-parens-canonicalize@probe0",
+  "list-spread-edges@probe0",
+  "list-written-slot-reifies-selection@probe0",
+  "list-written-slot-reifies-selection@probe1",
+  "list-written-slot-reifies-selection@probe2",
+  "list-empty-spread-neutral@probe0",
+  "list-empty-spread-neutral@probe1",
+  "list-call-boundary@probe0",
+  "list-lone-deconstruction@probe0",
+  "list-lone-deconstruction@probe1",
+  "list-lone-deconstruction@probe2",
+  "list-lone-deconstruction@probe3",
+  "list-deconstruction-not-recursive@probe0",
+  "collecting-binding-exact-list@probe0",
+  "collecting-binding-exact-list@probe1",
+  "collecting-binding-exact-list@probe2",
+  "collecting-binding-exact-list@probe3",
+  "collecting-binding-exact-list@probe4",
+  "collecting-binding-exact-list@probe5",
+  "collecting-binding-exact-list@probe6",
+  "collecting-binding-exact-list@probe7",
+  "collecting-binding-exact-list@probe8",
+  "collecting-binding-exact-list@probe9",
+  "list-lone-collecting-assignment@probe0",
+  "list-lone-collecting-assignment@probe1",
+  "list-builtin-collection@probe0",
+  "list-builtin-collection@probe1",
+  "list-builtin-collection@probe2",
+  "list-builtin-collection@probe3",
+  "list-builtin-collection@probe4",
+  "list-builtin-collection@probe5",
+  "list-builtin-collection@probe6",
+  "list-builtin-collection@probe7",
+  "list-builtin-collection@probe8",
+  "negative-zero-display@probe0",
+  "negative-zero-display@probe2",
+  "pow-zero-base-negative-exponent@probe0",
+  "pow-zero-base-negative-exponent@probe6",
+  "pow-zero-base-negative-exponent@probe7",
+  "callable-argument-parameter-shadowing@probe0",
+  "callable-argument-parameter-shadowing@probe1",
+  "callable-argument-parameter-shadowing@probe2",
+  "callable-argument-parameter-shadowing@probe3",
+  "callable-argument-parameter-shadowing@probe4",
+  "value-argument-parameter-shadowing@probe0",
+  "value-argument-parameter-shadowing@probe1",
+  "value-argument-parameter-shadowing@probe2",
+  "value-argument-parameter-shadowing@probe3",
+  "value-argument-parameter-shadowing@probe4",
+  "value-argument-parameter-shadowing@probe5",
+  "value-argument-parameter-shadowing@probe6",
+  "value-argument-parameter-shadowing@probe7",
+  "value-parameter-shadowing-through-nested-scope@probe0",
+  "ancestor-callable-visible-without-same-named-parameter@probe0",
+  "ancestor-callable-visible-without-same-named-parameter@probe1",
+  "forwarded-parameter-leaves-an-opened-reference@probe0",
+  "forwarded-parameter-leaves-an-opened-reference@probe1",
+  "forwarded-parameter-leaves-an-opened-reference@probe2",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe0",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe1",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe2",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe3",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe4",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe5",
+  "forwarding-reuses-a-captured-ancestor-parameter@probe6",
+  "forwarding-never-supplies-a-property-an-open-or-a-builtin@probe0",
+  "forwarding-never-supplies-a-property-an-open-or-a-builtin@probe1",
+  "forwarding-never-supplies-a-property-an-open-or-a-builtin@probe2",
+  "ownership-captured-parameter-beats-outer-property@probe0",
+  "ownership-captured-parameter-beats-outer-property@probe1",
+  "ownership-captured-parameter-beats-outer-property@probe2",
+  "ownership-captured-parameter-beats-outer-property@probe3",
+  "ownership-captured-parameter-beats-outer-property@probe4",
+  "ownership-captured-parameter-beats-outer-property@probe5",
+  "ownership-captured-parameter-beats-outer-property@probe6",
+  "ownership-captured-parameter-beats-outer-property@probe7",
+  "ownership-captured-parameter-beats-outer-property@probe8",
+  "ownership-captured-parameter-beats-outer-property@probe9",
+  "ownership-captured-parameter-beats-outer-property@probe10",
+  "ownership-captured-parameter-beats-outer-property@probe11",
+  "ownership-captured-parameter-beats-outer-property@probe12",
+  "ownership-captured-parameter-beats-outer-property@probe13",
+  "ownership-captured-parameter-beats-outer-property@probe14",
+  "ownership-captured-parameter-beats-outer-property@probe15",
+  "ownership-nearer-property-beats-outer-parameter@probe0",
+  "ownership-nearer-property-beats-outer-parameter@probe1",
+  "ownership-nearer-property-beats-outer-parameter@probe2",
+  "ownership-nearest-enclosing-parameter-wins@probe0",
+  "ownership-nearest-enclosing-parameter-wins@probe1",
+  "ownership-nearest-property-declaration-wins@probe0",
+  "ownership-nearest-property-declaration-wins@probe1",
+  "ownership-nearest-property-declaration-wins@probe2",
+  "ownership-parameter-beats-prelude-alias@probe0",
+  "ownership-parameter-beats-prelude-alias@probe1",
+  "ownership-parameter-beats-opened-name@probe0",
+  "ownership-parameter-beats-opened-name@probe1",
+  "ownership-parameter-beats-opened-name@probe2",
+  "ownership-open-target-parameter-rejected@probe0",
+  "ownership-open-target-parameter-rejected@probe1",
+  "ownership-open-target-parameter-rejected@probe2",
+  "ownership-open-target-parameter-rejected@probe3",
+  "ownership-open-target-parameter-rejected@probe4",
+  "closed-list-strict-value-forwarding@probe2",
+  "clause-family-nested-in-branch-body-binds-its-own-binders@probe0",
+  "clause-family-nested-in-branch-body-binds-its-own-binders@probe1",
+  "conditional-branch-pattern-is-a-closed-input-specification@probe0",
+  "conditional-branch-pattern-is-a-closed-input-specification@probe1",
+  "conditional-branch-pattern-is-a-closed-input-specification@probe2",
+  "conditional-branch-pattern-is-a-closed-input-specification@probe3",
+  "expression-position-block-closed-list-is-diagnosed@probe0",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe0",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe1",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe2",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe3",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe4",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe5",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe6",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe7",
+  "conditional-branch-inline-open-exposes-members-to-the-branch@probe8",
+  "conditional-branch-inline-open-does-not-leak-to-sibling-branches@probe0",
+  "conditional-branch-inline-open-does-not-shadow-an-enclosing-open-in-sibling-branches@probe0",
+  "conditional-branch-inline-open-does-not-shadow-an-enclosing-open-in-sibling-branches@probe1",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe0",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe1",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe2",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe3",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe4",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe5",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe6",
+  "conditional-branch-local-library-is-openable-within-the-branch@probe7",
+  "conditional-branch-local-library-does-not-leak-to-sibling-branches@probe0",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe0",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe1",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe2",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe3",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe4",
+  "builtin-callable-is-an-ordinary-prelude-binding@probe5",
+  "no-arity-based-callable-selection@probe0",
+  "no-arity-based-callable-selection@probe1",
+  "no-arity-based-callable-selection@probe2",
+  "no-arity-based-callable-selection@probe3",
+  "if-arity-is-uniform-across-spellings@probe0",
+  "if-arity-is-uniform-across-spellings@probe1",
+  "if-arity-is-uniform-across-spellings@probe2",
+  "if-arity-is-uniform-across-spellings@probe3",
+  "if-arity-is-uniform-across-spellings@probe4",
+  "if-arity-is-uniform-across-spellings@probe5",
+  "if-arity-is-uniform-across-spellings@probe6",
+  "if-arity-is-uniform-across-spellings@probe7",
+  "if-arity-is-uniform-across-spellings@probe8",
+  "if-arity-is-uniform-across-spellings@probe9",
+  "if-arity-is-uniform-across-spellings@probe10",
+  "if-laziness-follows-the-resolved-identity@probe0",
+  "if-laziness-follows-the-resolved-identity@probe1",
+  "if-laziness-follows-the-resolved-identity@probe2",
+  "if-laziness-follows-the-resolved-identity@probe3",
+  "if-laziness-follows-the-resolved-identity@probe4",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe0",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe1",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe2",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe3",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe4",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe5",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe6",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe7",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe8",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe9",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe10",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe11",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe12",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe13",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe14",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe15",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe16",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe17",
+  "lazy-slot-demand-is-the-ordinary-zero-argument-demand@probe18",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe0",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe1",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe2",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe3",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe4",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe5",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe6",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe7",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe8",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe9",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe10",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe11",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe12",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe13",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe14",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe15",
+  "lazy-slot-demand-covers-every-builtin-value-slot@probe16",
+  "dot-string-receiver-is-a-zero-argument-value-demand@probe0",
+  "dot-string-receiver-is-a-zero-argument-value-demand@probe1",
+  "dot-string-receiver-is-a-zero-argument-value-demand@probe2",
+  "dot-string-receiver-is-a-zero-argument-value-demand@probe3",
+  "dot-string-receiver-is-a-zero-argument-value-demand@probe4",
+  "dot-string-parameter-receiver-reports-the-written-argument@probe0",
+  "dot-string-parameter-receiver-reports-the-written-argument@probe1",
+  "dot-string-parameter-receiver-reports-the-written-argument@probe2",
+  "dot-string-parameter-receiver-reports-the-written-argument@probe3",
+  "zero-argument-demand-follows-actual-call-arity@probe0",
+  "zero-argument-demand-follows-actual-call-arity@probe1",
+  "zero-argument-demand-follows-actual-call-arity@probe2",
+  "zero-argument-demand-follows-actual-call-arity@probe3",
+  "zero-argument-demand-follows-actual-call-arity@probe4",
+  "zero-argument-demand-follows-actual-call-arity@probe5",
+  "zero-argument-demand-follows-actual-call-arity@probe6",
+  "zero-argument-demand-follows-actual-call-arity@probe7",
+  "zero-argument-demand-follows-actual-call-arity@probe8",
+  "zero-argument-demand-follows-actual-call-arity@probe9",
+  "zero-argument-demand-follows-actual-call-arity@probe10",
+  "zero-argument-demand-follows-actual-call-arity@probe11",
+  "zero-argument-demand-follows-actual-call-arity@probe12",
+  "zero-argument-demand-follows-actual-call-arity@probe13",
+  "zero-argument-demand-follows-actual-call-arity@probe14",
+  "zero-argument-demand-follows-actual-call-arity@probe15",
+  "zero-argument-demand-follows-actual-call-arity@probe16",
+  "zero-argument-demand-follows-actual-call-arity@probe17",
+  "zero-argument-demand-follows-actual-call-arity@probe18",
+  "zero-argument-demand-follows-actual-call-arity@probe19",
+  "zero-argument-callable-name-is-read-not-lifted@probe1",
+  "zero-argument-callable-name-is-read-not-lifted@probe2",
+  "zero-argument-callable-name-is-read-not-lifted@probe3",
+  "zero-argument-callable-name-is-read-not-lifted@probe4",
+  "zero-argument-callable-name-is-read-not-lifted@probe5",
+  "zero-argument-callable-name-is-read-not-lifted@probe7",
+  "dot-string-intrinsic-rejects-arguments@probe0",
+  "dot-string-intrinsic-rejects-arguments@probe1",
+  "dot-string-intrinsic-rejects-arguments@probe2",
+  "dot-string-intrinsic-rejects-arguments@probe3",
+  "ownership-open-provided-captured-member-read-by-sibling-is-local-only@probe0",
+  "ownership-open-provided-captured-member-read-by-sibling-is-local-only@probe1",
+  "ownership-open-head-between-opener-and-settling-level-charges-the-capture@probe0",
+  "ownership-open-head-between-opener-and-settling-level-charges-the-capture@probe1",
+  "grace-in-redundant-group-is-grace-on-the-name@probe0",
+  "grace-in-redundant-group-is-grace-on-the-name@probe1",
+  "grace-in-redundant-group-is-grace-on-the-name@probe2",
+  "min-max-signed-zero@probe1",
+  "min-max-signed-zero@probe3",
+  "min-max-signed-zero@probe4",
+  "min-max-signed-zero@probe5",
+  "string-single-quoted-text-is-raw@probe0",
+  "string-single-quoted-text-is-raw@probe1",
+  "string-single-quoted-text-is-raw@probe2",
+  "string-literal-pattern-selects-a-clause@probe0",
+  "string-literal-pattern-selects-a-clause@probe1",
+  "string-and-number-stay-separate-items@probe0",
+  "string-and-number-stay-separate-items@probe1",
+  "string-and-number-stay-separate-items@probe2",
+  "meta-capture-invokes-the-original-call@probe0",
+  "meta-capture-invokes-the-original-call@probe1",
+  "meta-capture-invokes-the-original-call@probe2",
+  "meta-refuses-anything-but-a-written-call@probe0",
+  "meta-refuses-anything-but-a-written-call@probe1",
+  "invoke-needs-its-argument-list@probe0",
+  "invoke-is-not-an-extension-call@probe0",
+  "invoke-is-not-an-extension-call@probe1",
+  "call-reference-never-leaves-its-run@probe0",
+  "call-reference-never-leaves-its-run@probe1",
+  "call-reference-arguments-view@probe0",
+  "call-reference-arguments-view@probe1",
+  "call-reference-arguments-view@probe2",
+  "call-reference-arguments-view@probe3",
+  "arguments-spread-forwards-the-original-arguments@probe0",
+  "arguments-spread-forwards-the-original-arguments@probe1",
+  "arguments-view-is-not-a-collection@probe0",
+  "arguments-view-is-not-a-collection@probe1",
+  "arguments-view-is-not-a-collection@probe2",
+  "arguments-is-not-an-extension-call@probe0",
+  "arguments-is-not-an-extension-call@probe1",
+  "call-reference-algorithm-projection@probe0",
+  "call-reference-algorithm-projection@probe1",
+  "call-reference-algorithm-projection@probe2",
+  "call-reference-algorithm-projection@probe3",
+  "call-reference-algorithm-projection@probe4",
+  "call-reference-algorithm-projection@probe5",
+  "call-reference-algorithm-loops@probe0",
+  "call-reference-algorithm-loops@probe1",
+  "call-reference-algorithm-loops@probe2",
+  "call-reference-algorithm-loops@probe3",
+  "call-reference-algorithm-loops@probe4",
+  "algorithm-is-not-an-extension-call@probe0",
+  "algorithm-is-not-an-extension-call@probe1",
+  "algorithm-is-not-an-extension-call@probe2",
+  "algorithm-projection-cycle@probe0",
+  "runtime-alias-of-a-parameter@probe0",
+  "runtime-alias-of-a-parameter@probe1",
+  "runtime-alias-of-a-parameter@probe2",
+  "runtime-alias-of-a-projection@probe0",
+  "runtime-alias-of-a-projection@probe1",
+  "runtime-alias-of-a-parameter-member@probe0",
+  "runtime-alias-transport-reads-the-target-members@probe0",
+  "runtime-alias-cell-read-and-path-share-one-call@probe0",
+  "runtime-alias-cell-read-and-path-share-one-call@probe1",
+  "runtime-alias-cell-read-and-path-share-one-call@probe2",
+  "runtime-alias-cell-read-and-path-share-one-call@probe3",
+  "runtime-alias-cell-read-and-path-share-one-call@probe4",
+  "runtime-alias-cell-explicit-call-is-fresh@probe0",
+  "runtime-alias-cell-fresh-in-every-call@probe0",
+  "runtime-alias-cell-fresh-in-every-call@probe1",
+  "runtime-alias-cell-fresh-in-every-call@probe2",
+  "runtime-alias-cell-fresh-in-every-call@probe3",
+  "runtime-alias-cell-unused-sibling-changes-nothing@probe0",
+  "runtime-alias-cell-unused-sibling-changes-nothing@probe1",
+  "runtime-alias-cell-unused-sibling-changes-nothing@probe2",
+  "runtime-alias-cell-unused-sibling-changes-nothing@probe3",
+  "runtime-alias-cell-read-from-outside-after-a-call@probe0",
+  "runtime-alias-cell-read-from-outside-after-a-call@probe1",
+  "runtime-alias-cell-read-from-outside-after-a-call@probe2",
+  "runtime-alias-map-callback-projects-when-applied@probe0",
+  "runtime-alias-map-callback-projects-when-applied@probe1",
+  "runtime-alias-map-callback-projects-when-applied@probe2",
+  "runtime-alias-forwarded-callable-projects-when-called@probe0",
+  "runtime-alias-forwarded-callable-projects-when-called@probe1",
+  "runtime-alias-forwarded-callable-projects-when-called@probe2",
+  "runtime-alias-member-alias-of-a-runtime-alias@probe0",
+  "runtime-alias-member-value-alias-of-a-runtime-alias@probe0",
+  "runtime-alias-member-path-infers-no-parameter@probe0",
+  "runtime-alias-member-path-infers-no-parameter@probe1",
+  "inner-property-lifetime-every-call-is-fresh@probe0",
+  "inner-property-lifetime-every-call-is-fresh@probe1",
+  "inner-property-lifetime-every-call-is-fresh@probe2",
+  "inner-property-lifetime-every-call-is-fresh@probe3",
+  "inner-property-lifetime-inside-and-outside-a-call@probe0",
+  "inner-property-lifetime-inside-and-outside-a-call@probe1",
+  "inner-property-lifetime-inside-and-outside-a-call@probe2",
+  "inner-property-lifetime-explicit-call-from-outside@probe0",
+  "inner-property-lifetime-explicit-call-from-outside@probe1",
+  "inner-property-lifetime-explicit-call-from-outside@probe2",
+  "inner-property-lifetime-alias-in-every-call@probe0",
+  "runtime-alias-self-link-is-a-demand-cycle@probe0",
+  "runtime-alias-self-link-is-a-demand-cycle@probe1",
+  "reference-head-resolves-in-its-own-scope@probe0",
+  "reference-head-resolves-in-its-own-scope@probe1",
+  "reference-receiver-is-its-target-structure@probe0",
+  "reference-receiver-is-its-target-structure@probe1",
+  "block-headed-reference-navigates-its-block@probe0",
+  "block-headed-reference-navigates-its-block@probe1",
+  "block-headed-reference-navigates-its-block@probe2",
+  "reference-behind-a-carrier-that-reads-it-back@probe0",
+  "reference-behind-a-carrier-that-reads-it-back@probe1",
+  "carrier-of-a-parameter-in-every-activation@probe0",
+  "sibling-cycle-member-path-is-read-statically@probe0",
+  "sibling-cycle-member-path-is-read-statically@probe1",
+  "sibling-cycle-member-path-is-read-statically@probe2",
+  "reference-cycle-only-the-final-providers-close-is-no-alias@probe0",
+  "tick-counts-executions-in-the-run@probe0",
+  "tick-counts-executions-in-the-run@probe1",
+  "tick-property-is-cached-call-is-fresh@probe0",
+  "tick-property-is-cached-call-is-fresh@probe1",
+  "tick-property-is-cached-call-is-fresh@probe2",
+  "tick-callable-reference-is-not-an-execution@probe0",
+  "tick-bare-value-requires-invocation@probe0",
+  "tick-bare-value-requires-invocation@probe1",
+  "tick-argument-is-an-arity-error@probe0",
+  "grouped-runtime-member-value-call@probe0",
+  "grouped-runtime-member-value-call@probe1",
+  "check-site-unrelated-declaration-keeps-requirement@probe0",
+  "hunt-need-repeated-name-value-contribution-anchors@probe0",
+  "hunt-need-repeated-name-value-contribution-anchors@probe1",
+  "hunt-need-repeated-name-value-contribution-anchors@probe2",
+  "hunt-need-repeated-name-value-contribution-anchors@probe3",
+  "exported-property-reads-through-callable-of-its-own-call@probe0",
+  "exported-property-reads-through-callable-of-its-own-call@probe1",
+  "hunt-logical-xor-operands-both-evaluated@probe0",
+  "hunt-logical-xor-operands-both-evaluated@probe1",
+  "hunt-logical-xor-operands-both-evaluated@probe2",
+  "hunt-logical-xor-operands-both-evaluated@probe3",
+  "decon-target-calls-reuse-the-shared-source@probe0",
+  "empty-parameter-list-declares-zero-parameters@probe0",
+  "empty-parameter-list-declares-zero-parameters@probe1",
+  "inferred-definition-turns-a-misspelled-name-into-a-parameter@probe0",
+  "inferred-definition-turns-a-misspelled-name-into-a-parameter@probe1",
+  "empty-parameter-list-reads-an-enclosing-parameter@probe0",
+  "empty-parameter-list-reads-an-enclosing-parameter@probe1",
+  "empty-parameter-list-read-is-cached-and-call-is-fresh@probe0",
+  "empty-parameter-list-read-is-cached-and-call-is-fresh@probe1",
+  "empty-parameter-list-read-is-cached-and-call-is-fresh@probe2",
+  "empty-parameter-list-accepts-no-argument@probe0",
+  "empty-parameter-list-bare-forwarding-is-closed@probe0",
+  "empty-parameter-list-bare-forwarding-is-closed@probe1",
+  "empty-parameter-list-never-gains-a-lifted-parameter@probe0",
+  "empty-parameter-list-never-gains-a-lifted-parameter@probe1",
+  "empty-parameter-list-is-not-an-empty-pattern@probe0",
+  "empty-parameter-list-is-not-an-empty-pattern@probe1",
+  "empty-parameter-list-is-not-an-empty-pattern@probe2",
+  "empty-parameter-list-composes-with-public-and-output-spreading@probe0",
+  "empty-parameter-list-composes-with-public-and-output-spreading@probe1",
+  "empty-parameter-list-composes-with-public-and-output-spreading@probe2",
+  "decon-argument-view-binds-its-argument-positions@probe0",
+  "decon-argument-view-binds-its-argument-positions@probe1",
+  "decon-argument-view-collected-position-fails-as-its-argument@probe0",
+  "decon-argument-view-collected-position-fails-as-its-argument@probe1",
+  "decon-argument-view-collected-position-fails-as-its-argument@probe2",
+  "decon-argument-view-binds-each-fixed-target@probe0",
+  "decon-argument-view-binds-each-fixed-target@probe1",
+  "decon-argument-view-lone-collector-lists-every-position@probe0",
+  "decon-argument-view-lone-collector-lists-every-position@probe1",
+  "decon-argument-view-lone-collector-lists-every-position@probe2",
+  "decon-argument-view-lone-collector-lists-every-position@probe3",
+  "decon-argument-view-empty-view@probe0",
+  "decon-argument-view-empty-view@probe1",
+  "decon-argument-view-prefix-collector-suffix@probe0",
+  "decon-argument-view-prefix-collector-suffix@probe1",
+  "decon-argument-view-prefix-collector-suffix@probe2",
+  "decon-argument-view-prefix-collector-suffix@probe3",
+  "decon-argument-view-keeps-a-structured-argument-whole@probe0",
+  "decon-argument-view-keeps-a-structured-argument-whole@probe1",
+  "decon-argument-view-keeps-a-structured-argument-whole@probe2",
+  "decon-argument-view-wrong-count-precedes-arguments@probe0",
+  "decon-argument-view-wrong-count-precedes-arguments@probe1",
+  "decon-argument-view-wrong-count-precedes-arguments@probe2",
+  "decon-argument-view-wrong-count-precedes-arguments@probe3",
+  "decon-argument-view-target-shares-the-arguments-one-evaluation@probe0",
+  "decon-argument-view-target-shares-the-arguments-one-evaluation@probe1",
+  "decon-argument-view-target-shares-the-arguments-one-evaluation@probe2",
+  "decon-argument-view-collector-completes-its-slice@probe0",
+  "decon-argument-view-collector-completes-its-slice@probe1",
+  "decon-argument-view-collector-completes-its-slice@probe2",
+  "decon-argument-view-collector-completes-its-slice@probe3",
+  "decon-argument-view-collector-completes-its-slice@probe4",
+  "decon-argument-view-collector-completes-its-slice@probe5",
+  "decon-argument-view-collector-completes-its-slice@probe6",
+  "decon-argument-view-collector-completes-its-slice@probe7",
+  "decon-argument-view-collector-completes-its-slice@probe8",
+  "decon-argument-view-collector-completes-its-slice@probe9",
+  "decon-argument-view-collector-completes-its-slice@probe10",
+  "decon-argument-view-collector-completes-its-slice@probe11",
+  "decon-argument-view-collector-completes-its-slice@probe12",
+  "decon-argument-view-unused-leaves-the-supply-unprepared@probe0",
+  "decon-argument-view-unused-leaves-the-supply-unprepared@probe1",
+  "decon-argument-view-unused-leaves-the-supply-unprepared@probe2",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe0",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe1",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe2",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe3",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe4",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe5",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe6",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe7",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe8",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe9",
+  "decon-argument-view-leaves-spread-and-plain-uses-unchanged@probe10",
+  "decon-argument-view-stored-in-a-member@probe0",
+  "decon-argument-view-stored-in-a-member@probe1",
+  "root-input-earlier-failing-row-wins@probe0",
+  "root-input-earlier-failing-row-wins@probe1",
+  "root-input-stops-at-the-requiring-row@probe0",
+  "root-input-stops-at-the-requiring-row@probe1",
+  "root-input-rows-report-their-own-inputs@probe0",
+  "root-input-row-is-refused-on-entry@probe0",
+  "root-input-row-is-refused-on-entry@probe1",
+  "root-input-row-is-refused-on-entry@probe2",
+  "root-input-row-is-refused-on-entry@probe3",
+  "root-input-bare-callable-row-keeps-its-arity-error@probe0",
+  "root-input-bare-callable-row-keeps-its-arity-error@probe1",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader@probe0",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader@probe1",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader@probe2",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader@probe3",
+  "root-input-captured-by-a-declaration-is-required-by-its-reader@probe4",
+  "root-input-deconstruction-target-requires-its-source-inputs@probe0",
+  "root-input-deconstruction-target-requires-its-source-inputs@probe1",
+  "root-input-deconstruction-target-requires-its-source-inputs@probe2",
+  "root-input-nested-parameter-is-not-a-root-input@probe0",
+  "root-input-nested-parameter-is-not-a-root-input@probe1",
+  "root-input-spread-rows-are-ordered-like-other-rows@probe0",
+  "root-input-spread-rows-are-ordered-like-other-rows@probe1",
+  "root-input-spread-rows-are-ordered-like-other-rows@probe2",
+  "load-is-reserved-for-module-imports@probe0",
+  "load-is-reserved-for-module-imports@probe1",
+  "load-declaration-is-rejected-even-when-unused@probe0",
+  "load-parameter-name-is-reserved@probe0",
+  "load-member-name-is-reserved@probe0",
+  "load-property-name-is-reserved@probe0",
+  "load-name-inside-a-list-pattern-is-reserved@probe0",
+  "load-collecting-parameter-is-reserved@probe0",
+  "load-deconstruction-target-is-reserved@probe0",
+  "capitalized-load-is-an-ordinary-name@probe0",
+  "capitalized-load-is-an-ordinary-name@probe1",
+  "capitalized-load-is-an-ordinary-name@probe2"
+]
+#guard specProbeIds.length == 1853
 
 end LanguageSpecCases

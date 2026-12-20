@@ -445,16 +445,17 @@ public class HostValueAdmissionTests
     [Fact]
     public void CallbackReturn_IsAdmittedBeforeTheConsumerUsesIt()
     {
-        // The consumer reads every callback return (`count` alone reads none of a mapped list's
-        // positions: lazy collections, issue #204).
         var outcome = Observe("map([3, 4, 3], Grow).map({ count(x) }).sum, Tick()", () => Num(0), Items(3));
         Assert.Equal("err items 3/4", outcome.Text);
         Assert.Equal("calls=2 ticks=0", outcome.Effects);
         Assert.Equal("ok S[7, 0]", Observe("map([3, 1, 3], Grow).map({ count(x) }).sum, Tick()", () => Num(0), Items(3)).Text);
-        // A cardinality question runs no callback, so nothing is there to admit.
+        // Even counting a map must admit every reached host result in order.
         var counted = Observe("map([3, 4, 3], Grow).count, Tick()", () => Num(0), Items(3));
-        Assert.Equal("ok S[3, 0]", counted.Text);
-        Assert.Equal("calls=0 ticks=1", counted.Effects);
+        Assert.Equal("err items 3/4", counted.Text);
+        Assert.Equal("calls=2 ticks=0", counted.Effects);
+        var accepted = Observe("map([3, 1, 3], Grow).count, Tick()", () => Num(0), Items(3));
+        Assert.Equal("ok S[3, 0]", accepted.Text);
+        Assert.Equal("calls=3 ticks=1", accepted.Effects);
     }
 
     [Fact]

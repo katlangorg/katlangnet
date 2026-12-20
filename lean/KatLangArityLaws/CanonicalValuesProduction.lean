@@ -22,8 +22,7 @@ inputs (`CallPreC c`), returns a canonical result (`CallPostC c`). The named ins
 the observation points of the guarantee:
 
 * a VALUE demand of a cell (`demandNeed_canonical`): what a parameter read, a captured argument, a
-  collector, a lazy list position and a pending list's verdict obtain;
-* a position read and a whole-value read (`forcePosition_canonical`, `materialize_canonical`);
+  collector, a view projection or a deferred fold obtains.
 * an expression's counted value and its plain value (`evalCounted_canonical`, `eval_canonical`);
 * an explicit spread's supply (`evalSupplySpread_canonical`) and a formed argument supply
   (`formNeedSupply_canonical`: every Ready cell it allocates keeps `CInv`);
@@ -40,15 +39,9 @@ of the ENTRY state and canonicity of the call's own value inputs; both are neces
 of the model. Production code can pass that raw constructor to `Result.normalize`. The invariant
 covers observable values and the value-bearing fields of the run state.
 
-WHAT A HANDLE IS. `Result.deferred a` and `Result.pendingList cs` name need cells; `Result.normalize`
-and `orphanFreeResult` leave them as they are. So `runResult_canonical` alone constrains the
-materialized structure of the returned value; what a later read through a handle obtains is
-covered by `runResultWithState_canonical` (the final state satisfies `CInv`: every completed cell
-holds a canonical value) and `demandNeed_canonical` (every successful further demand from that state returns
-one, as composed in `demand_after_run_orphanFree`). Not proved here: that the run value holds no handle at all (`Result.isLazy v = false`); see
-the formal-correspondence ledger.
+A successful result has no pending ordinary positions by construction. The final state satisfies CInv and every subsequent successful demand returns a canonical value (demand_after_run_orphanFree).
 
-Not a claim about C#: the C# evaluator's shallow capture, lazy element reads and host-return
+C# capture, ordinary list construction and host-return
 admission are tested, not proved (`docs/design/formal-correspondence-ledger.md`).
 -/
 
@@ -96,7 +89,7 @@ theorem Reachable.result {s : EvalState} (h : Reachable s) (c : EvalCall) (pc : 
   (production_canonical c pc s h.cinv).2 x hx
 
 /-- **EVERY SUCCESSFUL DEMAND IN A REACHABLE STATE OBTAINS A CANONICAL VALUE**, whatever cell it
-    reads — a deferred list position and a pending list's candidate included. -/
+    reads, including a view target. -/
 theorem Reachable.demand {s : EvalState} (h : Reachable s) (a : Nat) {r : CountedResult}
     (hr : ((demandNeedRecursive a).runState s).1 = .ok r) : r.1.normalize = r.1 :=
   (h.result (.demandNeedRecursive a) trivial hr).1
@@ -122,22 +115,9 @@ theorem shallow_spread_of_evaluated_operand {s : EvalState} (hs : CInv s) (e : E
     ((production_canonical (.evalSequenceSpreadOperandValue e ctx env) he s hs).2 v h) n
 
 /-- **A VALUE DEMAND RETURNS A CANONICAL VALUE** — the read of a parameter, a captured argument, a
-    collector, a lazy list position or a verdict cell, from every `CInv` state. -/
+    collector or a view projection, from every CInv state. -/
 theorem demandNeed_canonical (a : Nat) : CSound (demandNeedRecursive a) (fun r => canon r) :=
   production_canonical (.demandNeedRecursive a) trivial
-
-/-- **A LIST POSITION READ** (`forcePosition`): a deferred item is its cell's VALUE; any other item
-    is a value already. -/
-theorem forcePosition_canonical {value : Result} (hv : canon value) :
-    CSound (forcePosition demandNeedRecursive value) (fun r => canon r) :=
-  forcePosition_canon demandNeed_canonical hv
-
-/-- **A WHOLE-VALUE READ** (`materializeVia`): every position read and every pending list
-    discovered, at every depth. -/
-theorem materialize_canonical {value : Result} (hv : canon value) (visiting : List Nat) :
-    CSound (materializeVia demandNeedRecursive value visiting) (fun r => canon r) := by
-  have hd := demandNeed_canonical
-  cs_tac
 
 theorem evalCounted_canonical (e : Expr) (ctx : EvalCtx) {env : ValEnv} (he : canon env) :
     CSound (evalCounted e ctx env) (fun r => canon r) :=
@@ -175,8 +155,7 @@ theorem selectNeedFamilyBranch_canonical (callee : Algorithm) (cells : List Nat)
     wireSelectedBranchBody
   cs_tac
 
-/-- **THE RUN VALUE**: the public run's one root call — the root assembled, then its value
-    materialized (issue #204). -/
+/-- The public run builds one canonical root result. -/
 theorem evalRunValue_canonical (e : Expr) (ctx : EvalCtx) {env : ValEnv} (he : canon env) :
     CSound (evalRunValue e ctx env) (fun r => canon r) :=
   production_canonical (.evalRunValue e ctx env) he
@@ -224,8 +203,7 @@ theorem public_canonical (e : Expr) (rootRows : RootRowInputs) :
     | _ => exact hroot _ _ hs
 
 /-- **THE PUBLIC RUN, WITH ITS FINAL STATE.** A completed public run returns a canonical value AND
-    leaves a state satisfying `CInv`: every completed cell — every position a handle in the value
-    could name — holds a canonical value. -/
+    leaves a state satisfying CInv. Every completed cell holds a canonical value. -/
 theorem runResultWithState_canonical {e : Expr} {rootRows : RootRowInputs} {v : Result} {t : EvalState}
     (h : runResultWithState e rootRows = .ok (v, t)) : v.normalize = v ∧ CInv t := by
   have hp := public_canonical e rootRows EvalState.empty cinv_empty
@@ -244,7 +222,7 @@ theorem runResultWithState_canonical {e : Expr} {rootRows : RootRowInputs} {v : 
   | incomplete => cases h
 
 /-- Any successful read of a cell from the actual final state of a public run returns an
-    orphan-free value. This also applies when the address comes from a deferred position.
+    orphan-free value.
     The caller supplies neither a state invariant nor a canonical-value premise. -/
 theorem demand_after_run_orphanFree {e : Expr} {rootRows : RootRowInputs} {v : Result} {t : EvalState}
     (h : runResultWithState e rootRows = .ok (v, t)) (a : Nat) {r : CountedResult}

@@ -17038,3 +17038,11 @@ The [five decisions and evidence](constitution-review-log.md#audit-a-part-4--202
 - **F14 and F15.** [CALL-03](constitution.md#law-call-03) retains supply formation and arity before wrapper demands. [RUN-05](constitution.md#law-run-05) confirms whole-argument checks. [RAND-03](constitution.md#law-rand-03) moves each bound's domain check to its demand, preserving the stream and the inclusive [COLL-09](constitution.md#law-coll-09) rule.
 - **F19.** [RUN-06](constitution.md#law-run-06) refines Q-10 and X-35. Output must pass [CR-6](constitution.md#law-cr-6) before the engine's automatic reads. The minimum and maximum are still read whole before checking either setting for export, then validated numerically.
 - **F27 and F36.** [SYN-03](constitution.md#law-syn-03) specifies the skipped set under the existing LF rule. [OP-10](constitution.md#law-op-10) applies the range check after rounding and keeps Q-56's distinction between written zero and a nonzero rounded to zero.
+
+## Complete ordinary data — 2026-12-20 (Option E)
+
+The owner settled the two collecting questions in the [December decision brief](../design/deconstruction-owner-decision-brief-2026-12.md) together with construction order, root output and resource timing. The controlling decision is [Option E](../design/ordinary-data-option-e.md). The comparisons of L2 and L3 describe earlier alternatives.
+
+- [SEQ-02](constitution.md#law-seq-02) and [COLL-04](constitution.md#law-coll-04) replace #204's incremental list construction and pipeline readers. Finish an ordinary value in order, preserving opaque handles. A binding can still wait. [VAL-07](constitution.md#law-val-07) uses this same rule before the next row. Input gates keep Q-42's schedule.
+- [VAR-03](constitution.md#law-var-03) and [VAR-05](constitution.md#law-var-05) apply the rule to all collecting contexts. Of #207 / Q-84, only selective access to the resulting collected list changes. Preparation, cardinality, ownership, failure sharing, fixed targets, and direct argument-view transport survive. A collected slice is delayed as one calculation.
+- [RUN-03](constitution.md#law-run-03) distinguishes advance reservations for known sizes from exact reservations after dynamic formation. #202, #203, [NEED-07](constitution.md#law-need-07) on retained slices and the property publication laws continue unchanged.

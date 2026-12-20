@@ -99,8 +99,6 @@ structure CapsDisc (R : Array NeedCell → Array NeedCell → Prop) (caps : Need
   callable : ∀ a, Disc R (caps.callable a)
   allocate : ∀ s, Disc R (caps.allocate s)
   reference : ∀ a, Disc R (caps.reference a)
-  positions : ∀ a, Disc R (caps.positions a)
-  whole : ∀ a, Disc R (caps.whole a)
 
 variable {R : Array NeedCell → Array NeedCell → Prop} {W : Nat → Prop} [inst : Records R W]
 include inst
@@ -497,7 +495,7 @@ theorem disc_receiverCell (a : Nat) : Disc R (NeedLink.receiverCell a) := by
           · exact Records.trans k (Records.frame (R := R) u.needs a
               (fun cell => { cell with receiver := some x }) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))
           · exact k
-      | ready v =>
+      | ready _ | viewTarget _ =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
       | collector sl =>
@@ -602,12 +600,15 @@ theorem disc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM CountedR
     (hdemand : ∀ b, Disc R (demand b)) (a : Nat) (suspension : NeedSuspension) (hW : W a) :
     Disc R (NeedDemand.suspendedValue ev route demand a suspension) := by
   cases suspension with
-  | ready value =>
-    -- A Ready cell holding a deferred list item is that position's demand (issue #204).
-    simp only [NeedDemand.suspendedValue]
-    split
-    · exact hdemand _
-    · exact disc_pure _
+  | ready value => exact disc_pure _
+  | viewTarget source =>
+    cases source with
+    | cell b => exact hdemand b
+    | collector slice =>
+      exact Disc.withNestedMissingOutput
+        (Disc.bind (disc_mapM _ (fun b => Disc.map _ (hdemand b)) slice)
+          (fun _ => disc_pure _))
+    | missing => exact disc_evalError _
   | expression e c v =>
     simp only [NeedDemand.suspendedValue]
     split
@@ -900,8 +901,7 @@ theorem cr_discover (form : Expr → EvalM (List Result)) (h : ∀ e, Disc R (fo
   | nil => unfold WhileRound.discover; cr_tac_base
   | cons e rest ih => unfold WhileRound.discover; cr_tac_base
 
-/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
-    `selectPositionsWith` are its specializations. -/
+/-- One selector loop is shared by ordinary receivers and argument views. -/
 theorem cr_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disc R (demand a))
     (atIndex : Nat → EvalM Result) (ha : ∀ n, Disc R (atIndex n)) (selectors : List α) :
     Disc R (selectMany demand atIndex selectors) := by
@@ -919,60 +919,12 @@ theorem cr_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a
     Disc R (selectViewWith demand cellsOf demandCell selectors) :=
   cr_selectMany demand hd _ (fun _ => by cr_tac_base) selectors
 
-/-! ### Lazy collections (issue #204): the recursive positional helpers -/
-
-theorem cr_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Disc R (demand a))
-    (visit : Nat → EvalM Result) (hv : ∀ a, Disc R (visit a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    Disc R (LazyList.discover demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; cr_tac_base
-  | cons c rest ih => unfold LazyList.discover; cr_tac_base
-
-theorem cr_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Disc R (demand a))
-    (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, Disc R (positionAt n))
-    (read : Result → EvalM Result) (hr : ∀ item, Disc R (read item)) (selectors : List α) :
-    Disc R (selectPositionsWith demand positionAt read selectors) :=
-  cr_selectMany demand hd _ (fun _ => by cr_tac_base) selectors
-
-theorem cr_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, Disc R (force value))
-    (layers : Nat) (value : Result) : Disc R (peelSpreadLayers force layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; cr_tac_base
-  | succ n ih => unfold peelSpreadLayers; cr_tac_base
-
-omit inst in
-/-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
-    capabilities. -/
-theorem cr_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps)
-    (pattern : NeedPattern) (address : Nat) :
-    Disc R (NeedBinder.structuralRead caps pattern address) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
-
-/-- THE PRODUCTION CAPABILITIES over disciplined channels are disciplined: the allocator and the
-    META capability as before, and the two lazy-collection reads (issue #204), each the VALUE channel
-    followed by a positional helper over that same channel. Stated once, so that a binder call
-    site proves its two channels only. -/
+/-- Allocation and META capture preserve discipline under the two demand channels. -/
 theorem cr_capabilities (channels : NeedChannels) (hv : ∀ a, Disc R (channels.value a))
     (hc : ∀ a, Disc R (channels.callable a)) : CapsDisc R channels.capabilities := by
-  refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv, hc, ?_, ?_⟩
   · intro s; show Disc R (allocateNeed s); cr_tac_base
   · intro a; show Disc R (NeedPlan.reference a); cr_tac_base
-  · intro a
-    have hpos : ∀ candidates, Disc R (LazyList.positions channels.value none candidates) :=
-      fun candidates => cr_lazyDiscover channels.value hv _ (fun _ => by cr_tac_base) none candidates
-    show Disc R (do
-      let (value, count) <- channels.value a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-      | _ => pure (value, count))
-    cr_tac_base
-  · intro a
-    show Disc R (do
-      let (value, count) <- channels.value a
-      pure (<- materializeVia channels.value value, count))
-    cr_tac_base
 
 theorem cr_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps) (repeated : List Ident)
     (family : Bool) :
@@ -981,7 +933,6 @@ theorem cr_binder (caps : NeedCapabilities EvalM) (hc : CapsDisc R caps) (repeat
     (∀ patterns sources current,
       Disc R (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hwh := hc.whole; have hread := cr_structuralRead caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       Disc R (NeedBinder.bindOne caps pattern address repeated bound family))
@@ -1121,12 +1072,6 @@ theorem cr_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List Ex
   | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; cr_tac_base
   | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; cr_tac_base
 
-theorem cr_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Expr) (acc : List Result) :
-    Disc R (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; cr_tac_base
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; cr_tac_base
-
 theorem cr_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Disc R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -1214,9 +1159,6 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply cr_discover)
   | (with_reducible apply cr_selectWith)
   | (with_reducible apply cr_selectViewWith)
-  | (with_reducible apply cr_lazyDiscover)
-  | (with_reducible apply cr_selectPositionsWith)
-  | (with_reducible apply cr_peelSpreadLayers)
   | (with_reducible apply cr_bindPatterns)
   | (with_reducible apply cr_selectFamily)
   | (with_reducible apply cr_collectSingleAtomicNumbers)
@@ -1240,7 +1182,6 @@ macro "cr_tac" : tactic => `(tactic| without_info_trees ((try cr_unfold_rec) <;>
   | (with_reducible apply retainedCollectorBuiltin_disc rec hrec)
   | (with_reducible apply cr_outputRowsCollect rec hrec)
   | (with_reducible apply cr_explicitRowsCollect rec hrec)
-  | (with_reducible apply cr_listLiteralCollect rec hrec)
   | (with_reducible apply cr_prepareControls rec hrec)
   | (with_reducible apply cr_reduceChain)
   | (with_reducible apply cr_filterLoop rec hrec)
@@ -1539,7 +1480,6 @@ theorem EvalBody.evalMapCounted_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec 
     Disc R (EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
   unfold EvalBody.evalMapCounted; cr_tac
 
--- Lazy collections (issue #204) enlarged this body (the pending-list stages); the same tactic needs more time.
 set_option maxHeartbeats 2000000 in
 theorem EvalBody.applyBuiltinCountedSequence_disc (rec : EvalRec) (hrec : ∀ c, Disc R (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     Disc R (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by

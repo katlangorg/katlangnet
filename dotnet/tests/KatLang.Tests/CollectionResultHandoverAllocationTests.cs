@@ -338,9 +338,9 @@ public class CollectionResultHandoverAllocationTests
         GcIsolatedAllocation.Complete();
     }
 
-    private static readonly Func<IReadOnlyList<NeedCell>, Evaluator.EvalCtx, NeedCell> CollectorCell =
+    private static readonly Func<IReadOnlyList<NeedCell>, Evaluator.EvalCtx, bool, NeedCell> CollectorCell =
         typeof(Evaluator).GetMethod("CollectorCell", BindingFlags.NonPublic | BindingFlags.Static)!
-            .CreateDelegate<Func<IReadOnlyList<NeedCell>, Evaluator.EvalCtx, NeedCell>>();
+            .CreateDelegate<Func<IReadOnlyList<NeedCell>, Evaluator.EvalCtx, bool, NeedCell>>();
 
     /// <summary>
     /// The bytes of the first demand of a fresh collector over <paramref name="count"/> ready cells: its whole
@@ -352,7 +352,7 @@ public class CollectionResultHandoverAllocationTests
         var slice = new NeedCell[count];
         for (var i = 0; i < slice.Length; i++)
             slice[i] = NeedCell.Ready(new(new Result.Atom(i + 1), 1));
-        var collector = CollectorCell(slice, Evaluator.EvalCtx.Empty);
+        var collector = CollectorCell(slice, Evaluator.EvalCtx.Empty, false);
         EvalResult<Evaluator.CountedResult> result = default;
         var bytes = Bytes(() => result = collector.Demand());
         Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : null);

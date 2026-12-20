@@ -130,11 +130,7 @@ theorem aliasInc_count_one (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (e
   count_one_alias_value step ctx env name c [] s s₁ none [] [] _ none false origin incStep s' hi hres
     incStep_user incStep_rows v
 
-/-- `Lst(x) = [x, x]`: a list-literal row, a PLAIN row that is not scalar. Its slot is a LIST whose
-    two positions are deferred items: a list is never a bare position, so FG-L1's `PlainRows` and
-    `UserRowsBounded` are both discharged and the one-round equation holds from the projected step
-    alone (no value equality is claimed: this module does not use the theorem that a list slot is
-    canonical, `CanonicalValues.production_canonical`, ledger E-25). -/
+/-- A list literal supplies one slot. -/
 def lstStep : Algorithm := alg ["x"] [] [] [.listLiteral [.param "x", .param "x"]]
 
 theorem lstStep_user : UserStep lstStep where
@@ -163,7 +159,7 @@ theorem count_step_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       (.ok (reCountValueBoundary (.atom n, 1)), pushCompleted t [.atom n]) :=
   count_one_builtin_ok step ctx env name cells s s₁ .countBuiltin origin hi (.atom n, 1) t
-    (scalar_canonical _ (.inl ⟨n, rfl⟩)) hcall (fun _ hc => by cases hc)
+    (scalar_canonical _ (.inl ⟨n, rfl⟩)) hcall
 
 /-! ## Whole programs: `repeat(Step(args), 1)` against `Step(args)` -/
 

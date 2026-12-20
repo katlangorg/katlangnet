@@ -82,26 +82,6 @@ theorem BoundV.ordinary' {h : Array NeedCell} {p : PreparedSequenceBuiltinInput}
 theorem BoundV.argumentView' {h : Array NeedCell} {a : Nat} (v : a < h.size) : BoundV h (.argumentView a) := v
 theorem BoundV.retainedSlice' {h : Array NeedCell} {slice : List Nat} {sa : List PreparedSequenceBuiltinSuffixArg}
     (v1 : ValidAddresses h slice) (v2 : SuffixLV h sa) : BoundV h (.retainedSlice slice sa) := ⟨v1, v2⟩
-/-- A pending list bound as the collection of a lazy stage (issue #204). -/
-theorem BoundV.pendingCandidates' {h : Array NeedCell} {candidates : List (Nat × Nat)}
-    {sa : List PreparedSequenceBuiltinSuffixArg} (v1 : CandV h candidates) (v2 : SuffixLV h sa) :
-    BoundV h (.pendingCandidates candidates sa) := ⟨v1, v2⟩
-/-- The callback control a pipeline step invokes is a valid prepared control. -/
-theorem callbackSlot_valid {h : Array NeedCell} {slot : ResolvedArgumentAlgorithm} (v : RAV h slot) :
-    SuffixLV h [LazyList.callbackSlot slot] := by
-  intro x m
-  simp only [List.mem_singleton] at m
-  subst m
-  exact v
-theorem pendingStageCandidates_valid {h : Array NeedCell} {b : Builtin} {value : Result}
-    {candidates : List (Nat × Nat)} (e : pendingStageCandidates? b value = some candidates) (v : RV h value) :
-    CandV h candidates := by
-  unfold pendingStageCandidates? at e
-  split at e
-  · split at e
-    · cases e; exact RV.pending_cand v
-    · cases e
-  · cases e
 theorem OptSliceV.nothing {h : Array NeedCell} : OptSliceV h none := fun _ e => by cases e
 theorem OptSliceV.of_valid {h : Array NeedCell} {slice : List Nat} (v : ValidAddresses h slice) :
     OptSliceV h (Option.some slice) := fun _ e => by cases e; exact v
@@ -112,9 +92,8 @@ theorem RLV.takePrefix' {h : Array NeedCell} {xs : List Result} {count : Int} (v
   split at m
   · cases m
   · exact v x (List.mem_of_mem_take m)
-attribute [ht_lemmas] BoundV.ordinary' BoundV.argumentView' BoundV.retainedSlice' BoundV.pendingCandidates'
-  OptSliceV.nothing OptSliceV.of_valid RLV.takePrefix' pendingStageCandidates_valid callbackSlot_valid
-attribute [ht_fwd] pendingStageCandidates_valid
+attribute [ht_lemmas] BoundV.ordinary' BoundV.argumentView' BoundV.retainedSlice'
+  OptSliceV.nothing OptSliceV.of_valid RLV.takePrefix'
 attribute [ht_lemmas] ItemV.with_value ItemV.with_error ItemV.with_error_callable collectItems_valid ItemLV.of_eq
 attribute [ht_fwd] collectItems_valid ItemLV.of_eq
 
@@ -206,10 +185,6 @@ theorem BoundV.slice {slice : List Nat} {sa : List PreparedSequenceBuiltinSuffix
     (v : BoundV h (.retainedSlice slice sa)) : ValidAddresses h slice := v.1
 theorem BoundV.sliceSuffix {slice : List Nat} {sa : List PreparedSequenceBuiltinSuffixArg}
     (v : BoundV h (.retainedSlice slice sa)) : SuffixLV h sa := v.2
-theorem BoundV.pending {candidates : List (Nat × Nat)} {sa : List PreparedSequenceBuiltinSuffixArg}
-    (v : BoundV h (.pendingCandidates candidates sa)) : CandV h candidates := v.1
-theorem BoundV.pendingSuffix {candidates : List (Nat × Nat)} {sa : List PreparedSequenceBuiltinSuffixArg}
-    (v : BoundV h (.pendingCandidates candidates sa)) : SuffixLV h sa := v.2
 theorem SuffixLV.nil' : SuffixLV h [] := fun _ m => by cases m
 theorem SuffixLV.cons' {x : PreparedSequenceBuiltinSuffixArg} {xs : List PreparedSequenceBuiltinSuffixArg}
     (v : SuffixV h x) (vs : SuffixLV h xs) : SuffixLV h (x :: xs) := by
@@ -246,7 +221,7 @@ attribute [ht_lemmas] PreparedV.counted' PreparedV.slots PreparedV.mk' RAV.need 
 -- forward saturation adds every component. As backward lemmas their conclusions (`SuffixLV h sa`,
 -- `a < h.size`, …) would match every such goal and loop through the alternative's introduction.
 attribute [ht_fwd] PreparedV.counted' PreparedV.slots RAV.need ItemV.need ItemV.value BoundV.items
-  BoundV.iteration BoundV.suffix BoundV.view BoundV.slice BoundV.sliceSuffix BoundV.pending BoundV.pendingSuffix
+  BoundV.iteration BoundV.suffix BoundV.view BoundV.slice BoundV.sliceSuffix
   SuffixLV.getElem? SuffixV.deferred OptRLV.some'
 
 theorem RALV.map_need {h : Array NeedCell} {α : Type} {xs : List α} {f : α → ResolvedArgumentAlgorithm}
@@ -303,14 +278,6 @@ theorem explicitRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows :
   induction rows with
   | nil => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
   | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
-
-theorem listLiteralCollect_spec (ctx : EvalCtx) (env : ValEnv) : ∀ (elements : List Expr) {P : Array NeedCell → Prop}
-    (_hP : HMono P) (acc : List Result) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h acc),
-    SoundI P (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) (fun xs h => RLV h xs) := by
-  intro elements
-  induction elements with
-  | nil => intro P hP acc hreq; unfold EvalBody.evalListLiteralCounted.collect; ht_tac
-  | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalListLiteralCounted.collect; ht_tac
 
 theorem prepareControls_spec (b : Builtin) (ctx : EvalCtx) :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {P : Array NeedCell → Prop} (_hP : HMono P)
@@ -377,11 +344,6 @@ theorem explicitRowsCollect_app {rec : EvalRec} (hrec : RecSound rec) {rowCtx : 
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc) :
     SoundI P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc) (fun xs h => RLV h xs) :=
   fun hP => explicitRowsCollect_spec hrec rowCtx env rows hP acc hreq hP
-theorem listLiteralCollect_app {rec : EvalRec} (hrec : RecSound rec) {ctx : EvalCtx} {env : ValEnv}
-    {elements : List Expr} {P : Array NeedCell → Prop} {acc : List Result}
-    (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RLV h acc) :
-    SoundI P (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) (fun xs h => RLV h xs) :=
-  fun hP => listLiteralCollect_spec hrec ctx env elements hP acc hreq hP
 theorem prepareControls_app {rec : EvalRec} (hrec : RecSound rec) {b : Builtin} {ctx : EvalCtx}
     {descriptors : List SequenceBuiltinSuffixArgDescriptor} {P : Array NeedCell → Prop} {items : List CallableCallItem}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items) :
@@ -410,7 +372,7 @@ theorem repeatLoop_app {rec : EvalRec} (hrec : RecSound rec) {ctx : EvalCtx} {en
       (fun xs h => ValidSourced h xs) :=
   fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
 
-attribute [ht_spec] outputRowsCollect_app explicitRowsCollect_app listLiteralCollect_app
+attribute [ht_spec] outputRowsCollect_app explicitRowsCollect_app
   prepareControls_app reduceChain_app filterLoop_app mapLoop_app repeatLoop_app
 
 /-- The bare read at a VALUE terminal (OD-E, M4★): one evaluator call per terminal kind, each with the
@@ -441,45 +403,28 @@ theorem needSourceAt_items_mem {α : Type} (collector? : Option Nat) (extra : Na
       exact List.mem_of_getElem? hcell
     · cases m
 
-/-- WHAT AN UNPACKED ARGUMENT VIEW BINDS ITS TARGETS FROM IS VALID (issue #207): every value
-    `viewTargetValues` allocates mentions only the view's positions — one as a deferred item, or a
-    collector's slice of them as one list. -/
+/-- Each address retained by a projection belongs to the original prepared supply. -/
 theorem viewTargetValues_valid {h : Array NeedCell} {positions : List Nat} (v : ValidAddresses h positions)
-    (targets : List NeedPattern) : CRLV h (viewTargetValues targets positions) := by
-  intro x m
-  unfold viewTargetValues needLevelSources at m
-  obtain ⟨source, ms, hx⟩ := List.mem_filterMap.mp m
+    {targets : List NeedPattern} {susp : NeedSuspension} (m : susp ∈ viewTargetValues targets positions) :
+    SuspV h susp := by
+  obtain ⟨source, ms, rfl⟩ := List.mem_map.mp m
   obtain ⟨i, _, rfl⟩ := List.mem_map.mp ms
-  have hitems := needSourceAt_items_mem
-    (List.findIdx? NeedPattern.isCollecting targets)
-    ((positions.map Result.deferred).length + 1 - targets.length) (positions.map Result.deferred) i
-  have hdef : ∀ y, y ∈ positions.map Result.deferred → RV h y := by
-    intro y my
-    obtain ⟨c, mc, rfl⟩ := List.mem_map.mp my
-    exact RV.deferred (v c mc)
-  cases hs : needSourceAt (List.findIdx? NeedPattern.isCollecting targets)
-      ((positions.map Result.deferred).length + 1 - targets.length) (positions.map Result.deferred) i with
-  | cell item =>
-    rw [hs] at hx hitems
-    cases hx
-    exact hdef item (hitems item (by simp [NeedSource.items]))
-  | collector slice =>
-    rw [hs] at hx hitems
-    cases hx
-    exact RV.list (fun y my => hdef y (hitems y (by simpa [NeedSource.items] using my)))
-  | missing =>
-    rw [hs] at hx
-    cases hx
+  intro b hb
+  exact v b (needSourceAt_items_mem _ _ positions i b hb)
 
 attribute [ht_lemmas] viewTargetValues_valid
 
 /-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): from valid supplied
-    cells, a valid supply — the cells themselves, or the Ready cells of the view's positions. -/
+    cells, a valid supply — the cells themselves, or the projections of the view's positions. -/
 theorem unpackedHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List NeedPattern) (cells : List Nat)
     {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
     SoundI P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) := by
   unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate
   ht_tac
+  all_goals
+    intro h post
+    rename_i membership
+    exact viewTargetValues_valid (ValidSourced.addresses post.2) membership
 
 theorem unpackedHead_app {rec : EvalRec} (hrec : RecSound rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
@@ -793,7 +738,7 @@ theorem retainedCellSlice_spec {rec : EvalRec} (hrec : RecSound rec) (fuel addre
         rw [hs] at hcell
         simp only
         exact SoundAt.pure (Q := fun r h => OptSliceV h r) (some slice) vs (fun _ e => by cases e; exact hcell)
-      | ready _ =>
+      | ready _ | viewTarget _ =>
         simp only
         exact SoundAt.pure (Q := fun r h => OptSliceV h r) none vs (fun _ e => by cases e)
       | applied _ _ _ _ _ =>
@@ -968,7 +913,7 @@ theorem collectorSliceAt_spec {P : Array NeedCell → Prop} {address : Nat} :
       rw [hs] at hcell
       simp only
       exact SoundAt.pure (Q := fun r h => OptSliceV h r) (some slice) vs (fun _ e => by cases e; exact hcell)
-    | ready _ =>
+    | ready _ | viewTarget _ =>
       simp only
       exact SoundAt.pure (Q := fun r h => OptSliceV h r) none vs (fun _ e => by cases e)
     | applied _ _ _ _ _ =>

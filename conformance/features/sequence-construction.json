@@ -257,13 +257,13 @@
       },
       {
         "source": "[7, 1 / 0][0]",
-        "expectedNeutral": "ok raw=7 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "[7, 1 / 0].count",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "The guarantee holds for a value observed INSIDE a program, not only for the result (VAL-03, Q-50). The capture of a one-row table is the row itself, so `Captured[0]` selects the row's first field; the list of one row keeps the row whole, so `Rows[0]` selects the row. Nothing is read to establish it: a list position that is never selected is never evaluated (`[7, 1 / 0][0]` is `7`)."
+    "explanation": "The guarantee holds for a value observed INSIDE a program, not only for the result (VAL-03, Q-50). The capture of a one-row table is the row itself, so `Captured[0]` selects the row's first field; the list of one row keeps the row whole, so `Rows[0]` selects the row. A failing list element prevents both selection and count."
   }
 ]

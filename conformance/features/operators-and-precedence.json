@@ -245,11 +245,13 @@
     "probes": [
       {
         "source": "2 ^ -2",
-        "expectedNeutral": "ok raw=0.25 n=1"
+        "expectedNeutral": "ok raw=0.25 n=1",
+        "leanExclusionReason": "The result needs a fractional quotient or power outside the Int model."
       },
       {
         "source": "-2 ^ -2",
-        "expectedNeutral": "ok raw=-0.25 n=1"
+        "expectedNeutral": "ok raw=-0.25 n=1",
+        "leanExclusionReason": "The result needs a fractional quotient or power outside the Int model."
       },
       {
         "source": "1 + -2 ^ 2",
@@ -265,7 +267,8 @@
       },
       {
         "source": "2 ^ -2 ^ 2",
-        "expectedNeutral": "ok raw=0.0625 n=1"
+        "expectedNeutral": "ok raw=0.0625 n=1",
+        "leanExclusionReason": "The result needs a fractional quotient or power outside the Int model."
       },
       {
         "source": "not 0 ^ 0",
@@ -528,11 +531,13 @@
     "probes": [
       {
         "source": "Y = 3e32\nX = 13 * Y - 1\nX div Y",
-        "expectedNeutral": "ok raw=12 n=1"
+        "expectedNeutral": "ok raw=12 n=1",
+        "leanExclusionReason": "Written declaration identity distinguishes the exponent form from the same Int written in digits."
       },
       {
         "source": "Y = 3e32\nX = 12 * Y + 1\nX div Y",
-        "expectedNeutral": "ok raw=12 n=1"
+        "expectedNeutral": "ok raw=12 n=1",
+        "leanExclusionReason": "Written declaration identity distinguishes the exponent form from the same Int written in digits."
       },
       {
         "source": "10000000000000000000000000000000000 div 7",
@@ -585,19 +590,23 @@
     "probes": [
       {
         "source": "99999999999999999999999999999999990 div 6",
-        "expectedNeutral": "ok raw=16666666666666666666666666666666660 n=1"
+        "expectedNeutral": "ok raw=16666666666666666666666666666666660 n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "2e40 div 3",
-        "expectedNeutral": "ok raw=6666666666666666666666666666666666000000 n=1"
+        "expectedNeutral": "ok raw=6666666666666666666666666666666666000000 n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "-2e40 div 3",
-        "expectedNeutral": "ok raw=-6666666666666666666666666666666666000000 n=1"
+        "expectedNeutral": "ok raw=-6666666666666666666666666666666666000000 n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "X = 1e40\n(X div 7) * 7 <= X",
-        "expectedNeutral": "ok raw=true n=1"
+        "expectedNeutral": "ok raw=true n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "9999999999999999999999999999999999e10 div 3",
@@ -605,7 +614,8 @@
       },
       {
         "source": "5 div 1e-6176",
-        "expectedNeutral": "ok raw=Infinity n=1"
+        "expectedNeutral": "ok raw=Infinity n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       }
     ],
     "explanation": "Beyond 34 significant digits `div` keeps the leading 34 digits of the exact truncated quotient, rounding toward zero rather than to nearest: `1e40 div 7` is `1428571428571428571428571428571428000000`, while `1e40 / 7` correctly rounds to `…429000000`. For finite quotients, `div` therefore never exceeds the true quotient in magnitude, for either sign; an exactly representable quotient such as `1e40 div 1e5` stays exact. IEEE overflow still produces signed infinity.",

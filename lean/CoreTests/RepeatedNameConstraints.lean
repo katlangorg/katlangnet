@@ -42,9 +42,7 @@ def rnIdAlg : Algorithm := alg ["y"] [] [] [param "y"]
 /-- `Bad = Id(1) / 0`: one context, then `divByZero`. -/
 def rnBadAlg : Algorithm := alg [] [] [] [.binary .div (.call (resolve "Id") [num 1]) (num 0)]
 
-/-- `Missing = (Id(1), 2)[5]`: one context, then `badIndex` — a second failure KIND. A sequence
-    value is built eagerly; a list literal would defer `Id(1)` (lazy collections, issue #204) and
-    report `badIndex` without opening a context. -/
+/-- `Missing = (Id(1), 2)[5]`: completion before selection opens one context, then gives `badIndex`. -/
 def rnMissingAlg : Algorithm :=
   alg [] [] [] [.index (.capture [.call (resolve "Id") [num 1], num 2]) [num 5]]
 

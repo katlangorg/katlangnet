@@ -425,7 +425,7 @@
     "probes": [
       {
         "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  [1, 2].map(A), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
-        "expectedNeutral": "ok raw=S[L[2, 3], 1] n=1"
+        "expectedNeutral": "ok raw=S[L[2, 3], 2] n=1"
       },
       {
         "source": "Cap(meta r) = r\nMark(t, v) = if(t >= 0, v, v)\nK(x) = x + 1\nRef = Cap(K(1))\nF(y) = {\n  R = y\n  A = R.Algorithm\n  5.A(), tick()\n}\nF(Mark(tick(), Cap(Ref())).Algorithm)",
@@ -437,7 +437,7 @@
       }
     ],
     "explanation": "`5` has no member `A`, so `5.A()` falls back to the alias `A`, which becomes the step's callee. Setting up a loop establishes that callee without resolving it: `repeat(5.A(), 0)` returns 5, and `y`'s receiver does not run. The second `repeat` demands its count first (`tick()` is 1). Its first iteration resolves `A` and projects `y`: `Mark`'s `tick()` is 2, `Ref` is read once, and one iteration of `K` gives 6. The row's `tick()` is 3.",
-    "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` while it set up the first loop, so the second count was 2: the synchronous engines gave S[5, 7, 3] and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[5, 6, 3]. The probes: `[1, 2].map(A)`, a dot fallback that passes `A` to `map` (formerly S[L[2, 3], 2]), the direct call `5.A()`, which projects `y` before the row's `tick()` (unchanged), and the plain `K`, a control that always agreed."
+    "notes": "Lean/C# differential regression at an Option S site (2026-12-08). Before Option S (61e70712) C# projected `y` while it set up the first loop, so the second count was 2: the synchronous engines gave S[5, 7, 3] and the asynchronous ones threw UnreachableException (META-S3-0b). Lean gives S[5, 6, 3]. The dot-map probe projects the alias during the first callback, before the next row."
   },
   {
     "id": "loop-step-inline-algorithm-setup-projects-nothing",

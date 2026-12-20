@@ -197,11 +197,6 @@ public static partial class Evaluator
             return collectionValueR.Error;
         if (IsArgumentView(collectionValueR.Value))
             return ArgumentViewUnsupported(BuiltinId.@filter);
-        // A receiver evaluated on demand (issue #204) is read position by position by the fused
-        // executor, as the generic filter stage's scan reads it; nothing is read here.
-        if (collectionValueR.Value is Result.ListValue { Lazy: { } positions })
-            return EvalResult<IReadOnlyList<CountedResult>>.Ok(new LazyIterationItems(positions));
-
         return EvalResult<IReadOnlyList<CountedResult>>.Ok(
             new CollectionIterationItems(BuiltinCollectionItems(collectionValueR.Value)));
     }

@@ -622,8 +622,7 @@ theorem pres_discover (form : Expr → EvalM (List Result)) (h : ∀ e, Preserve
   | nil => unfold WhileRound.discover; pres_tac_mid
   | cons e rest ih => unfold WhileRound.discover; pres_tac_mid
 
-/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
-    `selectPositionsWith` are its specializations. -/
+/-- The ONE ordered selection loop; the readers `selectWith` and `selectViewWith` are its specializations. -/
 theorem pres_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Preserves R (demand a))
     (atIndex : Nat → EvalM Result) (ha : ∀ n, Preserves R (atIndex n)) (selectors : List α) :
     Preserves R (selectMany demand atIndex selectors) := by
@@ -641,68 +640,17 @@ theorem pres_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀
     Preserves R (selectViewWith demand cellsOf demandCell selectors) :=
   pres_selectMany demand hd _ (fun _ => by pres_tac_mid) selectors
 
-/-! ### Lazy collections (issue #204): the recursive positional helpers -/
-
-theorem pres_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, Preserves R (demand a))
-    (visit : Nat → EvalM Result) (hv : ∀ a, Preserves R (visit a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    Preserves R (LazyList.discover demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; pres_tac_mid
-  | cons c rest ih => unfold LazyList.discover; pres_tac_mid
-
-theorem pres_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, Preserves R (demand a))
-    (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, Preserves R (positionAt n))
-    (read : Result → EvalM Result) (hr : ∀ item, Preserves R (read item)) (selectors : List α) :
-    Preserves R (selectPositionsWith demand positionAt read selectors) :=
-  pres_selectMany demand hd _ (fun _ => by pres_tac_mid) selectors
-
-theorem pres_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, Preserves R (force value))
-    (layers : Nat) (value : Result) : Preserves R (peelSpreadLayers force layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; pres_tac_mid
-  | succ n ih => unfold peelSpreadLayers; pres_tac_mid
-
-/-- Capabilities whose every field is disciplined. -/
 structure CapsPres (R : EvalState → EvalState → Prop) (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, Preserves R (caps.value a)
   callable : ∀ a, Preserves R (caps.callable a)
   allocate : ∀ s, Preserves R (caps.allocate s)
   reference : ∀ a, Preserves R (caps.reference a)
-  positions : ∀ a, Preserves R (caps.positions a)
-  whole : ∀ a, Preserves R (caps.whole a)
 
-/-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
-    capabilities. -/
-theorem pres_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsPres R caps)
-    (pattern : NeedPattern) (address : Nat) :
-    Preserves R (NeedBinder.structuralRead caps pattern address) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
-
-/-- THE PRODUCTION CAPABILITIES over disciplined channels are disciplined: the allocator and the
-    META capability as before, and the two lazy-collection reads (issue #204), each the VALUE channel
-    followed by a positional helper over that same channel. Stated once, so that a binder call
-    site proves its two channels only. -/
 theorem pres_capabilities (channels : NeedChannels) (hv : ∀ a, Preserves R (channels.value a))
     (hc : ∀ a, Preserves R (channels.callable a)) : CapsPres R channels.capabilities := by
-  refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv, hc, ?_, ?_⟩
   · intro s; show Preserves R (allocateNeed s); pres_tac_mid
   · intro a; show Preserves R (NeedPlan.reference a); pres_tac_mid
-  · intro a
-    have hpos : ∀ candidates, Preserves R (LazyList.positions channels.value none candidates) :=
-      fun candidates => pres_lazyDiscover channels.value hv _ (fun _ => by pres_tac_mid) none candidates
-    show Preserves R (do
-      let (value, count) <- channels.value a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-      | _ => pure (value, count))
-    pres_tac_mid
-  · intro a
-    show Preserves R (do
-      let (value, count) <- channels.value a
-      pure (<- materializeVia channels.value value, count))
-    pres_tac_mid
 
 theorem pres_binder (caps : NeedCapabilities EvalM) (hc : CapsPres R caps) (repeated : List Ident)
     (family : Bool) :
@@ -711,7 +659,6 @@ theorem pres_binder (caps : NeedCapabilities EvalM) (hc : CapsPres R caps) (repe
     (∀ patterns sources current,
       Preserves R (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hwh := hc.whole; have hread := pres_structuralRead caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       Preserves R (NeedBinder.bindOne caps pattern address repeated bound family))
@@ -835,12 +782,6 @@ theorem pres_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List 
   | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; pres_tac_mid
   | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; pres_tac_mid
 
-theorem pres_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Expr) (acc : List Result) :
-    Preserves R (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; pres_tac_mid
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; pres_tac_mid
-
 theorem pres_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     Preserves R (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -920,9 +861,6 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply pres_discover)
   | (with_reducible apply pres_selectWith)
   | (with_reducible apply pres_selectViewWith)
-  | (with_reducible apply pres_lazyDiscover)
-  | (with_reducible apply pres_selectPositionsWith)
-  | (with_reducible apply pres_peelSpreadLayers)
   | (with_reducible apply pres_bindPatterns)
   | (with_reducible apply pres_selectFamily)
   | (with_reducible apply pres_collectSingleAtomicNumbers)
@@ -946,7 +884,6 @@ macro "pres_tac" : tactic => `(tactic| without_info_trees ((try pres_unfold_rec)
   | (with_reducible apply retainedCollectorBuiltin_pres rec hrec)
   | (with_reducible apply pres_outputRowsCollect rec hrec)
   | (with_reducible apply pres_explicitRowsCollect rec hrec)
-  | (with_reducible apply pres_listLiteralCollect rec hrec)
   | (with_reducible apply pres_prepareControls rec hrec)
   | (with_reducible apply pres_reduceChain)
   | (with_reducible apply pres_filterLoop rec hrec)
@@ -1226,7 +1163,6 @@ theorem EvalBody.evalMapCounted_pres (rec : EvalRec) (hrec : ∀ c, Preserves R 
     Preserves R (EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
   unfold EvalBody.evalMapCounted; pres_tac
 
--- Lazy collections (issue #204) enlarged this body (the pending-list stages); the same tactic needs more time.
 set_option maxHeartbeats 2000000 in
 theorem EvalBody.applyBuiltinCountedSequence_pres (rec : EvalRec) (hrec : ∀ c, Preserves R (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     Preserves R (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by

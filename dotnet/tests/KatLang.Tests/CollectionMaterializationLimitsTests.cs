@@ -296,6 +296,87 @@ public class CollectionMaterializationLimitsTests
 
     // ── Literals, capture, spread ────────────────────────────────────────────
 
+    [Theory]
+    [InlineData("[1 / 0, 2]", 2, 0, 0)]
+    [InlineData("[tick(), 2], tick()", 2, 0, 0)]
+    [InlineData("[tick(), [tick()]*, tick(), tick()], tick()", 4, 4, 1)]
+    [InlineData("[[tick()]*, [tick()]*, [tick()]*], tick()", 3, 3, 3)]
+    public void LiteralAdmission_ReportsFullWidthAndStopsAtTheRefusal(
+        string source, int requested, int ticks, int charges)
+    {
+        foreach (var optimized in new[] { false, true })
+        {
+            var (result, budget) = Observe(source, Items(1), optimized);
+            var failure = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(result.Error.UnwrapContext());
+            Assert.Equal(1, failure.Limit);
+            Assert.Equal(requested, failure.Requested);
+            Assert.Equal(ticks, budget.TickCount);
+            Assert.Equal(charges, budget.MaterializedItems);
+        }
+    }
+
+    [Theory]
+    [InlineData("Tail() = [2]\n[1 / 0, Tail()*]", "DivisionByZero", "")]
+    [InlineData("Tail() = [trace(2)]\n[1 / 0, Tail()*]", "DivisionByZero", "")]
+    [InlineData("Bad() = [1 / 0]\n[[trace(1)]*, [trace(2)]*, Bad()*, trace(3)]", "DivisionByZero", "trace(1),trace(2)")]
+    [InlineData("[[trace(1)]*, [trace(2)]*, trace(3)], trace(4)", "CollectionSizeLimitExceeded", "trace(1),trace(2),trace(3)")]
+    [InlineData("[1 / 0, trace(1)]", "CollectionSizeLimitExceeded", "")]
+    [InlineData("Capture(meta op) = op\nPack(*items) = 0\nR = Capture(Pack(1, trace(2), 1 / 0))\na, *r = R.Arguments\nr", "CollectionSizeLimitExceeded", "")]
+    public async Task FormationFailureWinsUntilARefusalIsTerminal(string source, string code, string trace)
+    {
+        var result = await SixRouteAgreement.OnEveryRouteAsync(source, limits: Items(1));
+        Assert.Equal("err", result.Kind);
+        Assert.StartsWith(code + ":", Assert.Single(result.Errors));
+        Assert.Equal(trace, string.Join(",", result.HostCalls));
+    }
+
+    [Theory]
+    [InlineData("a", 0, 1)]
+    [InlineData("count(r)", 2, 2)]
+    [InlineData("count(r) + count(r)", 2, 2)]
+    public void OnlyTheDemandedViewTargetsSpendTheBudget(string output, int charges, int ticks)
+    {
+        const string source = "Capture(meta op) = op\nPack(*xs) = 0\nR = Capture(Pack(tick(), tick(), tick()))\na, *r = R.Arguments\n";
+        var (result, budget) = Observe(source + output, Total(2));
+        Assert.True(result.IsOk);
+        Assert.Equal(ticks, budget.TickCount);
+        Assert.Equal(charges, budget.MaterializedItems);
+    }
+
+    [Theory]
+    [InlineData("[1, 2].map{trace(x) / 0}.count", 3, "MaterializationLimitExceeded", "")]
+    [InlineData("[1, 2].map{trace(x) / 0}.count", 4, "DivisionByZero", "trace(1)")]
+    [InlineData("[1, 2].filter{trace(x) > 0}.count", 3, "MaterializationLimitExceeded", "trace(1),trace(2)")]
+    [InlineData("[1, 2].filter{1 / (trace(x) - 2) > 0}.count", 2, "DivisionByZero", "trace(1),trace(2)")]
+    public async Task OnlyAKnownWidthStageReservesBeforeCalling(string source, int limit, string code, string trace)
+    {
+        var observed = await SixRouteAgreement.OnEveryRouteAsync(source, limits: Total(limit));
+        Assert.Equal("err", observed.Kind);
+        Assert.StartsWith(code + ":", Assert.Single(observed.Errors));
+        Assert.Equal(trace, string.Join(",", observed.HostCalls));
+    }
+
+    [Theory]
+    [InlineData(2, 0, 0)]
+    [InlineData(3, 3, 0)]
+    [InlineData(4, 3, 0)]
+    [InlineData(5, 5, 0)]
+    [InlineData(6, 5, 0)]
+    [InlineData(7, 7, 2)]
+    public void FilterThenMap_ChargesThreeTwoAndTwo(int limit, int charges, int count)
+    {
+        const string source = "[1, 2, 3].filter{x > 1}.map{x + 1}.count";
+        foreach (var optimized in new[] { false, true })
+        {
+            var (result, budget) = Observe(source, Total(limit), optimized);
+            if (count == 0)
+                Assert.IsType<EvalError.MaterializationLimitExceeded>(result.Error.UnwrapContext());
+            else
+                Assert.Equal(new Result.Atom(count), result.Value.Value);
+            Assert.Equal(charges, budget.MaterializedItems);
+        }
+    }
+
     [Fact]
     public void ListLiteral_ChargesItsElementSlots()
     {
@@ -526,15 +607,16 @@ public class CollectionMaterializationLimitsTests
         }
     }
 
-    // The range's ten items and the mapped list's ten fit; the callbacks' twenty — reserved as
-    // `atoms` reads every mapped position — do not. (Counting the mapped list would invoke no
-    // callback: lazy collections, issue #204.)
+    // Range, map, and each two-item callback result are charged even for count.
     [Fact]
     public void CumulativeBudget_IsSharedByNestedCallbacks()
     {
         Assert.IsType<EvalError.MaterializationLimitExceeded>(
             ErrorOf("Wrap(x) = [x, x]\natoms(range(1, 10).map(Wrap)).count", Total(25)));
-        Assert.False(Eval("Wrap(x) = [x, x]\nrange(1, 10).map(Wrap).count", Total(25)).IsError);
+        const string counted = "Wrap(x) = [x, x]\nrange(1, 10).map(Wrap).count";
+        Assert.IsType<EvalError.MaterializationLimitExceeded>(ErrorOf(counted, Total(25)));
+        Assert.IsType<EvalError.MaterializationLimitExceeded>(ErrorOf(counted, Total(39)));
+        Assert.True(Eval(counted, Total(40)).IsOk);
     }
 
     // ── Strategy independence of the cumulative budget ───────────────────────

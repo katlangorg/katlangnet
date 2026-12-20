@@ -78,7 +78,7 @@ public sealed class Parser
     private int _recoveryBinderCounter;
 
     // The lexer reports a rejected literal before the parser enters any assignment. Count
-    // consumption separately so even a placeholder inside a lazy list position marks its
+    // consumption separately so even a placeholder inside a list marks its
     // enclosing right-hand side as recovered. A skipped bad character is a different case.
     private int _recoveredLiteralCount;
 

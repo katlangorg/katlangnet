@@ -742,7 +742,6 @@ theorem count_consumer_keeps : bornContract.BodyAt (fun c => ∃ md args ctx env
     (fun _ h => h.2)) (gmono_pre _) (fun bound => ?_)
   cases bound with
   | argumentView v => exact call_bound hr (.evalArgumentViewBuiltin .countBuiltin v) (fun _ _ => trivial)
-  | pendingCandidates => exact BSound.error _
   | ordinary | retainedSlice => exact BSound.pure _ (fun _ _ => ⟨trivial, trivial⟩)
 
 /-- Demand of a collection item keeps birth on successful reads, ordinary demand errors,
@@ -1074,9 +1073,8 @@ private theorem materialize_bsound {rec : EvalRec} (hr : BoundedRec rec) (slice 
       (fun _ _ _ => trivial)) (fun values => BSound.pure _ (fun _ _ => trivial))
 
 /-- **THE COMPUTATION OF A SUSPENDED CELL** (`NeedDemand.suspendedValue`), from a suspension valid in the heap
-    and bounded by the recorded activations, which is what a reached state stores: a Ready value or its
-    deferred position's demand, a written expression's evaluation or its invocation plan, a collector's
-    materialization, a deferred application's dispatch. -/
+    and bounded by the recorded activations. A view target demands an original cell or completes
+    its assigned slice, a collector materializes its elements, and a deferred fold dispatches its application. -/
 private theorem suspendedValue_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat) (susp : NeedSuspension) :
     BSound (fun s => AddressInvariant.SuspV s.needs susp ∧ bnd s.lexicalActivations.size susp)
       (NeedDemand.suspendedValue (rec.evalSuppliedAt a) rec.planRoute rec.demandNeedRecursive a susp)
@@ -1084,11 +1082,12 @@ private theorem suspendedValue_bsound {rec : EvalRec} (hr : BoundedRec rec) (a :
   have mono : GMono (fun s => AddressInvariant.SuspV s.needs susp ∧ bnd s.lexicalActivations.size susp) :=
     fun _ _ g h => ⟨AddressInvariant.SuspV.mono g.1 h.1, Bnd.mono g.2 susp h.2⟩
   cases susp with
-  | ready value =>
-    rw [NeedDemand.suspendedValue]
-    split
-    · exact (call_bound hr (.demandNeedRecursive _) (fun _ _ => trivial)).post (fun _ _ _ => trivial)
-    · exact BSound.pure _ (fun _ _ => trivial)
+  | ready _ => exact BSound.pure _ (fun _ _ => trivial)
+  | viewTarget src =>
+    cases src with
+    | cell c => exact (call_bound hr (.demandNeedRecursive c) (fun _ _ => trivial)).post (fun _ _ _ => trivial)
+    | collector slice => exact (materialize_bsound hr slice mono).nested mono
+    | missing => exact BSound.error _
   | collector slice => exact (materialize_bsound hr slice mono).nested mono
   | applied callee cells caller values name =>
     exact bsound_map _ ((call_bound hr (.evalSuppliedCallCounted .none callee cells caller values name)
@@ -1804,6 +1803,7 @@ theorem retainedCellSlice_bsound {rec : EvalRec} (hr : BoundedRec rec) (fuel : N
       · exact bsoundAt_pure hst _ trivial
       · exact bsoundAt_pure hst _ trivial
       · exact bsoundAt_pure hst _ trivial
+      · exact bsoundAt_pure hst _ trivial
       · rename_i source caller values hsusp
         have stored := (hst.stored address cell hc).1
         rw [hsusp] at stored
@@ -1863,7 +1863,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
     unfold EvalBody.bindSequenceBuiltinArguments.prepareControls internalSequenceBuiltinSuffixArgMetadataError
     exact BSound.error _
   | d :: ds, x :: xs, P, mono, hp => by
-    rw [HeapInsertionPendingCandidates.prepareControls_cons]
+    rw [HeapInsertionControls.prepareControls_cons]
     have demanded : BSound P ((match d.kind with
         | .algorithm => pure x
         | _ => if d.deferred then pure x else rec.demandSequenceBuiltinCallItemValue x ctx) :
@@ -1882,7 +1882,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
     have mi : GMono (fun s => P s ∧ bnd s.lexicalActivations.size item) :=
       mono.and (fun _ _ g h => Bnd.mono g.2 item h)
     refine BSound.bind (bsound_stateFree
-      (HeapInsertionPendingCandidates.prepareSequenceBuiltinSuffixArgItem_stateless b d item)
+      (HeapInsertionControls.prepareSequenceBuiltinSuffixArgItem_stateless b d item)
       (R := fun prepared s => bnd s.lexicalActivations.size prepared)
       (fun s h => okPost_suffixItem b d item h.2)) mi (fun prepared => ?_)
     have mp : GMono (fun s => (P s ∧ bnd s.lexicalActivations.size item) ∧
@@ -1894,63 +1894,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
     · exact h.1.2
     · exact h.2 y later
 
-/-- An indexed VALUE demand: a deferred item's own cell, any other item as it is. -/
-private theorem forcePosition_bsound {rec : EvalRec} (hr : BoundedRec rec) {P : EvalState → Prop} (mono : GMono P)
-    (v : Result) : BSound P (forcePosition rec.demandNeedRecursive v) (fun _ _ => True) := by
-  unfold forcePosition
-  split
-  · exact (bsound_map _ (call_bound hr (.demandNeedRecursive _) (fun _ _ => trivial))
-      (fun _ _ _ => trivial)).nested mono
-  · exact BSound.pure _ (fun _ _ => trivial)
-
-/-- Position discovery of a pending list: each verdict cell's demand, each accepted position's visit. -/
-private theorem discover_bsound {rec : EvalRec} (hr : BoundedRec rec) {P : EvalState → Prop} (mono : GMono P)
-    (visit : Nat → EvalM Result) (hv : ∀ cell, BSound P (visit cell) (fun _ _ => True)) :
-    ∀ (candidates : List (Nat × Nat)) (limit : Option Nat),
-      BSound P (LazyList.discover rec.demandNeedRecursive visit limit candidates) (fun _ _ => True)
-  | [], limit => by
-    rw [LazyList.discover]
-    exact BSound.pure _ (fun _ _ => trivial)
-  | (cell, verdictCell) :: rest, limit => by
-    rw [LazyList.discover]
-    by_cases full : (limit == some 0) = true
-    · simp only [full, ↓reduceIte]
-      exact BSound.pure _ (fun _ _ => trivial)
-    · simp only [full, Bool.false_eq_true, ↓reduceIte]
-      refine bind_keep mono ((call_bound hr (.demandNeedRecursive verdictCell) (fun _ _ => trivial)).post
-        (fun _ _ _ => trivial)) (fun demanded => ?_)
-      have judged : BSound P (LazyList.verdict demanded.fst) (fun _ _ => True) := by
-        unfold LazyList.verdict
-        split
-        · exact BSound.pure _ (fun _ _ => trivial)
-        · exact BSound.error _
-      refine bind_keep mono judged (fun accepted => ?_)
-      cases accepted with
-      | true =>
-        refine bind_keep mono (hv cell) (fun item => ?_)
-        exact bind_keep mono (discover_bsound hr mono visit hv rest _)
-          (fun tail => BSound.pure _ (fun _ _ => trivial))
-      | false => exact discover_bsound hr mono visit hv rest limit
-
-/-- The one-level collection view the ordinary binding reads: discovered positions, or a forced level. -/
-private theorem collectionPositions_bsound {rec : EvalRec} (hr : BoundedRec rec) {P : EvalState → Prop}
-    (mono : GMono P) (b : Builtin) (v : Result) :
-    BSound P (collectionPositions rec.demandNeedRecursive b v) (fun _ _ => True) := by
-  unfold collectionPositions
-  split
-  · unfold discoveredPositions
-    split
-    · exact discover_bsound hr mono _ (fun cell => BSound.pure _ (fun _ _ => trivial)) _ _
-    · exact BSound.pure _ (fun _ _ => trivial)
-  · refine bsound_map _ (Q := fun _ _ => True) ?_ (fun _ _ _ => trivial)
-    unfold forceLevel
-    split
-    · exact bsound_map _ ((BSound.mapM mono (Q := fun _ _ => True) (fun _ _ _ _ h => h) _
-        (fun x _ => forcePosition_bsound hr mono x)).post (fun _ _ _ => trivial)) (fun _ _ _ => trivial)
-    · exact bsound_map _ (discover_bsound hr mono _ (fun cell => forcePosition_bsound hr mono _) _ _)
-        (fun _ _ _ => trivial)
-    · exact BSound.pure _ (fun _ _ => trivial)
-
+/-- Numeric preparation over complete input items. -/
 private theorem collectNumbers_bsound {P : EvalState → Prop} (mono : GMono P) (b : Builtin) :
     ∀ (items : List Result) (index : Nat),
       BSound P (collectSingleAtomicNumbers b index items) (fun _ _ => True)
@@ -1993,8 +1937,7 @@ private theorem prepareInput_bsound {P : EvalState → Prop} (mono : GMono P) (b
     exact bind_keep mono (collectNumbers_bsound mono b _ _) (fun _ => BSound.pure _ (fun _ _ => trivial))
 
 /-- **THE BINDER AFTER A PROBE MISS** (`HeapInsertionBinderExits.afterProbe`), every exit: the collection item's
-    demand, a missing value's refusal, an argument view, a pending list a stage keeps, and the ordinary
-    preparation with its position reads and controls. -/
+    demand, a missing value's refusal, an argument view or ordinary preparation with controls. -/
 private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builtin)
     (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) {P : EvalState → Prop} (mono : GMono P)
@@ -2004,20 +1947,12 @@ private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Bui
       (fun bound s => bnd s.lexicalActivations.size bound) := by
   have controls := prepareControls_bsound hr b ctx metadata.suffixArgs rest mono
     (fun s h => ⟨(hp s h).2.1, (hp s h).2.2⟩)
-  have afterValue (v : Result) : BSound P (match pendingStageCandidates? b v with
-      | some candidates => do
-        let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest
-        pure (BoundSequenceBuiltinArguments.pendingCandidates candidates suffixArgs)
-      | _ => do
-        let collectionValues ← collectionPositions rec.demandNeedRecursive b v
+  have afterValue (v : Result) : BSound P (do
+        let collectionValues := builtinCollectionItems v
         let preparedInput ← prepareSequenceBuiltinInput b metadata { items := collectionValues }
         let suffixArgs ← EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx metadata.suffixArgs rest
         pure (BoundSequenceBuiltinArguments.ordinary preparedInput suffixArgs))
       (fun bound s => bnd s.lexicalActivations.size bound) := by
-    cases pendingStageCandidates? b v with
-    | some candidates => exact BSound.bind controls mono (fun suffix => BSound.pure _ (fun _ h => h.2))
-    | none =>
-      refine bind_keep mono (collectionPositions_bsound hr mono b v) (fun values => ?_)
       refine bind_keep mono (prepareInput_bsound mono b metadata _) (fun input => ?_)
       exact BSound.bind controls mono (fun suffix => BSound.pure _ (fun _ h => h.2))
   unfold HeapInsertionBinderExits.afterProbe
@@ -2041,8 +1976,6 @@ private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Bui
     | sequenceValue rs => exact afterValue (.sequenceValue rs)
     | listValue rs => exact afterValue (.listValue rs)
     | callRef c => exact afterValue (.callRef c)
-    | deferred c => exact afterValue (.deferred c)
-    | pendingList cs => exact afterValue (.pendingList cs)
 
 /-- **EVERY COLLECTION BINDER KEEPS THE COMBINED CONTRACT** (`EvalBody.bindSequenceBuiltinArguments`).
     For every builtin, metadata and argument list, assume the request satisfies `bornContract.Pre` and
@@ -2053,8 +1986,7 @@ private theorem afterProbe_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Bui
       exhausts the entry heap's size;
     * on a hit the controls are prepared and the slice is returned;
     * on a miss the collection item is demanded (`demandSequenceBuiltinCallItemValue`, itself covered, which
-      demands the cell through `demandNeedRecursive_keeps`) and the binder returns an argument view, a pending
-      list's candidates, or the ordinary prepared input (`afterProbe_bsound`).
+      demands its cell) and the binder returns an argument view or the ordinary prepared input.
     Every answer, an ordinary error included, ends in a reached state, and a bound result's controls are
     bounded by the recorded activations. -/
 theorem bindSequenceBuiltinArguments_keeps : bornContract.BodyAt (fun c =>
@@ -2135,42 +2067,6 @@ private theorem callableChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a 
     ⟨a, rfl⟩ ⟨hs, trivial, trivial⟩
   exact ⟨reached, grows, fun _ _ => trivial⟩
 
-/-- Materialization through any VALUE channel that keeps the contract: two Ready cells and one
-    application without a written source, then that application's demand. -/
-private theorem materializeVia_bsound {demand : Nat → EvalM CountedResult}
-    (hd : ∀ a {P : EvalState → Prop}, BSound P (demand a) (fun r s => CRV s.needs r)) (v : Result) :
-    BSound (fun s => RV s.needs v) (materializeVia demand v) (fun r s => RV s.needs r) := by
-  have mono : GMono (fun s => RV s.needs v) := fun _ _ g => RV.mono g.1
-  unfold materializeVia
-  split
-  · refine BSound.bind (ready_bsound (fun _ hv => hv)) mono (fun source => ?_)
-    have hs : GMono (fun s => RV s.needs v ∧ source < s.needs.size) :=
-      mono.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)
-    refine BSound.bind (ready_bsound (fun _ _ => RV.list (fun _ h => nomatch h))) hs (fun path => ?_)
-    have hp := hs.and (fun _ _ (g : Grows _ _) (h : path < _) => Nat.lt_of_lt_of_le h g.1)
-    refine BSound.bind (allocateAs_bsound (role := .supplied) (susp := .applied (.builtin .materializedBuiltin)
-      [(source, none), (path, none)] EvalCtx.empty [] "materialized value") (fun s ps => ?_)) hp (fun cell => ?_)
-    · refine ⟨⟨ValidSourced.pair ps.1.2 (ValidSourced.pair ps.2 (fun _ h => nomatch h)),
-        (fun _ h => nomatch h), VEV.nil⟩, trivial, ?_, ?_⟩
-      · intro p h
-        rcases List.mem_cons.mp h with rfl | h
-        · exact ⟨trivial, fun _ e => nomatch e⟩
-        · cases List.mem_singleton.mp h
-          exact ⟨trivial, fun _ e => nomatch e⟩
-      · exact ⟨(fun _ h => nomatch h), trivial⟩
-    · refine BSound.bind (hd cell) (hp.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)) (fun pair => ?_)
-      exact BSound.pure pair.1 (fun _ ps => ps.2)
-  · exact BSound.pure v (fun _ h => h)
-
-/-- The binder's whole-value read: the cell's VALUE, then its materialization through the same channel. -/
-private theorem wholeChannel_bsound {rec : EvalRec} (hr : BoundedRec rec) (a : Nat) {P : EvalState → Prop}
-    (mono : GMono P) : BSound P (rec.bindingChannels.capabilities.whole a) (fun _ _ => True) := by
-  refine BSound.bind (valueChannel_bsound hr a) mono (fun pair => ?_)
-  obtain ⟨value, count⟩ := pair
-  refine BSound.bind (Q := fun _ _ => True) (((materializeVia_bsound (fun b => valueChannel_bsound hr b) value).weaken
-    (fun _ h => h.2)).post (fun _ _ _ => trivial)) (mono.and (fun _ _ g h => CRV.mono g.1 h)) (fun r => ?_)
-  exact BSound.pure _ (fun _ _ => trivial)
-
 /-- One occurrence of a binder name, repeated or not: the binder's own state holds no scope, and its
     channels keep the contract from every address. -/
 private theorem bindName_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Ident) (address : Nat)
@@ -2199,11 +2095,11 @@ private theorem bindName_bsound {rec : EvalRec} (hr : BoundedRec rec) (name : Id
       dsimp only
       split
       · exact mismatch _
-      · refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
+      · refine bind_keep mono ((valueChannel_bsound hr address).post (fun _ _ _ => trivial)) (fun own => ?_)
         split
         · exact BSound.pure _ (fun _ _ => trivial)
         · exact mismatch _
-      · refine bind_keep mono (wholeChannel_bsound hr address mono) (fun own => ?_)
+      · refine bind_keep mono ((valueChannel_bsound hr address).post (fun _ _ _ => trivial)) (fun own => ?_)
         exact BSound.pure _ (fun _ _ => trivial)
   · exact BSound.pure _ (fun _ _ => trivial)
 

@@ -17,7 +17,6 @@ namespace KatLang.BooleanOperands.Guards
 /-- info: direct readers: [KatLang.EvalBody.applyBuiltinCounted,
  KatLang.EvalBody.evalFilterCounted.filterLoop._f,
  KatLang.EvalBody.evalUnaryCounted,
- KatLang.LazyList.verdict,
  KatLang.WhileRound.flag,
  KatLang.requireBooleanOperand] -/
 #guard_msgs (whitespace := lax) in
@@ -143,7 +142,7 @@ theorem wrapping_is_detected {rec : EvalRec} {e : Expr} {ctx : EvalCtx} {env : V
 #guard_msgs (whitespace := lax) in
 run_meta do
   let routes := #[``not_operand, ``and_operand, ``or_operand, ``xor_operand, ``if_operand, ``filter_step_operand,
-    ``filter_operand, ``discover_operand, ``kept_operand, ``taken_operand, ``while_operand, ``while_builtin_operand,
+    ``filter_operand, ``while_operand, ``while_builtin_operand,
     ``injected_environment_supplies_the_wrapper, ``injected_environment_excluded, ``wrapping_is_detected]
   let outside ← routes.filterM fun n => do
     return !(← Lean.collectAxioms n).all [``propext, ``Classical.choice, ``Quot.sound].contains

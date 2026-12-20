@@ -261,15 +261,18 @@
     "probes": [
       {
         "source": "Mean(*Vector) = Vector.sum / Vector.count\nMean(1, 2, 2.718)",
-        "expectedNeutral": "ok raw=1.906 n=1"
+        "expectedNeutral": "ok raw=1.906 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "Mean(*Vector) = Vector.sum / Vector.count\n(1, 2, 2.718)*.Mean",
-        "expectedNeutral": "ok raw=1.906 n=1"
+        "expectedNeutral": "ok raw=1.906 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "Mean(*Vector) = Vector.sum / Vector.count\n(1, 2, 2.718).Mean",
-        "expectedNeutral": "err type"
+        "expectedNeutral": "err type",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "Mean(*Vector) = Vector.sum / Vector.count\n[1, 2, 3].Mean",

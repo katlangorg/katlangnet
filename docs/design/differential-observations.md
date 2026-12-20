@@ -412,7 +412,7 @@ Option C that program refuses the definition beside the value without evaluating
 | --- | --- | --- | --- | --- |
 | `SemanticExplorerCases.lean` | `special__listSpreadConcat`: `A=1 B=1` | `root__p12`: nothing | `indexBig__p12`: `err index`, `x=1` | `special__forwardByNameFailedArgument`: `err div0`, `Bad=0` |
 | `LanguageSpecCases.lean` | `property-value-boundary`: `Coordinates=1` | `expanded-map-calls-may-skip-indexed-arguments`: `L=0` | `index-out-of-range`: `err index`, `x=1` | `if-spread-builds-values-before-branch-selection`: `err div0`, `Risky=0` |
-| `CoreTests/SemanticGeneratedCases.lean` | `sem2b/v2/sys/cache/0`: `v1=1` | `sem2b/v2/sys/cache/2`: nothing | `sem2b/v2/sys/select-fail/3`: `err index`, `v1=1` | `sem2b/v2/sys/cache-fail/0`: `err div0`, `v1=0` |
+| `CoreTests/SemanticGeneratedCases.lean` | `sem2b/v3/sys/cache/0`: `v1=1` | `sem2b/v3/sys/cache/2`: nothing | `sem2b/v3/sys/select-fail/3`: `err index`, `v1=1` | `sem2b/v3/sys/cache-fail/0`: `err div0`, `v1=0` |
 
 A name at zero is watched and unpublished. Where the expectation comes from
 follows each corpus's own oracle:
@@ -544,7 +544,7 @@ unmutated copy elaborated with no failing guard. The cells count failing
 - A wrong number fails exactly the guard that holds it; the case's other guards
   still pass.
 - The substituted program (`special__firstEmpty`, `list-index-out-of-range`,
-  `sem2b/v2/seed/5EED2B000004/8`: each `err index` with an empty cache) fails
+  `sem2b/v3/seed/5EED2B000004/8`: each `err index` with an empty cache) fails
   the case's named and total cache guards while its `obs` and `errorObs` guards
   still pass: the neutral observation cannot see the difference.
 - An observer that drops a failed run's entries fails the one-entry state guard
@@ -1078,6 +1078,8 @@ occurrences from the cells whose recorded route is the member route `.call`, pin
 HP-24o/q/r and HP-26a/c/d as the C# head entries and for HP-24p and HP-26b (refused
 before the route is recorded) as none, and a C# test checked that C# consumed each head
 once.
+
+The Option E version of HP-25a…n uses a completed map of opaque argument views. In `P.count, A(1), Q`, counting the list does no work on the stored view. `Q = P[0][0] + 0` demands the original cell after the route decision. HP-25a…h expect the first output 1, the early result and the final value 2. Both engines publish P and Q once each. HP-25o…x retain the same event distinctions with a view in place of a list, counting the view until a later selection is intended. Repeated invocation explicitly executes again after Q. The original source of W still runs separately as a control. The dated comparison below records the former list-based schedule.
 
 The smallest open-step witness here is HP-25a. Its source template and the two
 host exposure overrides are in `HostParentDifferentialCorpus.cs` (`EarlyOpen`,
@@ -2214,8 +2216,9 @@ and `KatLangArityLaws/SupplyTimeClassificationGuards.lean` checks their final ti
 the synchronous results from a scratch build that restored the supply-time classification from before Option S
 (`61e70712^`). Its asynchronous engines threw `UnreachableException` in the first three programs:
 
-- a map callback, `map([], A), map([tick(), tick()], A)[1], tick()`: `S[L[], 2, 3]` [`S[L[], 3, 3]`]. The empty map
-  applies nothing. The indexed lazy map evaluates its element first (1), and applying `A` then projects `y` (2).
+- a map callback, `map([], A), map([tick(), tick()], A)[1], tick()`. Option E gives `S[L[], 3, 4]`.
+  The empty map applies nothing. The second map finishes its input (1 and 2) before projecting `y` (3).
+  The earlier comparison gave `S[L[], 2, 3]` [`S[L[], 3, 3]`] when indexing demanded just one item.
 - a forwarded callable, `Pass(A), Fwd(A, tick()), tick()`: `S[0, 2, 3]` [`S[0, 3, 3]`]. `Pass(f) = G(f)` forwards
   to the unused parameter of `G(f) = 0`. `Fwd(f, t) = Use(f, t)` forwards to `Use(f, t) = if(t > 0, f(t), 0)`,
   which reads `t` (1) before its call projects `y` (2).

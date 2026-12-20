@@ -126,7 +126,7 @@ theorem RecRes.resSusp {rec : EvalRec} (h : RecRes rec) : ResSusp rec := by
   intro a x s g t hr
   cases x with
   | ready v => cases hr
-  | collector sl => cases hr
+  | collector _ | viewTarget _ => cases hr
   | applied _ _ _ _ _ => cases hr
   | expression source caller values =>
     simp only [NeedProjection.suspended] at hr

@@ -318,20 +318,18 @@ public class DeconstructionCountMismatchWarningTests
     // ── 4. Laziness and effect order ─────────────────────────────────────────────────
 
     [Fact]
-    public async Task AListPosition_CountsWithoutBeingRead()
+    public async Task AListThatCanFail_DoesNotProveItsCount()
     {
         const string assignment = "x, y = [1 / 0]\n";
 
-        // The list surely holds one item, whatever reading that item would do.
-        AssertWarning(
-            Assert.Single(Parser.Parse(assignment + "7").Diagnostics), new SourceSpan(1, 1, 1, 5), Message("x, y", "2 items", 1));
+        AssertSilent(assignment + "7");
         Assert.Equal("ok 7", await RunAsync(assignment + "7"));
-        // The count is checked before the element is demanded.
-        AssertCountFailure(assignment + "x", expected: 2, actual: 1);
-
-        // With the right count the element's own failure is the one reported, and only when it is read.
+        AssertSilent(assignment + "x");
+        Assert.IsType<EvalError.DivByZero>(FailureOf(assignment + "x"));
+        AssertSilent("x, y = [[1 / 0]]\nx");
+        Assert.IsType<EvalError.DivByZero>(FailureOf("x, y = [[1 / 0]]\nx"));
         AssertSilent("x, y = [1 / 0, 2]\ny");
-        Assert.Equal("ok 2", await RunAsync("x, y = [1 / 0, 2]\ny"));
+        Assert.IsType<EvalError.DivByZero>(FailureOf("x, y = [1 / 0, 2]\ny"));
         Assert.IsType<EvalError.DivByZero>(FailureOf("x, y = [1 / 0, 2]\nx"));
     }
 
@@ -355,23 +353,18 @@ public class DeconstructionCountMismatchWarningTests
     }
 
     [Fact]
-    public async Task HostEffects_HappenAtTheFirstRead_OfTheReadPositionOnly()
+    public async Task HostEffects_CompleteTheListAtTheFirstTargetDemand()
     {
-        // `trace(n)` logs n. A list position is read on demand, so a mismatch reads none of them.
         const string mismatching = "x, y = [trace(1) + 0, trace(2) + 0, trace(3) + 0]\n";
-        AssertWarning(
-            Assert.Single(Parser.Parse(mismatching + "7", new RunOptions { HostOperations = Trace }).Diagnostics),
-            new SourceSpan(1, 1, 1, 5),
-            Message("x, y", "2 items", 3));
+        Assert.Empty(Parser.Parse(mismatching + "7", new RunOptions { HostOperations = Trace }).Diagnostics);
         Assert.Empty((await RepeatedNameConstraintTests.OnEveryRouteAsync(mismatching + "7")).HostCalls);
         var failed = await RepeatedNameConstraintTests.OnEveryRouteAsync(mismatching + "trace(9), x");
         Assert.StartsWith("err ArityMismatch:", failed.Outcome, StringComparison.Ordinal);
-        Assert.Equal(["trace(9)"], failed.HostCalls);
+        Assert.Equal(["trace(9)", "trace(1)", "trace(2)", "trace(3)"], failed.HostCalls);
 
-        // With the right count the first read of a target evaluates exactly that target's position.
         var read = await RepeatedNameConstraintTests.OnEveryRouteAsync("x, y = [trace(1) + 0, trace(2) + 0]\ny, x, y");
         Assert.Equal("ok S[2, 1, 2]", read.Outcome);
-        Assert.Equal(["trace(2)", "trace(1)"], read.HostCalls);
+        Assert.Equal(["trace(1)", "trace(2)"], read.HostCalls);
     }
 
     private static HostOperations Trace => HostOperations.Create(HostOperation.Create("trace", static (arguments, _) => arguments[0], "x"));

@@ -843,7 +843,7 @@ theorem receiverCell_canonical (a r : Nat) (s t : EvalState)
           apply receiverCell_recorded a r _ { cell with receiver := some r }
           · simp [Array.getElem?_modify, hkeep]
           · rfl
-      | ready v =>
+      | ready _ | viewTarget _ =>
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp] at h
         cases h
       | collector slice =>
@@ -883,7 +883,7 @@ theorem receiverCell_inert (a : Nat) (s : EvalState) :
           rw [hsup]
           show HeapCore s.needs (u.needs.modify a _)
           exact hcore.trans (HeapCore.memo _ a _ (fun _ => ⟨rfl, rfl, rfl, rfl⟩))
-      | ready v =>
+      | ready _ | viewTarget _ =>
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]
         exact HeapCore.refl _
       | collector slice =>

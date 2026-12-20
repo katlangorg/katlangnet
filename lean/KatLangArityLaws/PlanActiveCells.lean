@@ -587,12 +587,15 @@ theorem actDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Count
     (hdemand : ∀ b, ActDisc (demand b)) (a : Nat) (suspension : NeedSuspension) :
     ActDisc (NeedDemand.suspendedValue ev route demand a suspension) := by
   cases suspension with
-  | ready value =>
-    -- A Ready cell holding a deferred list item is that position's demand (issue #204).
-    simp only [NeedDemand.suspendedValue]
-    split
-    · exact hdemand _
-    · exact actDisc_pure _
+  | ready value => exact actDisc_pure _
+  | viewTarget source =>
+    cases source with
+    | cell b => exact hdemand b
+    | missing => exact actDisc_of_needs _ (fun _ => rfl)
+    | collector slice =>
+      exact ActDisc.withNestedMissingOutput
+        (ActDisc.bind (actDisc_mapM _ (fun b => ActDisc.map _ (hdemand b)) slice)
+          (fun _ => actDisc_pure _))
   | expression e c v =>
     simp only [NeedDemand.suspendedValue]
     split
@@ -891,8 +894,7 @@ theorem act_discover (form : Expr → EvalM (List Result)) (h : ∀ e, ActDisc (
   | nil => unfold WhileRound.discover; act_tac_base
   | cons e rest ih => unfold WhileRound.discover; act_tac_base
 
-/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
-    `selectPositionsWith` are its specializations. -/
+/-- The ONE ordered selection loop; the readers `selectWith` and `selectViewWith` are its specializations. -/
 theorem act_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, ActDisc (demand a))
     (atIndex : Nat → EvalM Result) (ha : ∀ n, ActDisc (atIndex n)) (selectors : List α) :
     ActDisc (selectMany demand atIndex selectors) := by
@@ -910,68 +912,17 @@ theorem act_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ 
     ActDisc (selectViewWith demand cellsOf demandCell selectors) :=
   act_selectMany demand hd _ (fun _ => by act_tac_base) selectors
 
-/-! ### Lazy collections (issue #204): the recursive positional helpers -/
-
-theorem act_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, ActDisc (demand a))
-    (visit : Nat → EvalM Result) (hv : ∀ a, ActDisc (visit a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    ActDisc (LazyList.discover demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; act_tac_base
-  | cons c rest ih => unfold LazyList.discover; act_tac_base
-
-theorem act_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, ActDisc (demand a))
-    (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, ActDisc (positionAt n))
-    (read : Result → EvalM Result) (hr : ∀ item, ActDisc (read item)) (selectors : List α) :
-    ActDisc (selectPositionsWith demand positionAt read selectors) :=
-  act_selectMany demand hd _ (fun _ => by act_tac_base) selectors
-
-theorem act_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, ActDisc (force value))
-    (layers : Nat) (value : Result) : ActDisc (peelSpreadLayers force layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; act_tac_base
-  | succ n ih => unfold peelSpreadLayers; act_tac_base
-
-/-- Capabilities whose every field is mark-preserving. -/
 structure CapsAct (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, ActDisc (caps.value a)
   callable : ∀ a, ActDisc (caps.callable a)
   allocate : ∀ s, ActDisc (caps.allocate s)
   reference : ∀ a, ActDisc (caps.reference a)
-  positions : ∀ a, ActDisc (caps.positions a)
-  whole : ∀ a, ActDisc (caps.whole a)
 
-/-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
-    capabilities. -/
-theorem act_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps)
-    (pattern : NeedPattern) (address : Nat) :
-    ActDisc (NeedBinder.structuralRead caps pattern address) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
-
-/-- THE PRODUCTION CAPABILITIES over disciplined channels are disciplined: the allocator and the
-    META capability as before, and the two lazy-collection reads (issue #204), each the VALUE channel
-    followed by a positional helper over that same channel. Stated once, so that a binder call
-    site proves its two channels only. -/
 theorem act_capabilities (channels : NeedChannels) (hv : ∀ a, ActDisc (channels.value a))
     (hc : ∀ a, ActDisc (channels.callable a)) : CapsAct (dir := dir) channels.capabilities := by
-  refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv, hc, ?_, ?_⟩
   · intro s; show ActDisc (allocateNeed s); act_tac_base
   · intro a; show ActDisc (NeedPlan.reference a); act_tac_base
-  · intro a
-    have hpos : ∀ candidates, ActDisc (LazyList.positions channels.value none candidates) :=
-      fun candidates => act_lazyDiscover channels.value hv _ (fun _ => by act_tac_base) none candidates
-    show ActDisc (do
-      let (value, count) <- channels.value a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-      | _ => pure (value, count))
-    act_tac_base
-  · intro a
-    show ActDisc (do
-      let (value, count) <- channels.value a
-      pure (<- materializeVia channels.value value, count))
-    act_tac_base
 
 theorem act_binder (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) caps) (repeated : List Ident)
     (family : Bool) :
@@ -980,7 +931,6 @@ theorem act_binder (caps : NeedCapabilities EvalM) (hc : CapsAct (dir := dir) ca
     (∀ patterns sources current,
       ActDisc (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hwh := hc.whole; have hread := act_structuralRead caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       ActDisc (NeedBinder.bindOne caps pattern address repeated bound family))
@@ -1120,12 +1070,6 @@ theorem act_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List E
   | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; act_tac_base
   | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; act_tac_base
 
-theorem act_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Expr) (acc : List Result) :
-    ActDisc (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; act_tac_base
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; act_tac_base
-
 theorem act_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     ActDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -1213,9 +1157,6 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | (with_reducible apply act_discover)
   | (with_reducible apply act_selectWith)
   | (with_reducible apply act_selectViewWith)
-  | (with_reducible apply act_lazyDiscover)
-  | (with_reducible apply act_selectPositionsWith)
-  | (with_reducible apply act_peelSpreadLayers)
   | (with_reducible apply act_bindPatterns)
   | (with_reducible apply act_selectFamily)
   | (with_reducible apply act_collectSingleAtomicNumbers)
@@ -1239,7 +1180,6 @@ macro "act_tac" : tactic => `(tactic| without_info_trees ((try act_unfold_rec) <
   | (with_reducible apply retainedCollectorBuiltin_actDisc rec hrec)
   | (with_reducible apply act_outputRowsCollect rec hrec)
   | (with_reducible apply act_explicitRowsCollect rec hrec)
-  | (with_reducible apply act_listLiteralCollect rec hrec)
   | (with_reducible apply act_prepareControls rec hrec)
   | (with_reducible apply act_reduceChain)
   | (with_reducible apply act_filterLoop rec hrec)
@@ -1536,7 +1476,6 @@ theorem EvalBody.evalMapCounted_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (
     ActDisc (EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
   unfold EvalBody.evalMapCounted; act_tac
 
--- Lazy collections (issue #204) enlarged this body (the pending-list stages); the same tactic needs more time.
 set_option maxHeartbeats 2000000 in
 theorem EvalBody.applyBuiltinCountedSequence_actDisc (rec : EvalRec) (hrec : ∀ c, ActDisc (rec c)) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     ActDisc (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by

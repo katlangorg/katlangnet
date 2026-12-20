@@ -10,11 +10,10 @@ Executable witnesses beside the kernel theorems of `SelectionLoop.lean`. Whole p
 the public run (`runResultM`, from `EvalState.empty`) and are observed as the run's outcome TOGETHER
 WITH the `tick()` counter of its exit state, also when the run fails: every selector demand,
 predicate verdict and cell demand that calls `tick()` is counted, so a guard pins which requests ran.
-Each reader is covered by its own receiver: a pending `filter` stage (positions discovered on
-demand), an argument view (`R.Arguments`, the fixtures of `ArgumentViewGuards.lean`) and a list
-literal whose positions are deferred cells. Each pins an empty, an invalid, an out-of-range, a
+The receivers are a completed filter, an argument view (R.Arguments, using the fixtures of
+ArgumentViewGuards.lean) and a list literal. Each pins an empty, an invalid, an out-of-range, a
 repeated and an effectful selector supply. The legacy column runs the `.index` arm written over the
-three retired loops (`legacyIndexArm`) over production on receivers that evaluate in the prelude
+two retired loops (legacyIndexArm) over production on receivers that evaluate in the prelude
 context, and compares outcome AND whole exit state with the current arm.
 -/
 
@@ -50,7 +49,7 @@ def failsNotANumber (r : EvalOutcome Result × Nat) (ticks : Nat) : Bool :=
 
 def atoms (xs : List Int) : Result := .sequenceValue (xs.map Result.atom)
 
-/-! ## 1. A pending `filter` stage: positions discovered on demand -/
+/-! ## 1. A filter completes before the selectors run -/
 
 /-- `Big(n) = tick() > 0 and n > 2`: every verdict is one `tick`. -/
 def bigAlg : Algorithm := alg ["n"] [] [] [.binary .and (gt tick (.num 0)) (gt (.param "n") (.num 2))]
@@ -63,22 +62,15 @@ def onF (selectors : List Expr) : EvalOutcome Result × Nat :=
   runTicks (.algorithmExpr (algPrivate [] [] [("Big", bigAlg), ("F", filteredAlg)]
     [.index (.resolve "F") selectors]))
 
--- EMPTY: no discovery.
-#guard gives (onF []) (atoms []) 0
--- PREFIX: `F[0, 0]` discovers through candidate 3 only (three verdicts); the repeated selector
--- reuses those verdicts. `F[1, 0]` needs all four verdicts, each evaluated once.
-#guard gives (onF [.num 0, .num 0]) (atoms [3, 3]) 3
+-- Even an empty or invalid selector supply follows all four predicates.
+#guard gives (onF []) (atoms []) 4
+#guard gives (onF [.num 0, .num 0]) (atoms [3, 3]) 4
 #guard gives (onF [.num 1, .num 0]) (atoms [4, 3]) 4
--- INVALID: the first selector fails its validation before any verdict.
-#guard failsBadIndex (onF [neg 1, .num 0]) 0
-#guard failsNotANumber (onF [.boolLiteral true, .num 0]) 0
--- OUT OF RANGE: `F[2]` discovers to exhaustion (four verdicts) and finds no position; the later
--- selector `tick()` is never demanded.
+#guard failsBadIndex (onF [neg 1, .num 0]) 4
+#guard failsNotANumber (onF [.boolLiteral true, .num 0]) 4
+-- Once a selector fails, a later selector never runs.
 #guard failsBadIndex (onF [.num 0, .num 2, tick]) 4
--- EFFECTFUL: each selector is demanded right before its own discovery. `tick() - 1` is 0 after one
--- tick, its discovery takes three; `tick() - 4` is then 1, its discovery one more. Demanding both
--- selectors first would select `F[0, -2]`.
-#guard gives (onF [sub tick (.num 1), sub tick (.num 4)]) (atoms [3, 4]) 6
+#guard gives (onF [sub tick (.num 5), sub tick (.num 5)]) (atoms [3, 4]) 6
 
 /-! ## 2. An argument view: the supply prepared after a valid selector, one cell demanded -/
 
@@ -102,23 +94,17 @@ def onView (selectors : List Expr) : EvalOutcome Result × Nat :=
 -- Demanding both selectors first would select cells 1 and 0, both demanded after them.
 #guard gives (onView [tick, sub tick (.num 2)]) (atoms [2, 2]) 3
 
-/-! ## 3. A list literal: deferred positions read in selector order -/
+/-! ## 3. A list literal completes in written order -/
 
 def onList (items : List Expr) (selectors : List Expr) : EvalOutcome Result × Nat :=
   runTicks (.algorithmExpr (algPrivate [] [] [] [.index (.listLiteral items) selectors]))
 
--- Empty and invalid selector supplies leave the deferred positions untouched.
-#guard gives (onList [tick] []) (atoms []) 0
-#guard failsBadIndex (onList [tick] [neg 1, tick]) 0
-#guard failsNotANumber (onList [tick] [.boolLiteral true, tick]) 0
--- ORDER AND REPETITION: position 2 is read first (tick 1), position 0 second (tick 2), position 2
--- again from its memo.
-#guard gives (onList [tick, tick, tick] [.num 2, .num 0, .num 2]) (atoms [1, 2, 1]) 2
--- OUT OF RANGE: no position read, the later selector never demanded.
-#guard failsBadIndex (onList [tick, tick] [.num 5, tick]) 0
--- EFFECTFUL: `tick()` is 1 and reads position 1 (tick 2); `tick() - 3` is then 0 and reads
--- position 0 (tick 4). Demanding both selectors first would select position -1.
-#guard gives (onList [tick, tick] [tick, sub tick (.num 3)]) (atoms [2, 4]) 4
+#guard gives (onList [tick] []) (atoms []) 1
+#guard failsBadIndex (onList [tick] [neg 1, tick]) 1
+#guard failsNotANumber (onList [tick] [.boolLiteral true, tick]) 1
+#guard gives (onList [tick, tick, tick] [.num 2, .num 0, .num 2]) (atoms [3, 1, 3]) 3
+#guard failsBadIndex (onList [tick, tick] [.num 5, tick]) 2
+#guard gives (onList [tick, tick] [sub tick (.num 2), sub tick (.num 4)]) (atoms [2, 1]) 4
 
 /-! ## 4. The legacy column
 
@@ -141,10 +127,10 @@ def filterBlock : Expr :=
 #guard sameAsLegacy filterBlock [.num 1, .num 0]
 #guard sameAsLegacy filterBlock [neg 1, .num 0]
 #guard sameAsLegacy filterBlock [.num 0, .num 2, tick]
-#guard sameAsLegacy filterBlock [sub tick (.num 1), sub tick (.num 4)]
+#guard sameAsLegacy filterBlock [sub tick (.num 5), sub tick (.num 5)]
 #guard sameAsLegacy (.listLiteral [tick, tick, tick]) [.num 2, .num 0, .num 2]
 #guard sameAsLegacy (.listLiteral [tick, tick]) [.num 5, tick]
-#guard sameAsLegacy (.listLiteral [tick, tick]) [tick, sub tick (.num 3)]
+#guard sameAsLegacy (.listLiteral [tick, tick]) [sub tick (.num 3), sub tick (.num 3)]
 #guard sameAsLegacy (.listLiteral [.num 10, .num 20]) [.boolLiteral true]
 
 -- A positive control of the comparison itself: the same arm run from a different entry state.

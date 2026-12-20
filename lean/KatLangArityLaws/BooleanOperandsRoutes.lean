@@ -15,8 +15,6 @@ supplied operand IS on each route: the answer of a named recursive request of th
 | `xor` | `xor_operand` |
 | builtin `if` | `if_operand` |
 | `filter` callback | `filter_step_operand` for the one candidate of a step, `filter_operand` for any supply |
-| list discovery | `discover_operand`: the VALUE of a candidate's verdict cell |
-| composed `filter`, `take` | `kept_operand`, `taken_operand` |
 | `while` step body | `while_operand`: the last item of a formed row |
 | builtin `while` step | `while_builtin_operand` |
 
@@ -165,15 +163,6 @@ theorem Tests.supplied {test : View → EvalM Bool} {w : Result} (h : Tests test
       cases hb
       exact (step mark).trans (hs mark)
 
-/-- `filter`'s test of a verdict value. -/
-theorem verdict_tests (w : Result) : Tests (fun view => At.LazyList.verdict view w) w where
-  stops mark s := by
-    show (stopAt w mark w >>= _).runState s = _
-    rw [stopAt_self]; rfl
-  reads view h := by unfold At.LazyList.verdict; rw [h]
-  accepts b s h := by unfold At.LazyList.verdict live; rw [h]; rfl
-  rejects s h := by unfold At.LazyList.verdict live; rw [h]; exact ⟨_, rfl⟩
-
 /-- `while`'s test of the flag. -/
 theorem flag_tests (w : Result) : Tests (fun view => At.WhileRound.flag view w) w where
   stops mark s := by
@@ -288,60 +277,6 @@ end Routes
 
 /-! ## 4. The collection and loop routes -/
 
-section Demands
-
-/-- `v` is the VALUE some cell demand of `demand` returned. -/
-def Demanded (demand : Nat → EvalM CountedResult) (v : Result) : Prop :=
-  ∃ cell t n t', (demand cell).runState t = (.ok (v, n), t')
-
-/-- **List discovery** checks VALUES of its candidates' verdict cells only. -/
-theorem discover_operand {demand : Nat → EvalM CountedResult} {visit : Nat → EvalM Result}
-    {candidates : List (Nat × Nat)} : ∀ {limit : Option Nat} {s : EvalState} {v : Result},
-    SuppliedBy (fun view => At.LazyList.discover view demand visit limit candidates) s v →
-      ∃ c ∈ candidates, ∃ t n t', (demand c.2).runState t = (.ok (v, n), t') := by
-  induction candidates with
-  | nil => intro _ _ _ h; exact absurd h (not_suppliedBy_const _)
-  | cons c rest ih =>
-    intro limit s v h
-    obtain ⟨cell, verdictCell⟩ := c
-    simp only [discover_cons] at h
-    by_cases hl : (limit == some 0) = true
-    · simp only [hl, ↓reduceIte] at h; exact absurd h (not_suppliedBy_const _)
-    · simp only [hl, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨⟨r, n⟩, t, hr, h⟩ := suppliedBy_bind.mp h
-      rcases (verdict_tests r).supplied.mp h with rfl | ⟨b, _, h⟩
-      · exact ⟨_, List.mem_cons_self, s, n, t, hr⟩
-      · have deeper : ∀ {limit s}, SuppliedBy
-            (fun view => At.LazyList.discover view demand visit limit rest) s v →
-            ∃ c ∈ (cell, verdictCell) :: rest, ∃ t n t', (demand c.2).runState t = (.ok (v, n), t') := fun h =>
-          have ⟨c, hc, hd⟩ := ih h
-          ⟨c, List.mem_cons_of_mem _ hc, hd⟩
-        cases b with
-        | false => exact deeper h
-        | true =>
-          obtain ⟨_, _, _, h⟩ := suppliedBy_bind.mp h
-          exact deeper ((suppliedBy_last (f := fun view =>
-            At.LazyList.discover view demand visit (limit.map (· - 1)) rest)
-            (Proofs.KatLang.BooleanOperands.At.LazyList.discover demand visit _ rest)).mp h)
-
-variable {demand : Nat → EvalM CountedResult} {limit : Option Nat} {source : Result} {before : Int}
-  {s : EvalState} {v : Result}
-
-private noncomputable def earlierChecks :
-    Sequential (fun q => At.LazyList.earlierPositions (asked q) demand limit source before) := by
-  cases source <;> first
-    | exact seq_const _
-    | exact Proofs.KatLang.BooleanOperands.At.LazyList.discover demand _ _ _
-
-private theorem earlier_operand
-    (h : SuppliedBy (fun view => At.LazyList.earlierPositions view demand limit source before) s v) :
-    Demanded demand v := by
-  cases source <;> first
-    | exact absurd h (not_suppliedBy_const _)
-    | (obtain ⟨c, _, hd⟩ := discover_operand h; exact ⟨c.2, hd⟩)
-
-end Demands
-
 section Collections
 variable {rec : EvalRec} {ctx : EvalCtx} {env : ValEnv} {s : EvalState} {v : Result}
 
@@ -430,67 +365,6 @@ theorem filter_operand {start : Nat} {items : List CountedResult} {predicate : A
     · exact ⟨item, List.mem_cons_self, s, t, hr⟩
     · obtain ⟨i, hi, hd⟩ := ih h
       exact ⟨i, List.mem_cons_of_mem _ hi, hd⟩
-
-private theorem kept_tail {w : Result} {src offset : ResolvedArgumentAlgorithm} {k : List Result → EvalM CountedResult}
-    {k' : EvalM CountedResult}
-    (h : SuppliedBy (fun view => At.LazyList.verdict view w >>= fun b => if b = true then
-        rec.evalArgumentValue src >>= fun x => rec.evalArgumentValue offset >>= fun o => expectInt o >>= fun n =>
-          At.LazyList.earlierPositions view rec.demandNeedRecursive none x n >>= k
-      else k') s v) : v = w ∨ Demanded rec.demandNeedRecursive v := by
-  refine ((verdict_tests w).supplied.mp h).imp_right ?_
-  rintro ⟨b, _, h⟩
-  cases b with
-  | false => exact absurd h (not_suppliedBy_const _)
-  | true =>
-    obtain ⟨_, _, _, h⟩ := suppliedBy_bind.mp h
-    obtain ⟨_, _, _, h⟩ := suppliedBy_bind.mp h
-    obtain ⟨_, _, _, h⟩ := suppliedBy_bind.mp h
-    exact earlier_operand ((suppliedBy_last (f := fun view =>
-      At.LazyList.earlierPositions view rec.demandNeedRecursive none _ _) earlierChecks).mp h)
-
-/-- **A composed `filter` step** checks the source verdict its marker holds and the VALUES of earlier source
-    verdicts. Its own predicate result is checked by `filter_step_operand`. -/
-theorem kept_operand {predicate item marker src offset : ResolvedArgumentAlgorithm}
-    (h : Supplied rec (.applyBuiltinCounted .keptBuiltin [predicate, item, marker, src, offset] ctx env) s v) :
-    (∃ t, (rec.evalArgumentValue marker).runState s = (.ok v, t)) ∨ Demanded rec.demandNeedRecursive v := by
-  obtain ⟨r, t, hr, h⟩ := (suppliedBy_bind (m := rec.evalArgumentValue marker)).mp (suppliedBy_nested.mp h)
-  cases r
-  case atom => exact absurd h (not_suppliedBy_const _)
-  all_goals
-    rcases kept_tail h with rfl | found
-    · exact .inl ⟨t, hr⟩
-    · exact .inr found
-
-/-- **A `take` step over a pending list** checks the VALUES of earlier source verdicts, then, within the quota, the
-    candidate's own source verdict. -/
-theorem taken_operand {quota own src offset : ResolvedArgumentAlgorithm}
-    (h : Supplied rec (.applyBuiltinCounted .takenBuiltin [quota, own, src, offset] ctx env) s v) :
-    Demanded rec.demandNeedRecursive v ∨ ∃ t t', (rec.evalArgumentValue own).runState t = (.ok v, t') := by
-  obtain ⟨_, _, _, h⟩ := (suppliedBy_bind (m := rec.evalArgumentValue quota)).mp (suppliedBy_nested.mp h)
-  obtain ⟨q, _, _, h⟩ := suppliedBy_bind.mp h
-  obtain ⟨x, _, _, h⟩ := (suppliedBy_bind (m := rec.evalArgumentValue src)).mp h
-  obtain ⟨_, _, _, h⟩ := (suppliedBy_bind (m := rec.evalArgumentValue offset)).mp h
-  obtain ⟨n, t, _, h⟩ := suppliedBy_bind.mp h
-  rcases suppliedBy_or_unchanged (f := fun view =>
-      At.LazyList.earlierPositions view rec.demandNeedRecursive (some q.toNat) x n) (s := t) (v := v)
-      earlierChecks with found | same
-  · exact .inl (earlier_operand found)
-  · have h : SuppliedBy (fun view => At.LazyList.earlierPositions live rec.demandNeedRecursive (some q.toNat) x n >>=
-        fun taken => if taken.length ≥ q.toNat then pure (Result.bool false, 1) else
-          rec.evalArgumentValue own >>= fun r => At.LazyList.verdict view r >>= fun accepted =>
-            (pure (Result.bool accepted, 1) : EvalM CountedResult)) t v := fun mark => by
-      have := h mark
-      simp only [EvalM.bind_runState] at this ⊢
-      rw [← same mark]
-      exact this
-    obtain ⟨taken, t', _, h⟩ := suppliedBy_bind.mp h
-    by_cases hq : taken.length ≥ q.toNat
-    · simp only [hq, ↓reduceIte] at h; exact absurd h (not_suppliedBy_const _)
-    · simp only [hq, ↓reduceIte] at h
-      obtain ⟨r, t'', hr, h⟩ := suppliedBy_bind.mp h
-      rcases (verdict_tests r).supplied.mp h with rfl | ⟨_, _, h⟩
-      · exact .inr ⟨t', t'', hr⟩
-      · exact absurd h (not_suppliedBy_const _)
 
 /-! ### `while` -/
 

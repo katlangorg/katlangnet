@@ -20,16 +20,10 @@ public class SemanticPathCoverageTests
     private const int PreexistingCaseCount = 239;
 
     /// <summary>
-    /// SHA-256 over <see cref="CanonicalLine"/> of every pre-existing case, in corpus order, computed
-    /// on <c>fb1a35e6</c> BEFORE the path block was added. A change here means an existing id now
-    /// renders a different program or expectation, which needs a recipe-version bump instead.
-    /// <para>Re-recorded in November 2026 for a LANGUAGE change, not a recipe change: issue #204 made
-    /// lists and collection pipelines evaluate on demand. Every pre-existing id renders the same
-    /// program; a case whose rows hold a written list now expects that list's elements to run when
-    /// the run's assembled output is read (after every root row was evaluated), and a few list
-    /// productions expect fewer events because an unread element never runs.</para>
+    /// Recipe 3 records each existing source with its completed-row events, including all
+    /// elements of ordinary lists. The case ID is itself part of the digest.
     /// </summary>
-    private const string PreexistingDigest = "sha256:22fe9a1b11c316bb08c6031fea04e036b334eb72e58c85f9ccd8f30bd3111c7e";
+    private const string PreexistingDigest = "sha256:ecd9f684b796f357653c40899e2e6db699063b28954095b1c14402fcb39379c2";
 
     private static IEnumerable<SemanticCase> PathCases
         => SemanticGrammarCorpusTests.Cases.Where(c => LocalId(c).StartsWith(PathPrefix, StringComparison.Ordinal));

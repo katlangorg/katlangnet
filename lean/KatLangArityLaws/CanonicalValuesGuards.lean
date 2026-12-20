@@ -1,4 +1,5 @@
 import KatLangArityLaws.CanonicalValuesProduction
+import CoreTests.Common
 
 open KatLang KatLang.CanonicalValues
 
@@ -25,8 +26,8 @@ Two kinds of evidence, complementing (never replacing) the universal theorems of
 
 The programs are host-built trees of the shapes the Q-50 decision names: a capture of a variable
 number of items (`CaptureItems(items) = (items*)`), a collecting parameter (`Gather(*items) =
-items`), a one-row table held as a capture and as a list, and a lazy list position that is never
-read. The canonical surface programs are three cases of
+items`), a one-row table held as a capture and as a list, and a failing list element
+that prevents selection. The canonical surface programs are three cases of
 `conformance/features/sequence-construction.json` (`captured-supply-of-one-item-is-that-item`,
 `collecting-parameter-receives-a-list-at-every-length`,
 `one-row-capture-is-the-row-and-a-list-keeps-it`), whose generated Lean guards are in
@@ -110,7 +111,7 @@ def envOk (env : ValEnv) : Bool := env.all fun p => orphanFreeResult p.2
 def cellOk (c : NeedCell) : Bool :=
   (match c.suspension with
     | .expression _ _ values => envOk values
-    | .collector _ => true
+    | .collector _ | .viewTarget _ => true
     | .ready v => orphanFreeResult v.1
     | .applied _ _ _ values _ => envOk values) &&
   (match c.state with
@@ -177,8 +178,10 @@ def row : Result := .sequenceValue [.str "Ada", .atom 10]
 #guard returns [.resolve "Captured"] row
 #guard returns [.resolve "Rows"] (.listValue [row])
 
--- Lazy demand is kept: the position that would fail is never read.
-#guard returns [.index (.listLiteral [.num 7, .binary .div (.num 1) (.num 0)]) [.num 0]] seven
+-- The suffix fails before a selection can return the first item.
+#guard match runResult (program [.index (.listLiteral [.num 7, .binary .div (.num 1) (.num 0)]) [.num 0]]) with
+  | .error e => KatLangTests.innermostIsDivByZero e
+  | _ => false
 
 
 /-! ## The contracts, read out

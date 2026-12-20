@@ -61,41 +61,36 @@ public class DeconstructionConsumerOrderTests
     private static readonly Dictionary<string, (string Comparable, long Steps, long Checkpoints, int Depth, long Items, long Binds)> Expected =
         new(StringComparer.Ordinal)
         {
-            ["D1"] = ("ok 14 n=1 | t(3)", 11, 42, 7, 4, 1),
-            ["D1-DIRECT-FIRST"] = ("ok 14 n=1 | t(3)", 11, 42, 5, 4, 1),
-            ["D1-TARGETS-REVERSED"] = ("ok 14 n=1 | t(3)", 11, 42, 7, 4, 1),
+            ["D1"] = ("ok 14 n=1 | t(3)", 11, 43, 7, 4, 1),
+            ["D1-DIRECT-FIRST"] = ("ok 14 n=1 | t(3)", 11, 43, 5, 4, 1),
+            ["D1-TARGETS-REVERSED"] = ("ok 14 n=1 | t(3)", 11, 43, 7, 4, 1),
             ["D1-NO-CALLBACK"] = ("ok 14 n=1 | t(3)", 10, 29, 6, 2, 1),
-            ["T-CB-FIRST"] = ("ok 14 n=1 | t(3)", 11, 42, 6, 4, 1),
-            ["T-DIRECT-FIRST"] = ("ok 14 n=1 | t(3)", 11, 42, 5, 4, 1),
-            ["T-CB-ONLY"] = ("ok 7 n=1 | t(3)", 9, 45, 6, 6, 1),
-            ["REPEATED"] = ("ok 34 n=1 | t(3)", 20, 95, 6, 10, 1),
-            ["ACT-EQUAL"] = ("ok S[14, 14] n=2 | t(3),t(3)", 22, 84, 6, 10, 2),
-            ["ACT-DISTINCT"] = ("ok S[14, 18] n=2 | t(3),t(4)", 22, 84, 6, 10, 2),
-            ["ACT-ZERO"] = ("ok 21 n=1 | t(3),t(3)", 18, 72, 7, 8, 2),
-            ["EXPORTED"] = ("ok S[4, 5] n=2 | t(1)", 12, 57, 6, 8, 1),
-            ["TARGET-CALLS"] = ("ok 14 n=1 | t(3)", 10, 40, 6, 4, 1),
-            ["COLLECTOR"] = ("ok 9 n=1 | t(3)", 11, 50, 6, 7, 1),
+            ["T-CB-FIRST"] = ("ok 14 n=1 | t(3)", 11, 43, 6, 4, 1),
+            ["T-DIRECT-FIRST"] = ("ok 14 n=1 | t(3)", 11, 43, 5, 4, 1),
+            ["T-CB-ONLY"] = ("ok 7 n=1 | t(3)", 9, 47, 6, 6, 1),
+            ["REPEATED"] = ("ok 34 n=1 | t(3)", 20, 99, 6, 10, 1),
+            ["ACT-EQUAL"] = ("ok S[14, 14] n=2 | t(3),t(3)", 22, 86, 6, 10, 2),
+            ["ACT-DISTINCT"] = ("ok S[14, 18] n=2 | t(3),t(4)", 22, 86, 6, 10, 2),
+            ["ACT-ZERO"] = ("ok 21 n=1 | t(3),t(3)", 18, 74, 7, 8, 2),
+            ["EXPORTED"] = ("ok S[4, 5] n=2 | t(1)", 12, 59, 6, 8, 1),
+            ["TARGET-CALLS"] = ("ok 14 n=1 | t(3)", 10, 41, 6, 4, 1),
+            ["COLLECTOR"] = ("ok 9 n=1 | t(3)", 11, 51, 6, 7, 1),
             ["REENTRANT"] = ("ok S[3, 3] n=2 | tock#1,tock#2,tock#3,tock#4,tock#5", 21, 77, 10, 12, 5),
-            // The failing bind is reached from a `map` callback, which runs when the mapped position is
-            // READ (lazy collections, issue #204): the mapped list's own position is reserved (one item)
-            // and the selection has evaluated its selector (three checkpoints) before the failure,
-            // where the eager `map` failed first (LazyCollectionShift).
-            ["MISMATCH"] = ("err ArityMismatch | t(3)", 6, 33, 6, 5, 1),
-            ["MISMATCH-AFTER-READ"] = ("err ArityMismatch | t(3)", 8, 37, 6, 5, 1),
+            // A failing callback consumes the map reservation before any selector.
+            ["MISMATCH"] = ("err ArityMismatch | t(3)", 6, 31, 6, 5, 1),
+            ["MISMATCH-AFTER-READ"] = ("err ArityMismatch | t(3)", 8, 35, 6, 5, 1),
         };
 
-    /// <summary>
-    /// Work that precedes a failure since lists are evaluated on demand (issue #204), beyond the
-    /// audit snapshot: checkpoints and materialized items. Only the two runs that FAIL inside a
-    /// <c>map</c> callback have any — a completing run does the same work in a different order.
-    /// </summary>
-    private static readonly Dictionary<string, (long Checkpoints, long Items)> LazyCollectionShift =
-        new(StringComparer.Ordinal)
-        {
-            ["MISMATCH"] = (3, 1),
-            ["MISMATCH-AFTER-READ"] = (3, 1),
-        };
 
+    // The expression machine now resumes a list frame for each computed child. These
+    // are the net checkpoints relative to the audit, including repeated calls/rounds.
+    private static int ListCheckpoints(string id) => id switch
+    {
+        "COLLECTOR" or "D1" or "D1-DIRECT-FIRST" or "D1-TARGETS-REVERSED" or "MISMATCH" or "MISMATCH-AFTER-READ" or "T-CB-FIRST" or "T-DIRECT-FIRST" or "TARGET-CALLS" => 1,
+        "ACT-DISTINCT" or "ACT-EQUAL" or "ACT-ZERO" or "EXPORTED" or "T-CB-ONLY" => 2,
+        "REPEATED" => 4,
+        _ => 0,
+    };
     /// <summary>
     /// The audit snapshot <c>e62e3ac6</c> (per-reader key; the same numbers at <c>852d0b3c</c>), measured
     /// on all three routes with the same harness: steps, checkpoints, materialized items, full binds.
@@ -189,14 +184,14 @@ public class DeconstructionConsumerOrderTests
         foreach (var (id, after) in Expected)
         {
             var before = AuditSnapshot[id];
-            var shift = LazyCollectionShift.GetValueOrDefault(id);
+            var mapReservation = id is "MISMATCH" or "MISMATCH-AFTER-READ" ? 1 : 0;
             var eliminated = before.Binds - after.Binds;
             Assert.True(eliminated >= 0, id);
             if (eliminated > 0)
                 reduced.Add(id);
             Assert.Equal(eliminated, before.Steps - after.Steps);
-            Assert.Equal(eliminated, before.Checkpoints - (after.Checkpoints - shift.Checkpoints));
-            Assert.Equal(id == "COLLECTOR" ? 2 : 0, before.Items - (after.Items - shift.Items));
+            Assert.Equal(eliminated, before.Checkpoints - after.Checkpoints + ListCheckpoints(id));
+            Assert.Equal(id == "COLLECTOR" ? 2 : 0, before.Items - (after.Items - mapReservation));
         }
 
         Assert.Equal(

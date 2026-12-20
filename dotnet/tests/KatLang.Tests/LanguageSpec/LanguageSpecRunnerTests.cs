@@ -651,7 +651,7 @@ public class LanguageSpecRunnerTests
     [Fact]
     public void FidelityRatchet_LeanGuardedCoverageCannotSilentlyShrink()
     {
-        const int MinimumEncoderDerivedCases = 344;
+        const int MinimumEncoderDerivedCases = 833;
         const int MaximumHandAuthoredOverrides = 0;
         const int MaximumCSharpOnlyCases = 24;
 
@@ -687,6 +687,15 @@ public class LanguageSpecRunnerTests
         Assert.True(excluded <= MaximumCSharpOnlyCases,
             $"A new C#-only exclusion entered the corpus; each exclusion is a deliberate model-divergence decision and "
             + $"this pin must be raised in a reviewed diff. {Summary()}");
+    }
+
+    [Fact]
+    public void ProbeExclusions_AreExplicitAndBounded()
+    {
+        var probes = Cases.SelectMany(c => c.Probes).ToArray();
+        var excluded = probes.Where(p => p.LeanExclusionReason is not null).ToArray();
+        Assert.All(excluded, p => Assert.False(string.IsNullOrWhiteSpace(p.LeanExclusionReason)));
+        Assert.True(excluded.Length <= 109 && probes.Length - excluded.Length >= 1853);
     }
 
     [Fact]
@@ -740,6 +749,11 @@ public class LanguageSpecRunnerTests
                 handAuthoredOverrides = Cases.Count(c => c.LeanProgramOverride is not null),
                 csharpOnlyCases = csharpOnly,
                 probeObservations = Cases.Sum(c => c.Probes.Count),
+                guardedProbes = Cases.Sum(c => c.Probes.Count(p => p.LeanExclusionReason is null)),
+                excludedProbes = Cases.SelectMany(c => c.Probes.Select((p, index) => new
+                {
+                    c.Id, index, p.LeanExclusionReason,
+                })).Where(p => p.LeanExclusionReason is not null),
                 generatorPromptCases = Cases.Count(c => c.IncludeInGeneratorPrompt),
                 byCategory = Cases.GroupBy(c => c.Category)
                     .OrderBy(g => g.Key, StringComparer.Ordinal)

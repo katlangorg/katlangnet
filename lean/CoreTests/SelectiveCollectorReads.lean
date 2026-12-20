@@ -7,7 +7,7 @@ import CoreTests.Common
 A collecting parameter retains an exact slice of its original need cells. `count`, `first`, `last`,
 `take` and postfix selection read that slice as positions, so an element no result needs stays
 undemanded. A read of the collector's VALUE demands every item, including when a list literal opens
-its spread. Ordinary list positions are read on demand. Every guard runs a whole program through the
+its spread. Ordinary lists complete their items in order. Every guard runs a whole program through the
 production evaluator. `tick()` shows exactly which elements executed
 and in which first-demand order, and a failing `1 / 0` element shows which stayed dormant.
 C# twin: `SelectiveCollectorReadTests`.
@@ -146,10 +146,9 @@ private def relay : PropDef := privateProp "Relay" (alg ["w"] [] [reference "B" 
 -- Forming `[xs*]` demands the collector's VALUE before the helper can count the list.
 #guard isDiv (program [countHelper, fWith [] [.call (.resolve "Size") [.listLiteral [.sequenceSpread xs]]]] (callF [bad]))
 
--- Collector VALUE, ordinary list positions and explicit spreads (issue #204) ---------------
+-- A collector VALUE and every ordinary list complete before selection.
 #guard isDiv (run [xs] [bad])
--- `[10, 1 / 0][0]` is `10`: selection reads only the position it names.
-#guard isOk (n 10) (runResult (.index (.listLiteral [.num 10, bad]) [.num 0]))
+#guard isDiv (runResult (.index (.listLiteral [.num 10, bad]) [.num 0]))
 #guard isDiv (run [.index (.listLiteral [.sequenceSpread xs]) [.num 0]] [.num 10, bad])
 #guard isDiv (run [dot (.listLiteral [.sequenceSpread xs]) "count"] [bad])
 #guard isDiv (run [dot (.listLiteral [.sequenceSpread xs]) "take" (some [.num 0])] [bad])
@@ -185,9 +184,8 @@ private def relay : PropDef := privateProp "Relay" (alg ["w"] [] [reference "B" 
 -- The count is validated BEFORE a known collector's prefix (the recorded precedence change) ...
 #guard isType (run [dot (.param "xs") "take" (some [.boolLiteral true])] [bad, .num 2])
 #guard isBadIndex (run [dot xs "take" (some [.index (.listLiteral []) [.num 0]])] [bad])
--- ... and over a list literal too: `take` validates its count before any position is read
--- (lazy collections, issue #204), so the unread failing element is never reached.
-#guard isType (runResult (dot (.listLiteral [bad]) "take" (some [.boolLiteral true])))
+-- Ordinary input completes before control validation.
+#guard isDiv (runResult (dot (.listLiteral [bad]) "take" (some [.boolLiteral true])))
 
 -- Effects: first-demand order, one completion per cell, skipped elements execute nothing ---
 #guard isOk (.sequenceValue [n 1, n 2, n 1]) (run [.index xs [.num 1, .num 0, .num 1]] [tick, tick])

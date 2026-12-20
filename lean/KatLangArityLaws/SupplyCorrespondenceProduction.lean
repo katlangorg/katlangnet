@@ -268,17 +268,12 @@ theorem suspendedValue_coh (ev : Expr → EvalCtx → ValEnv → EvalM CountedRe
     ∀ sp : NeedSuspension,
       Coh ((NeedDemand.suspendedValue ev route recur a sp).runState s)
         ((NeedDemand.suspendedValue ev route recur' a sp).runState s)
-  -- A Ready cell holding a deferred list item IS that position (issue #204): its VALUE is the
-  -- recursive demand of the position's cell, coherent by hypothesis.
-  | .ready value => by
-      obtain ⟨v, count⟩ := value
-      cases v
-      case deferred cell => exact h cell s
-      all_goals exact coh_refl _
+  | .ready _ | .viewTarget .missing => coh_refl _
+  | .viewTarget (.cell b) => h b s
   | .expression _ _ _ => coh_refl _
   -- A deferred application runs the route's dispatch only: the recursive demand is not read.
   | .applied _ _ _ _ _ => coh_refl _
-  | .collector slice => by
+  | .collector slice | .viewTarget (.collector slice) => by
       show Coh (runEval (withNestedMissingOutput (NeedDemand.materialize recur slice)) s)
         (runEval (withNestedMissingOutput (NeedDemand.materialize recur' slice)) s)
       rw [nested_run_outcome, nested_run_outcome]
@@ -487,12 +482,12 @@ theorem binding_capabilities_correspond :
   heap_corr_capabilities bindingChannels (fun a => evalSuppliedAt a) productionPlanRoute
     demandNeedRecursive rfl production_recursive_edge_sim binding_callable_sim
 
-/-- LEVEL 2 AT PRODUCTION (R6): two Ready supplies of the same CONCRETE counted arguments (issue #204:
-    a lazy value names cells of its own heap), formed from ANY two states and bound by the ONE
+/-- LEVEL 2 AT PRODUCTION (R6). Two Ready supplies of the same complete counted arguments,
+    formed from any two states and bound by the one
     production binder at the evaluator's own binder channels, correspond — with NO premise on the
     channels. -/
 theorem production_ready_supplies_bind_correspondingly (args : List CountedResult)
-    (hargs : ∀ a ∈ args, a.1.isLazy = false) (ps : List NeedPattern) (family : Bool) (s1 s2 : EvalState) :
+    (hargs : ∀ a ∈ args, Complete a.1) (ps : List NeedPattern) (family : Bool) (s1 s2 : EvalState) :
     RunCorr HeapCorr OptEnvCorr []
       (runEval (do let cells ← args.mapM readyNeed; bindNeedPatterns bindingChannels ps cells family) s1)
       (runEval (do let cells ← args.mapM readyNeed; bindNeedPatterns bindingChannels ps cells family) s2) :=
@@ -501,7 +496,7 @@ theorem production_ready_supplies_bind_correspondingly (args : List CountedResul
 
 /-- The same at the public channels `⟨demandNeed, projectNeedCallable⟩`. -/
 theorem public_ready_supplies_bind_correspondingly (args : List CountedResult)
-    (hargs : ∀ a ∈ args, a.1.isLazy = false) (ps : List NeedPattern) (family : Bool) (s1 s2 : EvalState) :
+    (hargs : ∀ a ∈ args, Complete a.1) (ps : List NeedPattern) (family : Bool) (s1 s2 : EvalState) :
     RunCorr HeapCorr OptEnvCorr []
       (runEval (do let cells ← args.mapM readyNeed
                    bindNeedPatterns ⟨demandNeed, projectNeedCallable⟩ ps cells family) s1)
@@ -517,7 +512,7 @@ theorem production_ready_supplies_select_correspondingly {γ : Type}
     (Q : Table → γ → γ → Prop) (activate : CondBranch → NeedEnv → EvalM γ)
     (hact : ∀ t b e1 e2, EnvCorr t e1 e2 → Sim HeapCorr Q t (activate b e1) (activate b e2))
     (callee : Algorithm) (calleeName : String) (args : List CountedResult)
-    (hargs : ∀ a ∈ args, a.1.isLazy = false) (s1 s2 : EvalState) :
+    (hargs : ∀ a ∈ args, Complete a.1) (s1 s2 : EvalState) :
     RunCorr HeapCorr Q []
       (runEval (do let cells ← args.mapM readyNeed
                    NeedBinder.selectFamily bindingChannels.capabilities callee cells calleeName activate) s1)

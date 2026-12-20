@@ -118,19 +118,19 @@ def same (body : Expr) : PropDef := privateProp "Same" (alg ["x", "x"] [] [] [bo
 -- their fixtures restated over the model alone: that module imports the selection theorems, which
 -- do not build against a model whose loop is changed.
 
--- select_list_selectors_in_order: the list [tick(), tick()] indexed by [tick(), tick() - 3]
-#guard givesTicks (programOf [] [.index (.listLiteral [tick, tick]) [tick, sub tick (.num 3)]]) (atoms [2, 4]) 4
+-- select_list_selectors_in_order: the list [tick(), tick()] indexed by [tick() - 3, tick() - 3]
+#guard givesTicks (programOf [] [.index (.listLiteral [tick, tick]) [sub tick (.num 3), sub tick (.num 3)]]) (atoms [1, 2]) 4
 
 -- select_stops_before_later_selector: the list [tick(), tick()] indexed by [5, tick()]
 #guard match runTicks (programOf [] [.index (.listLiteral [tick, tick]) [.num 5, tick]]) with
-  | (.error err, ticks) => badIndexFailure err && ticks == 0
+  | (.error err, ticks) => badIndexFailure err && ticks == 2
   | (.ok _, _) | (.incomplete, _) => false
 
--- select_filter_selectors_in_order: Big(n) = tick() > 0 and n > 2 / F = [1, 2, 3, 4].filter(Big) / F[tick() - 1, tick() - 4]
+-- select_filter_selectors_in_order: Big(n) = tick() > 0 and n > 2 / F = [1, 2, 3, 4].filter(Big) / F[tick() - 5, tick() - 5]
 #guard givesTicks (programOf
     [privateProp "Big" (alg ["n"] [] [] [.binary .and (chain tick [(.gt, .num 0)]) (chain (.param "n") [(.gt, .num 2)])]),
      privateProp "F" (alg [] [] [] [.dotCall (.listLiteral [.num 1, .num 2, .num 3, .num 4]) "filter" (some [.resolve "Big"])])]
-    [.index (.resolve "F") [sub tick (.num 1), sub tick (.num 4)]]) (atoms [3, 4]) 6
+    [.index (.resolve "F") [sub tick (.num 5), sub tick (.num 5)]]) (atoms [3, 4]) 6
 
 -- select_view_selectors_in_order: Capture(meta op) = op / Add(a, b) = a + b / R = Capture(Add(tick(), tick())) / R.Arguments[tick(), tick() - 2]
 #guard givesTicks (programOf

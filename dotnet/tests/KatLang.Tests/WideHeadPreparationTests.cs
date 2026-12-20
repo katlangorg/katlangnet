@@ -48,7 +48,7 @@ public class WideHeadPreparationTests
 
     private delegate ParameterActivation? Captured(string name, Evaluator.EvalCtx ctx);
 
-    private delegate NeedCell Collector(IReadOnlyList<NeedCell> slice, Evaluator.EvalCtx ctx);
+    private delegate NeedCell Collector(IReadOnlyList<NeedCell> slice, Evaluator.EvalCtx ctx, bool viewTarget);
 
     private static T Private<T>(string name) where T : Delegate
         => typeof(Evaluator).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.CreateDelegate<T>();
@@ -863,9 +863,7 @@ public class WideHeadPreparationTests
             ticks = 0;
             return (new Expr.AlgorithmExpr(root), operations);
         });
-        // The `map` row is a stage: its two calls run when the run reads its result, after the rows
-        // below it were calculated (lazy collections, issue #204), so they draw the last two ticks.
-        Assert.StartsWith($"ok ({1000 + 1 + width}, {2000 + 1 + width}, [{5000 + 2}, {6000 + 4}], 3000, 4000) n=", outcome, StringComparison.Ordinal);
+        Assert.StartsWith($"ok ({1000 + 1 + width}, {2000 + 1 + width}, [{3000 + 2}, {4000 + 4}], 5000, 6000) n=", outcome, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -940,8 +938,8 @@ public class WideHeadPreparationTests
             var longer = Enumerable.Range(0, width + 3).Select(Ready).ToArray();
             _ = Complete(Bind(collecting, longer, ctx, false, false, null));
             var slice = longer[2..6];
-            _ = CollectorCell(slice, ctx);
-            var collector = Bytes(() => _ = new NeedCell[slice.Length]) + Bytes(() => _ = CollectorCell(slice, ctx));
+            _ = CollectorCell(slice, ctx, false);
+            var collector = Bytes(() => _ = new NeedCell[slice.Length]) + Bytes(() => _ = CollectorCell(slice, ctx, false));
             Assert.Equal(binder + environment + collector, Bytes(() => bound = Complete(Bind(collecting, longer, ctx, false, false, null)).Value));
 
             // A wide literal clause head: its environment of names only.

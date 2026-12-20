@@ -22,13 +22,11 @@ wrong:
 * **selection** — `evalCounted`'s `.index` arm reads positions of a canonical receiver and captures
   the selected values the same way (`canon_select`, `canon_selectionResult`);
 * **spread** — every written star opens one boundary of a canonical value and re-captures by
-  normalization (`peelSpreadLayers_canon`, `canon_openSpreadItems`, `canon_spreadSupplyResult`);
+  normalization (`canon_openSupplySpread`, `canon_openSpreadItems`, `canon_spreadSupplyResult`);
 * **structural patterns and collectors** — the binder allocates one Ready cell per opened item
   (`binder_canon`); a collector materializes ONE LIST of its slice's values
   (`canon_makeCollectionListResult`), whatever the slice's length;
-* **lazy-list positions** — a list literal, `map`, `filter` and `take` store cell handles; reading
-  one is that cell's VALUE demand, canonical by the demand's own contract, and materialization
-  rebuilds a sequence at its ORIGINAL length (`materialized_sequence_canon`);
+* **ordinary data** — literals use the explicit row collector. Stages return complete canonical results.
 * **calls and property reads** — a value boundary re-counts and never rebuilds
   (`canon_reCountValueBoundary`); the property cache stores and returns canonical results.
 -/
@@ -116,26 +114,6 @@ theorem capsC_of_channels {channels : NeedChannels} (hc : ChannelsC channels) :
     CapsC (NeedChannels.capabilities channels) where
   value := hc.value
   callable := hc.callable
-  positions := by
-    intro a
-    obtain ⟨demand, project⟩ := channels
-    have hd : ∀ a, CSound (demand a) (fun r => canon r) := hc.value
-    show CSound (do
-      let (value, count) <- demand a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions demand none candidates), count)
-      | _ => pure (value, count) : EvalM CountedResult) (fun r => canon r)
-    unfold LazyList.positions
-    cs_tac
-  whole := by
-    intro a
-    obtain ⟨demand, project⟩ := channels
-    have hd : ∀ a, CSound (demand a) (fun r => canon r) := hc.value
-    show CSound (do
-      let (value, count) <- demand a
-      pure (<- materializeVia demand value, count) : EvalM CountedResult) (fun r => canon r)
-    cs_tac
   allocate := fun _ hs => allocate_canon hs
   reference := fun a => by
     show CSound (NeedPlan.reference a) (fun r => canon r)
@@ -170,14 +148,6 @@ theorem explicitRowsCollect_canon {rowCtx : EvalCtx} {env : ValEnv} (he : canon 
   induction rows with
   | nil => intro acc hacc; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; cs_tac
   | cons e rest ih => intro acc hacc; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; cs_tac
-
-theorem listLiteralCollect_canon {ctx : EvalCtx} {env : ValEnv} (he : canon env) :
-    ∀ (elements : List Expr) {acc : List Result}, canon acc →
-      CSound (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) (fun xs => canon xs) := by
-  intro elements
-  induction elements with
-  | nil => intro acc hacc; unfold EvalBody.evalListLiteralCounted.collect; cs_tac
-  | cons e rest ih => intro acc hacc; unfold EvalBody.evalListLiteralCounted.collect; cs_tac
 
 theorem prepareControls_canon {b : Builtin} {ctx : EvalCtx} :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {items : List CallableCallItem}, canon items →
@@ -245,7 +215,7 @@ theorem retainedCellSlice_canon : ∀ (fuel : Nat) {address : Nat},
 
 end Loops
 
-attribute [cs_spec] outputRowsCollect_canon explicitRowsCollect_canon listLiteralCollect_canon
+attribute [cs_spec] outputRowsCollect_canon explicitRowsCollect_canon
   prepareControls_canon reduceChain_canon filterLoop_canon mapLoop_canon
   repeatLoop_canon terminalAccess_canon retainedCellSlice_canon
 
@@ -414,6 +384,7 @@ theorem evalNeedUserSupply_canon (callee : Algorithm) (cells : List Nat) (ctx : 
     (hpre : CallPreC (.evalNeedUserSupply callee cells ctx env)) :
     CSound (EvalBody.evalNeedUserSupply rec callee cells ctx env) (CallPostC (.evalNeedUserSupply callee cells ctx env)) := by
   unfold EvalBody.evalNeedUserSupply; cs_tac
+  all_goals (rename_i x hm; exact canon_mem hm (canon_viewTargetValues _ _))
 
 theorem evalNeedFamilySupply_canon (callee : Algorithm) (cells : List Nat) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
     (hpre : CallPreC (.evalNeedFamilySupply callee cells ctx env calleeName)) :
@@ -429,11 +400,13 @@ theorem runNeedStepSlots_canon (step : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.runNeedStepSlots step ctx env cells stepName)) :
     CSound (EvalBody.runNeedStepSlots rec step ctx env cells stepName) (CallPostC (.runNeedStepSlots step ctx env cells stepName)) := by
   unfold EvalBody.runNeedStepSlots; cs_tac
+  all_goals (rename_i x hm; exact canon_mem hm (canon_viewTargetValues _ _))
 
 theorem runNeedWhileRound_canon (step : Algorithm) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced) (stepName : String)
     (hpre : CallPreC (.runNeedWhileRound step ctx env cells stepName)) :
     CSound (EvalBody.runNeedWhileRound rec step ctx env cells stepName) (CallPostC (.runNeedWhileRound step ctx env cells stepName)) := by
   unfold EvalBody.runNeedWhileRound; cs_tac
+  all_goals (rename_i x hm; exact canon_mem hm (canon_viewTargetValues _ _))
 
 theorem evalAlgOutputSlots_canon (a : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     (hpre : CallPreC (.evalAlgOutputSlots a ctx env)) :
@@ -480,6 +453,7 @@ theorem evalZeroArgPropertyAccessCounted_canon (owner : Algorithm) (binding : Pr
     (hpre : CallPreC (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) :
     CSound (EvalBody.evalZeroArgPropertyAccessCounted rec owner binding resolvedAlgorithm ctx env request) (CallPostC (.evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request)) := by
   unfold EvalBody.evalZeroArgPropertyAccessCounted; cs_tac
+  all_goals (rename_i x hm; exact canon_mem hm (canon_viewTargetValues _ _))
 
 theorem evalConditionalCallbackCallCounted_canon (callee : Algorithm) (args : List CountedResult) (ctx : EvalCtx) (env : ValEnv) (calleeName : String)
     (hpre : CallPreC (.evalConditionalCallbackCallCounted callee args ctx env calleeName)) :

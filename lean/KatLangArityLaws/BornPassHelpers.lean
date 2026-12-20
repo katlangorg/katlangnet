@@ -99,7 +99,7 @@ attribute [bp_spec] collectSingleAtomicNumbers_spec minLoop_spec maxLoop_spec
 
 /-- The ONE ordered selection loop: a sound selector demand at each valid supplied cell and a sound
     position read at every index give valid selected values. The readers `selectWith`,
-    `selectViewWith` and `selectPositionsWith` are its specializations. -/
+    selectViewWith specializes it to a view or retained slice. -/
 theorem selectMany_aux {P : EvalState → Prop} (hP : GMono P) {demand : Nat → EvalM Result}
     {atIndex : Nat → EvalM Result}
     (hd : ∀ a, CSound (fun h => P h ∧ a < h.needs.size) (demand a) (fun r h => RV h r))
@@ -178,51 +178,6 @@ theorem discover_spec {P : EvalState → Prop} {form : Expr → EvalM (List Resu
   fun hP => discover_aux hP hf rows hreq hP
 
 attribute [bp_spec] selectWith_spec selectViewWith_spec formLeftToRight_spec discover_spec
-
-theorem collectionPositions_spec {P : EvalState → Prop} {demand : Nat → EvalM CountedResult}
-    {b : Builtin} {value : Result} (hd : DemandSpec demand) (hreq : ∀ h, P h → RV h value) :
-    CSound P (collectionPositions demand b value) (fun rs h => RLV h rs) := by
-  unfold collectionPositions; bp_tac
-
-attribute [bp_spec] collectionPositions_spec
-
-/-- Postfix selection over positions read on demand: the selected positions are valid values. -/
-theorem selectPositions_aux {P : EvalState → Prop} (hP : GMono P) {demand : Nat → EvalM Result}
-    {need : Nat → EvalM CountedResult} {receiver : Result}
-    (hd : ∀ a, CSound (fun h => P h ∧ a < h.needs.size) (demand a) (fun r h => RV h r)) (hn : DemandSpec need)
-    {cells : List Nat} (hreq : ∀ h, P h → RV h receiver ∧ ValidAddresses h cells) :
-    CSound P
-      (selectPositionsWith demand
-        (fun n => do pure (<- discoveredPositions need (some (n + 1)) receiver)[n]?)
-        (forcePosition need) cells) (fun xs h => RLV h xs) :=
-  selectMany_aux hP hd (fun _ => by bp_tac) (fun h ph => (hreq h ph).2)
-
-theorem selectPositions_spec {P : EvalState → Prop} {demand : Nat → EvalM Result}
-    {need : Nat → EvalM CountedResult} {receiver : Result} {cells : List Nat}
-    (hd : ∀ a, CSound (fun h => P h ∧ a < h.needs.size) (demand a) (fun r h => RV h r)) (hn : DemandSpec need)
-    (hreq : ∀ h, P h → RV h receiver ∧ ValidAddresses h cells) :
-    CSound P
-      (selectPositionsWith demand
-        (fun n => do pure (<- discoveredPositions need (some (n + 1)) receiver)[n]?)
-        (forcePosition need) cells) (fun xs h => RLV h xs) :=
-  fun hP => selectPositions_aux hP hd hn hreq hP
-
-/-- The written stars of a spread peeled over levels read on demand: the value the last star
-    opens is valid. -/
-theorem peelSpreadLayers_valid {need : Nat → EvalM CountedResult} (hn : DemandSpec need) :
-    ∀ (n : Nat) (value : Result),
-      CSound (fun h => RV h value) (peelSpreadLayers (forceLevel need) n value) (fun r h => RV h r.2) := by
-  intro n
-  induction n with
-  | zero => intro value; unfold peelSpreadLayers; bp_tac
-  | succ n ih => intro value; unfold peelSpreadLayers; bp_tac
-
-theorem peelSpreadLayers_spec {P : EvalState → Prop} {need : Nat → EvalM CountedResult} {n : Nat}
-    {value : Result} (hn : DemandSpec need) (hreq : ∀ h, P h → RV h value) :
-    CSound P (peelSpreadLayers (forceLevel need) n value) (fun r h => RV h r.2) :=
-  CSound.weaken (peelSpreadLayers_valid hn n value) hreq (by bp_hmono) (fun _ _ v => v)
-
-attribute [bp_spec] selectPositions_spec peelSpreadLayers_spec
 
 end WithAliases
 

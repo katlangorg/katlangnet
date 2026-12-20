@@ -117,8 +117,7 @@ theorem dot_arm (rec : EvalRec) (target : Expr) (name : Ident) (fallback : Expr)
 /-- VARIADIC POSTFIX SELECTION, installed: the `.index` arm reads a retained collector receiver
     without a VALUE demand, otherwise demands the receiver ONCE; forms the selector supply like a
     call's (`NeedSupply.addresses` over the evaluator's spread capability); and instantiates the ONE
-    ordered selection loop `selectMany` (through `selectPositionsWith` over the receiver's positions —
-    a pending list discovered up to the selected position, only that position read (issue #204) —,
+    ordered selection loop `selectMany` over the completed receiver,
     or through `selectViewWith` for an argument view and a retained slice; `SelectionLoop.lean`) with
     the recursive VALUE demand of a selector cell, returning `selectionResult`. -/
 theorem index_arm (rec : EvalRec) (receiver : Expr) (selectors : OutputBundle) (ctx : EvalCtx)
@@ -136,10 +135,7 @@ theorem index_arm (rec : EvalRec) (receiver : Expr) (selectors : OutputBundle) (
             selectViewWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell)
               (rec.argumentViewCells a) (fun cell => Prod.fst <$> rec.demandNeedRecursive cell) cells
         | _ =>
-            selectPositionsWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell)
-              (fun n => do
-                pure (<- discoveredPositions rec.demandNeedRecursive (some (n + 1)) value)[n]?)
-              (forcePosition rec.demandNeedRecursive) cells
+            selectWith (fun cell => Prod.fst <$> rec.demandNeedRecursive cell) value cells
       pure (selectionResult selected)) : EvalM CountedResult) := rfl
 
 /-! ## 2. The VALUE and CALLABLE shells -/
@@ -359,7 +355,7 @@ theorem view_unpacking_installs (rec : EvalRec) (targets : List NeedPattern) (ce
       | .argView plan =>
         let positions <- rec.argumentViewCells plan
         let _ <- needCardinalityGate targets positions.length false (pure (some ()))
-        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM readyNeed
+        let opened <- (viewTargetValues targets (positions.map Prod.fst)).mapM allocateNeed
         pure (targets.map NeedPattern.fixedBinder, opened)
       | _ => pure ([.unpack targets], [cell])) : EvalM (List NeedPattern × List Nat)) := rfl
 
@@ -480,9 +476,7 @@ theorem sequence_builtin_installs (rec : EvalRec) (b : Builtin) (metadata : Sequ
   unfold EvalBody.applyBuiltinCounted
   simp only [h]
 
-/-- Collection binding installs the post-binding one-level value view (`collectionPositions`: a
-    builtin that reads positions gets them as stored, a strict builtin reads every position in
-    order — issue #204), the pending-list transport of a lazy stage and the argument-view and
+/-- Collection binding installs the one-level data view and separate argument-view and
     retained-collector readers, each returned as its own alternative of the binding (ledger E-33).
     Ordinary VALUE/control slots use the same per-slot demand; callback slots are transported. The
     cardinality gate precedes every demand. -/
@@ -513,10 +507,7 @@ theorem sequence_builtin_binding_installs (rec : EvalRec) (b : Builtin)
               return .argumentView a
             else
               .error (Error.typeMismatch (argumentViewUnsupportedMessage (builtinDisplayName b)))
-          if let some candidates := pendingStageCandidates? b collectionValue then
-            let suffixArgs <- prepareControls metadata.suffixArgs controlItems
-            return .pendingCandidates candidates suffixArgs
-          let collectionValues <- collectionPositions rec.demandNeedRecursive b collectionValue
+          let collectionValues := builtinCollectionItems collectionValue
           let collected : CollectedSequenceBuiltinInput := { items := collectionValues }
           let preparedInput <- prepareSequenceBuiltinInput b metadata collected
           let suffixArgs <- prepareControls metadata.suffixArgs controlItems
@@ -562,9 +553,7 @@ theorem sequence_builtin_item_demand_installs (rec : EvalRec) (item : CallableCa
               return { item with error? := some err, callable? := named? }) : EvalM CallableCallItem) := rfl
 
 /-- The `first` dispatch: an argument view and a retained collector are read through their own
-    selective readers; the ordinary alternative is `evalFirstCounted` of its prepared positions, the
-    first one read (`forcePosition`, issue #204). A pending list is never bound pending to it
-    (`pendingStageCandidates?`); the alternative's arm is the arity error. -/
+    selective readers. Ordinary values have complete items. -/
 theorem first_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCountedSequence rec .firstBuiltin metadata args ctx env = ((do
@@ -573,11 +562,7 @@ theorem first_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
       | .argumentView a => rec.evalArgumentViewBuiltin .firstBuiltin a
       | .retainedSlice slice controls =>
           retainedCollectorBuiltin rec.demandNeedRecursive .firstBuiltin metadata controls slice
-      | .pendingCandidates _ _ => .error (builtinArityError .firstBuiltin args.length)
-      | .ordinary input _ =>
-          match input.items with
-          | first :: rest => do evalFirstCounted ((<- forcePosition rec.demandNeedRecursive first) :: rest)
-          | [] => evalFirstCounted []) : EvalM CountedResult) := rfl
+      | .ordinary input _ => evalFirstCounted input.items) : EvalM CountedResult) := rfl
 
 /-- The `count` dispatch, likewise: an argument view and a retained collector are counted without a
     VALUE demand of their cells; the ordinary alternative is `evalCountCounted` of its prepared
@@ -590,7 +575,6 @@ theorem count_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
       | .argumentView a => rec.evalArgumentViewBuiltin .countBuiltin a
       | .retainedSlice slice controls =>
           retainedCollectorBuiltin rec.demandNeedRecursive .countBuiltin metadata controls slice
-      | .pendingCandidates _ _ => .error (builtinArityError .countBuiltin args.length)
       | .ordinary input _ => evalCountCounted input.items) : EvalM CountedResult) := rfl
 
 /-- The `last` twin of `first_arm`. -/
@@ -602,11 +586,7 @@ theorem last_arm (rec : EvalRec) (metadata : SequenceBuiltinMetadata)
       | .argumentView a => rec.evalArgumentViewBuiltin .lastBuiltin a
       | .retainedSlice slice controls =>
           retainedCollectorBuiltin rec.demandNeedRecursive .lastBuiltin metadata controls slice
-      | .pendingCandidates _ _ => .error (builtinArityError .lastBuiltin args.length)
-      | .ordinary input _ =>
-          match input.items.getLast? with
-          | some last => do evalLastCounted [<- forcePosition rec.demandNeedRecursive last]
-          | none => evalLastCounted []) : EvalM CountedResult) := rfl
+      | .ordinary input _ => evalLastCounted input.items) : EvalM CountedResult) := rfl
 
 /-- The prepared input of a collection builtin passes its EMPTY POLICY first: an empty collection
     under `requireSelectablePosition` (`first`, `last`) is `badIndex` under the "selects from an
@@ -714,14 +694,12 @@ theorem callback_slot_installs (rec : EvalRec) (b : Builtin)
             internalSequenceBuiltinSuffixArgMetadataError b
               s!"prepared suffix argument {index + 1} ({descriptor.name}) did not match metadata kind {sequenceBuiltinSuffixArgKindDesc .algorithm}" := rfl
 
-/-- The `atoms` arm returns `atomsBuiltinResultForLaw` of its argument's VALUE, materialized
-    (issue #204: `atoms` reads the whole value; an argument view is refused first). -/
+/-- The `atoms` arm consumes the whole argument and refuses views. -/
 theorem atoms_arm (rec : EvalRec) (a : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.applyBuiltinCounted rec .atomsBuiltin [a] ctx env = withNestedMissingOutput ((do
       let r <- rec.evalArgumentValue a
       if let .argView _ := r then
         .error (Error.typeMismatch (argumentViewUnsupportedMessage "atoms"))
-      let r <- materializeVia rec.demandNeedRecursive r
       pure (atomsBuiltinResultForLaw r)) : EvalM CountedResult) := rfl
 
 /-- The `if` arm reads its condition through the Boolean view `Result.asBool?` — a number is a
@@ -886,15 +864,12 @@ theorem algorithm_intrinsic_installs (rec : EvalRec) (val : Result) (args? : Opt
         EvalM CountedResult) := rfl
 
 /-- The spread evaluation: the operand is evaluated ONCE (one `evalSequenceSpreadOperandValue` of
-    the peeled operand), every level a written star opens is read in order (`peelSpreadLayers` over
-    `forceLevel`, issue #204), and the opening is the total checked `openSpreadItems`; the result
-    is `spreadSupplyResult`. -/
+    the peeled operand). Each star opens one boundary of the completed data. -/
 theorem spread_installs (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     EvalBody.evalSequenceSpreadCounted rec e ctx env = ((do
       let (operand, layers) := peelSequenceSpreadLayers e 0
       let value <- rec.evalSequenceSpreadOperandValue operand ctx env
-      let (remaining, opened) <- peelSpreadLayers (forceLevel rec.demandNeedRecursive) (layers - 1) value
-      let supplied <- openSpreadItems remaining opened
+      let supplied <- openSpreadItems (layers - 1) value
       pure (spreadSupplyResult supplied)) : EvalM CountedResult) := rfl
 
 /-- The spread capability of supply formation: a transparent reference to a retained collector
@@ -909,8 +884,7 @@ theorem supply_spread_installs (rec : EvalRec) (e : Expr) (ctx : EvalCtx) (env :
       | none =>
         let (operand, layers) := peelSequenceSpreadLayers e 0
         let value <- rec.evalSequenceSpreadOperandValue operand ctx env
-        let (remaining, opened) <- peelSpreadLayers (forceLevel rec.demandNeedRecursive) (layers - 1) value
-        match <- openSupplySpread remaining opened with
+        match <- openSupplySpread (layers - 1) value with
         | .items supplied => pure (.items (countedTopLevelValues (spreadSupplyResult supplied)))
         | .view a => NeedPlan.viewSupply rec.evalSupplySpread rec.planRoute.classify a) :
         EvalM SpreadSupply) := rfl

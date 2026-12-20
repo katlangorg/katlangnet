@@ -16,10 +16,10 @@ BODIES over the recursive answers. This module proves those bodies over recursiv
   spread's items get Ready cells and every other written argument gets a fresh cell. Each new cell is allocated at the
   shifted address.
 * `demandNeedRecursive`, the shell `NeedDemand.step`: the completed memo, the cycle refusal, and a suspended cell's
-  computation over every suspension. A Ready deferred position is demanded. A written expression is evaluated, or its
-  plan is executed along a written route (`.call`, `.extension`). A collector demands its elements. A deferred
-  application is dispatched over its shifted cells; this covers the applications the materializer (`materializeVia`),
-  `map` and `filter` allocate.
+  computation over every suspension. A ready cell returns its value. A view target reads its original cell
+  or slice. A written expression evaluates or runs a plan. A collector demands its elements.
+  A deferred fold application dispatches over shifted cells.
+* The map and filter loops request their ordinary callback calls in order.
 * For `reduce`: the initial value's demand (`demandSequenceBuiltinCallItemValue`), the step callback's CALLABLE
   projection (`expectPreparedSequenceBuiltinAlgorithmSuffixArg`) and the fold (`evalReduceCounted`: the empty start,
   the start application, the chain, the last cell's demand; it appends `2 + 2n` cells before that demand,
@@ -49,11 +49,7 @@ the reached callee phases for domains where the plan cell has already been deman
 completed production exits under its answer premises. The domain-closed `BodyKeeps` with `Framed` can fail when
 the domain includes a demand at the protected plan (`HeapInsertionInvariantGuards.bodyKeeps_demand_refuted`).
 `BodyObliviousOn` is a separate obligation. The recursive premises
-`hkeep` and `hrec` remain, on a domain holding the binder's and the bodies' requests. Among those requests, the
-dispatch of the materializer's application reads its path cell's numbers. Over `embed` that premise fails where the
-path names a moved position (E-18.11's numeric materialization path); its relation is `embedPaths`, over which
-`HeapInsertionPrivatePathsConsumer.consumer_after_bind_paths` composes `contains` and `distinct` with the binder's body.
-The shift tables, the frozen layers and the evaluator are unchanged.
+hkeep and hrec remain, on a domain holding the binder's and the bodies' requests.
 -/
 
 namespace KatLang.HeapInsertionConsumerBodies
@@ -61,7 +57,7 @@ namespace KatLang.HeapInsertionConsumerBodies
 open KatLang.HeapInsertion
 open KatLang.PlanAlgorithmBridge (After Simulates KeepsOn embedCell_suspension embedCell_state)
 open KatLang.PlanConservativity (Keeps)
-open KatLang.HeapInsertionPendingStages (embed_size embed_push allocateNeedAs_inserted)
+open KatLang.HeapInsertionAllocation (embed_size embed_push allocateNeedAs_inserted)
 open KatLang.HeapInsertionBinderExits (SimOn Sim Answers sim_pure sim_error sim_pure_eq sim_throw sim_get
   sim_mapM_loop)
 open KatLang.HeapInsertionConsumerExits (AnyState)
@@ -98,8 +94,48 @@ theorem embed_modify (ι : Insertion) (s : EvalState) (hb : ι.base ≤ s.needs.
     (f g : NeedCell → NeedCell) (hfg : ∀ c, embedCell ι a (f c) = g (embedCell ι a c)) :
     embed ι { s with needs := s.needs.modify a f } =
       { embed ι s with needs := (embed ι s).needs.modify (ι.site.addr a) g } := by
-  have h := KatLang.HeapInsertionPrivatePaths.embedPaths_modify ι [] s hb a f g (fun c _ => hfg c)
-  simpa only [KatLang.HeapInsertionPrivatePaths.embedPaths_nil] using h
+  have hb' : ι.base ≤ (s.needs.modify a f).size := by rw [Array.size_modify]; exact hb
+  have hn : (embed ι { s with needs := s.needs.modify a f }).needs =
+      (embed ι s).needs.modify (ι.site.addr a) g := by
+    apply Array.ext_getElem?
+    intro j
+    have e1 := embedNeeds_getElem? ι (s.needs.modify a f) hb' j
+    have e2 := embedNeeds_getElem? ι s.needs hb j
+    change (embedNeeds ι (s.needs.modify a f))[j]? = ((embedNeeds ι s.needs).modify (ι.site.addr a) g)[j]?
+    rw [e1, Array.getElem?_modify (xs := embedNeeds ι s.needs), e2]
+    have haddr : ι.site.addr a = if a < ι.base then a else a + ι.cells.length := rfl
+    rw [haddr]
+    by_cases h1 : j < ι.base
+    · simp only [h1, ↓reduceIte]
+      rw [Array.getElem?_modify (xs := s.needs)]
+      by_cases hp : a = j
+      · subst hp
+        simp only [h1, ↓reduceIte]
+        cases hc : s.needs[a]? with
+        | none => rfl
+        | some c => simp only [Option.map_some, hfg c]
+      · have : ¬ (if a < ι.base then a else a + ι.cells.length) = j := by split <;> omega
+        simp only [hp, this, ↓reduceIte]
+    · by_cases h2 : j < ι.base + ι.cells.length
+      · have : ¬ (if a < ι.base then a else a + ι.cells.length) = j := by split <;> omega
+        simp only [h1, h2, this, ↓reduceIte]
+      · simp only [h1, h2, ↓reduceIte]
+        rw [Array.getElem?_modify (xs := s.needs)]
+        by_cases hp : a = j - ι.cells.length
+        · subst hp
+          have hj : (if j - ι.cells.length < ι.base then j - ι.cells.length
+              else j - ι.cells.length + ι.cells.length) = j := by
+            rw [ite_eq_right (by omega)]; omega
+          simp only [hj, ↓reduceIte]
+          cases hc : s.needs[j - ι.cells.length]? with
+          | none => rfl
+          | some c => simp only [Option.map_some, hfg c]
+        · have : ¬ (if a < ι.base then a else a + ι.cells.length) = j := by split <;> omega
+          simp only [hp, this, ↓reduceIte]
+  have hL : embed ι { s with needs := s.needs.modify a f } =
+      { embed ι s with needs := (embed ι { s with needs := s.needs.modify a f }).needs } := rfl
+  rw [hL, hn]
+
 
 theorem embedCell_setState (ι : Insertion) (a : Nat) (c : NeedCell) (st : NeedState) :
     embedCell ι a { c with state := st } = { embedCell ι a c with state := shiftNeedState ι.site st } := by
@@ -301,7 +337,7 @@ end Fold
 
 section Appends
 
-open KatLang.HeapInsertionPendingStages (Appends appends_pure appends_bind appends_allocateNeed appends_congr)
+open KatLang.HeapInsertionAllocation (Appends appends_pure appends_bind appends_allocateNeed appends_congr)
 
 /-- **`reduce`'s chain appends `2n` cells** for `n` items: per item its Ready element and its step application. -/
 theorem reduceChain_appends (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
@@ -468,6 +504,7 @@ theorem ofSuspension?_shift (σ : Site) (susp : NeedSuspension) :
     NeedPlan.ofSuspension? (shiftSuspension σ susp) = (NeedPlan.ofSuspension? susp).map (shiftShape σ) := by
   cases susp with
   | expression e c v => exact callShape?_shift σ e c v
+  | viewTarget src => cases src <;> rfl
   | _ => rfl
 
 theorem shapeAt?_embed (ι : Insertion) (s : EvalState) (hb : ι.base ≤ s.needs.size) (a : Nat) :
@@ -554,6 +591,7 @@ theorem sim_collectorSliceAt (address : Nat) :
     cases susp with
     | collector slice =>
       exact (sim_pure ι (Option.map (List.map ι.site.addr)) (some slice)).mono (fun t ht => ht ▸ hs)
+    | viewTarget src => cases src <;> exact (sim_pure ι (Option.map (List.map ι.site.addr)) none).mono (fun t ht => ht ▸ hs)
     | _ => exact (sim_pure ι (Option.map (List.map ι.site.addr)) none).mono (fun t ht => ht ▸ hs)
 
 omit hw hplan in
@@ -589,6 +627,7 @@ theorem sim_needWrittenSource (address : Nat) :
     subst hsusp
     cases susp with
     | expression source caller values => exact (sim_pure ι id (some source)).mono (fun t ht => ht ▸ hs)
+    | viewTarget src => cases src <;> exact (sim_pure ι id none).mono (fun t ht => ht ▸ hs)
     | _ => exact (sim_pure ι id none).mono (fun t ht => ht ▸ hs)
 
 include hans
@@ -929,9 +968,8 @@ theorem sim_executeWritten (dc : DemandCalls Q) {r : PlanRoute} (hr : WrittenRou
   refine (sim_prepare ι hans hw hb hplan dc.spread a (NeedPlan.effective shape r)).bind (fun cells => ?_)
   exact hans _ (dc.dispatch origin normal cells _ _ name)
 
-/-- **A suspended cell's computation** (`NeedDemand.suspendedValue`) over the shifted suspension: a Ready value (a
-    deferred position demanded), a written expression (its route, then the ordinary evaluation or the plan's
-    execution), a collector (its elements demanded in order) and a deferred application (its one dispatch). The
+/-- **A suspended cell's computation** over the shifted suspension. This includes original-cell view
+    projections, ordered slice completion and deferred fold applications.
     `.Algorithm` route's execution is the premise `hexec`. -/
 theorem sim_suspendedValue (dc : DemandCalls Q) (a : Nat)
     (hexec : AlgorithmExecutionAt P ι recp reco a) (susp : NeedSuspension) :
@@ -941,10 +979,20 @@ theorem sim_suspendedValue (dc : DemandCalls Q) (a : Nat)
       (NeedDemand.suspendedValue (reco.evalSuppliedAt a) reco.planRoute reco.demandNeedRecursive a susp) := by
   cases susp with
   | ready v =>
-    rcases v with ⟨r, n⟩
-    cases r
-    case deferred c => exact (hans _ (dc.demand c)).mono (fun _ hs => hs.1)
-    all_goals exact (sim_pure ι (shiftCounted ι.site) _).mono (fun _ hs => hs.1)
+    exact (sim_pure ι (shiftCounted ι.site) v).mono (fun _ hs => hs.1)
+  | viewTarget src =>
+    cases src with
+    | cell c => exact (hans _ (dc.demand c)).mono (fun _ hs => hs.1)
+    | missing => exact (sim_error ι _ _).mono (fun _ hs => hs.1)
+    | collector slice =>
+      refine SimOn.mono (D := P) ?_ (fun _ hs => hs.1)
+      simp only [shiftSuspension, NeedDemand.suspendedValue]
+      refine SimOn.nested' ?_
+      unfold NeedDemand.materialize
+      exact (sim_mapM_loop ι ι.site.addr (fun a => Prod.fst <$> recp.demandNeedRecursive a)
+          (fun a => Prod.fst <$> reco.demandNeedRecursive a)
+          (fun c => SimOn.map (hans _ (dc.demand c)) (fun _ => rfl)) slice []).bind
+        (fun values => sim_pure_eq ι (KatLang.HeapInsertionConsumerExits.makeCollectionListResult_shift ι.site values))
   | expression e ctx env =>
     unfold NeedDemand.suspendedValue
     simp only [shiftSuspension]
@@ -1025,6 +1073,73 @@ theorem sim_demandNeedRecursive_body (dc : DemandCalls Q)
           (fun _ => sim_error ι (shiftCounted ι.site) e)
 
 end Demand
+/-- The recursive callback requests of ordinary stages. -/
+def CallbackRequests (Q : EvalCall → Prop) : Prop :=
+  ∀ f x ctx env role, Q (.evalResolvedCallbackCallCounted f [countedSequenceCallbackItem x] ctx env role)
+
+section Stages
+variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp reco : EvalRec}
+    (hans : Answers Q P ι recp reco) (calls : CallbackRequests Q)
+include hans calls
+
+theorem sim_callback (f : Algorithm) (x : CountedResult) (ctx : EvalCtx) (env : ValEnv) (role : String) :
+    Sim P ι (shiftCounted ι.site)
+      (recp.evalSequenceCallbackCallCounted f (shiftCounted ι.site x) (shiftCtx ι.site ctx)
+        (shiftValEnv ι.site env) role)
+      (reco.evalSequenceCallbackCallCounted f x ctx env role) := by
+  unfold EvalRec.evalSequenceCallbackCallCounted
+  rw [countedItem_shift]
+  exact hans _ (calls f x ctx env role)
+
+theorem sim_map_body (f : Algorithm) (ctx : EvalCtx) (env : ValEnv) (items : List CountedResult) :
+    Sim P ι (shiftCounted ι.site)
+      (EvalBody.evalMapCounted recp (items.map (shiftCounted ι.site)) f (shiftCtx ι.site ctx) (shiftValEnv ι.site env))
+      (EvalBody.evalMapCounted reco items f ctx env) := by
+  have loop : Sim P ι (List.map (shiftResult ι.site))
+      (EvalBody.evalMapCounted.mapLoop recp f (shiftCtx ι.site ctx) (shiftValEnv ι.site env) (items.map (shiftCounted ι.site)))
+      (EvalBody.evalMapCounted.mapLoop reco f ctx env items) := by
+    induction items with
+    | nil => exact sim_pure ι _ []
+    | cons x xs ih =>
+      rw [List.map_cons, EvalBody.evalMapCounted.mapLoop, EvalBody.evalMapCounted.mapLoop]
+      refine (SimOn.withCtx _ (sim_callback ι hans calls f x ctx env "map transform")).bind (fun v => ?_)
+      exact ih.bind (fun ys => sim_pure ι (List.map (shiftResult ι.site)) (v.fst :: ys))
+  exact loop.bind (fun ys => sim_pure_eq ι (KatLang.HeapInsertionConsumerExits.makeCollectionListResult_shift ι.site ys))
+
+theorem sim_filter_body (i : Nat) (f : Algorithm) (ctx : EvalCtx) (env : ValEnv) (items : List CountedResult) :
+    Sim P ι (shiftCounted ι.site)
+      (EvalBody.evalFilterCounted recp i (items.map (shiftCounted ι.site)) f (shiftCtx ι.site ctx) (shiftValEnv ι.site env))
+      (EvalBody.evalFilterCounted reco i items f ctx env) := by
+  have loop : Sim P ι (List.map (shiftResult ι.site))
+      (EvalBody.evalFilterCounted.filterLoop recp f (shiftCtx ι.site ctx) (shiftValEnv ι.site env) i (items.map (shiftCounted ι.site)))
+      (EvalBody.evalFilterCounted.filterLoop reco f ctx env i items) := by
+    induction items generalizing i with
+    | nil => exact sim_pure ι _ []
+    | cons x xs ih =>
+      rw [List.map_cons, EvalBody.evalFilterCounted.filterLoop, EvalBody.evalFilterCounted.filterLoop]
+      have hp : Sim P ι (shiftResult ι.site)
+          (recp.evalSequenceCallbackCall f (shiftCounted ι.site x) (shiftCtx ι.site ctx)
+            (shiftValEnv ι.site env) "filter predicate")
+          (reco.evalSequenceCallbackCall f x ctx env "filter predicate") :=
+        (sim_callback ι hans calls f x ctx env "filter predicate").bind (fun r => sim_pure ι _ r.fst)
+      simp only [shiftCounted, KatLang.HeapInsertionControls.resultDiagnosticString_shift] at hp ⊢
+      refine (SimOn.withCtx _ hp).attempt.bind (fun outcome => ?_)
+      cases outcome with
+      | error _ => exact sim_error ι _ _
+      | ok v =>
+        simp only [Except.map, KatLang.HeapInsertionBinderExits.asBool?_shift]
+        cases hv : v.asBool? with
+        | none =>
+          unfold booleanRequiredMessage
+          rw [KatLang.HeapInsertionControls.operandDescription_shift]
+          exact sim_error ι _ _
+        | some b =>
+          cases b
+          · exact ih (i + 1)
+          · exact (ih (i + 1)).bind (fun ys => sim_pure ι (List.map (shiftResult ι.site)) (x.fst :: ys))
+  exact loop.bind (fun ys => sim_pure_eq ι (KatLang.HeapInsertionConsumerExits.makeCollectionListResult_shift ι.site ys))
+
+end Stages
 
 /-! ## 6. The bodies behind `consumer_after_bind` -/
 
@@ -1034,6 +1149,7 @@ structure BodyCalls (Q : EvalCall → Prop) : Prop extends DemandCalls Q where
   cells : ∀ a, Q (.argumentViewCells a)
   project : ∀ a, Q (.projectNeedCallable a)
   alias : ∀ carrier ctx, Q (.resolveAliasValueTarget carrier ctx)
+  callbacks : CallbackRequests Q
 
 /-- The calls the bodies of this module answer at a consumer of `b` in `ctx`/`env`: the families required by
     `ConsumerCalls`, plus an argument view's cells. -/
@@ -1044,7 +1160,11 @@ inductive BodyReach (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : Ev
   | cells (a : Nat) : BodyReach b metadata ctx env (.argumentViewCells a)
   | item (hr : b = .reduceBuiltin) (item : CallableCallItem) :
       BodyReach b metadata ctx env (.demandSequenceBuiltinCallItemValue item ctx)
-  | expect (hr : b = .reduceBuiltin) (controls : List PreparedSequenceBuiltinSuffixArg) :
+  | map (hr : b = .mapBuiltin) (items : List CountedResult) (f : Algorithm) :
+      BodyReach b metadata ctx env (.evalMapCounted items f ctx env)
+  | filter (hr : b = .filterBuiltin) (items : List CountedResult) (f : Algorithm) :
+      BodyReach b metadata ctx env (.evalFilterCounted 0 items f ctx env)
+  | expect (hr : b = .reduceBuiltin ∨ b = .mapBuiltin ∨ b = .filterBuiltin) (controls : List PreparedSequenceBuiltinSuffixArg) :
       BodyReach b metadata ctx env (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b metadata.suffixArgs controls 0)
   | reduce (hr : b = .reduceBuiltin) (collection : List CountedResult) (stepAlg : Algorithm)
       (start : NeedSupply.Sourced) :
@@ -1052,8 +1172,8 @@ inductive BodyReach (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : Ev
 
 theorem consumerCalls_bodyReach (b : Builtin) (metadata : SequenceBuiltinMetadata) (ctx : EvalCtx) (env : ValEnv) :
     KatLang.HeapInsertionConsumerExits.ConsumerCalls (BodyReach b metadata ctx env) b metadata ctx env :=
-  ⟨BodyReach.view, BodyReach.demand, fun hr =>
-    ⟨BodyReach.item hr, BodyReach.expect hr,
+  ⟨BodyReach.view, BodyReach.demand, fun hr => BodyReach.expect (.inr hr), BodyReach.map, BodyReach.filter,
+    fun hr => ⟨BodyReach.item hr, BodyReach.expect (.inl hr),
       fun collection stepAlg start => BodyReach.reduce hr collection stepAlg start⟩⟩
 
 /-- **THE BODIES ANSWER** (`hbodies`): over recursive answers that simulate and keep `P` on `BodyCalls`, every call of
@@ -1073,6 +1193,8 @@ theorem answers_bodies {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : In
   | item _ item =>
     exact sim_demandItem_body ι hans bc.demand bc.project item ctx (fun carrier => bc.alias carrier ctx)
   | expect _ controls => exact sim_expectAlgorithm_body ι hans bc.project b metadata.suffixArgs controls 0
+  | map _ items f => exact sim_map_body ι hans bc.callbacks f ctx env items
+  | filter _ items f => exact sim_filter_body ι hans bc.callbacks 0 f ctx env items
   | reduce _ collection stepAlg start =>
     exact sim_evalReduceCounted ι hans hw hb hplan bc.demand collection stepAlg start ctx env
 
@@ -1102,15 +1224,14 @@ theorem consumer_after_bodies (ι : Insertion) (Q : EvalCall → Prop) (P : Eval
     (bc : BodyCalls Q) (hexec : AlgorithmExecutionReached P ι recp reco) (hw : WriteClosed P)
     (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
     (env : ValEnv) (hbinder : KatLang.HeapInsertionBinderExits.BinderCalls Q b metadata args ctx)
-    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size)
-    (hadm : KatLang.HeapInsertionConsumerExits.ConsumerAdmissible P) :
+    (hplan : ι.plan < ι.base) (hb : ∀ s, P s → ι.base ≤ s.needs.size) :
     SimOn (fun s => P s ∧ KatLang.HeapInsertionBinderExits.ProbeFuel reco b args ι.cells.length s) AnyState ι
       (shiftCounted ι.site)
       (evalStep (evalStep recp) (shiftCall ι.site (.applyBuiltinCountedSequence b metadata args ctx env)))
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   KatLang.HeapInsertionConsumerExits.consumer_after_bind ι Q (BodyReach b metadata ctx env) P recp reco hkeep hrec
     (answers_bodies ι (KatLang.HeapInsertionBinderExits.answers_of hkeep hrec) hw hb hplan bc hexec b metadata ctx env)
-    b metadata args ctx env hbinder (consumerCalls_bodyReach b metadata ctx env) hplan hb hadm
+    b metadata args ctx env hbinder (consumerCalls_bodyReach b metadata ctx env) hplan hb
 
 /-- The same at the invariant `Framed ι.base ι.plan`: its write closure, base bound and admissibility are
     discharged. -/
@@ -1129,7 +1250,6 @@ theorem consumer_after_bodies_framed (ι : Insertion) (Q : EvalCall → Prop) (r
       (evalStep (evalStep reco) (.applyBuiltinCountedSequence b metadata args ctx env)) :=
   consumer_after_bodies ι Q (Framed ι.base ι.plan) recp reco hkeep hrec bc hexec.reached
     (writeClosed_framed ι.base ι.plan) b metadata args ctx env hbinder hplan (fun _ hs => hs.base_le)
-    (KatLang.HeapInsertionInvariant.consumerAdmissible_framed ι.base ι.plan)
 
 /-- On born entry states the evaluator's own recursive answers discharge the retained-collector probe's fuel
     premise. `BornPass.public_entries_reached` supplies cell birth at public request entries. -/

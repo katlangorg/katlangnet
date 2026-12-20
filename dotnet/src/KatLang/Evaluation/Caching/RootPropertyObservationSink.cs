@@ -71,34 +71,25 @@ internal sealed class RootPropertyObservationSink
     /// <summary>
     /// Builds the immutable public snapshot of the completed run and releases the raw records.
     /// Called once, after the engine's ordinary outcome projection and its cancellation checks.
-    /// <see cref="Evaluator.TrySnapshotValue"/> reads only what the run has completed: a list's
-    /// whole or one-level form, or — for a list whose cardinality the run settled — the memoized
-    /// successful values of positions it read one by one. If some list was read too little or the
-    /// completed data leads around a cycle, the observation is <see cref="PropertyValueStatus.Withheld"/>.
-    /// The run-result boundary also withholds any concrete snapshot that contains a call reference.
-    /// The snapshot walk and <see cref="Evaluator.ContainsCallReference(Result, Dictionary{Result, bool})"/>
-    /// each share one memo across observations. Classification charges nothing and observes no token.
+    /// All successful publications are complete. Withhold graphs containing a run-owned
+    /// reference or argument view. Share one memo across all roots without charging the run.
     /// </summary>
     internal PropertyObservations Complete()
     {
         if (_records.Count == 0)
             return PropertyObservations.Empty;
 
-        // One memo each for the whole snapshot: roots sharing a large graph walk and scan it once,
-        // not once each, and share its snapshot.
         var completed = new Dictionary<Result, bool>(ReferenceEqualityComparer.Instance);
-        Dictionary<Result, Result?>? snapshots = null;
         var observations = new PropertyValueObservation[_records.Count];
         for (var i = 0; i < observations.Length; i++)
         {
             var (binding, published) = _records[i];
-            var available = Evaluator.TrySnapshotValue(published.Value, ref snapshots, out var snapshot)
-                && !Evaluator.ContainsCallReference(snapshot, completed);
+            var available = !Evaluator.ContainsCallReference(published.Value, completed);
             observations[i] = new PropertyValueObservation(
                 binding.Name,
                 binding.FirstDeclarationSpan!.Value,
                 available ? PropertyValueStatus.Available : PropertyValueStatus.Withheld,
-                available ? snapshot : null,
+                available ? published.Value : null,
                 published.EmittedCount);
         }
 

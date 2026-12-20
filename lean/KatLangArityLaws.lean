@@ -1650,11 +1650,10 @@ receiver obtains that value. ONE ordered loop, `selectMany`, demands, validates 
 supplied selectors for every receiver; its laws hold for every selector demand and every
 position read. These laws then describe `selectWith` over a value in hand and the positional
 view it shares with `count`, `first` and `last`. In production the evaluator forms the selector
-supply like a call's. It instantiates the loop through `selectPositionsWith` to discover and read
-the named positions, or through `selectViewWith` for an argument view or a retained collector
-slice (`EvaluatorInstallation.index_arm`); over a concrete value the former IS `selectWith`
-(`LazyCollections.selectPositionsWith_concrete`). `KatLangArityLaws/SelectionLoop.lean` holds the
-readers' discriminating laws and the equations with the three loops this one replaced. CoreTests
+supply like a call's. It instantiates the loop through selectWith on ordinary data and
+selectViewWith on an argument view or retained collector (EvaluatorInstallation.index_arm).
+KatLangArityLaws/SelectionLoop.lean holds the readers' laws and equations with the two
+corresponding earlier loops. CoreTests
 `VariadicSelection` and the C# twin exercise spreads during formation, left-to-right demand and
 stopping at the first failure.
 -/
@@ -1691,12 +1690,9 @@ theorem empty_collections_have_no_positions :
   ⟨rfl, rfl⟩
 
 /-- The pure view returns each internal handle as its sole position, with its payload intact. -/
-theorem internal_forms_are_one_position (a : Nat) (cs : List (Nat × Nat)) :
+theorem internal_forms_are_one_position (a : Nat) :
     Result.projectionItems (.callRef a) = [.callRef a]
-    ∧ Result.projectionItems (.argView a) = [.argView a]
-    ∧ Result.projectionItems (.deferred a) = [.deferred a]
-    ∧ Result.projectionItems (.pendingList cs) = [.pendingList cs] :=
-  ⟨rfl, rfl, rfl, rfl⟩
+    ∧ Result.projectionItems (.argView a) = [.argView a] := ⟨rfl, rfl⟩
 
 /-- Length corollary of `builtinCollectionItems_list` (whose identity proves that a list's
 positions are its IMMEDIATE elements, never their components, never recursively flattened):
@@ -1779,8 +1775,7 @@ theorem empty_collections_fail_at_zero (s : EvalState) :
 ONE loop orders every postfix selection: for each supplied selector in turn its demand, its
 validation (`selectorIndex`) and the read of exactly the position it names (`atIndex`), and only then
 the next selector. Every law of this subsection holds for EVERY selector demand and EVERY position
-read, so each reader inherits it: the value in hand (`selectWith`, below), positions read on demand
-(`selectPositionsWith`) and an argument view or a retained collector slice (`selectViewWith`). -/
+read, including the value in hand (selectWith) and a view or retained slice (selectViewWith). -/
 
 theorem selectMany_nil {α : Type} (demand : α → EvalM Result) (atIndex : Nat → EvalM Result) :
     selectMany demand atIndex [] = pure [] := rfl
@@ -1840,8 +1835,7 @@ theorem selectMany_successful_selector_continues {α : Type} (demand : α → Ev
 
 /-- **An invalid selector reads no position**: when a demanded selector's VALUE fails
 `selectorIndex` (a non-number, a negative number), that failure ends the selection, for EVERY
-position read — the read never runs, so an argument view's supply is not prepared and no position
-of a pending list is discovered. -/
+position read. The read never runs, so a view's supply remains unprepared. -/
 theorem selectMany_invalid_selector_reads_no_position {α : Type} (demand : α → EvalM Result)
     (atIndex : Nat → EvalM Result) (cell : α) (rest : List α) (value : Result) (err : Error)
     (state state' state'' : EvalState)
@@ -2565,8 +2559,6 @@ mutual
     | .bool _ => by simp [Result.normalize]
     | .callRef _ => by simp [Result.normalize]
     | .argView _ => by simp [Result.normalize]
-    | .deferred _ => by simp [Result.normalize]
-    | .pendingList _ => by simp [Result.normalize]
     | .sequenceValue rs => by
         have hl := normalize_map_idempotent rs
         cases h : rs.map Result.normalize with
@@ -2615,8 +2607,6 @@ mutual
     | .bool _ => true
     | .callRef _ => true
     | .argView _ => true
-    | .deferred _ => true
-    | .pendingList _ => true
     | .sequenceValue rs => rs.length != 1 && orphanFreeResultList rs
     -- Exact lists carry NO singleton-orphan rule: `[x]` is literal-writable,
     -- so only the elements are checked (a sequence orphan nested inside a
@@ -2655,8 +2645,6 @@ mutual
     | .bool _ => by simp [Result.normalize, orphanFreeResult]
     | .callRef _ => by simp [Result.normalize, orphanFreeResult]
     | .argView _ => by simp [Result.normalize, orphanFreeResult]
-    | .deferred _ => by simp [Result.normalize, orphanFreeResult]
-    | .pendingList _ => by simp [Result.normalize, orphanFreeResult]
     | .sequenceValue rs => by
         have hl := orphanFreeList_map_normalize rs
         cases h : rs.map Result.normalize with
@@ -2749,14 +2737,6 @@ theorem capture_toItems_of_canonical (r : Result) (h : r.normalize = r) :
       show captureForArityLaw [Result.argView a] = Result.argView a
       rw [capture_singleton]
       exact h
-  | deferred a =>
-      show captureForArityLaw [Result.deferred a] = Result.deferred a
-      rw [capture_singleton]
-      exact h
-  | pendingList a =>
-      show captureForArityLaw [Result.pendingList a] = Result.pendingList a
-      rw [capture_singleton]
-      exact h
   | sequenceValue rs =>
       rw [toItems_sequenceValue]
       exact h
@@ -2790,14 +2770,6 @@ theorem capture_spreadItems_of_canonical_non_list (r : Result)
       exact h
   | argView a =>
       show captureForArityLaw [Result.argView a] = Result.argView a
-      rw [capture_singleton]
-      exact h
-  | deferred a =>
-      show captureForArityLaw [Result.deferred a] = Result.deferred a
-      rw [capture_singleton]
-      exact h
-  | pendingList a =>
-      show captureForArityLaw [Result.pendingList a] = Result.pendingList a
       rw [capture_singleton]
       exact h
   | sequenceValue rs =>
@@ -3086,16 +3058,6 @@ theorem spreadItems_canonical_of_canonical {v : Result} (h : v.normalize = v) :
       subst hr
       exact h
   | argView a =>
-      intro r hr
-      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
-      subst hr
-      exact h
-  | deferred a =>
-      intro r hr
-      simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
-      subst hr
-      exact h
-  | pendingList a =>
       intro r hr
       simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hr
       subst hr
@@ -3405,8 +3367,6 @@ theorem spreadItems_eq_singleton_self_iff (x : Result) :
   | bool b => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | callRef a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | argView a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
-  | deferred a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
-  | pendingList a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | sequenceValue rs =>
       simp only [Result.structureItems?, reduceCtorEq, iff_false]
       intro h
@@ -3473,8 +3433,6 @@ private theorem spread_weight (r : Result) :
   | bool b => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | callRef a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | argView a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
-  | deferred a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
-  | pendingList a => simp [Result.spreadItems, Result.projectionItems, Result.structureItems?]
   | sequenceValue rs =>
       have hlt := sum_sizeOf_lt rs
       have hs : sizeOf (Result.sequenceValue rs) = 1 + sizeOf rs := by simp
@@ -3645,8 +3603,6 @@ theorem valueCount_le_one : ∀ r : Result, r.valueCount ≤ 1
   | .bool _ => Nat.le_refl 1
   | .callRef _ => Nat.le_refl 1
   | .argView _ => Nat.le_refl 1
-  | .deferred _ => Nat.le_refl 1
-  | .pendingList _ => Nat.le_refl 1
   | .sequenceValue [] => Nat.zero_le 1
   | .sequenceValue (_ :: _) => Nat.le_refl 1
   | .listValue _ => Nat.le_refl 1
@@ -3889,8 +3845,6 @@ mutual
     | .bool b => by rw [atoms_bool, hostAtoms_bool]
     | .callRef a => by simp [Result.languageAtoms, Result.hostAtoms]
     | .argView a => by simp [Result.languageAtoms, Result.hostAtoms]
-    | .deferred a => by simp [Result.languageAtoms, Result.hostAtoms]
-    | .pendingList a => by simp [Result.languageAtoms, Result.hostAtoms]
     | .sequenceValue rs => by
         rw [atoms_sequence, hostAtoms_sequence]
         exact languageAtomsList_eq_hostAtomsList rs
@@ -4390,11 +4344,11 @@ theorem bindNeedName_eq (c : NeedChannels) (name : Ident) (address : Nat) (repea
             | some (.callable _) =>
                 NeedBinder.repeatedMismatch family (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value")
             | some (.value anchor) => do
-                let own <- c.capabilities.whole address
+                let own <- c.capabilities.value address
                 if own == anchor then pure (some bound)
                 else NeedBinder.repeatedMismatch family (Error.withContext (repeatedParameterContext name) Error.badArity)
             | none => do
-                let own <- c.capabilities.whole address
+                let own <- c.capabilities.value address
                 pure (some (bound.withFirst name address (.value own)))
       else pure (some (bound.withPlain name address)) : EvalM (Option NeedBindState)) := rfl
 
@@ -4414,7 +4368,7 @@ theorem bindNeedOne_structural (c : NeedChannels) (pattern : NeedPattern) (ps : 
     (hp : pattern = .sequence ps ∨ pattern = .list ps ∨ pattern = .unpack ps)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     bindNeedOne c pattern address repeated bound family = (do
-      let (value, _) <- NeedBinder.structuralRead c.capabilities pattern address
+      let (value, _) <- c.capabilities.value address
       let items? := match pattern with
         | .list _ => Result.listPatternItems? value
         | .sequence _ => Result.sequencePatternItems? value
@@ -4884,7 +4838,7 @@ theorem nested_sequence_level_is_bind_need_level (channels : NeedChannels) (ps :
 theorem nested_list_level_is_bind_need_level (channels : NeedChannels) (ps : List NeedPattern)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     bindNeedOne channels (.list ps) address repeated bound family = (do
-      let (value, _) <- channels.capabilities.positions address
+      let (value, _) <- channels.capabilities.value address
       match Result.listPatternItems? value with
       | none =>
           if family then pure none else throw (structuralPatternKindMismatch (NeedPattern.list ps).toParameter value)
@@ -4898,7 +4852,7 @@ theorem nested_list_level_is_bind_need_level (channels : NeedChannels) (ps : Lis
 theorem nested_unpack_level_is_bind_need_level (channels : NeedChannels) (ps : List NeedPattern)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     bindNeedOne channels (.unpack ps) address repeated bound family = (do
-      let (value, _) <- channels.capabilities.positions address
+      let (value, _) <- channels.capabilities.value address
       let cells <- (Result.spreadItems value).mapM (fun item => readyNeed (item, Result.valueCount item))
       bindNeedLevel channels ps cells repeated bound family) := by
   rfl
@@ -5351,128 +5305,39 @@ theorem string_intrinsic_text_of_a_number (n : Int) :
     resultToString (.atom n) = pure (.str (toString n)) := by
   simp [resultToString]
 
-/-! ## Lazy collections (issue #204)
+/-! ## Complete ordinary data
 
-A list's positions are evaluated on demand (`Result.deferred`, `Result.pendingList`). The laws
-here are about the values that hold NO lazy form — the CONCRETE values (`Result.isLazy` false),
-which is every value before issue #204 and every value a run hands out. On them each positional
-operation of the lazy model is the eager one: nothing is read, discovered or allocated. -/
+Every ordinary position is data. The two opaque handles are leaves, irrespective of
+the state of the heap. This applies even to noncanonical host values. -/
+namespace KatLang
 
-namespace KatLang.LazyCollections
+inductive Complete : Result → Prop where
+  | num (n) : Complete (.atom n)
+  | str (s) : Complete (.str s)
+  | bool (b) : Complete (.bool b)
+  | call (a) : Complete (.callRef a)
+  | view (a) : Complete (.argView a)
+  | list (xs) : (∀ x ∈ xs, Complete x) → Complete (.listValue xs)
+  | sequence (xs) : (∀ x ∈ xs, Complete x) → Complete (.sequenceValue xs)
 
-/-- A list without a lazy form holds only concrete values. -/
-theorem anyIsLazy_false {xs : List Result} (h : Result.anyIsLazy xs = false) :
-    ∀ x ∈ xs, x.isLazy = false := by
-  induction xs with
-  | nil => intro x hx; cases hx
-  | cons y ys ih =>
-    simp only [Result.anyIsLazy, Bool.or_eq_false_iff] at h
+theorem complete_data (value : Result) : Complete value := by
+  cases value with
+  | listValue xs | sequenceValue xs =>
+    constructor
     intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact h.1
-    · exact ih h.2 x hx
+    exact complete_data x
+  | _ => constructor
+termination_by sizeOf value
+decreasing_by
+  all_goals have := List.sizeOf_lt_of_mem hx; simp_wf; omega
 
-/-- Concrete values make a list without a lazy form. -/
-theorem anyIsLazy_of_all {xs : List Result} (h : ∀ x ∈ xs, x.isLazy = false) :
-    Result.anyIsLazy xs = false := by
-  induction xs with
-  | nil => rfl
-  | cons y ys ih =>
-    simp only [Result.anyIsLazy, Bool.or_eq_false_iff]
-    exact ⟨h y List.mem_cons_self, ih (fun x hx => h x (List.mem_cons_of_mem _ hx))⟩
+theorem suspendedValue_ready (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
+    (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult) (address : Nat) (value : CountedResult) :
+    NeedDemand.suspendedValue ev route demand address (.ready value) = pure value := rfl
 
-/-- The items a spread opens from a concrete value are concrete. -/
-theorem spreadItems_concrete {v : Result} (h : v.isLazy = false) : ∀ x ∈ v.spreadItems, x.isLazy = false := by
-  cases v with
-  | sequenceValue xs =>
-    intro x hx
-    exact anyIsLazy_false (by simpa [Result.isLazy] using h) x
-      (by simpa [Result.spreadItems, Result.projectionItems] using hx)
-  | listValue xs =>
-    intro x hx
-    exact anyIsLazy_false (by simpa [Result.isLazy] using h) x (by simpa [Result.spreadItems, Result.projectionItems] using hx)
-  | deferred a => simp [Result.isLazy] at h
-  | pendingList cs => simp [Result.isLazy] at h
-  | _ =>
-    intro x hx
-    simp only [Result.spreadItems, Result.projectionItems, List.mem_singleton] at hx
-    subst hx; exact h
+theorem literal_uses_ordered_rows (rec : EvalRec) (es : List Expr) (ctx : EvalCtx) (env : ValEnv) :
+    EvalBody.evalListLiteralCounted rec es ctx env = (do
+      let items ← rec.evalExplicitSequenceValueRowSlots es ctx env
+      pure (.listValue items, 1)) := rfl
 
-/-- The elements a list pattern opens from a concrete value are concrete. -/
-theorem listPatternItems_concrete {v : Result} {items : List Result} (h : v.isLazy = false)
-    (hs : v.listPatternItems? = some items) : ∀ x ∈ items, x.isLazy = false := by
-  cases v <;> simp only [Result.listPatternItems?, Option.some.injEq, reduceCtorEq] at hs
-  subst hs
-  exact anyIsLazy_false (by simpa [Result.isLazy] using h)
-
-/-- The items a sequence pattern opens from a concrete value are concrete. -/
-theorem sequencePatternItems_concrete {v : Result} {items : List Result} (h : v.isLazy = false)
-    (hs : v.sequencePatternItems? = some items) : ∀ x ∈ items, x.isLazy = false := by
-  cases v <;> simp only [Result.sequencePatternItems?, Option.some.injEq, reduceCtorEq] at hs
-  subst hs
-  exact anyIsLazy_false (by simpa [Result.isLazy] using h)
-
-/-- A CONCRETE VALUE IS ITS OWN MATERIALIZED FORM: no cell is allocated and no position read,
-    whatever the demand and the path. -/
-theorem materializeVia_concrete (demand : Nat → EvalM CountedResult) (value : Result) (visiting : List Nat)
-    (h : value.isLazy = false) : materializeVia demand value visiting = pure value := by
-  simp [materializeVia, h]
-
-/-- A POSITION HOLDING A CONCRETE VALUE IS THAT VALUE: reading it demands nothing. -/
-theorem forcePosition_concrete (demand : Nat → EvalM CountedResult) (value : Result)
-    (h : value.isLazy = false) : forcePosition demand value = pure value := by
-  cases value <;> first | rfl | simp [Result.isLazy] at h
-
-/-- POSTFIX SELECTION OVER A CONCRETE VALUE IS SELECTION OVER THE VALUE IN HAND: the `.index` arm's
-    read of a position (`discoveredPositions` up to it, then `forcePosition`) is the stored element
-    (`selectAt`), so its loop IS `selectWith`, whose laws are § Variadic postfix selection. -/
-theorem selectPositionsWith_concrete {α : Type} (sel : α → EvalM Result)
-    (demand : Nat → EvalM CountedResult) (value : Result) (h : value.isLazy = false) :
-    selectPositionsWith sel (fun n => do pure (← discoveredPositions demand (some (n + 1)) value)[n]?)
-      (forcePosition demand) = selectWith sel value := by
-  have hd : ∀ n, discoveredPositions demand (some (n + 1)) value = pure value.projectionItems := by
-    intro n; cases value <;> first | rfl | simp [Result.isLazy] at h
-  unfold selectPositionsWith selectWith
-  congr 1
-  funext n
-  simp only [hd, EvalM.pure_bind, selectAt, Result.select?]
-  cases hx : value.projectionItems[n]? with
-  | none => rfl
-  | some item =>
-    have hc : item.isLazy = false := spreadItems_concrete h item (List.mem_of_getElem? hx)
-    exact forcePosition_concrete demand item hc
-
-/-- A READY CELL HOLDING A CONCRETE VALUE completes with it: only a Ready cell holding a deferred
-    item is an alias of that item's position. -/
-theorem suspendedValue_ready_concrete (ev : Expr → EvalCtx → ValEnv → EvalM CountedResult)
-    (route : NeedPlan.Route) (demand : Nat → EvalM CountedResult) (address : Nat) (value : CountedResult)
-    (h : value.1.isLazy = false) :
-    NeedDemand.suspendedValue ev route demand address (.ready value) = pure value := by
-  obtain ⟨v, count⟩ := value
-  cases v <;> first | rfl | simp [Result.isLazy] at h
-
-/-- The written stars of a spread peeled over values that need no forcing: every star but the
-    last opens its value and re-captures the items; an argument view stops the peeling. -/
-def peeledSpread : Nat → Result → Nat × Result
-  | 0, value => (0, value)
-  | Nat.succ n, value =>
-      match value with
-      | .argView _ => (Nat.succ n, value)
-      | _ => peeledSpread n (Result.normalize (Result.sequenceValue value.spreadItems))
-
-/-- WITH NOTHING TO FORCE, PEELING IS PURE (`peeledSpread`). -/
-theorem peelSpreadLayers_pure : ∀ (n : Nat) (value : Result),
-    peelSpreadLayers pure n value = pure (peeledSpread n value)
-  | 0, value => by simp [peelSpreadLayers, peeledSpread]
-  | Nat.succ n, value => by
-    cases value <;> simp [peelSpreadLayers, peeledSpread, peelSpreadLayers_pure n]
-
-/-- PEELING THEN OPENING IS `openSpreadItems`: the value the last star opens, with the stars
-    still to apply, opens to exactly the items all the written stars open. -/
-theorem openSpreadItems_peeled : ∀ (n : Nat) (value : Result),
-    openSpreadItems (peeledSpread n value).1 (peeledSpread n value).2 = openSpreadItems n value
-  | 0, value => by cases value <;> rfl
-  | Nat.succ n, value => by
-    cases value <;> simp [peeledSpread, openSpreadItems, openSpreadItems_peeled n]
-
-end KatLang.LazyCollections
+end KatLang

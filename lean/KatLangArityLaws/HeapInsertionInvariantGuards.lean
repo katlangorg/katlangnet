@@ -226,8 +226,6 @@ def addressBearing : Expr := program [.dotMember (KatLang.PlanAlgorithmBridgeIns
 /-- info: 'KatLang.HeapInsertionInvariant.framed_bodyKeepsAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionInvariant.framed_bodyKeepsAt
 
-/-- info: 'KatLang.HeapInsertionInvariant.consumerAdmissible_framed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionInvariant.consumerAdmissible_framed
 
 /-- info: 'KatLang.HeapInsertionInvariant.collection_bodyInsertedAt_framed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionInvariant.collection_bodyInsertedAt_framed

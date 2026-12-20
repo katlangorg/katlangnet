@@ -225,8 +225,7 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
             var error = Assert.IsType<EvalError.CollectionSizeLimitExceeded>(outcome.Result.Error);
             Assert.Equal(2, error.Requested);
             Assert.Equal(span, error.Span);
-            // A list reserves its own position when it is built, before its element is read
-            // (lazy collections, issue #204); the refused element reservation mutates nothing.
+            // Fixed width is reserved in advance. A refused element reservation mutates nothing.
             Assert.Equal(reserved, outcome.Budget.MaterializedItems);
         }
     }
@@ -241,9 +240,8 @@ public class NestedMaterializationReservationTests(ITestOutputHelper output)
     [InlineData("[{(1,2),1/0}]", 3, 10)]
     public async Task FailedSupply_IsNotReservedAndCompletedChildrenAreNotRefunded(string source, long completedItems, int limit)
     {
-        // A list reserves its positions when it is built — its elements are read afterwards (lazy
-        // collections, issue #204). A failing child's incomplete supply is never reserved, and
-        // what completed before it — the list itself, earlier siblings — keeps its reservation.
+        // The literal reserves its known width. The failing child's incomplete supply is never
+        // reserved. Earlier siblings and the literal keep their own reservations.
         var ast = Ast(source);
         var limits = new EvaluationLimits { MaxMaterializedItems = limit, MaxCollectionItems = limit };
         var sync = Evaluator.RunCountedObserved(ast, limits);

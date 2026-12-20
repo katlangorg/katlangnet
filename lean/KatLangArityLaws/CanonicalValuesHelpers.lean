@@ -14,8 +14,7 @@ The producers and consumers through which a value is exposed, each proved to kee
   `spreadSupplyResult`), the loop and output-row helpers.
 * **The state's write points** (§ 2): `allocateNeed` / `readyNeed`, `supplyNeed`,
   `recordParameterActivation`, the captured-parameter read.
-* **The recursive total helpers** (§ 3), each by its own induction: lazy-list discovery and
-  materialization, positional selection, supply formation, the spread layers over forced values,
+* **The recursive total helpers** (§ 3), each by its own induction: selection, supply formation,
   the open-structure navigation and the row readers.
 * **The binder** (§ 4): `NeedBinder.bindOne` / `bindSources` and the family dispatcher over any
   capabilities that keep the contract.
@@ -37,8 +36,6 @@ theorem canon_toItems {r : Result} (h : canon r) : canon r.toItems := by
   | listValue _ => exact canon_singleton h
   | callRef _ => exact canon_singleton h
   | argView _ => exact canon_singleton h
-  | deferred _ => exact canon_singleton h
-  | pendingList _ => exact canon_singleton h
 
 /-- The one-level view: its one case analysis, which the spread view and the post-binding
 collection view share by definition (`canon_spreadItems`, `canon_builtinCollectionItems`). -/
@@ -51,8 +48,6 @@ theorem canon_projectionItems {r : Result} (h : canon r) : canon r.projectionIte
   | bool _ => exact canon_singleton h
   | callRef _ => exact canon_singleton h
   | argView _ => exact canon_singleton h
-  | deferred _ => exact canon_singleton h
-  | pendingList _ => exact canon_singleton h
 
 theorem canon_spreadItems {r : Result} (h : canon r) : canon r.spreadItems := canon_projectionItems h
 
@@ -191,14 +186,6 @@ theorem canon_map_ready {xs : List Result} (h : canon xs) :
 theorem canon_map_fst {xs : List CountedResult} (h : canon xs) : canon (xs.map Prod.fst) :=
   canon_map (fun x m => (h x m).1)
 
-theorem canon_map_deferred (cells : List Nat) : canon (cells.map Result.deferred) :=
-  canon_map (fun a _ => canon_deferred a)
-
-/-- The materialization path is a list of numbers. -/
-theorem canon_path (visiting : List Nat) :
-    canon (visiting.map (fun cell => Result.atom (Int.ofNat cell))) :=
-  canon_map (fun _ _ => canon_atom _)
-
 attribute [cs_lemmas] canon_toItems canon_spreadItems canon_projectionItems canon_builtinCollectionItems
   canon_select? canon_sequencePatternItems? canon_listPatternItems? canon_countedTopLevelValues
   canon_combineOutputSlots canon_selectionResult canon_makeCollectionListResult canon_collectSegment
@@ -206,7 +193,7 @@ attribute [cs_lemmas] canon_toItems canon_spreadItems canon_projectionItems cano
   canon_reopenSpreadItems canon_openSpreadItems canon_openSupplySpread canon_loopStateResult
   canon_loopResultCounted canon_loopStepBuiltinRows canon_outputRowsItems canon_nextSlots
   canon_countedSequenceCallbackItem canon_takePrefix canon_dedupList canon_map_atom canon_map_ones
-  canon_map_ready canon_map_fst canon_map_deferred canon_path
+  canon_map_ready canon_map_fst
 
 attribute [cs_fwd] canon_select canon_sequencePatternItems canon_listPatternItems
 
@@ -374,7 +361,7 @@ attribute [cs_spec] collectSingleAtomicNumbers_canon minLoop_canon maxLoop_canon
 /-! ### Selection -/
 
 /-- The ONE ordered selection loop: canonical selector demands and canonical position reads give
-    canonical selected values. The readers `selectWith`, `selectViewWith` and `selectPositionsWith`
+    canonical selected values. The readers selectWith and selectViewWith
     are its specializations. -/
 theorem selectMany_canon {α : Type} {demand : α → EvalM Result} {atIndex : Nat → EvalM Result}
     (hd : ∀ a, CSound (demand a) (fun r => canon r))
@@ -412,55 +399,6 @@ theorem discover_canon {form : Expr → EvalM (List Result)}
   | cons e rest ih => unfold WhileRound.discover; cs_tac
 
 attribute [cs_spec] selectWith_canon selectViewWith_canon formLeftToRight_canon discover_canon
-
-/-! ### Lazy collections (issue #204): positions discovered, read and opened -/
-
-theorem forcePosition_canon {demand : Nat → EvalM CountedResult} {value : Result}
-    (hd : ∀ a, CSound (demand a) (fun r => canon r)) (hv : canon value) :
-    CSound (forcePosition demand value) (fun r => canon r) := by
-  unfold forcePosition; cs_tac
-
-attribute [cs_spec] forcePosition_canon
-
-theorem lazyDiscover_canon {demand : Nat → EvalM CountedResult} {visit : Nat → EvalM Result}
-    (hd : ∀ a, CSound (demand a) (fun r => canon r))
-    (hv : ∀ cell, CSound (visit cell) (fun r => canon r)) {limit : Option Nat}
-    {candidates : List (Nat × Nat)} :
-    CSound (LazyList.discover demand visit limit candidates) (fun rs => canon rs) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; cs_tac
-  | cons c rest ih =>
-    obtain ⟨cell, verdictCell⟩ := c
-    unfold LazyList.discover LazyList.verdict; cs_tac
-
-attribute [cs_spec] lazyDiscover_canon
-
-theorem selectPositionsWith_canon {α : Type} {demand : α → EvalM Result}
-    {positionAt : Nat → EvalM (Option Result)} {read : Result → EvalM Result}
-    (hd : ∀ a, CSound (demand a) (fun r => canon r))
-    (hp : ∀ n, CSound (positionAt n) (fun r => canon r))
-    (hr : ∀ item, canon item → CSound (read item) (fun r => canon r)) {cells : List α} :
-    CSound (selectPositionsWith demand positionAt read cells) (fun xs => canon xs) :=
-  selectMany_canon hd (fun _ => by cs_tac)
-
-attribute [cs_spec] selectPositionsWith_canon
-
-/-- **SPREAD OPENS A VALUE**: the written stars of a spread peeled over levels read on demand —
-    the value the last star opens is canonical. -/
-theorem peelSpreadLayers_canon {force : Result → EvalM Result}
-    (hf : ∀ v, canon v → CSound (force v) (fun r => canon r)) :
-    ∀ (n : Nat) {value : Result}, canon value →
-      CSound (peelSpreadLayers force n value) (fun r => canon r) := by
-  intro n
-  induction n with
-  | zero => intro value hv; unfold peelSpreadLayers; cs_tac
-  | succ n ih => intro value hv; unfold peelSpreadLayers; cs_tac
-
-theorem peelSpreadLayers_app {force : Result → EvalM Result} {n : Nat} {value : Result}
-    (hf : ∀ v, canon v → CSound (force v) (fun r => canon r)) (hv : canon value) :
-    CSound (peelSpreadLayers force n value) (fun r => canon r) := peelSpreadLayers_canon hf n hv
-
-attribute [cs_spec] peelSpreadLayers_app
 
 /-! ### Supply formation -/
 
@@ -505,13 +443,10 @@ theorem RouteC.project_app {route : NeedPlan.Route} (hr : RouteC route) {a : Nat
 attribute [cs_spec] RouteC.target_app RouteC.normalize_app RouteC.dispatch_app RouteC.spread_app
   RouteC.classify_app RouteC.project_app
 
-/-- The binder's capability contract: VALUE, list-position and whole-value reads return canonical
-    results; allocation stores a canonical suspension. -/
+/-- VALUE demands return canonical results and allocation stores a canonical suspension. -/
 structure CapsC (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, CSound (caps.value a) (fun r => canon r)
   callable : ∀ a, CSound (caps.callable a) (fun r => canon r)
-  positions : ∀ a, CSound (caps.positions a) (fun r => canon r)
-  whole : ∀ a, CSound (caps.whole a) (fun r => canon r)
   allocate : ∀ susp, canon susp → CSound (caps.allocate susp) (fun a => canon a)
   reference : ∀ a, CSound (caps.reference a) (fun r => canon r)
 
@@ -519,20 +454,11 @@ theorem CapsC.value_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {a : N
     CSound (caps.value a) (fun r => canon r) := hc.value a
 theorem CapsC.callable_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {a : Nat} :
     CSound (caps.callable a) (fun r => canon r) := hc.callable a
-theorem CapsC.positions_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {a : Nat} :
-    CSound (caps.positions a) (fun r => canon r) := hc.positions a
-theorem CapsC.whole_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {a : Nat} :
-    CSound (caps.whole a) (fun r => canon r) := hc.whole a
 theorem CapsC.allocate_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {susp : NeedSuspension}
     (hs : canon susp) : CSound (caps.allocate susp) (fun a => canon a) := hc.allocate susp hs
 theorem CapsC.reference_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {a : Nat} :
     CSound (caps.reference a) (fun r => canon r) := hc.reference a
-theorem CapsC.structuralRead_app {caps : NeedCapabilities EvalM} (hc : CapsC caps) {pattern : NeedPattern}
-    {a : Nat} : CSound (NeedBinder.structuralRead caps pattern a) (fun r => canon r) := by
-  cases pattern <;> first | exact hc.value a | exact hc.positions a
-
-attribute [cs_spec] CapsC.value_app CapsC.callable_app CapsC.positions_app CapsC.whole_app
-  CapsC.allocate_app CapsC.reference_app CapsC.structuralRead_app
+attribute [cs_spec] CapsC.value_app CapsC.callable_app CapsC.allocate_app CapsC.reference_app
 
 theorem bindName_canon {caps : NeedCapabilities EvalM} (hc : CapsC caps) {name : Ident} {address : Nat}
     {repeated : List Ident} {bound : NeedBindState} {family : Bool} :
@@ -646,7 +572,7 @@ theorem canon_ofSuspension_values {susp : NeedSuspension} {shape : NeedPlan.Call
     (hs : NeedPlan.ofSuspension? susp = some shape) (h : SuspC susp) : canon shape.values := by
   cases susp with
   | expression e caller values => exact canon_callShape_values hs h
-  | collector _ => cases hs
+  | collector _ | viewTarget _ => cases hs
   | ready _ => cases hs
   | applied _ _ _ _ _ => cases hs
 
@@ -657,8 +583,6 @@ theorem canon_shapeAt_values {h : Array NeedCell} {a : Nat} {shape : NeedPlan.Ca
   · rename_i cell hc
     exact canon_ofSuspension_values hs (v a cell hc).susp
   · cases hs
-
-theorem canon_callbackSlot (slot : ResolvedArgumentAlgorithm) : canon (LazyList.callbackSlot slot) := trivial
 
 /-- What a source of a pattern level holds, over values. -/
 def SourceC : NeedSource Result → Prop
@@ -676,30 +600,12 @@ theorem needSourceAt_canon {cells : List Result} (h : canon cells) (collector? :
       exact canon_getElem? h hcell
     · trivial
 
-/-- WHAT AN UNPACKED ARGUMENT VIEW BINDS ITS TARGETS FROM (issue #207): one position as a deferred
-    item, or a collector's slice of them as ONE LIST — canonical at every slice length. -/
+/-- A view target stores just an address or a slice of addresses. -/
 theorem canon_viewTargetValues (targets : List NeedPattern) (positions : List Nat) :
     canon (viewTargetValues targets positions) := by
   intro x m
-  unfold viewTargetValues needLevelSources at m
-  obtain ⟨source, ms, hx⟩ := List.mem_filterMap.mp m
-  obtain ⟨i, _, rfl⟩ := List.mem_map.mp ms
-  have hsrc := needSourceAt_canon (canon_map_deferred positions)
-    (List.findIdx? NeedPattern.isCollecting targets)
-    ((positions.map Result.deferred).length + 1 - targets.length) i
-  cases hs : needSourceAt (List.findIdx? NeedPattern.isCollecting targets)
-      ((positions.map Result.deferred).length + 1 - targets.length) (positions.map Result.deferred) i with
-  | cell item =>
-    rw [hs] at hx hsrc
-    cases hx
-    exact ⟨hsrc, trivial⟩
-  | collector slice =>
-    rw [hs] at hx hsrc
-    cases hx
-    exact ⟨canon_list hsrc, trivial⟩
-  | missing =>
-    rw [hs] at hx
-    cases hx
+  obtain ⟨_, _, rfl⟩ := List.mem_map.mp m
+  trivial
 
 theorem canon_getElem?_opt {α : Type} [Canonical α] {xs : List α} (h : canon xs) (i : Nat) : canon (xs[i]?) :=
   fun _ e => canon_getElem? h e
@@ -720,9 +626,6 @@ theorem canon_collectItems_tail {args : List ResolvedArgumentAlgorithm} {item : 
     {rest : List CallableCallItem} (e : collectSequenceCallableCallItems args = item :: rest) : canon rest :=
   canon_tail (e ▸ canon_collectItems args)
 
-theorem suffixC_callbackSlot (slot : ResolvedArgumentAlgorithm) : SuffixC (LazyList.callbackSlot slot) :=
-  canon_callbackSlot slot
-
 theorem canon_of_eq_list {r : Result} {xs : List Result} (e : r = Result.listValue xs) (h : canon r) :
     canon xs := canon_list_items (e ▸ h)
 
@@ -732,12 +635,6 @@ theorem canon_of_eq_seq {r : Result} {xs : List Result} (e : r = Result.sequence
 /-- A canonical sequence never has exactly one item. -/
 theorem canon_seq_length_of_eq {r : Result} {xs : List Result} (e : r = Result.sequenceValue xs)
     (h : canon r) : xs.length ≠ 1 := canon_seq_length (e ▸ h)
-
-/-- **A SEQUENCE REBUILT AT ITS ORIGINAL LENGTH IS CANONICAL** (materialization): canonical
-    items, as many as a canonical sequence had, form a canonical sequence. -/
-theorem materialized_sequence_canon {xs ys : List Result} (hl : ys.length = xs.length)
-    (hne : xs.length ≠ 1) (h : canon ys) : canon (Result.sequenceValue ys) :=
-  canon_seq (hl ▸ hne) h
 
 theorem canon_zipIdx_entry {α : Type} [Canonical α] {xs : List α} {entry : α × Nat}
     (m : entry ∈ xs.zipIdx) (h : canon xs) : canon entry.1 :=
@@ -764,13 +661,12 @@ theorem canon_of_head? {α : Type} [Canonical α] {xs : List α} {x : α} (e : x
 theorem canon_of_getElem? {α : Type} [Canonical α] {xs : List α} {x : α} {i : Nat} (e : xs[i]? = some x)
     (h : canon xs) : canon x := canon_getElem? h e
 
-attribute [cs_lemmas] suffixC_callbackSlot materialized_sequence_canon
 attribute [cs_fwd] canon_of_eq_list canon_of_eq_seq canon_seq_length_of_eq canon_zipIdx_entry
   canon_eq_cons_head canon_eq_cons_tail canon_drop_eq_cons_head canon_drop_eq_cons_tail
   canon_of_getLast? canon_of_head? canon_of_getElem?
 attribute [cs_lemmas] canon_getElem?_opt canon_collectItems
 attribute [cs_fwd] canon_collectItems_head canon_collectItems_tail
-attribute [cs_lemmas] canon_shadow canon_lookupAssoc? canon_effective_values canon_callbackSlot
+attribute [cs_lemmas] canon_shadow canon_lookupAssoc? canon_effective_values
   canon_viewTargetValues
 attribute [cs_fwd] canon_lookupAssoc canon_callShape_values canon_shapeAt_values canon_ofSuspension_values
 

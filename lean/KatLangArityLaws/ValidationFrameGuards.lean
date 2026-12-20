@@ -18,21 +18,11 @@ diagnostic-precedence guards check which violation is reported first for competi
 host tokens, the one declaration rule (FWD-03, owner decision of 2026-12-10, option B-2: two aliases
 of one declaration with different targets, kinds, own `open` targets or own declarations, and one
 declaration with two lists of own declarations, two lists of own `open` targets or two bodies; in one
-declaring level and across two, with fresh-identity and equal-copy controls), the internal pipeline
-operations and the duplicate name rule, and a declaration conflict beside each other violation and
+declaring level and across two, with fresh-identity and equal-copy controls), the duplicate name rule and a declaration conflict
 beside a walk violation.
-The materializer, the map element step, the filter verdict step and the take verdict step are each
-refused wherever a tree holds one, with its own violation, by the program check, its entry, the public
-run, the algorithm-level check and its entry: bound to a name and never called, called directly,
-nested in a property, in a clause-family branch, in a host-built parent scope's member or branch, as an
-alias target, in an `open` target and among a member call's arguments. Mixed-violation controls pin the
-order: the host token check and the one declaration rule outrank the internal operation rule, the rule
-outranks every walk violation, and it reads the materializer first, then the map element, filter
-verdict and take verdict steps. Ordinary declarations named `M`, `map`, `mapped`, `kept`, `taken` or
-`materialized` are admitted, and so are the public `map`, `filter` and `take` calls, whose runs still
-allocate and apply all four steps. Literal expectations pin the arity payload, the host-token
+Literal expectations pin the arity payload, the host-token
 messages, the messages of the one declaration rule (the alias target message, the messages of an
-alias's other parts and of an algorithm's parts and own lists), the four internal operation messages
+alias's other parts and of an algorithm's parts and own lists)
 and the duplicate name error.
 
 The incoming-check guards (owner decision of 2026-12-07, option 2) pin the regression
@@ -123,8 +113,6 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
 #guard translates (.aliasTargetNotStaticPath "(num)")
   (.illegalInEval "callable alias target (num) is not a name or a declared member path")
 #guard translates .aliasCycle (.illegalInEval "callable alias cycle: an alias target leads back to an alias already on its chain")
-#guard translates (.internalOperation .materializer) (.illegalInEval
-  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
 #guard translates (.declarationConflict (.aliasKind "G" true)) (.illegalInEval
   ("callable aliases with target G share one declaration identity but differ in " ++
    "kind (the first is a transparent reference, the other a structural forwarding carrier); " ++
@@ -145,15 +133,6 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
   ("algorithms that share one declaration identity differ in their own declarations; one algorithm declaration " ++
    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
    "algorithm instead of copying one and changing its declarations)"))
-#guard translates (.internalOperation .mapElement) (.illegalInEval
-  ("a program may not hold the internal map element step: only the evaluator applies it, " ++
-   "when it computes one position of a lazy map result"))
-#guard translates (.internalOperation .filterVerdict) (.illegalInEval
-  ("a program may not hold the internal filter verdict step: only the evaluator applies it, " ++
-   "when it decides whether a lazy filter result keeps one candidate"))
-#guard translates (.internalOperation .takeVerdict) (.illegalInEval
-  ("a program may not hold the internal take verdict step: only the evaluator applies it, " ++
-   "when it decides whether a lazy take result keeps one candidate"))
 #guard translates (.declarationConflict .opens) (.illegalInEval
   ("algorithms that share one declaration identity differ in their open targets; one algorithm declaration " ++
    "must denote one written body: give the changed copy a fresh declaration identity (construct a new " ++
@@ -186,8 +165,7 @@ def translates (v : AdmissionViolation) (expected : Error) : Bool :=
     .declarationConflict (.aliasDeclarations "G"),
     .declarationConflict .declarations, .declarationConflict .opens, .declarationConflict (.kind .algorithm .family),
     .declarationConflict (.kind .family .algorithm), .declarationConflict .parameters, .declarationConflict .output,
-    .declarationConflict .branches, (.internalOperation .materializer), (.internalOperation .mapElement), (.internalOperation .filterVerdict),
-    (.internalOperation .takeVerdict),
+    .declarationConflict .branches,
     .singletonSequencePattern, .multipleCollectingCaptures, .repeatedNameIncludesCollecting,
     .invalidMetaParameter, .explicitParamsRequireOutput, .familyDirectCollector, .branchArity "F" 1 2,
     .branchOutputArity "F" 1 2, .aliasTargetNotStaticPath "(num)", .aliasCycle].all fun v =>
@@ -209,27 +187,9 @@ def aliasCopied : Expr :=
     privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 900))),
     privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 900)))]
 #guard refuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
--- internalMaterializer (option 2): the builtin itself, wherever the
--- program holds it — bound to a name and never called, called directly, or in a host-built parent scope.
-def materializerHeld : Expr := holding [privateProp "M" (.builtin .materializedBuiltin)]
-#guard refuses materializerHeld (.illegalInEval internalMaterializerMessage)
-def materializerCalled : Expr :=
-  .algorithmExpr (alg [] [] [] [.call (.algorithmExpr (.builtin .materializedBuiltin))
-    [.listLiteral [num 1], .listLiteral [num 0]]])
-#guard refuses materializerCalled (.illegalInEval internalMaterializerMessage)
-def materializerInHostScope : Expr :=
-  .algorithmExpr (alg [] [.algorithmExpr (.mk (some (hostAt 31 [privateProp "M" (.builtin .materializedBuiltin)]))
-    [] [] [] [num 1])] [] [num 7])
-#guard refuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
 -- Admitted: an ordinary declaration NAMED `M`.
 def ownM : Expr := holding [privateProp "M" (alg ["a", "b"] [] [] [param "a"])]
 #guard accepts ownM
--- The other internal pipeline steps (owner decision of 2026-12-08, option 4), never called: refused like
--- the materializer, each with its own violation (§ The internal pipeline steps). The rule reads the steps
--- in a fixed order, so the map element step is reported although `P` is declared last.
-def otherInternalSteps : Expr := holding [privateProp "K" (.builtin .keptBuiltin),
-  privateProp "T" (.builtin .takenBuiltin), privateProp "P" (.builtin .mappedBuiltin)]
-#guard refuses otherInternalSteps (.illegalInEval internalMapElementMessage)
 -- the six fixed messages
 def singletonPattern : Expr :=
   holding [privateProp "Bad" (algWithParameterPatterns [.sequenceValue [cap "x"]] [] [] [param "x"])]
@@ -322,10 +282,6 @@ def runRefuses (e : Expr) (expected : Error) : Bool :=
 #guard runRefuses hostOnAlgorithm (.illegalInEval hostIdentityMisplacedMessage)
 #guard runRefuses hostReused (.illegalInEval (hostProvenanceIncoherentMessage 0))
 #guard runRefuses aliasCopied (.illegalInEval (aliasDeclarationConflictMessage "F" "G"))
-#guard runRefuses materializerHeld (.illegalInEval internalMaterializerMessage)
-#guard runRefuses materializerCalled (.illegalInEval internalMaterializerMessage)
-#guard runRefuses materializerInHostScope (.illegalInEval internalMaterializerMessage)
-#guard runRefuses otherInternalSteps (.illegalInEval internalMapElementMessage)
 #guard runRefuses singletonPattern (.illegalInEval singletonSequencePatternMessage)
 #guard runRefuses twoCollectors (.illegalInEval multipleCollectingBindingsPerLevelMessage)
 #guard runRefuses repeatedCollector (.illegalInEval repeatedNameIncludesCollectingMessage)
@@ -354,10 +310,7 @@ def checkAccepts (e : Expr) : Bool :=
 #guard checkRefuses hostOnAlgorithm .hostMisplaced
 #guard checkRefuses hostReused (.hostIncoherent 0)
 #guard checkRefuses aliasCopied (.declarationConflict (.aliasTarget "F" "G"))
-#guard checkRefuses materializerHeld (.internalOperation .materializer)
-#guard checkRefuses materializerCalled (.internalOperation .materializer)
-#guard checkRefuses materializerInHostScope (.internalOperation .materializer)
-#guard checkAccepts ownM && checkRefuses otherInternalSteps (.internalOperation .mapElement)
+#guard checkAccepts ownM
 #guard checkRefuses singletonPattern .singletonSequencePattern
 #guard checkRefuses twoCollectors .multipleCollectingCaptures
 #guard checkRefuses repeatedCollector .repeatedNameIncludesCollecting
@@ -583,16 +536,9 @@ def aliasTwoLevels : Expr :=
   privateProp "A" (.alias none [] [] (resolve "F") (some (.shared 901))),
   privateProp "B" (.alias none [] [] (resolve "G") (some (.shared 902)))])
 
-/-! ## The internal materializer: after the host token check and the one declaration rule, before the walk -/
-
--- A host-token violation and an alias declaration conflict outrank it, in either order.
-#guard checkRefuses (.listLiteral [materializerHeld, hostReused17]) (.hostIncoherent 17)
-#guard checkRefuses (.listLiteral [hostOnAlgorithm, materializerCalled]) .hostMisplaced
-#guard checkRefuses (.listLiteral [materializerHeld, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
--- It outranks every walk violation, even an earlier one.
-#guard checkRefuses (.listLiteral [noOutput, materializerHeld]) (.internalOperation .materializer)
-#guard refuses (.listLiteral [unevenHeads, materializerCalled]) (.illegalInEval internalMaterializerMessage)
-#guard runRefuses (.listLiteral [aliasLoop, materializerInHostScope]) (.illegalInEval internalMaterializerMessage)
+-- The host token check outranks declaration conflicts, which outrank the walk.
+#guard checkRefuses (.listLiteral [aliasCopied, hostReused17]) (.hostIncoherent 17)
+#guard checkRefuses (.listLiteral [noOutput, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 
 /-! ## An alias's other parts (FWD-03): its kind, own `open` targets and own declarations
 
@@ -664,8 +610,6 @@ def memberSlot : Expr :=
 #guard checkRefuses (.listLiteral [kindCopied, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 #guard checkRefuses (fieldLevel (gAlias 935) (.alias none [] [] (resolve "L1") (some (.shared 935)) false))
   (.declarationConflict (.aliasTarget "G" "L1"))
--- It outranks the materializer and every walk violation, even earlier ones.
-#guard checkRefuses (.listLiteral [materializerHeld, kindCopied]) (.declarationConflict (.aliasKind "G" true))
 #guard checkRefuses (.listLiteral [noOutput, kindCopied]) (.declarationConflict (.aliasKind "G" true))
 #guard runRefuses (.listLiteral [aliasLoop, opensCopied]) (.illegalInEval (declarationConflictMessage (.aliasOpens "G")))
 -- The first field conflict in traversal order is reported.
@@ -715,8 +659,6 @@ def oneList : Expr := holding [privateProp "U" (occurrence [memberX]), privatePr
 #guard checkRefuses (.listLiteral [listsCopied, hostReused17]) (.hostIncoherent 17)
 #guard checkRefuses (.listLiteral [listsCopied, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
 #guard checkRefuses (.listLiteral [listsCopied, kindCopied]) (.declarationConflict (.aliasKind "G" true))
--- It outranks the materializer and every walk violation, even earlier ones.
-#guard checkRefuses (.listLiteral [materializerHeld, listsCopied]) (.declarationConflict .declarations)
 #guard checkRefuses (.listLiteral [noOutput, listsCopied]) (.declarationConflict .declarations)
 #guard runRefuses (.listLiteral [aliasLoop, listsCopied]) (.illegalInEval (declarationConflictMessage .declarations))
 -- The algorithm-level check applies it in the same place.
@@ -725,60 +667,6 @@ def oneList : Expr := holding [privateProp "U" (occurrence [memberX]), privatePr
       | .error v => v == .declarationConflict .declarations
       | .ok () => false
   | _ => false
-
-/-! ## The internal pipeline operations: after the one declaration rule
-
-Both admission checks refuse a tree that holds, anywhere and whether called or not, a builtin the
-evaluator allocates for a lazy stage (`internalOperationViolation?`): the materializer first, then the map
-element step, the filter verdict step and the take verdict step, each scanned over the whole tree. The
-scan matches the builtin, never a name. The evaluator still allocates and applies all four after
-admission. -/
-
-/-- The internal step `b` as the private member `S`, never called. -/
-def stepHeld (b : Builtin) : Expr := holding [privateProp "S" (.builtin b)]
-/-- The internal step `b` called directly, with one list per parameter of its fixed supply. -/
-def stepCalled (b : Builtin) : Expr :=
-  .algorithmExpr (alg [] [] [] [.call (.algorithmExpr (.builtin b)) ((builtinSignature b).map fun _ => .listLiteral [num 0])])
-/-- The internal step `b` as a member of a member. -/
-def stepNested (b : Builtin) : Expr := holding [privateProp "P" (alg [] [] [privateProp "S" (.builtin b)] [num 1])]
-/-- The internal step `b` in a clause-family branch body. -/
-def stepInBranch (b : Builtin) : Expr := holding [privateProp "F" (.conditional none [] [
-  ⟨ .litInt 0, alg [] [] [privateProp "S" (.builtin b)] [num 1] ⟩,
-  ⟨ .bind "x", alg [] [] [] [param "x"] ⟩])]
-/-- The internal step `b` as a member of a host-built parent scope. -/
-def stepInHostScope (b : Builtin) : Expr :=
-  .algorithmExpr (alg [] [.algorithmExpr (.mk (some (hostAt 31 [privateProp "S" (.builtin b)])) [] [] [] [num 1])] [] [num 7])
-/-- The internal step `b` as a member of the outer level of a host-built parent chain. -/
-def stepInOuterHostScope (b : Builtin) : Expr :=
-  .algorithmExpr (.mk (some (hostAt 34 [] (some (hostAt 35 [privateProp "S" (.builtin b)])))) [] [] [] [num 1])
-/-- The internal step `b` as an `open` target of a host-built parent scope. -/
-def stepInHostOpen (b : Builtin) : Expr :=
-  .algorithmExpr (.mk (some (.mk none [] [.algorithmExpr (.builtin b)] [] [] [] none (some (.host 36)))) [] [] [] [num 1])
-/-- The internal step `b` as the branch body of a host-built parent scope (an untagged level: a host
-    token on a level with branches or output rows is misplaced). -/
-def stepInParentBranch (b : Builtin) : Expr :=
-  .algorithmExpr (.mk (some (.mk none [] [] [] [] [⟨ .litInt 0, .builtin b ⟩] none none)) [] [] [] [num 1])
-/-- The internal step `b` as an output row of a host-built parent scope. -/
-def stepInParentRow (b : Builtin) : Expr :=
-  .algorithmExpr (.mk (some (.mk none [] [] [] [.algorithmExpr (.builtin b)] [] none none)) [] [] [] [num 1])
-/-- The internal step `b` as an `open` target. -/
-def stepInOpen (b : Builtin) : Expr := .algorithmExpr (alg [] [.algorithmExpr (.builtin b)] [] [num 7])
-/-- The internal step `b` as the argument of the member call `R.F(b)`. -/
-def stepInDotArgs (b : Builtin) : Expr :=
-  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [publicProp "F" (alg ["a"] [] [] [param "a"])] [num 0])]
-    [.dotCall (resolve "R") "F" (some [.algorithmExpr (.builtin b)])])
-/-- The internal step `b` as an alias target, which the walk refuses as no static path. -/
-def stepAliasTarget (b : Builtin) : Expr := holding [privateProp "A" (.alias none [] [] (.algorithmExpr (.builtin b)))]
-
-/-- The placements of the internal step `b` that every other check admits: held, called, nested in a
-    member, in a clause-family branch, in host-built parent scopes (a member, an outer level, an `open`
-    target, a branch and an output row), in an `open` target and among a member call's arguments. -/
-def stepPlacementsClean (b : Builtin) : List Expr :=
-  [stepHeld b, stepCalled b, stepNested b, stepInBranch b, stepInHostScope b, stepInOuterHostScope b,
-   stepInHostOpen b, stepInParentBranch b, stepInParentRow b, stepInOpen b, stepInDotArgs b]
-
-/-- Every placement of the internal step `b` the guards check. -/
-def stepPlacements (b : Builtin) : List Expr := stepPlacementsClean b ++ [stepAliasTarget b]
 
 /-- The algorithm-level check refuses the root algorithm of `e` with `v`, and its entry refuses it with
     `v`'s error from both entry states, returning each unchanged. -/
@@ -806,61 +694,9 @@ def algorithmAccepts (e : Expr) : Bool :=
     public run, and the algorithm-level check of its root with its entry from both entry states. -/
 def bothRefuse (e : Expr) (v : AdmissionViolation) : Bool :=
   checkRefuses e v && refuses e v.toError && runRefuses e v.toError && algorithmRefuses e v
-
--- Each operation on its own, at every placement, through both checks, with its own diagnostic.
-#guard (stepPlacements .mappedBuiltin).all fun e => bothRefuse e (.internalOperation .mapElement)
-#guard (stepPlacements .keptBuiltin).all fun e => bothRefuse e (.internalOperation .filterVerdict)
-#guard (stepPlacements .takenBuiltin).all fun e => bothRefuse e (.internalOperation .takeVerdict)
-#guard (stepPlacements .materializedBuiltin).all fun e => bothRefuse e (.internalOperation .materializer)
--- The exact messages, through the public run.
-#guard runRefuses (stepHeld .mappedBuiltin) (.illegalInEval
-  "a program may not hold the internal map element step: only the evaluator applies it, when it computes one position of a lazy map result")
-#guard runRefuses (stepHeld .keptBuiltin) (.illegalInEval
-  "a program may not hold the internal filter verdict step: only the evaluator applies it, when it decides whether a lazy filter result keeps one candidate")
-#guard runRefuses (stepHeld .takenBuiltin) (.illegalInEval
-  "a program may not hold the internal take verdict step: only the evaluator applies it, when it decides whether a lazy take result keeps one candidate")
-#guard runRefuses (stepHeld .materializedBuiltin) (.illegalInEval
-  "a program may not hold the internal list materializer: only the evaluator applies it, when it reads a lazy list whole")
--- The order of the steps: the materializer first, then the map element, filter verdict and take verdict
--- steps, wherever each occurs.
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin]) (.internalOperation .filterVerdict)
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, stepInBranch .mappedBuiltin]) (.internalOperation .mapElement)
-#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, materializerHeld]) (.internalOperation .materializer)
-#guard checkRefuses (.listLiteral [materializerCalled, stepInHostScope .keptBuiltin]) (.internalOperation .materializer)
-#guard bothRefuse (holding [privateProp "T" (.builtin .takenBuiltin), privateProp "K" (.builtin .keptBuiltin)])
-  (.internalOperation .filterVerdict)
-#guard bothRefuse (holding [privateProp "P" (.builtin .mappedBuiltin), privateProp "M" (.builtin .materializedBuiltin)])
-  (.internalOperation .materializer)
-#guard bothRefuse otherInternalSteps (.internalOperation .mapElement)
--- The host token check and the one declaration rule outrank it, in either order.
-#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostReused17]) (.hostIncoherent 17)
-#guard checkRefuses (.listLiteral [hostOnAlgorithm, stepCalled .takenBuiltin]) .hostMisplaced
-#guard checkRefuses (.listLiteral [stepHeld .mappedBuiltin, aliasCopied]) (.declarationConflict (.aliasTarget "F" "G"))
-#guard checkRefuses (.listLiteral [stepHeld .takenBuiltin, kindCopied]) (.declarationConflict (.aliasKind "G" true))
-#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, listsCopied]) (.declarationConflict .declarations)
-#guard checkRefuses (.listLiteral [listsCopied, stepHeld .mappedBuiltin]) (.declarationConflict .declarations)
--- The same at the algorithm level: a host token on the root, one declaration with two lists of own
--- declarations.
-#guard bothRefuse (.algorithmExpr ((alg [] [] [privateProp "S" (.builtin .takenBuiltin)] [num 1]).withDeclarationId
-  (some (.host 0)))) .hostMisplaced
-#guard bothRefuse (holding [privateProp "U" (occurrence [memberX]), privateProp "V" (occurrence [memberX, memberY]),
-    privateProp "S" (.builtin .keptBuiltin)])
-  (.declarationConflict .declarations)
--- It outranks every walk violation, even an earlier one.
-#guard checkRefuses (.listLiteral [noOutput, stepHeld .keptBuiltin]) (.internalOperation .filterVerdict)
-#guard refuses (.listLiteral [unevenHeads, stepCalled .takenBuiltin]) (.illegalInEval internalTakeVerdictMessage)
-#guard runRefuses (.listLiteral [aliasLoop, stepInOpen .mappedBuiltin]) (.illegalInEval internalMapElementMessage)
-#guard bothRefuse (holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)])
-  (.internalOperation .filterVerdict)
--- A non-static alias target that IS an internal step reports the step, not the walk's alias violation.
-#guard checkRefuses (stepAliasTarget .takenBuiltin) (.internalOperation .takeVerdict)
 #guard checkRefuses (holding [privateProp "A" (.alias none [] [] (num 1))]) (.aliasTargetNotStaticPath "(num)")
--- An activated host level outranks it on the public run, as received.
-#guard checkRefuses (.listLiteral [stepHeld .keptBuiltin, hostWithActivation]) .hostMisplaced
-#guard runRefuses (.listLiteral [stepHeld .keptBuiltin, hostWithActivation]) (.illegalInEval hostIdentityMisplacedMessage)
 
-/-- Ordinary declarations named like the steps, the public builtins or the materializer `M`, each read
-    once: the scan matches builtins, never names. -/
+/-- Ordinary declarations may shadow the public builtins. -/
 def similarNames : Expr :=
   .algorithmExpr (alg [] [] [privateProp "map" (alg ["a", "b"] [] [] [param "a"]),
     privateProp "mapped" (alg ["a", "b"] [] [] [param "b"]), privateProp "kept" (alg ["a"] [] [] [param "a"]),
@@ -878,8 +714,7 @@ def big : PropDef := privateProp "Big" (alg ["x"] [] [] [.comparison (param "x")
 /-- The worksheet `Increment(x) = x + 1`, then `map([1, 2], Increment)`. -/
 def incrementWorksheet : Expr :=
   .algorithmExpr (alg [] [] [increment] [.call (resolve "map") [.listLiteral [num 1, num 2], resolve "Increment"]])
-/-- `take(filter(map([1, 2, 3], Increment), Big), 1)`: a lazy map, a filter over it and a take over the
-    filter's pending list, materialized whole by the run. -/
+/-- Each call computes the entire list before passing it on. -/
 def publicPipeline : Expr :=
   .algorithmExpr (alg [] [] [increment, big] [.call (resolve "take")
     [.call (resolve "filter") [.call (resolve "map") [.listLiteral [num 1, num 2, num 3], resolve "Increment"],
@@ -896,21 +731,14 @@ def appliedBuiltins (s : EvalState) : List Builtin :=
 #guard [incrementWorksheet, publicPipeline].all fun e => checkAccepts e && accepts e && algorithmAccepts e
 #guard runYields incrementWorksheet (.listValue [.atom 2, .atom 3])
 #guard runYields publicPipeline (.listValue [.atom 3])
--- After admission the evaluator still allocates and applies every internal step: the pipeline's final
--- heap holds three map element, three filter verdict and three take verdict applications and the run
--- result's materializer application; the worksheet's holds two map element applications and one
--- materializer application.
+-- Neither complete stage leaves any suspended builtin application.
 #guard match runResultWithState publicPipeline with
-  | .ok (_, s) =>
-    let held := appliedBuiltins s
-    held.count .mappedBuiltin == 3 && held.count .keptBuiltin == 3 && held.count .takenBuiltin == 3 &&
-      held.count .materializedBuiltin == 1
+  | .ok (_, s) => appliedBuiltins s == []
   | _ => false
 #guard match runResultWithState incrementWorksheet with
-  | .ok (_, s) => appliedBuiltins s == [.mappedBuiltin, .mappedBuiltin, .materializedBuiltin]
+  | .ok (_, s) => appliedBuiltins s == []
   | _ => false
--- Ordinary lazy-list materialization through the run: a nested lazy value read whole, and evaluator
--- equality of a lazy map result with its concrete list.
+-- Nested construction and ordinary equality of a completed map result with a literal.
 #guard runYields (.algorithmExpr (alg [] [] [increment] [.listLiteral
     [.call (resolve "map") [.listLiteral [num 1], resolve "Increment"], .listLiteral [num 5]]]))
   (.listValue [.listValue [.atom 2], .listValue [.atom 5]])
@@ -924,7 +752,7 @@ def appliedBuiltins (s : EvalState) : List Builtin :=
 The incoming check runs before identification, so the public run reports an activated host level
 before every violation the public admission check finds in the identified tree: an incoherent token
 that only identification creates, an alias declaration conflict, a field conflict, the internal
-materializer and a walk violation, wherever each occurs. The raw check, given the tree as received,
+duplicate name and a walk violation, wherever each occurs. The raw check, given the tree as received,
 reports the misplaced token too. -/
 
 /-- Mixed-defect fixtures: an activated host level beside another defect, before or after it, with the
@@ -935,7 +763,7 @@ def mixedDefects : List (Expr × Error) :=
    (.listLiteral [aliasCopied, hostWithActivation], .illegalInEval (aliasDeclarationConflictMessage "F" "G")),
    (.listLiteral [hostWithActivation, kindCopied],
      .illegalInEval (declarationConflictMessage (.aliasKind "G" true))),
-   (.listLiteral [materializerHeld, hostWithActivation], .illegalInEval internalMaterializerMessage),
+   (.listLiteral [holding [privateProp "M" (alg [] [] [] [num 1]), privateProp "M" (alg [] [] [] [num 2])], hostWithActivation], .duplicateProperty "M"),
    (.listLiteral [noOutput, hostWithActivation], .explicitParamsRequireOutput)]
 
 -- The check of the identified tree reports the other defect; the public run and the raw check report
@@ -965,28 +793,17 @@ def fixtures : List Expr :=
    twoOpened (hostAt 0 [pShared]) (hostAt 0 [pShared]),
    .listLiteral [noOutput, hostReused17], .listLiteral [aliasLoop, aliasCopied],
    .listLiteral [aliasCopiedTo "H" "K", aliasCopiedTo "F" "G"],
-   materializerHeld, materializerCalled, materializerInHostScope, ownM, otherInternalSteps,
-   .listLiteral [materializerHeld, hostReused17], .listLiteral [noOutput, materializerHeld],
+   ownM,
    kindCopied, kindCopiedCarrierFirst, opensCopied, declarationsCopied,
    fieldLevel (gAlias 930) (gAlias 934 false),
    fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]),
    .listLiteral [kindCopied, hostReused17], .listLiteral [kindCopied, aliasCopied],
-   .listLiteral [materializerHeld, kindCopied], .listLiteral [noOutput, kindCopied],
+   .listLiteral [noOutput, kindCopied],
    fieldLevel (gAlias 932 false [resolve "L1"] [sharedX]) (gAlias 932 false [resolve "L1"] [sharedX]),
    listsCopied, propertyLevel (declared 971 1) (declared 971 1), .listLiteral [listsCopied, kindCopied],
    .listLiteral [noOutput, listsCopied]]
 
-/-- The fixtures of the internal step rule (owner decision of 2026-12-08, option 4): every placement of
-    each of the four steps, order and precedence controls, and the admitted controls. -/
-def stepFixtures : List Expr :=
-  [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin, .materializedBuiltin].flatMap stepPlacements ++
-  [.listLiteral [stepHeld .takenBuiltin, stepHeld .keptBuiltin], .listLiteral [stepHeld .mappedBuiltin, materializerHeld],
-   holding [privateProp "T" (.builtin .takenBuiltin), privateProp "K" (.builtin .keptBuiltin)],
-   .listLiteral [stepHeld .keptBuiltin, hostReused17], .listLiteral [stepHeld .mappedBuiltin, aliasCopied],
-   .listLiteral [stepHeld .takenBuiltin, kindCopied], .listLiteral [stepHeld .keptBuiltin, listsCopied],
-   .listLiteral [noOutput, stepHeld .keptBuiltin],
-   holding [privateProp "Bad" (alg ["x"] [] [] []), privateProp "K" (.builtin .keptBuiltin)],
-   similarNames, incrementWorksheet, publicPipeline]
+def stepFixtures : List Expr := [similarNames, incrementWorksheet, publicPipeline]
 
 /-! ## One declaration, one list of `open` targets and one body
 
@@ -1033,7 +850,6 @@ def structureCases : List (Expr × Option AdmissionViolation) :=
    (.listLiteral [aliasCopied, bodyCopied], some (.declarationConflict (.aliasTarget "F" "G"))),
    (.listLiteral [kindCopied, bodyCopied], some (.declarationConflict (.aliasKind "G" true))),
    (.listLiteral [listsCopied, bodyCopied], some (.declarationConflict .declarations)),
-   (.listLiteral [stepHeld .keptBuiltin, bodyCopied], some (.internalOperation .filterVerdict)),
    (.listLiteral [noOutput, bodyCopied], some (.declarationConflict .output)),
    (.listLiteral [bodyCopied, noOutput], some (.declarationConflict .output))]
 
@@ -1085,7 +901,6 @@ def duplicateCases : List (Expr × Option AdmissionViolation) :=
    (.listLiteral [aliasCopied, unread true true], some (.declarationConflict (.aliasTarget "F" "G"))),
    (.listLiteral [kindCopied, unread true true], some (.declarationConflict (.aliasKind "G" true))),
    (.listLiteral [listsCopied, unread true true], some (.declarationConflict .declarations)),
-   (.listLiteral [stepHeld .keptBuiltin, unread true true], some (.internalOperation .filterVerdict)),
    (.listLiteral [bodyCopied, unread true true], some (.declarationConflict .output)),
    (.listLiteral [unread true true, bodyCopied], some (.declarationConflict .output)),
    (.listLiteral [noOutput, unread true true], some (.duplicateProperty "D")),
@@ -1198,7 +1013,7 @@ def allFixtures : List Expr :=
 -- Both outcomes occur: twenty fixtures are admitted (a clause family with a nested collector, two
 -- copies of one host level, `ownM`, the three controls of an alias's other parts: a fresh identity and an
 -- unchanged copy whose own member carries one property identity or none, one property identity on one
--- definition, the internal operation rule's three controls: `similarNames`, `incrementWorksheet` and
+-- definition, the three builtin controls similarNames, incrementWorksheet and
 -- `publicPipeline`, fresh declarations for two bodies and one body repeated under one declaration, the
 -- duplicate name rule's three controls: one name in two levels, a clause group and a provider that
 -- declares the opened name once, the incoming check's three controls, one list of own declarations twice
@@ -1215,10 +1030,7 @@ def allFixtures : List Expr :=
 -- identification.
 #guard checkAccepts (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940])) &&
   admitsIdentified (fieldLevel (gAlias 932 false [resolve "L1"] [ownX 940]) (gAlias 932 false [resolve "L1"] [ownX 940]))
-#guard prefixAdmits ownM && prefixRefuses otherInternalSteps && prefixRefuses materializerHeld
-  && prefixRefuses materializerCalled && prefixRefuses materializerInHostScope
-#guard [Builtin.mappedBuiltin, .keptBuiltin, .takenBuiltin, .materializedBuiltin].all fun b =>
-  (stepPlacements b).all prefixRefuses
+#guard prefixAdmits ownM
 #guard prefixAdmits similarNames && prefixRunsIdentified similarNames && prefixAdmits incrementWorksheet &&
   prefixAdmits publicPipeline
 #guard prefixAdmits familyNestedCollector && prefixRunsIdentified familyNestedCollector
@@ -1287,11 +1099,11 @@ example (e : Expr) : Passes (validateExplicitParamOutputInvariantExpr e) ↔ Adm
   ⟨fun h => (validate_ok_iff e EvalState.empty).1 (h _), fun h s => (validate_ok_iff e s).2 h⟩
 
 -- The admitted set requires clean host tokens, one written declaration for every declaration
--- identity (owner decision of 2026-12-10, option B-2), the absence of every internal pipeline operation,
+-- identity (owner decision of 2026-12-10, option B-2),
 -- declaration levels that each declare a name once (owner decision of 2026-12-10, option A-1) and the
 -- walk.
 example (e : Expr) :
-    (hostTokenViolation? e = none ∧ declarationViolation? e = none ∧ internalOperationViolation? e = none ∧
+    (hostTokenViolation? e = none ∧ declarationViolation? e = none ∧
       duplicateNameViolation? e = none ∧ AdmittedExpr e [] e.aliasCount) ↔ Admitted e := Iff.rfl
 
 private theorem frameOfRange {α : Type} {x : Except Error α} (h : ValidatorRange x) :

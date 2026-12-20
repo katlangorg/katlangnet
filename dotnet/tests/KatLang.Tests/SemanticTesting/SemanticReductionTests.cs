@@ -18,15 +18,15 @@ public class SemanticReductionTests(ITestOutputHelper output)
 
     private static readonly string[] RecordedIds =
     [
-        "sem2b/v2/seed/5EED2B000001/0",
-        "sem2b/v2/seed/5EED2B000002/5",
-        "sem2b/v2/seed/5EED2B000003/3",
-        "sem2b/v2/seed/5EED2B000006/15",
-        "sem2b/v2/seed-nested/5EED2B000001/2",
-        "sem2b/v2/sys/meta/0",
-        "sem2b/v2/sys/cancel/1",
-        "sem2b/v2/sys/invalid/duplicate-property",
-        "sem2b/v2/sys/triple/collect+meta+failure-fail",
+        "sem2b/v3/seed/5EED2B000001/0",
+        "sem2b/v3/seed/5EED2B000002/5",
+        "sem2b/v3/seed/5EED2B000003/3",
+        "sem2b/v3/seed/5EED2B000006/15",
+        "sem2b/v3/seed-nested/5EED2B000001/2",
+        "sem2b/v3/sys/meta/0",
+        "sem2b/v3/sys/cancel/1",
+        "sem2b/v3/sys/invalid/duplicate-property",
+        "sem2b/v3/sys/triple/collect+meta+failure-fail",
     ];
 
     private static SemanticCaseBuilder Builder(string caseId)
@@ -114,15 +114,9 @@ public class SemanticReductionTests(ITestOutputHelper output)
         Assert.True(digest == FixedCorpusDigest, $"SEM-2B fixed corpus digest changed: {digest}");
     }
 
-    // Re-recorded in November 2026 for a LANGUAGE change, not a recipe change (issue #204, lists
-    // evaluated on demand): the programs render byte-identically, their descriptors carry the
-    // expectations of the new semantics (SemanticPathCoverageTests.PreexistingDigest).
-    // Re-recorded in December 2026 for a DESCRIPTION change, not a recipe or language change: every
-    // profile detail now names the effective loop-nesting limit (Q-39, `loopNesting:1024`). Removing
-    // that entry from all 1,163 profile details of the 239 cases gives back the previous digest,
-    // sha256:c7313df272cef2724ca331eed0340664b74bdc5d066a2de651507a220b04f7e8, so ids, sources,
-    // expectations and every other recorded field are unchanged.
-    internal const string FixedCorpusDigest = "sha256:64d877cc569e41a750091cb1d6615c275f7b2129c5d8800d15c6e9a03feb6a86";
+    // Recipe 3 includes the ordered events and the versioned IDs of all fixed cases.
+    // Profile details retain the loop-nesting limit.
+    internal const string FixedCorpusDigest = "sha256:6dc046271ba06897bfe9fbd1df0d68927b330a7bd74fcc10167887d5c45a4945";
 
     /// <summary>
     /// The cases <see cref="FixedCorpusDigest"/> covers: the fixed corpus without the named path and tick
@@ -292,7 +286,7 @@ public class SemanticReductionTests(ITestOutputHelper output)
         {
             Assert.Equal(SemanticReduction.NothingToReduceExitCode, SemanticReduction.RunReduce(["semantic-reduce", FailingSeeded.Value.CaseId, outDir.FullName]));
             Assert.Empty(Directory.GetFiles(outDir.FullName));
-            Assert.Equal(2, SemanticReduction.RunReduce(["semantic-reduce", "sem2b/v2/sys/no-such-case", outDir.FullName]));
+            Assert.Equal(2, SemanticReduction.RunReduce(["semantic-reduce", "sem2b/v3/sys/no-such-case", outDir.FullName]));
             Assert.Equal(2, SemanticReduction.RunReduce(["semantic-reduce", FailingSeeded.Value.CaseId]));
         }
         finally

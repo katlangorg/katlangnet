@@ -93,8 +93,6 @@ public static partial class Evaluator
     /// <paramref name="unobserved"/> (per-site retention, <see cref="EvaluationBudget.UsesPerSiteInvocationPlans"/>)
     /// marks a slot whose resolved callee cannot pass the cell on (<see cref="IsUnobservedSupplySlot"/>): a
     /// written invocation there keeps the ordinary suspension, exactly as in a run without plans.
-    /// A <paramref name="literalElement"/> transports a parameter by the same rule. A fresh cell at
-    /// that site belongs to the literal and has only a VALUE channel.
     /// <para>THE TRANSPORT OF AN UNAVAILABLE PARAMETER IS REFUSED (EXPORTED-DETACHED, November 2026):
     /// a parameter whose lexical owner has no usable activation
     /// (<see cref="ParameterActivation.IsUnavailable"/>) has no cell to transport, and none is
@@ -110,7 +108,7 @@ public static partial class Evaluator
     /// <c>capturedParameterActivation?</c>.</para>
     /// </summary>
     internal static NeedCell SupplyCell(Expr expression, EvalCtx caller, ValEnv values, bool retained = false,
-        bool unobserved = false, bool literalElement = false)
+        bool unobserved = false)
     {
         if (expression is Expr.Param(var name))
         {
@@ -119,18 +117,18 @@ public static partial class Evaluator
             if (LookupNeed(parameterCtx.NeedEnv, name) is { } existing) return existing;
             if (UnavailableParameterRefusal(name, expression.Span, caller) is { } refusal)
                 return NeedCell.Refused(refusal, expression);
-            if (!literalElement) values = parameterValues;
+            values = parameterValues;
         }
         ExpressionSuspension suspension;
         var runtimeProjection = false;
-        if (caller.Budget.RetainsInvocationPlans && !unobserved && !literalElement && IsPlannableCall(expression))
+        if (caller.Budget.RetainsInvocationPlans && !unobserved && IsPlannableCall(expression))
         {
             caller.Observations?.RecordInvocationPlan();
             suspension = new InvocationPlan(caller, values);
         }
         else if (expression is Expr.DotCall { Args: null } edge && IsRuntimeProjectionSource(edge, caller.Budget))
         {
-            if (!retained && !literalElement) NeedCell.ThrowIfAllocatingRuntimeProjectionWhileObserving();
+            if (!retained) NeedCell.ThrowIfAllocatingRuntimeProjectionWhileObserving();
             runtimeProjection = true;
             suspension = edge.UsesDotAlgorithmIntrinsic() ? new LinkSuspension(caller, values) : new ExpressionSuspension(caller, values);
         }
@@ -141,42 +139,13 @@ public static partial class Evaluator
             // projection, so the reference cell is a runtime projection from its formation — never
             // runtime work under an identity-only cell lock, and never a second wrapper cell. The
             // classification projects nothing (Option S), a route decision included (C2-1).
-            if (!retained && !literalElement) NeedCell.ThrowIfAllocatingRuntimeProjectionWhileObserving();
+            if (!retained) NeedCell.ThrowIfAllocatingRuntimeProjectionWhileObserving();
             runtimeProjection = true;
             suspension = new ExpressionSuspension(caller, values);
         }
-        else suspension = literalElement ? new ElementSuspension(caller, values) : new ExpressionSuspension(caller, values);
-
-        if (literalElement)
-        {
-            // Keep the same run-wide classification for later paths and the same VALUE route
-            // and blame for this expression. Only the literal owns the cell we allocate here.
-            if (runtimeProjection) caller.Budget.NoteRuntimeProjection();
-            LazyStageTestSeam.NoteElementSuspension(suspension);
-            return new NeedCell(expression, suspension, caller.Budget, caller.Budget.CancellationToken);
-        }
+        else suspension = new ExpressionSuspension(caller, values);
         return new NeedCell(expression, suspension, caller.Budget, runtimeProjection, caller.Budget.CancellationToken);
     }
-
-    /// <summary>
-    /// The cell of one DEFERRED LIST ELEMENT (lazy collections, issue #204): the supplied cell of
-    /// the written element (<see cref="SupplyCell"/> — a parameter element is the parameter's own
-    /// cell), except that a plainly suspended expression is an <see cref="ElementSuspension"/>: an
-    /// element is no argument, so its failure is reported as the element's own, exactly as the
-    /// literal reported it when it evaluated its elements itself.
-    /// </summary>
-    internal static NeedCell SupplyElementCell(Expr element, EvalCtx caller, ValEnv values)
-        => SupplyCell(element, caller, values, literalElement: true);
-
-    /// <summary>
-    /// The suspension of a deferred LIST ELEMENT: an ordinary suspended expression whose value
-    /// boundary blames no argument slot (<see cref="FinishSuppliedValue"/>). Its cell is a list
-    /// position's VALUE alone — no CALLABLE projection or META reads it and no plan executes it —
-    /// so the cell lets go of it once its VALUE computation has ended
-    /// (<see cref="NeedCell.ReleaseElementSuspension"/>, C# implementation only): a completed
-    /// element's outcome never needs the literal's environment, which can hold an earlier list.
-    /// </summary>
-    internal sealed class ElementSuspension(EvalCtx caller, ValEnv values) : ExpressionSuspension(caller, values);
 
     /// <summary>
     /// The written REFERENCE shapes whose identity resolution normalizes a callable alias (FWD-02): a
@@ -343,8 +312,7 @@ public static partial class Evaluator
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static EvalResult<CountedResult> FinishSuppliedValue(Expr source, ExpressionSuspension suspension, EvalResult<CountedResult> result)
         => suspension.Caller.Head is Algorithm.Alias ? result
-            // A deferred list element is no argument (issue #204): its failure is its own.
-            : result.IsError ? (suspension is ElementSuspension ? result : BlameWrittenArgumentSlot(source, result.Error))
+            : result.IsError ? BlameWrittenArgumentSlot(source, result.Error)
             : ReCountValueBoundary(result);
 
     // A link's VALUE under an alias head is the property body's row `X.Algorithm`: its failure carries
@@ -578,7 +546,7 @@ public static partial class Evaluator
             ? await EvalSequenceSpreadOperandValueAsync(operand, caller, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
             : EvalSequenceSpreadOperandValue(operand, caller, values);
         if (operandR.IsError) return new(operandR.Error, bound);
-        var openedSpread = await OpenSpreadLayers(operandR.Value, layers, argument, caller, transportView: true, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        var openedSpread = OpenSpreadLayers(operandR.Value, layers, argument, caller, transportView: true);
         var opened = openedSpread.Items;
         if (openedSpread.View is { } view)
         {
@@ -843,16 +811,16 @@ public static partial class Evaluator
     // reserves the list. The closure therefore captures the budget, never the binding site's EvalCtx,
     // so a collector a deconstruction memo shares across consumers (OD-1) retains no consumer's context.
     // The list has exactly one item per cell of the slice, so its values are placed in ONE exactly sized
-    // array that becomes the list (HandOverListResult, as for the collection builtins): no intermediate
-    // List<Result> and no second copy. Implementation-only (November 2026). The cells are still demanded in
-    // order, a failure still returns before the reservation, and the reservation still follows every
-    // demand, with the same count.
-    private static NeedCell CollectorCell(IReadOnlyList<NeedCell> slice, EvalCtx ctx)
+    // array that becomes the list (HandOverListResult, as for the collection builtins).
+    // A view target reserves its slice before demanding it and exposes only VALUE. Raw collectors
+    // retain selective observers and their original reservation after successful demand.
+    private static NeedCell CollectorCell(IReadOnlyList<NeedCell> slice, EvalCtx ctx, bool viewTarget = false)
     {
         var budget = ctx.Budget;
         async ValueTask<EvalResult<CountedResult>> Materialize(bool asynchronous)
         {
             FoldTrampoline.ForkHostScope();
+            if (viewTarget && budget.TryReserveCollection(slice.Count) is { } refusal) return refusal;
             Result[] items = slice.Count == 0 ? [] : new Result[slice.Count];
             for (var i = 0; i < items.Length; i++)
             {
@@ -862,12 +830,19 @@ public static partial class Evaluator
                 if (value.IsError) return NestMissingOutput(value.Error);
                 items[i] = value.Value.Value;
             }
-            return budget.TryReserveCollection(items.Length) is { } error
+            return !viewTarget && budget.TryReserveCollection(items.Length) is { } error
                 ? error
                 : HandOverListResult(items);
         }
         return new NeedCell(() => Materialize(false).GetAwaiter().GetResult(), () => Materialize(true),
-            token: budget.CancellationToken, slice: slice, budget: budget);
+            token: budget.CancellationToken, slice: viewTarget ? null : slice, budget: budget);
+    }
+
+    // The target has its own VALUE-only cell. Keep blame and the memoized outcome on the original.
+    private sealed class ViewTarget(NeedCell original) : NeedComputation
+    {
+        internal override EvalResult<CountedResult> Evaluate() => original.Demand();
+        internal override ValueTask<EvalResult<CountedResult>> EvaluateAsync() => original.DemandAsync();
     }
 
     // `Meta` (CallReference S1) marks a META capture: its name binds a Ready adapter holding the
@@ -1267,10 +1242,9 @@ public static partial class Evaluator
             => family ? EvalResult<NeedEnv?>.Ok(null) : error;
 
         // Allocation of an ACCEPTED level (NeedSourceRange), pushed last-first so the pop
-        // order is the written left-to-right order. `positionList` (issue #207): the level is an
-        // argument view's positions, whose collector binds the LIST of its positions
-        // (PositionListCell) and forces none of them.
-        void PushLevel(IReadOnlyList<NeedPattern> level, IReadOnlyList<NeedCell> cells, bool topLevel = false, bool positionList = false)
+        // order is the written left-to-right order. A raw argument view supplies the original
+        // cells. Only the resulting target computations can observe those cells here.
+        void PushLevel(IReadOnlyList<NeedPattern> level, IReadOnlyList<NeedCell> cells, bool topLevel = false, bool viewTargets = false)
         {
             var collector = -1;
             for (var i = 0; i < level.Count; i++) if (level[i].Collecting) { collector = i; break; }
@@ -1283,11 +1257,13 @@ public static partial class Evaluator
                 {
                     var slice = new NeedCell[length];
                     for (var j = 0; j < length; j++) slice[j] = cells[start + j];
-                    cell = positionList ? PositionListCell(slice, ctx.Budget) : CollectorCell(slice, ctx);
+                    cell = CollectorCell(slice, ctx, viewTargets);
                 }
                 else
                 {
-                    cell = cells[start];
+                    cell = viewTargets
+                        ? new NeedCell(new ViewTarget(cells[start]), ctx.Budget, ctx.Budget.CancellationToken)
+                        : cells[start];
                     if (topLevel) slot = start;
                 }
                 pending.Push((level[i], cell, slot));
@@ -1342,10 +1318,8 @@ public static partial class Evaluator
                     if (group is { Identity: not null })
                         return Mismatch(new EvalError.TypeMismatch(RepeatedMixedGroupMessage));
 
-                    // A value-only occurrence of a value group demands its own counted VALUE — the
-                    // WHOLE value (issue #204): agreement compares it, so a list evaluated on demand
-                    // is materialized first.
-                    var value = await DemandWhole(cell, ctx, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+                    // Repeated value occurrences compare their complete counted results.
+                    var value = await DemandCell(cell, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
                     if (value.IsError) return value.Error;
                     if (group is null)
                     {
@@ -1365,20 +1339,20 @@ public static partial class Evaluator
             }
             var outcome = asynchronous ? await cell.DemandAsync().ConfigureAwait(FoldTrampoline.CaptureFoldContext) : cell.Demand();
             if (outcome.IsError) return outcome.Error;
-            // THE UNPACKING RECEIVER OVER AN ARGUMENT VIEW (issue #207, Q-84): a head that is exactly
-            // the unpacking receiver, over the one cell whose VALUE is `R.Arguments`, reads the view
-            // as the list of its effective argument positions (the plan's ONE sticky supply, as
-            // `count(V)` reads it: route resolution and an explicit spread run here, no ordinary
-            // argument VALUE does). The list branch below then checks the cardinality and binds the
-            // targets to those positions. No local is added: the opened list replaces the outcome.
-            // A receiver that is not the whole head (a host-built tree only) keeps the view as one
-            // item, as Lean does. Lean: `EvalBody.unpackedHead` (`unpackingHead?`).
+            // Only a whole unpacking head opens a raw argument view (Lean unpackedHead).
+            // Prepare the sticky supply and gate its count before exposing any original VALUE.
             if (pattern.Unpacking && slot == 0 && patterns.Count == 1 && IsArgumentView(outcome.Value.Value))
             {
-                outcome = asynchronous
-                    ? await ArgumentViewPositionListAsync((Result.CallReference)outcome.Value.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                    : ArgumentViewPositionList((Result.CallReference)outcome.Value.Value, ctx);
-                if (outcome.IsError) return outcome.Error;
+                var view = (Result.CallReference)outcome.Value.Value;
+                var cells = asynchronous
+                    ? await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : PrepareArgumentView(view, ctx);
+                if (cells.IsError) return cells.Error;
+                var shape = NeedLevelArity(pattern.Children!);
+                if (!shape.Accepts(cells.Value.Count))
+                    return family ? EvalResult<NeedEnv?>.Ok(null) : new EvalError.ArityMismatch(shape.Minimum, cells.Value.Count);
+                PushLevel(pattern.Children!, cells.Value, viewTargets: true);
+                continue;
             }
             var inspected = outcome.Value.Value;
             if (pattern.Literal is { } literal)
@@ -1389,26 +1363,6 @@ public static partial class Evaluator
                     return EvalResult<NeedEnv?>.Ok(null);
                 continue;
             }
-            if ((pattern.Unpacking || pattern.List) && inspected is Result.ListValue { Lazy: { } positions })
-            {
-                // A LIST EVALUATED ON DEMAND (issue #204): a list pattern and the unpacking
-                // receiver check its kind and its cardinality — every position is FOUND, none is
-                // read — before any field, and bind the nested level to the list's own positions.
-                if (await positions.Discover(LazyList.Everything, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext) is { } discoveryFailure)
-                    return discoveryFailure;
-                var found = positions.Discovered;
-                var positionArity = NeedLevelArity(pattern.Children!);
-                if (!positionArity.Accepts(found))
-                    return family ? EvalResult<NeedEnv?>.Ok(null) : pattern.Unpacking
-                        ? new EvalError.ArityMismatch(positionArity.Minimum, found)
-                        : StructuralPatternArityMismatch(pattern.Original!, positionArity.Minimum, found);
-                var positionCells = new NeedCell[found];
-                for (var position = 0; position < found; position++)
-                    positionCells[position] = PositionCell(positions.Slot(position), ctx.Budget);
-                PushLevel(pattern.Children!, positionCells, positionList: positions is ArgumentViewPositions);
-                continue;
-            }
-
             var items = pattern.Unpacking ? inspected.SpreadItems() : pattern.List ? inspected.ListPatternItems() : inspected.SequencePatternItems();
             if (items is null)
                 return family ? EvalResult<NeedEnv?>.Ok(null) : StructuralPatternKindMismatch(pattern.Original!, inspected);
@@ -1461,10 +1415,11 @@ public static partial class Evaluator
             // binder's own preparation afterwards reads the plan's recorded outcome.
             if (IsArgumentView(inspected.Value.Value))
             {
-                inspected = asynchronous
-                    ? await ArgumentViewPositionListAsync((Result.CallReference)inspected.Value.Value, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
-                    : ArgumentViewPositionList((Result.CallReference)inspected.Value.Value, ctx);
-                if (inspected.IsError) return NestDeconstructionSourceFailure(inspected.Error);
+                var view = (Result.CallReference)inspected.Value.Value;
+                var prepared = asynchronous
+                    ? await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
+                    : PrepareArgumentView(view, ctx);
+                if (prepared.IsError) return NestDeconstructionSourceFailure(prepared.Error);
             }
         }
         var bindings = await BindAcceptedNeedPatterns(patterns, supply.Value, ctx, asynchronous, family: false).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
@@ -1574,10 +1529,6 @@ public static partial class Evaluator
                     ? await ApplyBuiltinCountedResolvedAsync(builtin, supplied, ctx, values).ConfigureAwait(FoldTrampoline.CaptureFoldContext)
                     : ApplyBuiltinCountedResolved(builtin, supplied, ctx, values));
                 if (result.IsError) return WithCallCtx<IReadOnlyList<Result>?>(stepName, ctx, result.Error);
-                // A `map` / `filter` stage this step built reports its later steps under the step's
-                // own call, as a written call's stage does (lazy collections, issue #204).
-                if (FreshStage(result) is { Site: null } stage)
-                    stage.NoteSiteFrame(stepName, null, ctx);
                 return conditionFirst
                     ? WhileVerdictOfSupply([result.Value.Value])
                     : EvalResult<IReadOnlyList<Result>?>.Ok([result.Value.Value]);

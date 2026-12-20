@@ -516,12 +516,6 @@ inductive Constant : Expr → Result → Prop
   | bool (b : Bool) : Constant (.boolLiteral b) (Result.bool b)
   | empty : Constant .emptySequence (.sequenceValue [])
 
-/-- The position is a value already: reading it demands no cell. -/
-def Plain (v : Result) : Prop := ∀ cell, v ≠ .deferred cell
-
-theorem Constant.plain {e : Expr} {v : Result} (h : Constant e v) : Plain v := by
-  cases h <;> intro c hc <;> cases hc
-
 /-- The slots of a list literal that are all constants, with their values. -/
 inductive Constants : List Expr → List Result → Prop
   | nil : Constants [] []
@@ -553,17 +547,17 @@ theorem constant_slot {e : Expr} {v : Result} (h : Constant e v) (ctx : EvalCtx)
   rw [this, hn, EvalM.pure_bind]
 
 theorem constants_collect (ctx : EvalCtx) (env : ValEnv) {es : List Expr} {vs : List Result}
-    (h : Constants es vs) : ∀ acc, EvalBody.evalListLiteralCounted.collect evalUnbounded ctx env es acc =
+    (h : Constants es vs) : ∀ acc, EvalBody.evalExplicitSequenceValueRowSlots.collect evalUnbounded ctx env es acc =
       pure (acc.reverse ++ vs) := by
   induction h with
-  | nil => intro acc; simp [EvalBody.evalListLiteralCounted.collect]
+  | nil => intro acc; simp [EvalBody.evalExplicitSequenceValueRowSlots.collect]
   | @cons e v es vs he _ ih =>
     intro acc
-    have : EvalBody.evalListLiteralCounted.collect evalUnbounded ctx env (e :: es) acc =
-        (evalExplicitSequenceValueExprSlots e ctx env >>= fun values =>
-          EvalBody.evalListLiteralCounted.collect evalUnbounded ctx env es (values.reverse ++ acc)) := by
-      cases he <;> rfl
-    rw [this, constant_slot he, EvalM.pure_bind, ih]
+    rw [EvalBody.evalExplicitSequenceValueRowSlots.collect]
+    change (withNestedMissingOutput (evalExplicitSequenceValueExprSlots e ctx env) >>= _) = _
+    rw [constant_slot he]
+    have hn : withNestedMissingOutput (pure [v] : EvalM (List Result)) = pure [v] := rfl
+    rw [hn, EvalM.pure_bind, ih]
     simp
 
 /-- A literal list of constants evaluates to their list, from every state, and changes nothing. -/
@@ -572,41 +566,18 @@ theorem constant_list (ctx : EvalCtx) (env : ValEnv) {es : List Expr} {vs : List
   have h1 : evalListLiteralCounted es ctx env = pure (.listValue vs, 1) := by
     refine Same.eq (.trans (same_body (.evalListLiteralCounted es ctx env)) (.of_eq ?_))
       (production_keeps _) (pure_keeps _)
-    show (EvalBody.evalListLiteralCounted.collect evalUnbounded ctx env es [] >>= fun items =>
-      pure (Result.listValue items, 1)) = _
-    rw [constants_collect ctx env h, EvalM.pure_bind]; rfl
+    have hr : evalExplicitSequenceValueRowSlots es ctx env = pure vs := by
+      refine Same.eq (.trans (same_body (.evalExplicitSequenceValueRowSlots es ctx env)) (.of_eq ?_))
+        (production_keeps _) (pure_keeps _)
+      show EvalBody.evalExplicitSequenceValueRowSlots.collect evalUnbounded ctx env es [] = _
+      rw [constants_collect ctx env h]; rfl
+    show (evalExplicitSequenceValueRowSlots es ctx env >>= fun items =>
+      pure (makeCollectionListResult items)) = _
+    rw [hr, EvalM.pure_bind]; rfl
   refine Same.eq (.trans (same_body (.evalCounted (.listLiteral es) ctx env)) (.of_eq ?_))
     (production_keeps _) (pure_keeps _)
   show withNestedMissingOutput (evalListLiteralCounted es ctx env) = _
   rw [h1]; rfl
-
-theorem force_plain (demand : Nat → EvalM CountedResult) : ∀ vs : List Result, (∀ v ∈ vs, Plain v) →
-    forceLevel demand (.listValue vs) = pure (.listValue vs) := by
-  intro vs h
-  have loop : ∀ (vs acc : List Result), (∀ v ∈ vs, Plain v) →
-      List.mapM.loop (forcePosition demand) vs acc = (pure (acc.reverse ++ vs) : EvalM (List Result)) := by
-    intro vs
-    induction vs with
-    | nil => intro acc _; simp [List.mapM.loop]
-    | cons v vs ih =>
-      intro acc h
-      have hv : forcePosition demand v = pure v := by
-        cases v <;> first | rfl | exact absurd rfl (h _ (List.mem_cons_self ..) _)
-      simp only [List.mapM.loop, hv, EvalM.pure_bind]
-      rw [ih _ fun w hw => h w (List.mem_cons_of_mem _ hw)]
-      simp
-  show Result.listValue <$> List.mapM (forcePosition demand) vs = _
-  unfold List.mapM
-  rw [loop vs [] h]; rfl
-
-theorem Constants.plain {es : List Expr} {vs : List Result} (h : Constants es vs) : ∀ v ∈ vs, Plain v := by
-  induction h with
-  | nil => intro v hv; cases hv
-  | cons he _ ih =>
-    intro w hw
-    rcases List.mem_cons.mp hw with rfl | hw
-    · exact he.plain
-    · exact ih w hw
 
 theorem Constants.normal {es : List Expr} {vs : List Result} (h : Constants es vs) :
     vs.map Result.normalize = vs := by
@@ -628,13 +599,10 @@ theorem constant_spread (ctx : EvalCtx) (env : ValEnv) {es : List Expr} {vs : Li
     show (evalAttempt (evalCounted (.listLiteral es) ctx env >>= fun out => pure out.fst) >>= _) = _
     rw [constant_list ctx env h]; rfl
   show (evalSequenceSpreadOperandValue (.listLiteral es) ctx env >>= fun value =>
-    peelSpreadLayers (forceLevel demandNeedRecursive) 0 value >>= fun p =>
-      (openSupplySpread p.1 p.2 : EvalM SpreadOpening) >>= fun opening => match opening with
+      (openSupplySpread 0 value : EvalM SpreadOpening) >>= fun opening => match opening with
         | .items supplied => pure (.items (countedTopLevelValues (spreadSupplyResult supplied)))
         | .view a => NeedPlan.viewSupply evalSupplySpread productionPlanRoute.classify a) = _
   rw [hoperand, EvalM.pure_bind]
-  show ((forceLevel demandNeedRecursive (.listValue vs) >>= fun w => pure (0, w)) >>= _) = _
-  rw [force_plain _ vs h.plain, EvalM.pure_bind, EvalM.pure_bind]
   show pure (SpreadSupply.items (countedTopLevelValues (spreadSupplyResult vs))) = _
   rw [countedTopLevelValues_spreadSupplyResult, h.normal]
 

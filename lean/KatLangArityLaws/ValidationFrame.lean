@@ -21,9 +21,7 @@ The validation is PURE and TYPED: the walk and `validateConditionalBranchArities
 `Except AdmissionViolation Unit`, the public admission checks `checkProgramAdmission` /
 `checkAlgorithmAdmission` apply the host token check (`hostTokenViolation?`, also typed), the one
 declaration rule (`declarationViolation?`, owner decision of 2026-12-10, option B-2: every occurrence
-of a declaration identity is one written declaration), the internal operation rule
-(`internalOperationViolation?`: a tree that holds the internal materializer, map element, filter
-verdict or take verdict step is refused) and the duplicate name rule
+of a declaration identity is one written declaration) and the duplicate name rule
 (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: one name, one declaration per
 level), and each `EvalM` entry is ONE
 explicit lift (`monadLift`) of its check translated by `AdmissionViolation.toError`.
@@ -353,8 +351,7 @@ theorem scanHostProvenanceProperty_equation (p : PropDef) :
     check's two messages (HOST-LEAN-O6), the message of a declaration conflict for each differing
     part (`declarationConflictMessage`, the one declaration rule of FWD-03, option B-2 of 2026-12-10),
     the duplicate name rule's structured `duplicateProperty` (option A-1 of 2026-12-10),
-    the message of each internal pipeline step (`InternalOperation.message`: the materializer, the map
-    element, filter verdict and take verdict steps), the six fixed pattern/alias messages (a clause
+    the six fixed pattern/alias messages (a clause
     family's direct collector among them, Q-47), a non-static alias target, explicit parameters
     without output, and the two conditional arity mismatches. It is exactly the range of the
     translation `AdmissionViolation.toError` (`validatorError_iff`). -/
@@ -364,7 +361,6 @@ inductive ValidatorError : Error → Prop
   | declaration (field : DeclarationField) :
       ValidatorError (.illegalInEval (declarationConflictMessage field))
   | duplicateProperty (name : Ident) : ValidatorError (.duplicateProperty name)
-  | internalOperation (operation : InternalOperation) : ValidatorError (.illegalInEval operation.message)
   | illegal (m : String) : m ∈ [singletonSequencePatternMessage, multipleCollectingBindingsPerLevelMessage,
       repeatedNameIncludesCollectingMessage, invalidMetaParameterMessage, aliasCycleMessage,
       familyDirectCollectorMessage] →
@@ -400,7 +396,6 @@ theorem _root_.KatLang.AdmissionViolation.validatorError (v : AdmissionViolation
   · exact .hostIncoherent _
   · exact .declaration _
   · exact .duplicateProperty _
-  · exact .internalOperation _
   · exact ValidatorError.singleton
   · exact ValidatorError.multipleCollecting
   · exact ValidatorError.repeatedName
@@ -421,7 +416,6 @@ theorem validatorError_iff (err : Error) : ValidatorError err ↔ ∃ v : Admiss
   | hostIncoherent t => exact ⟨.hostIncoherent t, rfl⟩
   | declaration field => exact ⟨.declarationConflict field, rfl⟩
   | duplicateProperty name => exact ⟨.duplicateProperty name, rfl⟩
-  | internalOperation operation => exact ⟨.internalOperation operation, rfl⟩
   | illegal m hm =>
     cases hm with
     | head => exact ⟨.singletonSequencePattern, rfl⟩

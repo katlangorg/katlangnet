@@ -186,14 +186,15 @@ public class CanonicalSequenceGuaranteeTests
         Assert.Equal("8\ntrue\n2\ntrue\ntrue", success.ToDisplayString().ReplaceLineEndings("\n"));
     }
 
-    // ── 4. Nothing is read to establish it ──────────────────────────────────
+    // Canonicalization adds no demands. Constructing the list itself completes the elements.
 
     [Theory]
-    [InlineData("[7, 1 / 0][0]", "ok raw=7 n=1")]
-    [InlineData("[7, 1 / 0].count", "ok raw=2 n=1")]
-    [InlineData("CaptureItems(items) = (items*)\n[CaptureItems([7]), 1 / 0][0]", "ok raw=7 n=1")]
+    [InlineData("[7, 1 / 0][0]", "err div0")]
+    [InlineData("[7, 1 / 0].count", "err div0")]
+    [InlineData("CaptureItems(items) = (items*)\n[CaptureItems([7]), 1 / 0][0]", "err div0")]
+    [InlineData("Ignore(x) = 7\nIgnore([1 / 0])", "ok raw=7 n=1")]
     [InlineData("Gather(*items) = items.count\nGather(7, 1 / 0)", "ok raw=2 n=1")]
-    public async Task LazyDemand_IsPreserved(string source, string expected)
+    public async Task ListConstructionCompletes_AndUnusedArgumentsStillWait(string source, string expected)
     {
         Assert.Equal(expected, Neutral(source));
         Assert.Equal(expected, await NeutralOnTheAsyncTwin(source));

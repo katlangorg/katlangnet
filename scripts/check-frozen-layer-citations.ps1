@@ -44,7 +44,7 @@ $claims = @(
         'legacyReadRows_eq', 'legacyEvalAlgOutputSlots_eq', 'legacyWhileVerdictSlots_eq'
     )
     New-FrozenClaim 'E-28' 'SelectionLoop' 'KatLang.SelectionLoop' @(
-        'legacySelectPosition_eq', 'legacySelectWith_eq', 'legacySelectPositionsWith_eq'
+        'legacySelectPosition_eq', 'legacySelectWith_eq'
         'legacySelectViewWith_eq', 'step_eq_legacy', 'fuel_eq_legacy', 'production_eq_legacy'
     )
     New-FrozenClaim 'E-29' 'ParentPropertyLookup' 'KatLang.ParentPropertyLookup' @(
@@ -63,17 +63,8 @@ $claims = @(
     New-FrozenClaim 'E-33' 'StageControlCheck' 'KatLang' @(
         'StageControlCheck.Witness.current_fails', 'StageControlCheck.Witness.adapter_refuses'
     )
-    New-FrozenClaim 'E-33' 'HeapInsertionCalls' 'KatLang' @(
-        'HeapInsertion.historicalShiftBound'
-    ) -QualifiedCitationOnly
 
     # Every declaration the policy's section names: the former form of each layer that no row above covers.
-    New-SectionClaim 'HeapInsertionCalls' 'KatLang.HeapInsertion' @(
-        'historicalShiftBound'
-    )
-    New-SectionClaim 'HeapInsertionPendingCandidates' 'KatLang.HeapInsertionPendingCandidates' @(
-        'shiftBound_eq_historicalShiftBound_iff', 'Witness.tables_differ'
-    )
     New-SectionClaim 'AlgorithmProjection' 'KatLang.AlgorithmProjectionLaws' @(
         'legacySupplyCallee_eq', 'legacySupplyReceiver_eq'
     )
@@ -86,14 +77,13 @@ $claims = @(
 # file of lean/KatLangArityLaws, which must exist, and a commit, which is not checked here.
 $sectionProse = @('lean/KatLang.lean')
 
-# The ledger's E-32 and E-33 statements about a collection binding and its stage controls, and the frozen shift
-# table of E-33 with the two theorems that separate it from the current one, are pinned through their supported
-# import. A pin records the declaration kind and the shape of the type, independently of term binder names.
+# Pin the live collection binding and its prepared controls through their supported imports.
+# The historical pending binding no longer exists. Each pin records the kind and shape of the type.
 # A definition's pin also records the shape of its value, so a body replaced under the same type fails.
 # Every definition of $layerModules that a pinned type or value names is pinned too, cited or not.
 # Change a pin only in the change that restates the declaration, with the reason in its description, or after the
 # toolchain review in docs/testing-and-validation.md; -ShowPins prints the pins as computed.
-$pinnedModules = @('EvalMapLaws', 'StageControlCheck', 'HeapInsertionCalls', 'HeapInsertionPendingCandidates')
+$pinnedModules = @('EvalMapLaws', 'StageControlCheck')
 $layerModules = @('StageControlCheck')
 $statementPins = @{
     EvalMapLaws = @'
@@ -101,22 +91,15 @@ KatLang.EvalMapLaws.emptyPolicy_bind theorem f38f0aa245fa7527
 KatLang.EvalMapLaws.prepare_items theorem b01c670fc04df36e
 KatLang.EvalMapLaws.prepare_items_bind theorem 1c8b12e5f42cf646
 '@
-    HeapInsertionCalls = @'
-KatLang.HeapInsertion.historicalShiftBound def ddcd87d81f8fa3fc b72f3bb0e0931f36
-'@
-    HeapInsertionPendingCandidates = @'
-KatLang.HeapInsertionPendingCandidates.shiftBound_eq_historicalShiftBound_iff theorem 54448778f96d70f7
-KatLang.HeapInsertionPendingCandidates.Witness.tables_differ theorem 2e423d72c87edf81
-'@
     StageControlCheck = @'
-KatLang.StageControlCheck.check_ok theorem 00e296df6859cfe1
-KatLang.StageControlCheck.check_refused theorem 1c6cd2700fba785c
-KatLang.StageControlCheck.check_stateless theorem 778bd6747ee5a0fa
-KatLang.StageControlCheck.current_refuses theorem a5edbf86c7af4d8f
+KatLang.StageControlCheck.check_ok theorem df3f10102e33d780
+KatLang.StageControlCheck.check_refused theorem 2e15d1eb6f6f6fca
+KatLang.StageControlCheck.check_stateless theorem bbdb966a3c19589f
+KatLang.StageControlCheck.current_refuses theorem b5fc3c179a9065db
 KatLang.StageControlCheck.isCallbackControl def 1ae019753f63c207 3d21729a17c8b5e1
-KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b e706ddcc529497b4
-KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a b2a04083936cfc77
-KatLang.StageControlCheck.Witness.adapter_refuses theorem 7cb278402a11ec9a
+KatLang.StageControlCheck.StageControls def 095e9f66ba494f4b 02f79d0cd6db09e3
+KatLang.StageControlCheck.stageControls? def 62ea23749dcc137a e33b4958fc4c289e
+KatLang.StageControlCheck.Witness.adapter_refuses theorem 960c2f11014ec66c
 KatLang.StageControlCheck.Witness.bound def 5487b7448d217c90 e1aa65e91b11af7a
 KatLang.StageControlCheck.Witness.current_fails theorem f8f48170e91c76fd
 KatLang.StageControlCheck.Witness.mapMetadata def 11c4144a975d1a2b 81abbe4cb435268c

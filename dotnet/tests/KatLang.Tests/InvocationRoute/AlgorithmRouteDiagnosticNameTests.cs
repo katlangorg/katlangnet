@@ -594,7 +594,7 @@ public class AlgorithmRouteDiagnosticNameTests
         }
     }
 
-    // ── E-18.11: a receiver read whole through a NESTED lazy list (Lean's private materialization paths) ──
+    // E-18.11: a Boolean receiver computed by nested list comparison.
 
     private const string NestedReceiverLibrary = """
         PD(r) = r.Algorithm(0)
@@ -605,8 +605,8 @@ public class AlgorithmRouteDiagnosticNameTests
         """;
 
     /// <summary>
-    /// The nested lazy-list comparison evaluates to true. All four spellings of the intrinsic must
-    /// report the Boolean receiver error pinned by Lean's HeapInsertionPrivatePathsGuards.formLocalized.
+    /// The nested comparison evaluates to true. All four spellings of the intrinsic must
+    /// report the same Boolean receiver error.
     /// C# renders the compound receiver as source in its frame. Lean calls it <c>(comparison)</c>.
     /// </summary>
     [Theory]
@@ -622,7 +622,7 @@ public class AlgorithmRouteDiagnosticNameTests
     [InlineData("PG([[tick()]] == [[1]])", "QG([[tick()]] == [[1]])",
         "while evaluating call to PG > while evaluating call to r.Algorithm",
         "while evaluating call to QG > while evaluating call to Id > while evaluating call to r.Algorithm")]
-    public async Task ANestedLazyReceiver_IsTheIntrinsicsTypeMismatch_AsTheOrdinaryIntrinsicAndAsAPlan(
+    public async Task ANestedListReceiver_IsTheIntrinsicsTypeMismatch_AsTheOrdinaryIntrinsicAndAsAPlan(
         string ordinary, string planned, string ordinaryFrames, string plannedFrames)
     {
         foreach (var mode in new[] { 0, 1, 2 })

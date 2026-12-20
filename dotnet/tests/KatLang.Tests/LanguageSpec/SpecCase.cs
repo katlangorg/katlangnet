@@ -26,7 +26,11 @@ public enum SpecOutcome
 /// Canonical neutral observation, in the harness encoding:
 /// <c>ok raw=... n=...</c> or <c>err CATEGORY</c>.
 /// </param>
-public sealed record SpecProbe([property: JsonPropertyName("source")] string Probe, string ExpectedNeutral);
+public sealed record SpecProbe([property: JsonPropertyName("source")] string Probe, string ExpectedNeutral)
+{
+    /// <summary>A reviewed model boundary for this program alone, independent of its parent.</summary>
+    public string? LeanExclusionReason { get; init; }
+}
 
 /// <summary>Expected LF-separated output for one rendering of the completed result.</summary>
 public sealed record SpecDisplayCheck(string Text, int? MinDecimalPlaces = null, int? MaxDecimalPlaces = null)

@@ -12,11 +12,8 @@ namespace KatLang.Tests.RootPropertyObservations;
 /// and never exposed, while the ordinary outcome is exactly the unobserved run's. The public
 /// snapshot types hold nothing but names, spans, counts, statuses, and export-safe values.
 ///
-/// <para>A list is evaluated on demand (issue #204). An observation can use the whole value the
-/// run already built, assemble it from cached one-level forms, or — for a list whose cardinality
-/// the run settled — from the completed positions it read one at a time
-/// (<see cref="PropertyObservationPositionReadTests"/>). A list read too little, cycles and call
-/// references all make the value unavailable to the observer.</para>
+/// <para>Successful list construction is complete before publication. A reference anywhere in
+/// the graph withholds the observation, including when a reader only requests the count.</para>
 /// </summary>
 public class PropertyObservationExportSafetyTests
 {
@@ -30,14 +27,13 @@ public class PropertyObservationExportSafetyTests
         {
             "mixed nesting",
             Meta + "R = Capture(Square(5))\nL = [[R], 1]\nS = (L, R), 2\nM = [S, [L]]\nPlain = [1, [2]]\ncontains(M, 0), contains(Plain, 0)",
-            // In publication order: M is published unread; reading it whole evaluates S, whose
-            // sequence evaluates L and R.
-            "M=<withheld>#1; L=<withheld>#1; R=<withheld>#1; S=<withheld>#2; Plain=[1, [2]]#1"
+            // Publication follows completion of each dependency.
+            "R=<withheld>#1; L=<withheld>#1; S=<withheld>#2; M=<withheld>#1; Plain=[1, [2]]#1"
         },
         {
             "shared DAG",
             Meta + "R = Capture(Square(5))\nShared = [R, R]\nA = [Shared, Shared]\nB = [Shared]\ncontains(A, 0), contains(B, 0)",
-            "A=<withheld>#1; Shared=<withheld>#1; R=<withheld>#1; B=<withheld>#1"
+            "R=<withheld>#1; Shared=<withheld>#1; A=<withheld>#1; B=<withheld>#1"
         },
         { "before failure", Meta + "R = Capture(Square(5))\nOk = 3\nBoom = 1 / 0\nR.Invoke() + Ok + Boom", "R=<withheld>#1; Ok=3#1" },
         { "refused output", Meta + "R = Capture(Square(5))\nR", "R=<withheld>#1" },
@@ -95,11 +91,9 @@ public class PropertyObservationExportSafetyTests
         var result = Run(source);
 
         Assert.Equal("7", result.ToDisplayString());
-        // In publication order: the four lists are published unread by their `count`; reading Clean whole
-        // then evaluates Big, and reading Dirty whole evaluates R.
         var big = "[" + string.Join(", ", Enumerable.Range(1, 100)) + "]";
         Assert.Equal(
-            $"Clean=[{big}, 1]#1; Dirty=<withheld>#1; First=<withheld>#1; Later=<withheld>#1; Big={big}#1; R=<withheld>#1",
+            $"Big={big}#1; Clean=[{big}, 1]#1; R=<withheld>#1; Dirty=<withheld>#1; First=<withheld>#1; Later=<withheld>#1",
             Describe(result));
         var clean = (Result.ListValue)Single(result, "Clean").Value!;
         Assert.Same(Single(result, "Big").Value, clean.Items[0]);
@@ -212,101 +206,38 @@ public class PropertyObservationExportSafetyTests
     // An async host operation selects the async evaluator even when the program never calls it.
     private static HostOperations AsyncOperations => new TickLog().Operations(suspending: true);
 
-    /// <summary>
-    /// <c>L = [L]</c> builds a list that holds itself, and <c>L.skip(1)</c> reads its one position —
-    /// the list, not its contents — and drops it. The one-level form the run remembered for
-    /// <c>L</c> therefore holds <c>L</c> again: it has no finite concrete form. The snapshot follows
-    /// remembered forms only while they lead somewhere new, so the run completes with its ordinary
-    /// output and <c>L</c> is withheld, with its declaration and emitted count intact. (Before the
-    /// active-path check the snapshot walked that form forever, after the run had its result.)
-    /// </summary>
-    [Fact]
-    public async Task ASelfContainingListReadAtOneLevel_IsWithheld_AndTheRunCompletesWithItsOrdinaryOutput()
+    // Before publication, a recursive ordinary calculation is re-entrant. It never
+    // hands a partial list to the snapshot, even after an unrelated successful row.
+    [Theory]
+    [InlineData("L = [L]\nL.skip(1)")]
+    [InlineData("L = [L]\nL")]
+    [InlineData("A = [B]\nB = [A]\nA.skip(1), B.skip(1)")]
+    [InlineData("L = [L]\nW = [L]\nL.skip(1), W.skip(1)")]
+    [InlineData("L = [L]\nS = L, 1\nL.skip(1), S.count")]
+    [InlineData("L = [1 + 1, L]\nL.skip(2)")]
+    [InlineData("A = [B]\nB = [C]\nC = [A]\nA.skip(1), B.skip(1), C.skip(1)")]
+    public async Task ReentryPublishesNoPartialValue(string source)
     {
-        const string source = "L = [L]\nL.skip(1)";
-        var unobserved = KatLangEngine.Run(source);
-        var operations = AsyncOperations;
-        var unobservedAsync = await KatLangEngine.RunAsync(source, Options(observe: false, operations));
-        var observed = Run(source);
-        var observedAsync = await RunAsync(source, operations);
-
-        Assert.Null(unobserved.PropertyObservations);
-        Assert.Null(unobservedAsync.PropertyObservations);
-        Assert.Equal(Outcome(unobservedAsync), Outcome(observedAsync));
-        foreach (var result in new[] { observed, observedAsync })
+        AssertLegal(source, null);
+        var limits = new EvaluationLimits { MaxDepth = 32 };
+        var options = new RunOptions { EvaluationLimits = limits, ObservePropertyValues = true };
+        var ordinary = KatLangEngine.Run(source, new RunOptions { EvaluationLimits = limits });
+        var sync = KatLangEngine.Run(source, options);
+        var twin = await KatLangEngine.RunAsync(source, new RunOptions
         {
-            var success = Assert.IsType<RunResult.Success>(result);
-            Assert.Equal("[]", success.ToDisplayString());
-            Assert.Equal(Outcome(unobserved), Outcome(result));
-
-            var observation = Assert.Single(result.PropertyObservations!);
-            Assert.Equal("L", observation.Name);
-            Assert.Equal(PropertyValueStatus.Withheld, observation.Status);
-            Assert.Null(observation.Value);
-            Assert.Equal(1, observation.EmittedCount);
-            Assert.Equal(new SourceSpan(1, 1, 1, 2), observation.DeclarationSpan);
-            var refused = Assert.Throws<ArgumentException>(() => result.RenderPropertyValue(observation));
-            Assert.Equal("observation", refused.ParamName);
+            EvaluationLimits = limits,
+            ObservePropertyValues = true,
+            HostOperations = AsyncOperations,
+        });
+        foreach (var result in new[] { sync, twin })
+        {
+            var failure = Assert.IsType<RunResult.EvalFailure>(result);
+            Assert.Equal(KatLangErrorCode.EvaluationDepthExceeded, Assert.Single(failure.Errors).Code);
+            Assert.Equal(Outcome(ordinary), Outcome(result));
+            Assert.Empty(result.PropertyObservations!);
         }
     }
 
-    /// <summary>
-    /// Every way a remembered form can lead back to a list the snapshot is inside: through a second
-    /// list, below an acyclic parent, inside a sequence, and after an acyclic first item. Each run
-    /// completes with the output it has unobserved, on both engine routes, and every property whose
-    /// value reaches the cycle is withheld.
-    /// </summary>
-    public static TheoryData<string, string, string> CyclicForms => new()
-    {
-        { "two lists", "A = [B]\nB = [A]\nA.skip(1), B.skip(1)", "A=<withheld>#1; B=<withheld>#1" },
-        { "below a parent", "L = [L]\nW = [L]\nL.skip(1), W.skip(1)", "L=<withheld>#1; W=<withheld>#1" },
-        { "inside a sequence", "L = [L]\nS = L, 1\nL.skip(1), S.count", "L=<withheld>#1; S=<withheld>#2" },
-        { "after a plain item", "L = [1 + 1, L]\nL.skip(2)", "L=<withheld>#1" },
-        { "three lists", "A = [B]\nB = [C]\nC = [A]\nA.skip(1), B.skip(1), C.skip(1)", "A=<withheld>#1; B=<withheld>#1; C=<withheld>#1" },
-    };
-
-    [Theory]
-    [MemberData(nameof(CyclicForms))]
-    public async Task EveryCycleOfRememberedForms_IsWithheld_AndTheOrdinaryOutcomeIsUnchanged(string label, string source, string expected)
-    {
-        _ = label;
-        var unobserved = KatLangEngine.Run(source);
-        var observed = Run(source);
-        var observedAsync = await RunAsync(source, AsyncOperations);
-
-        Assert.IsType<RunResult.Success>(unobserved);
-        Assert.Equal(Outcome(unobserved), Outcome(observed));
-        Assert.Equal(Outcome(unobserved), Outcome(observedAsync));
-        Assert.Equal(expected, Describe(observed));
-        Assert.Equal(expected, Describe(observedAsync));
-        Assert.All(observed.PropertyObservations!, static o => Assert.Null(o.Value));
-    }
-
-    /// <summary>
-    /// A list that holds itself and is demanded as the run's output is the ordinary demand cycle,
-    /// observed or not; the list was published when it was built and has no concrete form.
-    /// </summary>
-    [Fact]
-    public async Task ASelfContainingListDemandedAsOutput_StaysADemandCycle_AndIsWithheld()
-    {
-        const string source = "L = [L]\nL";
-        var unobserved = KatLangEngine.Run(source);
-        var observed = Run(source);
-        var observedAsync = await RunAsync(source, AsyncOperations);
-
-        var failure = Assert.IsType<RunResult.EvalFailure>(unobserved);
-        Assert.Equal(KatLangErrorCode.DemandCycle, Assert.Single(failure.Errors).Code);
-        Assert.Equal(Outcome(unobserved), Outcome(observed));
-        Assert.Equal(Outcome(unobserved), Outcome(observedAsync));
-        Assert.Equal("L=<withheld>#1", Describe(observed));
-        Assert.Equal("L=<withheld>#1", Describe(observedAsync));
-    }
-
-    /// <summary>
-    /// Each list has only its one-level form. Replacing the lazy leaf inside <c>C</c> requires
-    /// rebuilding <c>C</c>, so reference equality inside <c>P</c> checks reuse of the completed
-    /// child snapshot even when the original one-level form cannot be returned as-is.
-    /// </summary>
     [Fact]
     public async Task ASharedChildReachedTwiceThroughOneLevelForms_IsAvailable_AndStaysShared()
     {
@@ -352,27 +283,17 @@ public class PropertyObservationExportSafetyTests
         }
     }
 
-    /// <summary>
-    /// A cyclic observation costs only itself: an independent property of the same run is still
-    /// snapshotted and shown, before and after the withheld one.
-    /// </summary>
     [Fact]
-    public async Task ACyclicObservationAndAnIndependentAvailableOne_AppearInTheSameRun()
+    public async Task FirstFailure_LeavesEarlierPublicationsVisible()
     {
-        const string source = "First = [1 + 1, 3]\nL = [L]\nLast = [4 + 1]\nFirst.sum, L.skip(1), Last.sum";
-        var unobserved = KatLangEngine.Run(source);
-        var observed = Run(source);
-        var observedAsync = await RunAsync(source, AsyncOperations);
-
-        foreach (var result in new[] { observed, observedAsync })
+        const string source = "First = [1 + 1, 3]\nL = [1 / 0]\nLast = [4 + 1]\nFirst.sum, L.skip(1), Last.sum";
+        var ordinary = KatLangEngine.Run(source);
+        foreach (var result in new[] { Run(source), await RunAsync(source, AsyncOperations) })
         {
-            Assert.Equal("5\n[]\n5", Assert.IsType<RunResult.Success>(result).ToDisplayString().ReplaceLineEndings("\n"));
-            Assert.Equal(Outcome(unobserved), Outcome(result));
-            Assert.Equal("First=[2, 3]#1; L=<withheld>#1; Last=[5]#1", Describe(result));
-            Assert.Equal(PropertyValueStatus.Available, Single(result, "First").Status);
-            Assert.Equal(PropertyValueStatus.Withheld, Single(result, "L").Status);
-            Assert.Null(Single(result, "L").Value);
-            Assert.Equal(PropertyValueStatus.Available, Single(result, "Last").Status);
+            var failure = Assert.IsType<RunResult.EvalFailure>(result);
+            Assert.Equal(KatLangErrorCode.DivisionByZero, Assert.Single(failure.Errors).Code);
+            Assert.Equal(Outcome(ordinary), Outcome(result));
+            Assert.Equal("First=[2, 3]#1", Describe(result));
         }
     }
 }

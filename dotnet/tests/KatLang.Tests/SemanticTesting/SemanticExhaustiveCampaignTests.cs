@@ -58,8 +58,8 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
                 SemanticRecipe.CasePrefix + enumeration.Recipe + "/all/" + string.Join(".", p.Choices), p.CaseId));
         }
 
-        Assert.Equal("sem2b/v2/seed-nested/all/0.0.0.0.0", Nested.Value.Programs[0].CaseId);
-        Assert.Equal("sem2b/v2/seed-nested-wide/all/0.0.0.0.0.0.0.0.0", Wide.Value.Programs[0].CaseId);
+        Assert.Equal("sem2b/v3/seed-nested/all/0.0.0.0.0", Nested.Value.Programs[0].CaseId);
+        Assert.Equal("sem2b/v3/seed-nested-wide/all/0.0.0.0.0.0.0.0.0", Wide.Value.Programs[0].CaseId);
         Assert.Throws<ArgumentException>(() => SemanticExhaustive.Enumerate(SemanticCorpus.SeedRecipe));
 
         static int Compare(ImmutableArray<int> a, ImmutableArray<int> b)
@@ -150,18 +150,18 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             }
 
             // seed-nested: outer 0, a failing chance (0 of 25), width 0, one context, the list context.
-            Assert.True(SemanticCorpus.TryBuilder("sem2b/v2/seed-nested/all/0.0.0.0.0", SemanticRecipe.RecipeVersion, out _, out var accepted), accepted);
+            Assert.True(SemanticCorpus.TryBuilder("sem2b/v3/seed-nested/all/0.0.0.0.0", SemanticRecipe.RecipeVersion, out _, out var accepted), accepted);
             string[] refused =
             [
-                "sem2b/v2/seed-nested/all/0.24.0.0.0",   // a 25 % chance is 0 or 25
-                "sem2b/v2/seed-nested/all/2.0.0.0.0",    // nested.outer has two values
-                "sem2b/v2/seed-nested/all/0.0.0.0",      // truncated
-                "sem2b/v2/seed-nested/all/0.0.0.0.0.0",  // extended
-                "sem2b/v2/seed-nested/all/0.0.x",
-                "sem2b/v2/seed-nested/all/",
-                "sem2b/v2/seed-nested/all/0..0",
-                "sem2b/v2/seed-nested-wide/all/9",
-                "sem2b/v2/seed/all/0",                   // seed is not finite: an ordinary malformed seeded id
+                "sem2b/v3/seed-nested/all/0.24.0.0.0",   // a 25 % chance is 0 or 25
+                "sem2b/v3/seed-nested/all/2.0.0.0.0",    // nested.outer has two values
+                "sem2b/v3/seed-nested/all/0.0.0.0",      // truncated
+                "sem2b/v3/seed-nested/all/0.0.0.0.0.0",  // extended
+                "sem2b/v3/seed-nested/all/0.0.x",
+                "sem2b/v3/seed-nested/all/",
+                "sem2b/v3/seed-nested/all/0..0",
+                "sem2b/v3/seed-nested-wide/all/9",
+                "sem2b/v3/seed/all/0",                   // seed is not finite: an ordinary malformed seeded id
             ];
             foreach (var id in refused)
             {
@@ -426,7 +426,7 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             output.WriteLine(log.ToString());
             Assert.Equal(1, exit);
 
-            const string id = "sem2b/v2/seed-nested/all/0.0.0.0.1";
+            const string id = "sem2b/v3/seed-nested/all/0.0.0.0.1";
             Assert.Equal(id, Nested.Value.Programs[1].CaseId);
             using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(outDir, SemanticCampaign.SummaryFile)));
             var json = document.RootElement;
@@ -448,7 +448,7 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
             var recordPath = Path.Combine(outDir, reduction.GetProperty("record").GetString()!);
             Assert.True(SemanticReduction.TryParseRecord(File.ReadAllText(recordPath), out var record, out problem), problem);
             Assert.Equal((id, signature), (record.OriginalCaseId, record.Signature));
-            Assert.StartsWith("sem2b/v2/reduced/seed-nested/all/0.0.0.0.1/", record.ReducedCaseId, StringComparison.Ordinal);
+            Assert.StartsWith("sem2b/v3/reduced/seed-nested/all/0.0.0.0.1/", record.ReducedCaseId, StringComparison.Ordinal);
             Assert.True(SemanticReduction.TryRebuild(record, out var reduced, out problem), problem);
             Assert.Contains(Trigger, reduced.Source, StringComparison.Ordinal);
             Assert.Equal(signature, SemanticFailureSignature.Of(FaultyRun(reduced)));
@@ -803,9 +803,9 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
     /// (NEED-05); a three-level clause family in the one-item-per-line extent whose literal clause
     /// does not match, so the second clause does, the argument running once; and two clauses of one
     /// structure in different extents, refused as duplicates. Two collector deconstructions
-    /// <c>p, *q = rest</c> over an inner list collecting two items (two and three levels): the first
-    /// read of <c>p</c> demands the collector's VALUE, which runs both collected items in order — the
-    /// tail's <c>trace</c> or <c>wait</c> too, though <c>count(q)</c> reads none (NEED-07).
+    /// <c>p, *q = rest</c> over an inner list collecting two items (two and three levels).
+    /// The entire structural argument completes in order before dispatch. Both the inner and
+    /// outer collected elements have run even when the body only counts the slice.
     /// </summary>
     [Theory]
     [InlineData("1.1.0.0.1.0.0.1.0.0",
@@ -819,16 +819,16 @@ public class SemanticExhaustiveCampaignTests(ITestOutputHelper output)
         "value ([2, 2, 2, 3, 4], 997)", "trace:2,wait:2,trace:3,wait:4")]
     [InlineData("4.0.1.1.1.1.0.0",
         "v1([[v2, *v4, v3], v5, *v6]) = {\n  v7, *v8 = v4\n  [v2, v7, count(v8), v3, v5, count(v6)]\n}\nv1([[trace(1), wait(2), trace(3), wait(4)], trace(5), wait(6), trace(7)])\n997",
-        "value ([1, 2, 1, 4, 5, 2], 997)", "trace:1,wait:2,trace:3,wait:4,trace:5")]
+        "value ([1, 2, 1, 4, 5, 2], 997)", "trace:1,wait:2,trace:3,wait:4,trace:5,wait:6,trace:7")]
     [InlineData("4.1.0.1.0.0.1.0.0",
         "v1(([(v2, v3), *v5, v4], v6)) = {\n  v7, *v8 = v5\n  [v2, v3, v7, count(v8), v4, v6]\n}\nv1(([(trace(1), wait(2)), trace(3), wait(4), trace(5)], wait(6)))\n997",
-        "value ([1, 2, 3, 1, 5, 6], 997)", "wait:6,trace:1,wait:2,trace:3,wait:4,trace:5")]
+        "value ([1, 2, 3, 1, 5, 6], 997)", "trace:1,wait:2,trace:3,wait:4,trace:5,wait:6")]
     [InlineData("5.1.0.0.0.0",
         "v1(((v2, v3), v4)) = [1, v2, v3, v4]\nv1(( ( v5 , v6 ) , v7 )) = [2, v5, v6, v7]\nv1(((trace(1), wait(2)), trace(3)))\n997",
         "refusal DuplicateBranchPattern/syntax", "")]
     public void TheWideRecipe_ConstructsItsExpectationFromTheDemandLaws(string choices, string source, string outcome, string events)
     {
-        var id = "sem2b/v2/seed-nested-wide/all/" + choices;
+        var id = "sem2b/v3/seed-nested-wide/all/" + choices;
         Assert.Contains(id, Wide.Value.Programs.Select(static p => p.CaseId));
         Assert.True(SemanticCorpus.TryBuilder(id, SemanticRecipe.RecipeVersion, out var builder, out var problem), problem);
         var c = builder.Build();

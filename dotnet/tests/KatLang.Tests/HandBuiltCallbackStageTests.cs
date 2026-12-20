@@ -5,18 +5,11 @@ using KatLang.TestInfrastructure;
 namespace KatLang.Tests;
 
 /// <summary>
-/// A <c>map</c> OR <c>filter</c> CALLBACK OF A HAND-BUILT CALL — the builtin entry
-/// (<c>Evaluator.ApplyBuiltinCountedResolved</c> and its twin) applied directly to a written block supplied as a cell
-/// (<see cref="SuppliedArguments.Block"/>; <see cref="Evaluator.ResolvedArgumentAlgorithm"/>) — gets the lazy stage
-/// of issue #204 (ledger E-33). Consumer demand decides when positions are read, when the callback is used and
-/// which of its failures are observed. BUILDING the stage reads no element and uses no callback, so a callback that
-/// fails on every item still builds it, and an empty collection never uses the callback. The FIRST demand reads
-/// only the first position, and only a LATER demand exposes a later item's failure. The first position remains readable
-/// after the later failure.
+/// Hand-built callback controls use the same complete stage as ordinary calls. A nonempty
+/// input exposes a failing first or later callback before returning any result.
 /// <para><c>lean/KatLangArityLaws/HandBuiltCallbackStagesGuards.lean</c> checks the corresponding stages of
 /// Lean's hand-built calls. The alias rows below exercise the CALLABLE projection of a supplied block.
-/// Every row runs on the synchronous consumer and its asynchronous twin, over an ordinary list and over a PENDING one (a <c>filter</c>
-/// stage's result, whose positions are found by judging candidates).</para>
+/// Every row runs synchronously and asynchronously over literal and filtered inputs.</para>
 /// </summary>
 public sealed class HandBuiltCallbackStageTests
 {
@@ -55,22 +48,24 @@ public sealed class HandBuiltCallbackStageTests
         /// </summary>
         public async Task<Result> Stage(BuiltinId builtin, Result collection, Algorithm callback)
         {
-            var built = await Apply(builtin, Supplied(collection), SuppliedArguments.Block(callback, _ctx));
+            var built = await TryStage(builtin, collection, callback);
             Assert.True(built.IsOk, built.IsError ? built.Error.ToString() : null);
             return built.Value.Value;
         }
+
+        public Task<EvalResult<Evaluator.CountedResult>> TryStage(BuiltinId builtin, Result collection, Algorithm callback)
+            => Apply(builtin, Supplied(collection), SuppliedArguments.Block(callback, _ctx));
 
         /// <summary>Reads <paramref name="list"/> with <paramref name="reader"/> (<c>first</c>, <c>last</c>, <c>count</c>).</summary>
         public Task<EvalResult<Evaluator.CountedResult>> Read(BuiltinId reader, Result list) => Apply(reader, Supplied(list));
 
         /// <summary>
-        /// The source a row maps or filters: the ordinary list <c>[1, 2]</c>, or a PENDING list with the same
-        /// items — <c>filter([1, 2], KeepAll)</c>, itself a stage over a supplied block.
+        /// The same two items, supplied directly or by a preceding filter.
         /// </summary>
-        public async Task<Result> Source(bool pending)
+        public async Task<Result> Source(bool filtered)
         {
             var ordinary = new Result.ListValue([new Result.Atom(1), new Result.Atom(2)]);
-            return pending ? await Stage(BuiltinId.filter, ordinary, KeepAll()) : ordinary;
+            return filtered ? await Stage(BuiltinId.filter, ordinary, KeepAll()) : ordinary;
         }
     }
 
@@ -130,75 +125,21 @@ public sealed class HandBuiltCallbackStageTests
         Assert.IsType<EvalError.DivByZero>(Innermost(outcome.Error));
     }
 
-    // ── map ───────────────────────────────────────────────────────────────────────────────────────
-
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task Map_BuildsTheStage_TheFirstDemandSucceeds_AndOnlyTheLaterDemandFails(bool asynchronous, bool pending)
+    public async Task BothStages_FailAtTheFirstOrLaterCallback(bool asynchronous, bool filtered)
     {
         var run = new Run(asynchronous);
-        var source = await run.Source(pending);
-
-        // Building the stage reads no item and uses no callback, although F fails at the second item.
-        var mapped = Assert.IsType<Result.ListValue>(await run.Stage(BuiltinId.map, source, Reciprocal()));
-        Assert.NotNull(mapped.Lazy);
-
-        // Finding the positions uses no mapper.
-        AssertAtom(2, await run.Read(BuiltinId.count, mapped));
-        // The first demand reads only the first position: F(1).
-        AssertAtom(10, await run.Read(BuiltinId.first, mapped));
-        // A later demand reaches the second position and exposes F(2)'s failure.
-        AssertDivByZero(await run.Read(BuiltinId.last, mapped));
-        // The first position keeps its value.
-        AssertAtom(10, await run.Read(BuiltinId.first, mapped));
+        var source = await run.Source(filtered);
+        AssertDivByZero(await run.TryStage(BuiltinId.map, source, Reciprocal()));
+        AssertDivByZero(await run.TryStage(BuiltinId.map, source, AlwaysFails()));
+        AssertDivByZero(await run.TryStage(BuiltinId.filter, source, PositiveReciprocal()));
+        AssertDivByZero(await run.TryStage(BuiltinId.filter, source, AlwaysFails()));
     }
 
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task Map_WithACallbackThatAlwaysFails_BuildsTheStage_AndFailsOnlyWhenAnItemIsDemanded(bool asynchronous, bool pending)
-    {
-        var run = new Run(asynchronous);
-        var mapped = await run.Stage(BuiltinId.map, await run.Source(pending), AlwaysFails());
-
-        AssertAtom(2, await run.Read(BuiltinId.count, mapped));
-        AssertDivByZero(await run.Read(BuiltinId.first, mapped));
-    }
-
-    // ── filter ────────────────────────────────────────────────────────────────────────────────────
-
-    [Theory]
-    [MemberData(nameof(Routes))]
-    public async Task Filter_ReturnsTheFirstMatch_BeforeTheLaterPredicateFails(bool asynchronous, bool pending)
-    {
-        var run = new Run(asynchronous);
-        var source = await run.Source(pending);
-
-        // Building the stage judges no candidate.
-        var filtered = Assert.IsType<Result.ListValue>(await run.Stage(BuiltinId.filter, source, PositiveReciprocal()));
-        Assert.NotNull(filtered.Lazy);
-
-        // The first match: P(1) only.
-        AssertAtom(1, await run.Read(BuiltinId.first, filtered));
-        // A further demand judges the second candidate and exposes P(2)'s failure.
-        AssertDivByZero(await run.Read(BuiltinId.count, filtered));
-        AssertDivByZero(await run.Read(BuiltinId.last, filtered));
-        // The first match stays found.
-        AssertAtom(1, await run.Read(BuiltinId.first, filtered));
-    }
-
-    [Theory]
-    [MemberData(nameof(Routes))]
-    public async Task Filter_WithAPredicateThatAlwaysFails_BuildsTheStage_AndFailsOnlyWhenACandidateIsJudged(bool asynchronous, bool pending)
-    {
-        var run = new Run(asynchronous);
-        var filtered = await run.Stage(BuiltinId.filter, await run.Source(pending), AlwaysFails());
-
-        AssertDivByZero(await run.Read(BuiltinId.first, filtered));
-    }
-
-    [Theory]
-    [MemberData(nameof(Routes))]
-    public async Task HandBuiltAlias_InvokesTheParameterFromTheStageContext(bool asynchronous, bool pending)
+    public async Task HandBuiltAlias_InvokesTheParameterFromTheStageContext(bool asynchronous, bool filtered)
     {
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
@@ -210,33 +151,28 @@ public sealed class HandBuiltCallbackStageTests
                 () => EvalResult<Algorithm?>.Ok(target), budget: ctx.Budget);
             var run = new Run(asynchronous, ctx.WithNeedEnv([("fn", cell)]));
             var callback = new Algorithm.Alias(null, [], [], new Expr.Param("fn"));
-            var result = await run.Stage(builtin, await run.Source(pending), callback);
-
-            AssertAtom(builtin == BuiltinId.map ? 10 : 1, await run.Read(BuiltinId.first, result));
-            AssertDivByZero(await run.Read(BuiltinId.last, result));
+            AssertDivByZero(await run.TryStage(builtin, await run.Source(filtered), callback));
         }
     }
 
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task ValueOnlyAlias_ReportsItsCallArityWhenTheFirstItemIsDemanded(bool asynchronous, bool pending)
+    public async Task ValueOnlyAlias_ReportsItsCallArityDuringTheFirstCall(bool asynchronous, bool filtered)
     {
         var ctx = Evaluator.EvalCtx.Empty.WithNeedEnv([("fn", NeedCell.Ready(new(new Result.Atom(7), 1)))]);
         var run = new Run(asynchronous, ctx);
-        var source = await run.Source(pending);
+        var source = await run.Source(filtered);
         var reference = new Algorithm.Alias(null, [], [], new Expr.Param("fn"));
         // A written forwarding block has its own callable identity and forwards the item to fn.
         var carrier = new Algorithm.Alias(null, [], [], new Expr.Param("fn")) { IsReference = false };
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
-            var stage = await run.Stage(builtin, source, carrier);
-            var first = await run.Read(BuiltinId.first, stage);
+            var first = await run.TryStage(builtin, source, carrier);
             Assert.True(first.IsError);
             var arity = Assert.IsType<EvalError.ArityMismatch>(Innermost(first.Error));
             Assert.Equal((0, 1), (arity.Expected, arity.Actual));
 
-            var referenceStage = await run.Stage(builtin, source, reference);
-            var referenceFirst = await run.Read(BuiltinId.first, referenceStage);
+            var referenceFirst = await run.TryStage(builtin, source, reference);
             Assert.True(referenceFirst.IsError);
             Assert.IsType<EvalError.NotAnAlgorithm>(Innermost(referenceFirst.Error));
         }
@@ -244,20 +180,15 @@ public sealed class HandBuiltCallbackStageTests
 
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task AnUnreadSourceFailureSurvivesStageConstructionAndTheFirstDemand(bool asynchronous, bool pending)
+    public async Task OneItemInput_ReturnsOneCompleteResult(bool asynchronous, bool filtered)
     {
         var run = new Run(asynchronous);
-        var ordinary = await run.Source(false);
-        var source = pending
-            ? await run.Stage(BuiltinId.filter, ordinary, PositiveReciprocal())
-            : await run.Stage(BuiltinId.map, ordinary, Reciprocal());
-        var mapped = await run.Stage(BuiltinId.map, source, Callback(new Expr.Num(7)));
-        var filtered = await run.Stage(BuiltinId.filter, source, KeepAll());
-
-        AssertAtom(7, await run.Read(BuiltinId.first, mapped));
-        AssertAtom(pending ? 1 : 10, await run.Read(BuiltinId.first, filtered));
-        AssertDivByZero(await run.Read(BuiltinId.last, mapped));
-        AssertDivByZero(await run.Read(BuiltinId.last, filtered));
+        var one = new Result.ListValue([new Result.Atom(1)]);
+        var input = filtered ? await run.Stage(BuiltinId.filter, one, KeepAll()) : one;
+        var mapped = await run.Stage(BuiltinId.map, input, Reciprocal());
+        var kept = await run.Stage(BuiltinId.filter, input, PositiveReciprocal());
+        AssertAtom(10, await run.Read(BuiltinId.first, mapped));
+        AssertAtom(1, await run.Read(BuiltinId.first, kept));
     }
 
     // ── An empty collection never uses the callback ──────────────────────────────────────────────
@@ -273,8 +204,7 @@ public sealed class HandBuiltCallbackStageTests
         AssertAtom(0, await run.Read(BuiltinId.count, await run.Stage(BuiltinId.map, empty, AlwaysFails())));
         AssertAtom(0, await run.Read(BuiltinId.count, await run.Stage(BuiltinId.filter, empty, AlwaysFails())));
 
-        // A pending source with no surviving candidate: counting the stage judges the source's candidates and
-        // never uses the stage's callback.
+        // A preceding filter that rejected every item also leaves the callback unused.
         var none = await run.Stage(BuiltinId.filter, new Result.ListValue([new Result.Atom(1), new Result.Atom(2)]), RejectAll());
         AssertAtom(0, await run.Read(BuiltinId.count, await run.Stage(BuiltinId.map, none, AlwaysFails())));
         AssertAtom(0, await run.Read(BuiltinId.count, await run.Stage(BuiltinId.filter, none, AlwaysFails())));

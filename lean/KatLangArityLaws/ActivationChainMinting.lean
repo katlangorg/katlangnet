@@ -773,14 +773,14 @@ instance instMintedExcept {α : Type} [Minted α] : Minted (Except Error α) :=
 def mintedSusp (w : MintWorld) : NeedSuspension → Prop
   | .expression source caller _ => minted w source ∧ minted w caller
   | .collector _ => True
-  | .ready _ => True
+  | .ready _ | .viewTarget _ => True
   | .applied callee cells caller _ _ => minted w callee ∧ minted w cells ∧ minted w caller
 instance instMintedSusp : Minted NeedSuspension :=
   ⟨mintedSusp, fun h x hx => by
     cases x with
     | expression source caller _ => exact ⟨Minted.mono h source hx.1, Minted.mono h caller hx.2⟩
     | collector => trivial
-    | ready => trivial
+    | ready | viewTarget => trivial
     | applied callee cells caller _ _ =>
       exact ⟨Minted.mono h callee hx.1, Minted.mono h cells hx.2.1, Minted.mono h caller hx.2.2⟩⟩
 
@@ -830,14 +830,12 @@ def mintedBound (w : MintWorld) : BoundSequenceBuiltinArguments → Prop
   | .ordinary _ controls => minted w controls
   | .argumentView _ => True
   | .retainedSlice _ controls => minted w controls
-  | .pendingCandidates _ controls => minted w controls
 instance instMintedBound : Minted BoundSequenceBuiltinArguments :=
   ⟨mintedBound, fun h x hx => by
     cases x with
     | ordinary _ c => exact Minted.mono h c hx
     | argumentView => trivial
-    | retainedSlice _ c => exact Minted.mono h c hx
-    | pendingCandidates _ c => exact Minted.mono h c hx⟩
+    | retainedSlice _ c => exact Minted.mono h c hx⟩
 
 def mintedSpread (w : MintWorld) : SpreadSupply → Prop
   | .items _ => True

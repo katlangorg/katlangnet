@@ -260,8 +260,8 @@ private def lateSource : EvalState :=
 /-- info: 'KatLang.HeapInsertionCellsBorn.calleeCell_rec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.calleeCell_rec
 
-/-- info: 'KatLang.HeapInsertionCellsBorn.stageCallback_bsound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.stageCallback_bsound
+/-- info: 'KatLang.HeapInsertionCellsBorn.expectSuffixArgAt_bsound' depends on axioms: [propext] -/
+#guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.expectSuffixArgAt_bsound
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.proven_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.proven_keeps
@@ -438,7 +438,7 @@ private def failingSlot : EvalCall → Bool
 
 /-- `{ count(count(1)) }`: the outer argument is a written call, so its cell is an invocation plan. -/
 private def nestedCount : Expr := .algorithmExpr (alg [] [] [] [callF "count" [literalCount]])
-/-- `{ count([1, 2]) }`: the argument is a list literal with deferred elements. -/
+/-- `{ count([1, 2]) }`: the argument is a list literal with ordered rows. -/
 private def listCount : Expr := .algorithmExpr (alg [] [] [] [callF "count" [.listLiteral [.num 1, .num 2]]])
 
 -- Runs with no request outside the domain: a plan's execution, a forwarded collector, the row gate.
@@ -460,7 +460,7 @@ private def chasesAlias : EvalCall → Bool
 #guard finishesAvoiding threeHop firstUncovered
 #guard certifiedUpTo chasesAlias memberPath
 #guard finishesAvoiding memberPath firstUncovered
-#guard firstUncoveredIs (fun | .evalExplicitSequenceValueExprSlots .. => true | _ => false) listCount
+#guard firstUncoveredIs (fun | .evalExplicitSequenceValueRowSlots .. => true | _ => false) listCount
 #guard !finishesAvoiding listCount firstUncovered
 
 /-! ## A property read inside a count binder, and the binder after it

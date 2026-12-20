@@ -9,7 +9,7 @@ open KatLang KatLang.HeapInsertion
 (`HeapInsertionConsumerBodies.AlgorithmExecutionAt`) at every cell other than the plan cell. It needs no premise at
 the plan cell once that cell has been demanded. These kernel guards run the VALUE demand body (`evalStep` over the
 oracle `orcA`) from a production state and run the SHIFTED demand from that state's embedding. The insertion has one
-cell at base 1 and plan cell 0 (`HeapInsertionPendingCandidates.Witness.insertionAt`). The plan cell 0 is the
+cell at base 1 and plan cell 0 (`HeapInsertionControls.Witness.insertionAt`). The plan cell 0 is the
 demanded `R.Algorithm(7)` (`evaluating`), cell 1 is the written `G(1)` and cell 2 is the written `x.Algorithm(8)`,
 whose parameter receiver `x` holds a reference to a plan. The oracle reads that parameter from the environment, so
 its answer is shifted on the plan side. Its dispatch returns the origin it receives (`originTag`) and the positions
@@ -42,7 +42,7 @@ def alg : Algorithm := .builtin .countBuiltin
 
 /-- The origin a dispatch receives, as a list prefix. -/
 def originTag : CalleeOrigin → List Result
-  | .cell c => [.deferred c]
+  | .cell c => [.callRef c]
   | _ => []
 
 /-- The oracle: constant values and route reads (every link edge takes the `.Algorithm` route), a parameter read from
@@ -60,10 +60,10 @@ def orcA : EvalRec := fun c =>
   | .evalCounted _ _ env => (pure ((lookupAssoc "x" env).getD (.atom 0), 1) : EvalM CountedResult)
   | .projectNeedCallable _ => (pure (some alg) : EvalM (Option Algorithm))
   | .evalSuppliedCallCounted origin _ cells _ _ _ =>
-      (pure (.listValue (originTag origin ++ cells.map fun c => .deferred c.1), 1) : EvalM CountedResult)
+      (pure (.listValue (originTag origin ++ cells.map fun c => .callRef c.1), 1) : EvalM CountedResult)
   | _ => EvalM.error .badArity
 
-def ι : Insertion := KatLang.HeapInsertionPendingCandidates.Witness.insertionAt 1
+def ι : Insertion := KatLang.HeapInsertionControls.Witness.insertionAt 1
 
 def linkEdge : Expr := .dotMember (.resolve "R") "Algorithm" (.resolve "Algorithm") none
 def linkEdgeX : Expr := .dotMember (.param "x") "Algorithm" (.resolve "Algorithm") none
@@ -88,7 +88,7 @@ def sRecorded (q : Nat) : EvalState :=
 
 /-- The first position a dispatch result lists. -/
 def firstPos : EvalOutcome CountedResult → Nat
-  | .ok (.listValue (.deferred c :: _), _) => c
+  | .ok (.listValue (.callRef c :: _), _) => c
   | _ => 0
 
 def prod (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
@@ -98,15 +98,15 @@ def plan (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalState :=
 
 /-! ## At a cell other than the plan cell -/
 
-theorem fresh_outcome : (prod 2 (sFresh 1)).1 = .ok (.listValue [.deferred 6], 1) ∧
-    (plan 2 (sFresh 1)).1 = .ok (.listValue [.deferred 7], 1) := ⟨rfl, rfl⟩
+theorem fresh_outcome : (prod 2 (sFresh 1)).1 = .ok (.listValue [.callRef 6], 1) ∧
+    (plan 2 (sFresh 1)).1 = .ok (.listValue [.callRef 7], 1) := ⟨rfl, rfl⟩
 theorem fresh_related : (plan 2 (sFresh 1)).1 = EvalOutcome.map (shiftCounted ι.site) (prod 2 (sFresh 1)).1 := by rfl
 theorem fresh_state : (plan 2 (sFresh 1)).2 = embed ι (prod 2 (sFresh 1)).2 := by rfl
 theorem fresh_appends : (prod 2 (sFresh 1)).2.needs.size = 3 + 4 := by rfl
 
 /-- The origin is cell 1's callee 5 (shifted: 6), recorded during the callee phase. -/
-theorem recorded_outcome : (prod 2 (sRecorded 1)).1 = .ok (.listValue [.deferred 5, .deferred 6], 1) ∧
-    (plan 2 (sRecorded 1)).1 = .ok (.listValue [.deferred 6, .deferred 7], 1) := ⟨rfl, rfl⟩
+theorem recorded_outcome : (prod 2 (sRecorded 1)).1 = .ok (.listValue [.callRef 5, .callRef 6], 1) ∧
+    (plan 2 (sRecorded 1)).1 = .ok (.listValue [.callRef 6, .callRef 7], 1) := ⟨rfl, rfl⟩
 theorem recorded_state : (plan 2 (sRecorded 1)).2 = embed ι (prod 2 (sRecorded 1)).2 := by rfl
 /-- At the run's final state (the callee phase's records are not rewritten after it) the link resolves to plan 1. -/
 theorem recorded_origin_away : OriginAway ι.plan 2 (prod 2 (sRecorded 1)).2 := fun h =>
@@ -120,8 +120,8 @@ theorem plan_cycle_state : (plan 0 (sFresh 1)).2 = embed ι (prod 0 (sFresh 1)).
 
 /-! ## Receiver safety at the reached read -/
 
-theorem valsafe_outcome : (prod 2 (sFresh 0)).1 = .ok (.listValue [.deferred 6], 1) ∧
-    (plan 2 (sFresh 0)).1 = .ok (.listValue [.deferred 6], 1) := ⟨rfl, rfl⟩
+theorem valsafe_outcome : (prod 2 (sFresh 0)).1 = .ok (.listValue [.callRef 6], 1) ∧
+    (plan 2 (sFresh 0)).1 = .ok (.listValue [.callRef 6], 1) := ⟨rfl, rfl⟩
 theorem valsafe_unrelated : (plan 2 (sFresh 0)).1 ≠ EvalOutcome.map (shiftCounted ι.site) (prod 2 (sFresh 0)).1 ∧
     (plan 2 (sFresh 0)).2.needs.size = 7 ∧ (embed ι (prod 2 (sFresh 0)).2).needs.size = 8 :=
   ⟨fun h => absurd (congrArg firstPos h) (by decide), rfl, rfl⟩
@@ -160,8 +160,8 @@ theorem origin_receiver_away : CalleeReceiverAwayAt ι.plan orcA 2 (sRecorded 0)
   decide
 
 /-- The plan side's dispatch receives the origin `.cell 1`, the callee `embed` recorded at the plan cell. -/
-theorem origin_outcome : (prod 2 (sRecorded 0)).1 = .ok (.listValue [.deferred 6], 1) ∧
-    (plan 2 (sRecorded 0)).1 = .ok (.listValue [.deferred 1, .deferred 7], 1) := ⟨rfl, rfl⟩
+theorem origin_outcome : (prod 2 (sRecorded 0)).1 = .ok (.listValue [.callRef 6], 1) ∧
+    (plan 2 (sRecorded 0)).1 = .ok (.listValue [.callRef 1, .callRef 7], 1) := ⟨rfl, rfl⟩
 theorem origin_unrelated : (plan 2 (sRecorded 0)).1 ≠ EvalOutcome.map (shiftCounted ι.site) (prod 2 (sRecorded 0)).1 :=
   fun h => absurd (congrArg firstPos h) (by decide)
 theorem origin_toward : ¬ OriginAway ι.plan 2 (prod 2 (sRecorded 0)).2 := fun h => h rfl

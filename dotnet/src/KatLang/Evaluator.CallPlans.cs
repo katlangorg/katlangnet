@@ -330,9 +330,7 @@ public static partial class Evaluator
     /// A written argument's suspension (Lean <c>NeedSuspension.expression source caller values</c>; the
     /// source is the owning cell's <see cref="NeedCell.Source"/>): the data the cell's VALUE and CALLABLE
     /// projection run over. It is never rewritten after allocation, and an argument's cell never releases
-    /// it, exactly as the closures it replaces were kept alive by the cell's CALLABLE projection. Only a
-    /// list element's VALUE-only cell lets go of its suspension once its VALUE
-    /// computation has ended (<see cref="NeedCell.ReleaseElementSuspension"/>).
+    /// it, since its callable projection can still read it after a VALUE demand.
     /// </summary>
     internal class ExpressionSuspension(EvalCtx caller, ValEnv values)
     {
@@ -919,30 +917,6 @@ public static partial class Evaluator
         if (CheckCallReferenceOwnership(view, ctx) is { } terminal)
             return terminal;
         return EvalResult<IReadOnlyList<NeedCell>>.Ok(PlanCells(supply.Value));
-    }
-
-    /// <summary>
-    /// ARGUMENT VIEW <paramref name="view"/> READ AS THE LIST OF ITS POSITIONS (issue #207, Q-84): what
-    /// assignment deconstruction's unpacking receiver opens when its right-hand side is a view. The
-    /// positions are the cells <see cref="PrepareArgumentView"/> returns — the plan's ONE sticky supply,
-    /// with its route resolution, ownership checks and explicit spreads — in index order
-    /// (<see cref="ArgumentViewPositions"/>). No cell is demanded, copied or re-formed, and the captured
-    /// target is never dispatched. The list is transient: only the binder reads it.
-    /// Lean: the positions <c>EvalBody.unpackedHead</c> reads through <c>argumentViewCells</c>.
-    /// </summary>
-    private static EvalResult<CountedResult> ArgumentViewPositionList(Result.CallReference view, EvalCtx ctx)
-    {
-        var cells = PrepareArgumentView(view, ctx);
-        if (cells.IsError) return cells.Error;
-        return EvalResult<CountedResult>.Ok(new CountedResult(Result.ListValue.Deferred(new ArgumentViewPositions(cells.Value)), 1));
-    }
-
-    /// <summary>MIRROR OF <see cref="ArgumentViewPositionList"/> — keep in lock-step.</summary>
-    private static async ValueTask<EvalResult<CountedResult>> ArgumentViewPositionListAsync(Result.CallReference view, EvalCtx ctx)
-    {
-        var cells = await PrepareArgumentViewAsync(view, ctx).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        if (cells.IsError) return cells.Error;
-        return EvalResult<CountedResult>.Ok(new CountedResult(Result.ListValue.Deferred(new ArgumentViewPositions(cells.Value)), 1));
     }
 
     /// <summary>
@@ -2238,16 +2212,6 @@ public static partial class Evaluator
     /// </summary>
     internal static EvalResult<CountedResult> ExportRunValue(EvalResult<CountedResult> result, Expr? exported, EvalCtx ctx)
     {
-        // The run's output is materialized first (lazy collections, issue #204): the synchronous
-        // run is still active here; the asynchronous twin has done it inside its boundary.
-        return ExportMaterializedOutput(MaterializeRunOutput(result, ctx), exported, ctx);
-    }
-
-    // The engine also uses this boundary, immediately after whole-output materialization
-    // and before it requests any named property. Keep the one scan and its original site.
-    private static EvalResult<CountedResult> ExportMaterializedOutput(
-        EvalResult<CountedResult> result, Expr? exported, EvalCtx ctx)
-    {
         return result.IsOk && RunExportBoundaryError(result.Value.Value, ctx, out var exportedItemIndex) is { } refused
             ? refused with { Span = RunExportSite(exported, result.Value.Value, exportedItemIndex) }
             : result;
@@ -2259,8 +2223,6 @@ public static partial class Evaluator
     /// </summary>
     internal static EvalResult<Result> ExportRunValue(EvalResult<Result> result, Expr? exported, EvalCtx ctx)
     {
-        // Materialized first (issue #204) — see the counted overload.
-        result = MaterializeRunOutput(result, ctx);
         return result.IsOk && RunExportBoundaryError(result.Value, ctx, out var exportedItemIndex) is { } refused
             ? refused with { Span = RunExportSite(exported, result.Value, exportedItemIndex) }
             : result;

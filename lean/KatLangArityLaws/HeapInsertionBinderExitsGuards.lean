@@ -133,7 +133,7 @@ theorem counter_simulates (c : EvalCall) :
 
 /-- **THE FUEL PREMISE CANNOT BE DROPPED.** The binder's fragment of `BodyInserted`, over every state of the domain,
     fails at `count`'s call. -/
-theorem not_bodyInsertedAt : ¬ HeapInsertionPendingStages.BodyInsertedAt (fun _ => True) Big 2 1 0 call
+theorem not_bodyInsertedAt : ¬ HeapInsertionAllocation.BodyInsertedAt (fun _ => True) Big 2 1 0 call
     (fun _ _ => True) := by
   intro h
   have hrun := (h ins rfl rfl rfl counterRec counterRec (fun c _ => counter_keeps c) (fun c _ => counter_simulates c)

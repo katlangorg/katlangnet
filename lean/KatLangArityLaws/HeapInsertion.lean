@@ -84,11 +84,6 @@ theorem Site.addr_injective (σ : Site) {i j : Nat} (h : σ.addr i = σ.addr j) 
   unfold Site.addr at h
   split at h <;> split at h <;> omega
 
-/-- Translate the position and verdict addresses of each pending candidate in order.
-    Pending-list values and pending collection bindings share this map. -/
-def shiftCandidates (σ : Site) (candidates : List (Nat × Nat)) : List (Nat × Nat) :=
-  candidates.map (fun c => (σ.addr c.1, σ.addr c.2))
-
 mutual
   /-- A result with every need address it carries shifted. -/
   def shiftResult (σ : Site) : Result → Result
@@ -96,9 +91,6 @@ mutual
     | .argView a => .argView (σ.addr a)
     | .sequenceValue rs => .sequenceValue (shiftResults σ rs)
     | .listValue rs => .listValue (shiftResults σ rs)
-    -- Lazy collections (issue #204): a deferred item's position cell, a candidate's two cells.
-    | .deferred a => .deferred (σ.addr a)
-    | .pendingList cs => .pendingList (shiftCandidates σ cs)
     | r => r
 
   def shiftResults (σ : Site) : List Result → List Result
@@ -127,6 +119,9 @@ def shiftSourced (σ : Site) (cells : List NeedSupply.Sourced) : List NeedSupply
 def shiftSuspension (σ : Site) : NeedSuspension → NeedSuspension
   | .expression e c v => .expression e (shiftCtx σ c) (shiftValEnv σ v)
   | .collector slice => .collector (slice.map σ.addr)
+  | .viewTarget (.cell a) => .viewTarget (.cell (σ.addr a))
+  | .viewTarget (.collector slice) => .viewTarget (.collector (slice.map σ.addr))
+  | .viewTarget .missing => .viewTarget .missing
   | .ready v => .ready (shiftCounted σ v)
   | .applied callee cells c v name => .applied callee (shiftSourced σ cells) (shiftCtx σ c) (shiftValEnv σ v) name
 
@@ -231,15 +226,6 @@ mutual
       rw [shiftResult, shiftResults_fix σ rs (fun x hx a m => h a (.seq hx m))]
     | .listValue rs, h => by
       rw [shiftResult, shiftResults_fix σ rs (fun x hx a m => h a (.list hx m))]
-    | .deferred a, h => by simp [shiftResult, σ.addr_lt (h a (.deferred a))]
-    | .pendingList cs, h => by
-      rw [shiftResult, shiftCandidates]
-      have hid : cs.map (fun c => (σ.addr c.1, σ.addr c.2)) = cs := by
-        conv => rhs; rw [← List.map_id cs]
-        refine List.map_congr_left (fun c mc => ?_)
-        rw [σ.addr_lt (h _ (.pendingPosition mc)), σ.addr_lt (h _ (.pendingVerdict mc))]
-        rfl
-      rw [hid]
     | .atom _, _ => rfl
     | .str _, _ => rfl
     | .bool _, _ => rfl
@@ -305,6 +291,15 @@ theorem shiftSuspension_valid {s : NeedSuspension} (v : SuspV heap s) : shiftSus
   | collector slice =>
     show NeedSuspension.collector (slice.map σ.addr) = _
     rw [shiftAddresses_valid hσ v]
+  | viewTarget src =>
+    cases src with
+    | cell a =>
+      have ha := v a (by simp [NeedSource.items])
+      simp only [shiftSuspension, σ.addr_lt (hσ ▸ ha)]
+    | collector slice =>
+      show NeedSuspension.viewTarget (.collector (slice.map σ.addr)) = _
+      rw [shiftAddresses_valid hσ (xs := slice) v]
+    | missing => rfl
   | ready value =>
     show NeedSuspension.ready (shiftCounted σ value) = _
     rw [shiftCounted_valid hσ v]
@@ -480,8 +475,6 @@ theorem shiftResult_callRef_inv (σ : Site) (v : Result) (p : Nat) (h : shiftRes
   | argView a => simp [shiftResult] at h
   | sequenceValue rs => simp [shiftResult] at h
   | listValue rs => simp [shiftResult] at h
-  | deferred a => simp [shiftResult] at h
-  | pendingList cs => simp [shiftResult] at h
   | atom n => simp [shiftResult] at h
   | str s => simp [shiftResult] at h
   | bool b => simp [shiftResult] at h
@@ -493,8 +486,6 @@ theorem valueCount_shift (σ : Site) (r : Result) : Result.valueCount (shiftResu
   | listValue rs => simp [shiftResult, Result.valueCount]
   | callRef a => simp [shiftResult, Result.valueCount]
   | argView a => simp [shiftResult, Result.valueCount]
-  | deferred a => simp [shiftResult, Result.valueCount]
-  | pendingList cs => simp [shiftResult, Result.valueCount]
   | atom n => rfl
   | str s => rfl
   | bool b => rfl
@@ -519,7 +510,8 @@ theorem ofSuspension_shift_isSome (σ : Site) (susp : NeedSuspension) :
     | call f args => cases f <;> first | rfl | (rename_i r n fb argsOpt; cases argsOpt <;> rfl)
     | dotMember r n fb argsOpt => cases argsOpt <;> rfl
     | _ => rfl
-  | collector slice => rfl
+  | collector _ => rfl
+  | viewTarget src => cases src <;> rfl
   | ready value => rfl
   | applied _ _ _ _ _ => rfl
 

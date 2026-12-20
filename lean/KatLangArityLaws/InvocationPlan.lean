@@ -810,12 +810,15 @@ theorem disciplined_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM C
     (hdemand : ∀ b, Disciplined (demand b)) (a : Nat) (suspension : NeedSuspension) :
     Disciplined (NeedDemand.suspendedValue ev route demand a suspension) := by
   cases suspension with
-  | ready value =>
-    -- A Ready cell holding a deferred list item is that position's demand (issue #204).
-    simp only [NeedDemand.suspendedValue]
-    split
-    · exact hdemand _
-    · exact disciplined_pure _
+  | ready value => exact disciplined_pure _
+  | viewTarget source =>
+    cases source with
+    | cell b => exact hdemand b
+    | missing => exact disciplined_throw _
+    | collector slice =>
+      exact Disciplined.withNestedMissingOutput
+        (Disciplined.bind (disciplined_mapM _ (fun b => Disciplined.map _ (hdemand b)) slice)
+          (fun _ => disciplined_pure _))
   | expression e c v =>
     simp only [NeedDemand.suspendedValue]
     split
@@ -1157,7 +1160,7 @@ theorem invoke_and_value_share_cells (ev : Expr → EvalCtx → ValEnv → EvalM
       | expression e c v =>
         rw [hsus] at hshape
         exact ⟨e, c, v, rfl, hshape⟩
-      | ready _ => rw [hsus] at hshape; cases hshape
+      | ready _ | viewTarget _ => rw [hsus] at hshape; cases hshape
       | collector _ => rw [hsus] at hshape; cases hshape
       | applied _ _ _ _ _ => rw [hsus] at hshape; cases hshape
     have hr' := execute_prepared route htarget hnormal hclassify hproject a shape (withState a .evaluating s)

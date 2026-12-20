@@ -10,14 +10,13 @@ open KatLang KatLang.EvaluatorCore
 Runs of the compiled evaluator for `SuppliedCallbackCells.lean`.
 
 * THE BINDER (`bindSequenceBuiltinArguments`, production) over supplied cells: `map` and `filter` over an ordinary and
-  over a pending collection carry the callback's OWN cell (`[.needAlgorithm c]`), `reduce` its step cell beside the
+  over a completed collection carry the callback's OWN cell (`[.needAlgorithm c]`), `reduce` its step cell beside the
   deferred start, `take` its count as a whole number; every such request is in the domain (`callbackSupplyDomain`).
-* AN EMPTY PENDING STAGE (a supplied `.pendingList []`), from the production evaluator: the
-  outcome is the empty pending list; `map` allocates no cell and `filter` one (its Ready source). Counting the stage
+* EMPTY INPUT returns an empty list without allocating a stage cell. Counting the stage
   gives 0 and leaves the callback's cell suspended and unprojected: no callback is demanded (`alwaysFails` would fail).
 * SOURCE EXAMPLES: fourteen generated corpus programs and three hand-constructed elaborated trees with `map` and `filter` — callbacks written as blocks, named, a runtime alias of
   a projection, forwarded through a parameter, a value where a callback belongs (`map([1, 2], 5)`, `.map(7)`); `map`
-  called through an alias (`M = map`); over ranges, empty collections and pending lists (filter, map, filter, take in
+  called through an alias (`M = map`); over ranges, empty collections and completed lists (filter, map, filter, take in
   one chain; a pipeline built in one call and read in another); dot chains; failures — never stop the replay with
   `handBuiltStop` (`openRunStops … = some false`). That holds for every program the observation accepts
   (`openRunStops_handBuilt`, `staysInDomain_iff`), so these runs check the compiled evaluator on instances of the theorem.
@@ -56,8 +55,8 @@ def own (b : Builtin) : SequenceBuiltinMetadata := (sequenceBuiltinMetadata? b).
 
 def ordinary : Result := .listValue [.atom 1, .atom 2]
 
-/-- A pending list: `filter([1, 2], keepAll)` over a supplied callback cell. -/
-def pendingSource : EvalM Result := do
+/-- A completed list: `filter([1, 2], keepAll)` over a supplied callback cell. -/
+def filteredSource : EvalM Result := do
   pure (← applyBuiltinCounted .filterBuiltin [← supply ordinary, ← supplyCallback keepAll] EvalCtx.empty []).1
 
 /-! ## The binder keeps every supplied callback cell -/
@@ -78,19 +77,15 @@ def isOrdinary : BoundSequenceBuiltinArguments → Bool
   | .ordinary .. => true
   | _ => false
 
-def isPending : BoundSequenceBuiltinArguments → Bool
-  | .pendingCandidates .. => true
-  | _ => false
-
 /-- The control is the argument's own cell. -/
 def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgorithm) : Bool :=
   match c with
   | .needAlgorithm a => a == arg.need
   | _ => false
 
--- `map` and `filter` over an ordinary and over a pending collection: ONE control, the callback's own cell.
+-- `map` and `filter` over an ordinary and over a completed collection: ONE control, the callback's own cell.
 #guard [Builtin.mapBuiltin, .filterBuiltin].all fun b =>
-  [(pure ordinary, isOrdinary), (pendingSource, isPending)].all fun (source, alternative) =>
+  [(pure ordinary, isOrdinary), (filteredSource, isOrdinary)].all fun (source, alternative) =>
     match bindRow b source [supplyCallback reciprocal] with
     | some (bound, args) =>
       alternative bound && callbackSupplyDomain (.bindSequenceBuiltinArguments b (own b) args EvalCtx.empty) &&
@@ -119,14 +114,14 @@ def sameCell (c : PreparedSequenceBuiltinSuffixArg) (arg : ResolvedArgumentAlgor
       | _ => false
   | none => false
 
-/-! ## An empty pending stage: cells, and no callback demand -/
+/-! ## An empty completed stage: cells, and no callback demand -/
 
-/-- Builds `b`'s stage over a supplied `.pendingList []` with the callback `G` supplied in a cell, then counts it: the
+/-- Builds `b`'s stage over a supplied `.listValue []` with the callback `G` supplied in a cell, then counts it: the
     stage, the cells building it allocated, the count, and whether the callback's cell is still suspended and
     unprojected. -/
-def emptyPending (b : Builtin) : Option (Result × Nat × Result × Bool) :=
+def emptyStage (b : Builtin) : Option (Result × Nat × Result × Bool) :=
   let run : EvalM (Result × Nat × Result × Bool) := do
-    let coll ← supply (.pendingList [])
+    let coll ← supply (.listValue [])
     let callback ← supplyCallback alwaysFails
     let before := (← get).needs.size
     let stage := (← applyBuiltinCounted b [coll, callback] EvalCtx.empty []).1
@@ -142,8 +137,8 @@ def emptyPending (b : Builtin) : Option (Result × Nat × Result × Bool) :=
   | (.ok r, _) => some r
   | _ => none
 
-def isEmptyPending : Result → Bool
-  | .pendingList [] => true
+def isEmptyStage : Result → Bool
+  | .listValue [] => true
   | _ => false
 
 def isAtom (n : Int) : Result → Bool
@@ -151,10 +146,10 @@ def isAtom (n : Int) : Result → Bool
   | _ => false
 
 -- `map` allocates nothing, `filter` its Ready source.
-#guard [(Builtin.mapBuiltin, 0), (.filterBuiltin, 1)].all fun (b, cells) =>
-  match emptyPending b with
+#guard [(Builtin.mapBuiltin, 0), (.filterBuiltin, 0)].all fun (b, cells) =>
+  match emptyStage b with
   | some (stage, allocated, count, untouched) =>
-    isEmptyPending stage && allocated == cells && isAtom 0 count && untouched
+    isEmptyStage stage && allocated == cells && isAtom 0 count && untouched
   | none => false
 
 /-! ## Source examples on the domain -/
@@ -195,7 +190,7 @@ private def call (name : String) (args : List KatLang.Expr) : KatLang.Expr := .c
 private def program (props : List (String × Algorithm)) (rows : List KatLang.Expr) : KatLang.Expr :=
   .algorithmExpr (algPrivate [] [] props rows)
 
-/-- `[1, 2, 3, 4, 1 / 0].filter{n > 1}.map{n * 10}.filter{n < 40}.take(2)`: stages over pending lists. -/
+/-- `[1, 2, 3, 4, 1 / 0].filter{n > 1}.map{n * 10}.filter{n < 40}.take(2)`: stages over completed lists. -/
 def alternating : KatLang.Expr := program [] [dot
     (dot (dot (dot (lst [.num 1, .num 2, .num 3, .num 4, bad]) "filter" (some [block "n" (gt n (.num 1))]))
       "map" (some [block "n" (.binary .mul n (.num 10))]))
@@ -209,8 +204,8 @@ def evens : KatLang.Expr := program [("Evens", alg ["xs"] [] [] [dot
       "map" (some [block "n" (.binary .mul n n)])])]
   [.index (call "Evens" [lst [.num 1, .num 2, .num 3, .num 4, bad]]) [.num 1]]
 
-/-- `[1, 2, 3].filter{n > 1}.map(7).count`: a mapped pending list, its mapper never projected. -/
-def mappedPending : KatLang.Expr := program [] [dot (dot (dot (lst [.num 1, .num 2, .num 3]) "filter"
+/-- `[1, 2, 3].filter{n > 1}.map(7).count`: a non-callable mapper is refused even under count. -/
+def mappedRefusal : KatLang.Expr := program [] [dot (dot (dot (lst [.num 1, .num 2, .num 3]) "filter"
     (some [block "n" (gt n (.num 1))])) "map" (some [.num 7])) "count"]
 
 open LanguageSpecCases in
@@ -218,11 +213,11 @@ open LanguageSpecCases in
 def sourceExamples : List KatLang.Expr :=
   [case_boolean_predicates_and_patterns, case_boolean_predicate_rejects_visible_empty,
     case_alias_of_a_builtin_is_the_builtin, case_filter_keeps_matching, case_map_transforms_items,
-    case_lazy_map_runs_its_mapper_only_for_the_positions_read, case_lazy_filter_discovers_only_the_matches_it_needs,
+    case_map_completes_before_first, case_filter_completes_before_take,
     case_runtime_alias_of_a_projection, case_forwarded_callable_keeps_its_algorithm_channel,
     case_dot_chain_continuation, case_invoking_slot_without_callable_is_not_an_algorithm,
     case_callback_element_is_one_argument, case_hunt_builtin_filter_count_predicate_per_item,
-    case_builtin_call_assembly_respects_argument_roles, alternating, evens, mappedPending]
+    case_builtin_call_assembly_respects_argument_roles, alternating, evens, mappedRefusal]
 
 #guard sourceExamples.all staysInDomain
 
@@ -240,15 +235,15 @@ def mapFilterStop : EvalCall → EvalState → Bool
 
 /-! ## A forged request stops the replay -/
 
--- The forged map has two known input positions: its stage carries two deferred positions.
+-- The first control keeps every item. Calling the second would divide by zero.
 private def mappedStage : CountedResult → Bool
-  | (.listValue [.deferred _, .deferred _], 1) => true
+  | (.listValue [.bool true, .bool true], 1) => true
   | _ => false
 
 -- `map` under forged two-callback metadata, every cell supplied: the request stops at its entry, and the evaluator
 -- builds the stage over the first callback cell.
 #guard
-  match (do pure [← supply ordinary, ← supplyCallback reciprocal, ← supplyCallback reciprocal] : EvalM _).runState {} with
+  match (do pure [← supply ordinary, ← supplyCallback keepAll, ← supplyCallback reciprocal] : EvalM _).runState {} with
   | (.ok args, s) =>
     let c : EvalCall := .applyBuiltinCountedSequence .mapBuiltin Forged.twoCallbacks args EvalCtx.empty []
     !callbackSupplyDomain c && handBuiltStop c s &&

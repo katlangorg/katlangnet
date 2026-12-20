@@ -507,7 +507,8 @@
     "probes": [
       {
         "source": "Cnt(*xs) = xs.count\nabs(Cnt), Cnt.abs",
-        "expectedNeutral": "ok raw=S[0, 0] n=2"
+        "expectedNeutral": "ok raw=S[0, 0] n=2",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "Cnt(*xs) = xs.count\nAlias = Cnt\nAlias(1, 2)",
@@ -531,7 +532,8 @@
       },
       {
         "source": "Cnt(*ys) = ys.count\nH(k) = abs(Cnt) + k\nH(5)",
-        "expectedNeutral": "ok raw=5 n=1"
+        "expectedNeutral": "ok raw=5 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "Pair(*xs) = 10, 20\nfirst(Pair) == Pair[0], last(Pair) == Pair[1]",

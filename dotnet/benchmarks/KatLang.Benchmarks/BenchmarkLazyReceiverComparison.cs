@@ -6,10 +6,10 @@ using KatLang.Optimizations.Sequences;
 namespace KatLang.Benchmarks;
 
 /// <summary>
-/// The part of <c>--sequence-stats</c> that checks the lazy-receiver comparison of
+/// The part of <c>--sequence-stats</c> that checks the complete-receiver comparison of
 /// <see cref="SequencePipelineLazyReceiverBenchmarks"/> and <see cref="SequencePipelineLazySharedPrefixBenchmarks"/>:
-/// for each scenario and each mode it proves the route (the fused lazy-receiver branch, source execution
-/// "lazy source positions", in <c>Optimized</c>; no fusion in <c>Generic</c>) and shows that both modes do the
+/// for each scenario and each mode it proves the route (the fused complete-receiver branch, source execution
+/// "eager source collection", in <c>Optimized</c>; no fusion in <c>Generic</c>) and shows that both modes do the
 /// same work — the same result, the same number of calls of every callback, and the same run budget (steps,
 /// expression checkpoints, peak depth, materialized items). A callback's calls are counted on a twin of the
 /// scenario in which that ONE callback also calls the native <c>tick()</c> and the output ends with a final
@@ -18,7 +18,7 @@ namespace KatLang.Benchmarks;
 /// </summary>
 internal static class BenchmarkLazyReceiverComparison
 {
-	private const string LazySourceExecution = "lazy source positions";
+	private const string CompleteSourceExecution = "eager source collection";
 	private const string DisabledReason = "sequence pipeline optimization disabled";
 
 	private static readonly Instrumentation[] SharedPrefixCallbacks =
@@ -54,7 +54,7 @@ internal static class BenchmarkLazyReceiverComparison
 
 	public static void WriteReport()
 	{
-		Console.WriteLine("Lazy-receiver filter-count comparison (cache Stage1, loop optimizer on, the same prepared root in both modes)");
+		Console.WriteLine("Complete-receiver filter-count comparison (cache Stage1, loop optimizer on, the same prepared root in both modes)");
 		Console.WriteLine("Per mode: fusion hits/fallbacks, fallback reasons and source execution, result, calls of each callback, budget");
 		Console.WriteLine();
 
@@ -71,16 +71,16 @@ internal static class BenchmarkLazyReceiverComparison
 			if (generic.Hits != 0 || generic.Fallbacks != probe.FusedPipelines || generic.FallbackReasons != DisabledReason)
 			{
 				throw new InvalidOperationException(
-					$"Lazy-receiver scenario '{probe.Scenario.Id}': Generic did not take the generic route for every pipeline ({generic.Hits} hits, {generic.Fallbacks} fallbacks: {generic.FallbackReasons}).");
+					$"Complete-receiver scenario '{probe.Scenario.Id}': Generic did not take the generic route for every pipeline ({generic.Hits} hits, {generic.Fallbacks} fallbacks: {generic.FallbackReasons}).");
 			}
-			if (optimized.Hits != probe.FusedPipelines || optimized.Fallbacks != 0 || optimized.SourceExecutions != LazySourceExecution)
+			if (optimized.Hits != probe.FusedPipelines || optimized.Fallbacks != 0 || optimized.SourceExecutions != CompleteSourceExecution)
 			{
 				throw new InvalidOperationException(
-					$"Lazy-receiver scenario '{probe.Scenario.Id}': Optimized did not run the lazy-receiver branch for every pipeline ({optimized.Hits} hits of {probe.FusedPipelines}, {optimized.Fallbacks} fallbacks, source execution '{optimized.SourceExecutions}').");
+					$"Complete-receiver scenario '{probe.Scenario.Id}': Optimized did not run the complete-receiver branch for every pipeline ({optimized.Hits} hits of {probe.FusedPipelines}, {optimized.Fallbacks} fallbacks, source execution '{optimized.SourceExecutions}').");
 			}
 
 			if (!generic.Callbacks.SequenceEqual(optimized.Callbacks) || generic.Budget != optimized.Budget)
-				throw new InvalidOperationException($"Lazy-receiver scenario '{probe.Scenario.Id}': the two modes did different work (callbacks or budget differ).");
+				throw new InvalidOperationException($"Complete-receiver scenario '{probe.Scenario.Id}': the two modes did different work (callbacks or budget differ).");
 
 			Console.WriteLine("  agree: result, callback calls and budget");
 			Console.WriteLine();
@@ -96,11 +96,11 @@ internal static class BenchmarkLazyReceiverComparison
 		{
 			var source = probe.Scenario.Source.ReplaceLineEndings("\n").TrimEnd('\n');
 			if (CountOccurrences(source, callback.Written) != 1)
-				throw new InvalidOperationException($"Lazy-receiver scenario '{probe.Scenario.Id}': '{callback.Written}' does not occur exactly once.");
+				throw new InvalidOperationException($"Complete-receiver scenario '{probe.Scenario.Id}': '{callback.Written}' does not occur exactly once.");
 			var twin = source.Replace(callback.Written, callback.Counted, StringComparison.Ordinal) + ", tick()\n";
 			var parsed = Parser.Parse(twin);
 			if (parsed.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
-				throw new InvalidOperationException($"Lazy-receiver twin of '{probe.Scenario.Id}' counting {callback.Name} failed to parse.");
+				throw new InvalidOperationException($"Complete-receiver twin of '{probe.Scenario.Id}' counting {callback.Name} failed to parse.");
 
 			var (twinRoute, atoms, _) = Run(parsed.Root, probe, mode, countingCallback: true);
 			if (twinRoute != route)
@@ -134,12 +134,12 @@ internal static class BenchmarkLazyReceiverComparison
 			sequenceDiagnostics: diagnostics,
 			enableLoopOptimization: true);
 		if (result.IsError)
-			throw new InvalidOperationException($"Lazy-receiver run '{probe.Scenario.Id}' ({mode}) failed: {result.Error}");
+			throw new InvalidOperationException($"Complete-receiver run '{probe.Scenario.Id}' ({mode}) failed: {result.Error}");
 
 		var atoms = result.Value.Value.ToHostAtoms();
 		var expected = probe.Scenario.ExpectedAtoms;
 		if (atoms.Count != expected.Length + (countingCallback ? 1 : 0) || !atoms.Take(expected.Length).SequenceEqual(expected))
-			throw new InvalidOperationException($"Lazy-receiver run '{probe.Scenario.Id}' ({mode}) produced [{string.Join(", ", atoms)}].");
+			throw new InvalidOperationException($"Complete-receiver run '{probe.Scenario.Id}' ({mode}) produced [{string.Join(", ", atoms)}].");
 
 		var stats = diagnostics.GetSnapshot();
 		var executions = string.Join(

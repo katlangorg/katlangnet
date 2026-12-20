@@ -50,45 +50,13 @@ public static partial class Evaluator
         public TransientSupply Supply;
     }
 
-    /// <summary>
-    /// A ListLiteral frame's element accumulator. Only a literal with an explicit spread element can
-    /// ever expand its supply, so only such a literal carries the bound (<see cref="ListSlotAccumulator"/>);
-    /// any other literal's supply is purely written — never expanded, never overflowed, its total
-    /// always its count — and accumulates in a plain list, without the bound's per-literal storage
-    /// (SEC-01-FU allocation follow-up). The two accumulators admit, retain and refuse identically.
-    /// </summary>
-    private static List<Result> NewListSlots(IReadOnlyList<Expr> elements)
+    private static bool HasListSpread(IReadOnlyList<Expr> elements)
     {
         for (var i = 0; i < elements.Count; i++)
-        {
             if (elements[i] is Expr.SequenceSpread)
-                return new ListSlotAccumulator();
-        }
-
-        return [];
+                return true;
+        return false;
     }
-
-    /// <summary>One written element's value into a ListLiteral accumulator (<see cref="NewListSlots"/>).</summary>
-    private static void AddListSlot(List<Result> slots, Result slot, EvaluationBudget budget)
-    {
-        if (slots is ListSlotAccumulator bounded)
-            AddSlotBounded(bounded, slot, budget, ref bounded.Supply);
-        else
-            slots.Add(slot);
-    }
-
-    /// <summary>One element's slots into a ListLiteral accumulator (<see cref="NewListSlots"/>).</summary>
-    private static void AddListSlots(List<Result> slots, IReadOnlyList<Result> values, EvaluationBudget budget, bool expansion)
-    {
-        if (slots is ListSlotAccumulator bounded)
-            AddSlotsBounded(bounded, values, budget, ref bounded.Supply, expansion);
-        else
-            slots.AddRange(values);
-    }
-
-    /// <summary>The ListLiteral supply's full size: an overflowed accumulator's counted total, else its count.</summary>
-    private static long ListSlotTotal(List<Result> slots)
-        => slots is ListSlotAccumulator bounded ? bounded.Supply.Total : slots.Count;
 
     /// <summary>
     /// The initial frame-buffer length of BOTH spine machines (<see cref="EvalExpressionSpineCounted"/>
@@ -129,7 +97,7 @@ public static partial class Evaluator
         /// ListLiteral element accumulator (exact written slots, spread already expanded) /
         /// Index accumulator of the values selected so far (allocated for two or more selectors).
         /// </summary>
-        public List<Result>? ListItems;
+        public IReadOnlyList<Result>? ListItems;
 
         /// <summary>
         /// Index: the supply formed by <see cref="FormSelectionSupply"/> for a spread.
@@ -188,10 +156,9 @@ public static partial class Evaluator
     ///   <c>()</c>, one → the value itself, several → one sequence kept whole) and RE-COUNTED as
     ///   one plain value (selection is a value boundary). Lean: the <c>.index</c> arm of
     ///   <c>evalCounted</c> (<c>selectWith</c>, <c>selectionResult</c>).</item>
-    ///   <item><b>ListLiteral</b>: <see cref="EvalListLiteral"/> forms spreads and literal
-    ///   constants during construction and supplies one deferred position per other
-    ///   expression. The list reserves its cardinality and emits one value.
-    ///   Lean: <c>evalListLiteralCounted</c>;
+    ///   <item><b>ListLiteral</b> completes elements in order through <see cref="AdvanceList"/>.
+    ///   Each ordinary element occupies one slot. Only explicit spreads open a boundary.
+    ///   Lean uses <c>evalListLiteralCounted</c> and the shared row evaluator.
     ///   plain <c>Eval</c> is this function's value projection on both sides.</item>
     /// </list>
     /// </summary>
@@ -310,28 +277,6 @@ public static partial class Evaluator
                     var link = links[frame.Phase - 1];
                     var previousOperand = frame.Phase == 1 ? first : links[frame.Phase - 2].Operand;
                     var linkRight = pendingChild.Value;
-                    if (link.Op is ComparisonOp.Eq or ComparisonOp.Ne && ctx.Budget.HasLazyLists)
-                    {
-                        // EQUALITY COMPARES WHOLE VALUES (issue #204): both operands are
-                        // materialized, the left one before the right one.
-                        var wholeLeft = MaterializeValue(frame.FirstValue!, ctx, asynchronous: false).GetAwaiter().GetResult();
-                        if (wholeLeft.IsError)
-                        {
-                            completed = wholeLeft.Error;
-                            break;
-                        }
-
-                        var wholeRight = MaterializeValue(linkRight, ctx, asynchronous: false).GetAwaiter().GetResult();
-                        if (wholeRight.IsError)
-                        {
-                            completed = wholeRight.Error;
-                            break;
-                        }
-
-                        frame.FirstValue = wholeLeft.Value;
-                        linkRight = wholeRight.Value;
-                    }
-
                     var linkR = ApplyComparison(
                         link.Op, previousOperand, link.Operand, frame.FirstValue!, linkRight, frame.Node.Span, ctx);
                     if (linkR.IsError)
@@ -405,24 +350,20 @@ public static partial class Evaluator
                             : AdvanceSelection(ref frame, demanded.Value.Value, ctx, out requestedChild, out _, out viewIndex);
                     }
 
-                    // A validated position of an argument view (S2), a retained collector or a list
-                    // evaluated on demand (issue #204): read that ONE cell, demand it.
+                    // Only views and raw collectors retain supply cells.
                     if (viewIndex >= 0)
                         completed = frame.RetainedSlice is { } retained
                             ? AcceptRetainedSelection(ref frame, retained[viewIndex].Demand(), ctx)
-                            : frame.FirstValue is Result.ListValue { Lazy: { } positions }
-                                ? SelectLazyPositionSync(ref frame, positions, viewIndex, ctx)
-                                : SelectArgumentViewSync(ref frame, viewIndex, ctx);
+                            : SelectArgumentViewSync(ref frame, viewIndex, ctx);
 
                     break;
                 }
 
                 case Expr.ListLiteral(var elements):
                 {
-                    // LAZY COLLECTIONS (issue #204): the literal evaluates its explicit spreads and
-                    // constants and DEFERS every other element, so it never requests a child
-                    // frame — a nested literal is one deferred element of its parent.
-                    completed = EvalListLiteral(elements, frame.Node.Span, ctx, valEnv);
+                    completed = AdvanceList(ref frame, elements, hasPendingChild ? pendingChild : null,
+                        ctx, out requestedChild);
+                    hasPendingChild = false;
                     break;
                 }
 
@@ -441,17 +382,15 @@ public static partial class Evaluator
                     continue;
                 }
 
-                // Delegated child: exactly the call the recursive code made — plain
-                // Eval for unary/binary operands and selection receivers/selectors.
-                // EvalListLiteral handles all list positions in the list arm above.
-                var childR = Eval(requestedChild, ctx, valEnv);
+                // A delegated spread needs its exact emitted count even after singleton collapse.
+                var childR = EvalCounted(requestedChild, ctx, valEnv);
                 if (childR.IsError)
                 {
                     completed = childR.Error;
                 }
                 else
                 {
-                    pendingChild = new CountedResult(childR.Value, childR.Value.ValueCount());
+                    pendingChild = childR.Value;
                     hasPendingChild = true;
                     continue;
                 }
@@ -531,6 +470,7 @@ public static partial class Evaluator
             Expr.Index selection => frame.Phase == 0
                 ? AtSpanIfMissing(error, selection.Span)
                 : SelectorFailure(error, frame),
+            Expr.ListLiteral(var elements) => ListChildFailure(error, elements[frame.Phase - 1]),
             _ => error,
         };
 
@@ -626,17 +566,6 @@ public static partial class Evaluator
                 return null;
             }
 
-            if (frame.FirstValue is Result.ListValue { Lazy: not null })
-            {
-                // A LIST EVALUATED ON DEMAND (issue #204): the selector is validated here; the
-                // machine then finds the position it names and reads ONLY that position.
-                var positionR = SelectorIndex(arrived, slot, selection);
-                if (positionR.IsError)
-                    return positionR.Error;
-                viewIndex = positionR.Value;
-                return null;
-            }
-
             var selectedR = SelectPosition(frame.FirstValue!, arrived, slot, selection);
             if (selectedR.IsError)
                 return selectedR.Error;
@@ -658,37 +587,79 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// The synchronous machine's read of ONE validated position of a list evaluated on demand
-    /// (issue #204): the position is found — a bounds check against a known cardinality, or
-    /// discovery up to it — and only it is read. Lean: <c>selectPositionsWith</c>.
+    /// Request one child at a time on the expression stack. A fixed list owns its reservation
+    /// before the first request. An expanding list counts contributions even when its bounded
+    /// accumulator has stopped retaining them, and reserves only on successful completion.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static EvalResult<CountedResult>? SelectLazyPositionSync(
-        ref ExpressionSpineFrame frame, LazyList positions, int index, EvalCtx ctx)
-        => AcceptLazySelection(ref frame, ReadLazyPosition(positions, index, asynchronous: false).GetAwaiter().GetResult(), ctx);
-
-    /// <summary>
-    /// The VALUE of position <paramref name="index"/> of a list evaluated on demand, or the
-    /// missing-position failure when the list has no such position.
-    /// </summary>
-    private static async ValueTask<EvalResult<Result>> ReadLazyPosition(LazyList positions, int index, bool asynchronous)
+    private static EvalResult<CountedResult>? AdvanceList(
+        ref ExpressionSpineFrame frame, IReadOnlyList<Expr> elements,
+        CountedResult? arrived, EvalCtx ctx, out Expr? requestedChild)
     {
-        FoldTrampoline.ForkHostScope();
-        var has = await HasPosition(positions, index, asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
-        if (has.IsError) return has.Error;
-        if (!has.Value) return new EvalError.BadIndex();
-        return await ForcePosition(positions.Slot(index), asynchronous).ConfigureAwait(FoldTrampoline.CaptureFoldContext);
+        requestedChild = null;
+        var items = frame.ListItems;
+        if (items is null)
+        {
+            if (HasListSpread(elements))
+                items = new ListSlotAccumulator();
+            else
+            {
+                if (ReserveExactListItems(ctx, elements.Count, out var exact, frame.Node.Span) is { } refusal)
+                    return refusal;
+                items = exact;
+            }
+            frame.ListItems = items;
+        }
+
+        if (arrived is { } result)
+        {
+            var element = elements[frame.Phase - 1];
+            if (element is Expr.SequenceSpread)
+            {
+                var operand = PeelSpreadLayers(element, out var layers);
+                if (IsExpressionSpineNode(operand))
+                {
+                    var opened = OpenSpreadLayers(result.Value, layers, element, ctx, transportView: false).Items;
+                    if (opened.IsError) return NestMissingOutput(opened.Error);
+                    result = opened.Value;
+                }
+
+                var expanded = (ListSlotAccumulator)items;
+                AddCountedTopLevelValuesBounded(expanded, result, ctx.Budget, ref expanded.Supply, expansion: true);
+            }
+            else if (items is ListSlotAccumulator bounded)
+                AddSlotBounded(bounded, result.Value, ctx.Budget, ref bounded.Supply);
+            else
+                ((Result[])items)[frame.Phase - 1] = result.Value;
+        }
+
+        if (frame.Phase < elements.Count)
+        {
+            var next = elements[frame.Phase++];
+            var operand = PeelSpreadLayers(next, out _);
+            // A block or capture has its own spread-operand rules. Delegate that entire spread.
+            requestedChild = IsExpressionSpineNode(operand) ? operand : next;
+            return null;
+        }
+
+        if (items is Result[] fixedItems)
+            return HandOverListResult(fixedItems);
+        var dynamicItems = (ListSlotAccumulator)items;
+        return ReserveCollection(ctx, dynamicItems.Supply.Total, frame.Node.Span) is { } limit
+            ? limit
+            : HandOverListResult(dynamicItems.ToArray());
     }
 
-    /// <summary>Accepts the read position of a lazy list; a failure is positioned at the selector in flight.</summary>
-    private static EvalResult<CountedResult>? AcceptLazySelection(
-        ref ExpressionSpineFrame frame, EvalResult<Result> read, EvalCtx ctx)
+    private static EvalError ListChildFailure(EvalError error, Expr element)
     {
-        if (read.IsError)
-            return SelectorFailure(read.Error, frame);
-        var selection = (Expr.Index)frame.Node;
-        var total = frame.Selection?.Count ?? selection.Selectors.Count;
-        return AcceptSelected(ref frame, read.Value, total, ctx, selection);
+        if (element is Expr.SequenceSpread)
+        {
+            var operand = PeelSpreadLayers(element, out _);
+            if (IsExpressionSpineNode(operand))
+                error = SpreadOperandFailure(operand, operand.Span, error);
+        }
+
+        return NestMissingOutput(error);
     }
 
     /// <summary>
@@ -704,7 +675,7 @@ public static partial class Evaluator
         if (total == 1)
             return CountValue(selected);
 
-        (frame.ListItems ??= new List<Result>(Math.Min(total, 16))).Add(selected);
+        ((List<Result>)(frame.ListItems ??= new List<Result>(Math.Min(total, 16)))).Add(selected);
         if (frame.Phase - 1 < total)
             return null;
         return CompleteSelection(frame.ListItems, ctx, selection);
@@ -800,8 +771,8 @@ public static partial class Evaluator
     /// <c>[]</c> stays an element) — re-counted at the value boundary. No record of the selector count
     /// survives. Lean: <c>selectionResult</c>.
     /// </summary>
-    private static EvalResult<CountedResult> CompleteSelection(List<Result>? selected, EvalCtx ctx, Expr.Index selection)
-        => CountValue(MakeCheckedSequenceCapture(ctx, (IReadOnlyList<Result>?)selected ?? [], selection.Span));
+    private static EvalResult<CountedResult> CompleteSelection(IReadOnlyList<Result>? selected, EvalCtx ctx, Expr.Index selection)
+        => CountValue(MakeCheckedSequenceCapture(ctx, selected ?? [], selection.Span));
 
     /// <summary>
     /// THE check of ONE supplied selector against the receiver — the retired colon form's rules,
@@ -1576,11 +1547,6 @@ public static partial class Evaluator
         for (var i = 0; i < argNames.Count; i++)
         {
             var valueR = LookupNativeArgument(ctx, valEnv, argNames[i]);
-            if (valueR.IsError) return valueR.Error;
-            // A HOST OPERATION RECEIVES CONCRETE VALUES (issue #204): its argument is materialized
-            // here, where it is demanded, in argument order — host code never sees a list
-            // evaluated on demand.
-            valueR = MaterializeRunOutput(valueR, ctx);
             if (valueR.IsError) return valueR.Error;
             // A call reference never reaches host code (CallReference S1, J4); the scan is charged
             // structural work because it repeats for every host call (SEC-01-FU).

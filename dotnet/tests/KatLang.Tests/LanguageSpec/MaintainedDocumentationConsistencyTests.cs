@@ -134,9 +134,11 @@ public class MaintainedDocumentationConsistencyTests
         { @"\bexport(?:ed|s)?\s+(?:\w+\s+){0,3}(?:through|via|by)\s+`?open\b", "public visibility called 'exported'" },
         { @"\bproviders?\s+exports?\b", "public visibility called 'exported'" },
         { @"\bexported\s+(?:clause-style\s+)?APIs?\b", "public visibility called 'exported'" },
-        // An ordinary list position can stay undemanded even when the list is selected from.
-        { @"`\[10, 1 / 0\]\[0\]` still fails", "selection forcing an unread list position" },
-        { @"(?:capture/list reconstruction uses the established eager value boundaries|a capture or list, if demanded, evaluates its elements eagerly)", "eager reconstruction of ordinary list positions" },
+        // A binding may wait. An ordinary list finishes before consumption, even for an ignored tail.
+        { @"`\[10, 1 / 0\]\[0\]` (?:still )?(?:gives|is|returns) `10`", "selection bypassing list construction" },
+        { @"\blists and collection pipelines are evaluated on demand\b|\bevaluates ordinary positions on demand\b|\ba list is lazily read positions\b", "unfinished ordinary data" },
+        { @"\b(?:a list of still-suspended positions|remaining, still-uncomputed arguments)\b", "selective access to an unpacked view collector" },
+        { @"\b(?:an ordinary list position counts unread|counting a written list reads none)\b", "list width mistaken for successful construction" },
         // Indexing is zero-based (source line/column coordinates are 1-based, a different thing).
         { @"\b(?:one|1)-based\s+(?:index|indexing|selection)\b", "one-based indexing" },
         // Q-03: implicit lifting follows zero-argument acceptance. A callable that works with no
@@ -522,14 +524,7 @@ public class MaintainedDocumentationConsistencyTests
             + @"\bmaterializ(?:es|ed?)\s+its\s+(?:merged\s+order|signature\s+exactly\s+as\s+before)\b",
             "per-owner merge of meeting-name signatures (superseded 2026-11-23 by the owner's head over the shared tail without its collisions)"
         },
-        // Recursive discovery of stacked scans (superseded 2026-11-24, C#-only host policy of issue #204):
-        // one frame drives every `filter` scan stacked at run time, so no current text says a scan asks the
-        // scan below for a position with a native call of its own, or guards each stacked scan with its own
-        // host-stack probe, and the synchronous run no longer ends a tall stack with EvaluationStackExhausted.
-        {
-            @"\bscan below for a position, one native call per scan\b|\bhost-stack probe per stacked\b",
-            "recursive discovery of stacked `filter` scans (superseded 2026-11-24 by one frame driving every stacked scan)"
-        },
+        { @"\b(?:LazyList\.discover|TrySnapshotValue|selectPositionsWith|materializedBuiltin|PositionListCell|HasLazyLists)\b", "retired ordinary position machinery" },
         // Every materialization re-walking a spliced completed module (superseded 2026-11-24, C#-only work sharing):
         // a branch that splices a module an earlier operation completed takes the exact view's published facts (gate
         // height, load-check verdict, admission unit, free reference names) and the completing operation's resolved
@@ -544,14 +539,7 @@ public class MaintainedDocumentationConsistencyTests
             @"\bshared-body census of the composed body\b.{0,80}\b330 bytes per module member\b",
             "per-selection full exposure census of the wide completed-module splice (superseded 2026-11-25 by census units)"
         },
-        // Passive observations shown only from a concrete form the run built (superseded 2026-11-24, C#-only host
-        // policy of issue #204): a list whose cardinality the run settled and whose every position's VALUE completed
-        // is observed from those memoized values, however its positions were read, so no current text says an
-        // observation is withheld merely because no whole or one-level form was built.
-        {
-            @"\bWithheld`?\s+without\s+a\s+concrete\s+form\b|\bWithheld`?\s+when\s+the\s+run\s+built\s+no\s+such\s+form\b",
-            "passive observations withheld without a built concrete form (superseded 2026-11-24 by observations of completed positions)"
-        },
+        { @"\b(?:an unsettled `filter`|when the run read some list too little)\b", "passive observation of unfinished ordinary data" },
         // A synchronous fold continued on fresh threads (superseded 2026-11-24, single-thread fold progress, C#-only host
         // policy of issue #203): a long general `reduce` fold keeps its suspended steps on the heap and runs on the thread
         // that demands it (FoldTrampoline), so no current text names the fresh-thread continuation or says that the

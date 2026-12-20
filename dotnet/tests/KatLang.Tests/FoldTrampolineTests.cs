@@ -262,10 +262,11 @@ public sealed class FoldTrampolineTests
     [Theory]
     [InlineData("reduce([1], S, 0)", true)]
     [InlineData("reduce([1, 2], Stream, 0)", true)]
-    [InlineData("first([enter(0)])", true)]
+    // Ordinary list elements run in the current host scope, as a call to Plain does.
+    [InlineData("first([enter(0)])", false)]
     [InlineData("first(map([1], Callback))", true)]
     [InlineData("Pattern((enter(0), 1))", true)]
-    [InlineData("[enter(0)][0]", true)]
+    [InlineData("[enter(0)][0]", false)]
     [InlineData("if(true, enter(0), 0)", false)]
     [InlineData("Plain(0)", false)]
     public void HeapCallbacks_MatchOrdinaryHostContextBoundaries(string inner, bool restoresOuter)

@@ -21,13 +21,9 @@ namespace KatLang.Tests;
 /// reference to a builtin in a written clause is an expression inside that clause's body.
 /// A builtin used as the step is invoked over the state supply.</item>
 /// </list>
-/// <para><b>List elements are no separate reader.</b> While it is built, a list literal forms only an
-/// explicit spread or a literal constant, both through ordinary expression evaluation
-/// (<c>EvalExplicitSequenceValueExprSlots</c> and its async twin). For each other position the list
-/// obtains a supplied cell. A parameter can transfer its existing cell or be refused during list
-/// construction. A capture or block element is evaluated on demand when its position is read, so a
-/// builtin block element is the output reader's refusal then, and a spread of a capture holding one
-/// refuses while the list is built. The controls below pin both.</para>
+/// <para>List construction evaluates every reached element in order. A bare builtin in an
+/// ordinary block, a capture or an explicit spread reaches the same output reader before
+/// the caller can select even an earlier item.</para>
 /// </summary>
 public class BareBuiltinRefusalTests
 {
@@ -124,21 +120,15 @@ public class BareBuiltinRefusalTests
         Assert.Equal(("ok", expected), (oracle.Kind, oracle.Value));
     }
 
-    // ── Ordinary source: list elements are formed when they are read ──
-
-    /// <summary>
-    /// The list-literal entry forms only a spread or a literal constant at once, so a capture or
-    /// block element is not formed until it is read. If either were formed while the list is
-    /// built, the <c>1 / 0</c> would fail the whole list.
-    /// </summary>
     [Theory]
-    [InlineData("[10, (1 / 0, 2)][0]", "10")]
-    [InlineData("[10, { 1 / 0 }][0]", "10")]
-    [InlineData("[(1, 2)*, { 1 / 0 }][1]", "2")]
-    public async Task AListLiteral_DefersEveryElementExceptASpreadOrAConstant(string source, string expected)
+    [InlineData("[10, (1 / 0, 2)][0]")]
+    [InlineData("[10, { 1 / 0 }][0]")]
+    [InlineData("[(1, 2)*, { 1 / 0 }][1]")]
+    public async Task AListLiteral_CompletesCapturesAndBlocksBeforeSelection(string source)
     {
         var oracle = await SixRouteAgreement.OnEveryRouteAsync(source);
-        Assert.Equal(("ok", expected), (oracle.Kind, oracle.Value));
+        Assert.Equal("err", oracle.Kind);
+        Assert.StartsWith("DivisionByZero:", Assert.Single(oracle.Errors));
     }
 
     // ── Host-built trees: every builtin, every reader that production reaches ──
@@ -187,25 +177,20 @@ public class BareBuiltinRefusalTests
     }
 
     /// <summary>
-    /// A host-built builtin block in a list is a deferred element. It is never formed if the list is
-    /// read elsewhere, and a read of it, or of a capture holding it, is the output reader's refusal
-    /// with no frame. A spread of such a capture is formed at once, through the one spread arm, and
-    /// refuses the same way.
+    /// A host-built builtin in a list refuses at construction without a frame, including
+    /// when a selection names a different item or the builtin is inside a capture.
     /// </summary>
     [Fact]
-    public async Task AHostBuiltBuiltinListElement_IsFormedOnlyWhenRead()
+    public async Task AHostBuiltBuiltinListElement_RefusesBeforeAnySelection()
     {
         Expr Count() => new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.count));
         Expr Tick() => new Expr.AlgorithmExpr(new Algorithm.Builtin(BuiltinId.tick));
 
         foreach (var route in HostRoutes)
         {
-            var unread = await RunOn(route, Root(At(List(new Expr.Num(10), Count()), 0)));
-            Assert.True(unread.Error is null, $"{route}: {unread.Error}");
-            Assert.Equal("10", SixRouteAgreement.Neutral(unread.Value!));
-
             foreach (var (row, builtin) in new (Expr, BuiltinId)[]
             {
+                (At(List(new Expr.Num(10), Count()), 0), BuiltinId.count),
                 (At(List(new Expr.Num(10), Count()), 1), BuiltinId.count),
                 (At(List(new Expr.Num(10), Tick()), 1), BuiltinId.tick),
                 (At(List(Capture(Count(), new Expr.Num(1))), 0), BuiltinId.count),

@@ -4,12 +4,9 @@ using System.Runtime.CompilerServices;
 namespace KatLang.Evaluation;
 
 /// <summary>
-/// THE VALUE COMPUTATION OF ONE OBJECT: a cell whose computation is one object's two methods —
-/// a position of a <c>map</c> stage, a <c>filter</c> candidate's verdict, a stored pattern
-/// position (lazy collections, issue #204). The cell holds the object where a host-built cell
-/// holds its two delegates, and releases it the same way when the computation ends, so such a
-/// cell allocates no delegate (two delegates cost 112 bytes on .NET 11 x64). Sharing is
-/// unchanged: the object belongs to exactly one cell, which is the position's one VALUE demand.
+/// A VALUE computation with synchronous and asynchronous entries, such as a deferred
+/// fold accumulator or a fixed argument-view projection. The cell releases this object
+/// after publishing its outcome.
 /// </summary>
 internal abstract class NeedComputation
 {
@@ -312,15 +309,7 @@ internal sealed class NeedCell : NeedNode
     // A written argument's suspension (Lean `NeedSuspension.expression source caller values`),
     // kept as DATA rather than as closures over it. An argument's cell never clears it: CALLABLE
     // projection may run after VALUE completion, and an invocation plan executes over it again (S0).
-    // A cell owned by a list literal is VALUE-only, so it lets go of its
-    // suspension once its VALUE computation has ended (ReleaseElementSuspension). Written only under
-    // the cell gate.
-    private Evaluator.ExpressionSuspension? _suspension;
-    // A literal position keeps a stable hash for waiters that remove their edge after completion.
-    // This value-type field fits in the cell's tail padding on .NET 11 x64.
-    private readonly bool _literalElement;
-    private readonly KeptHash _elementIdentityHash;
-    private readonly record struct KeptHash(int Value);
+    private readonly Evaluator.ExpressionSuspension? _suspension;
 
     /// <summary>
     /// The wait-for node of a cell's RUNTIME CALLABLE projection: the CALLABLE twin of the cell's
@@ -601,16 +590,6 @@ internal sealed class NeedCell : NeedNode
         if (suspension is Evaluator.InvocationPlan plan) plan.Attach(this);
     }
 
-    // A cell freshly allocated for a list position owns only its VALUE. Its suspension can still
-    // implement a specialized VALUE route, such as the receiver of a written .Algorithm link.
-    internal NeedCell(Expr source, Evaluator.ExpressionSuspension element, EvaluationBudget budget, CancellationToken token)
-        : this(source, element, budget, runtimeProjection: false, token)
-    {
-        _literalElement = true;
-        _elementIdentityHash = new(RuntimeHelpers.GetHashCode(element));
-        _callable = EvalResult<Algorithm?>.Ok(null);
-    }
-
     /// <summary>
     /// A host-built cell whose CALLABLE channel is a RUNTIME projection: <paramref name="project"/>
     /// / <paramref name="projectAsync"/> may demand other cells' VALUE and project other cells'
@@ -635,92 +614,20 @@ internal sealed class NeedCell : NeedNode
     }
 
     /// <summary>
-    /// The written argument's suspension, or <c>null</c> for a Ready, collector or host-built cell
-    /// and for a list element's cell whose VALUE computation has ended (it released its suspension,
-    /// <see cref="HasReleasedSuspension"/>). An <see cref="Evaluator.InvocationPlan"/> suspension marks
-    /// the cell as an invocation plan (S0).
+    /// The written argument's suspension, if present. An <see cref="Evaluator.InvocationPlan"/>
+    /// suspension marks the cell as an invocation plan (S0).
     /// </summary>
-    internal Evaluator.ExpressionSuspension? Suspension => Volatile.Read(ref _suspension);
+    internal Evaluator.ExpressionSuspension? Suspension => _suspension;
 
-    /// <summary>
-    /// Whether this cell is a list literal's element cell that let go of its suspension when its VALUE
-    /// computation ended (<see cref="ReleaseElementSuspension"/>).
-    /// </summary>
-    internal bool HasReleasedSuspension => _literalElement && Suspension is null;
-
-    // The identity hash of an object that belongs to this cell and that nobody locks: the written
-    // argument's suspension, the host-built cell's projection, or the collector's slice. It leaves this
-    // cell's header to its monitor. A list element's cell that released its suspension answers the hash
-    // that suspension had, kept at construction, so a table that keyed the cell before the release
-    // (a joiner's wait-for edge) still finds it. A Ready cell has none of them, but it is complete,
-    // so no edge or resolution record ever keys on it. Only a test-built cell without a projection
-    // falls back to its own header, which costs time, never correctness.
+    // Prefer a stable object nobody locks so the cell's header remains free for its monitor.
     private protected override int IdentityHash()
-        => _literalElement ? _elementIdentityHash.Value
-            : RuntimeHelpers.GetHashCode(_suspension ?? _projection ?? (object?)Slice ?? this);
-
-    /// <summary>
-    /// THE RELEASE OF A COMPLETED LIST ELEMENT'S EXECUTION STATE (C# implementation only, 2026-11-25).
-    /// Called under the cell gate where the VALUE computation's outcome is stored, by both completions.
-    /// A list literal's own deferred element cell is VALUE-only:
-    /// nothing projects its CALLABLE or reifies it, and no plan executes it again, so once its one VALUE
-    /// computation has ended its suspension — the literal's caller context and value environment, which
-    /// can hold an earlier round's list — is never read again. The cell keeps its outcome (a value, an
-    /// ordinary failure or a stored exception), its span and its written source, and its identity hash
-    /// stays the one it had. An argument's cell keeps its suspension.
-    /// </summary>
-    private void ReleaseElementSuspension()
-    {
-        if (_literalElement) Volatile.Write(ref _suspension, null);
-    }
+        => RuntimeHelpers.GetHashCode(_suspension ?? _projection ?? (object?)Slice ?? this);
 
     // Test observation only: whether this cell's VALUE has completed (successfully or not).
     internal bool HasCompletedValue
     {
         get { lock (this) return _completed is not null || _exception is not null; }
     }
-
-    /// <summary>
-    /// Whether this cell's VALUE computation has neither completed nor started: the next VALUE
-    /// demand would run it. A snapshot — another flow may start the computation right after —
-    /// used only to choose an evaluation ORDER that the demand itself would also reach
-    /// (<c>Evaluator.ReadStagePosition</c>); nothing is decided by it.
-    /// </summary>
-    internal bool IsValueUnstarted
-    {
-        get { lock (this) return _completed is null && _exception is null && _flight is null; }
-    }
-
-    /// <summary>
-    /// PASSIVE INSPECTION of the VALUE memo (C#-only; the root-property observation snapshot,
-    /// <c>Evaluator.TrySnapshotValue</c>): the successful outcome this cell's VALUE computation has
-    /// published, read under the cell gate. <c>false</c> while the VALUE is unstarted or in flight,
-    /// and when it ended with a failure or a stored exception. Unlike <see cref="Demand"/> it makes
-    /// no entry check — no cancellation or run-terminal observation — and it never starts or joins a
-    /// flight, adds a wait-for edge or computes anything: it reads a fact the run has established
-    /// already, which is all a completed run's observer may read.
-    /// </summary>
-    internal bool TryGetCompletedValue(out Evaluator.CountedResult value)
-    {
-        lock (this)
-        {
-            if (_completed is { IsOk: true } completed)
-            {
-                value = completed.Value;
-                return true;
-            }
-        }
-
-        value = default;
-        return false;
-    }
-
-    /// <summary>
-    /// The object whose methods compute this cell's VALUE, for a cell built from one object's
-    /// computation (<see cref="NeedComputation"/>: a <c>map</c> stage's position) while that
-    /// computation has not ended; <c>null</c> for every other cell.
-    /// </summary>
-    internal NeedComputation? ValueComputation => Volatile.Read(ref _evaluate) as NeedComputation;
 
     // The VALUE computation of a cell without a suspension: its computation object's, or its
     // delegate's. Read once, by the flow that starts the computation.
@@ -1328,7 +1235,6 @@ internal sealed class NeedCell : NeedNode
             _completed = result;
             _evaluate = null;
             _evaluateAsync = null;
-            ReleaseElementSuspension();
             var flight = _flight!;
             _flight = null;
             if (!ReferenceEquals(flight, UnjoinedFlight)) flight.TrySetResult(result);
@@ -1347,7 +1253,6 @@ internal sealed class NeedCell : NeedNode
             _exception = stored;
             _evaluate = null;
             _evaluateAsync = null;
-            ReleaseElementSuspension();
             var flight = _flight!;
             _flight = null;
             if (ReferenceEquals(flight, UnjoinedFlight)) return;

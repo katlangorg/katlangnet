@@ -455,8 +455,6 @@ theorem canon_bound_ordinary (p : PreparedSequenceBuiltinInput) (sa : List Prepa
 theorem canon_bound_argumentView (a : Nat) : canon (BoundSequenceBuiltinArguments.argumentView a) = True := rfl
 theorem canon_bound_retainedSlice (slice : List Nat) (sa : List PreparedSequenceBuiltinSuffixArg) :
     canon (BoundSequenceBuiltinArguments.retainedSlice slice sa) = canon sa := rfl
-theorem canon_bound_pendingCandidates (candidates : List (Nat × Nat)) (sa : List PreparedSequenceBuiltinSuffixArg) :
-    canon (BoundSequenceBuiltinArguments.pendingCandidates candidates sa) = canon sa := rfl
 /-- The fold's counted view is canonical exactly when the prepared items it is derived from are. -/
 theorem canon_iterationItems (p : PreparedSequenceBuiltinInput) :
     canon p.iterationItems = canon p.items := by
@@ -474,6 +472,7 @@ theorem suspC_expression (e : Expr) (caller : EvalCtx) (values : ValEnv) :
     SuspC (.expression e caller values) = canon values := rfl
 theorem suspC_collector (slice : List Nat) : SuspC (.collector slice) = True := rfl
 theorem suspC_ready (value : CountedResult) : SuspC (.ready value) = canon value := rfl
+theorem suspC_target (source : NeedSource Nat) : SuspC (.viewTarget source) = True := rfl
 theorem suspC_applied (callee : Algorithm) (cells : List (Nat × Option Expr)) (caller : EvalCtx)
     (values : ValEnv) (name : String) : SuspC (.applied callee cells caller values name) = canon values := rfl
 theorem stateC_suspended : StateC .suspended = True := rfl
@@ -498,9 +497,6 @@ theorem canon_str_eq (s : String) : canon (Result.str s) = True := eq_true (cano
 theorem canon_bool_eq (b : Bool) : canon (Result.bool b) = True := eq_true (canon_bool b)
 theorem canon_callRef_eq (a : Nat) : canon (Result.callRef a) = True := eq_true (canon_callRef a)
 theorem canon_argView_eq (a : Nat) : canon (Result.argView a) = True := eq_true (canon_argView a)
-theorem canon_deferred_eq (a : Nat) : canon (Result.deferred a) = True := eq_true (canon_deferred a)
-theorem canon_pendingList_eq (cs : List (Nat × Nat)) : canon (Result.pendingList cs) = True :=
-  eq_true (canon_pendingList cs)
 theorem canon_emptySequence_eq : canon (Result.sequenceValue []) = True := eq_true canon_emptySequence
 theorem canon_normalize_eq (r : Result) : canon r.normalize = True := eq_true (canon_normalize r)
 theorem canon_append_iff {α : Type} [Canonical α] {xs ys : List α} :
@@ -624,8 +620,7 @@ attribute [cs_fwd] canon_mem
 attribute [cs_lemmas] canon_pair canon_mem
 attribute [cs_lemmas] canon_trivial SuspC.of_ready SuspC.of_expression SuspC.of_applied SuspC.of_collector
 attribute [cs_lemmas] CellsC.push CellsC.push_as CellsC.modify ActsC.push ActsC.get? CacheC.insert CacheC.lookup?
-  StateC.of_outcome canon_atom canon_str canon_bool canon_callRef canon_argView canon_deferred
-  canon_pendingList canon_normalize canon_list canon_emptySequence canon_nil canon_cons canon_append
+  StateC.of_outcome canon_atom canon_str canon_bool canon_callRef canon_argView canon_normalize canon_list canon_emptySequence canon_nil canon_cons canon_append
   canon_reverse canon_take canon_drop canon_dropLast canon_filter canon_singleton canon_fst canon_snd
   canon_some canon_none canon_ok canon_error
 
@@ -633,15 +628,15 @@ macro_rules
   | `(tactic| cs_simp $[$loc]?) => `(tactic| simp only [canon_trivial_eq, canon_default, canon_prod, canon_cons_iff,
       canon_nil_eq, canon_some_iff, canon_none_eq, canon_ok_iff, canon_error_eq, canon_append_iff,
       canon_reverse_iff, canon_evalState, cinv_iff, canon_cell, cellC_iff, canon_susp, canon_needState,
-      suspC_expression, suspC_collector, suspC_ready, suspC_applied, stateC_suspended,
+      suspC_expression, suspC_collector, suspC_target, suspC_ready, suspC_applied, stateC_suspended,
       stateC_evaluating, stateC_completed_ok, stateC_completed_error, canon_spreadSupply,
       spreadSupplyC_items, spreadSupplyC_cells, canon_spreadOpening, spreadOpeningC_items,
       spreadOpeningC_view, canon_suffix, suffixC_value, suffixC_deferred,
       suffixC_needAlgorithm, suffixC_wholeNumber, canon_item, canon_prepared, canon_preparedInput, canon_collectedInput,
-      canon_bound_ordinary, canon_bound_argumentView, canon_bound_retainedSlice, canon_bound_pendingCandidates,
+      canon_bound_ordinary, canon_bound_argumentView, canon_bound_retainedSlice,
       canon_iterationItems, canon_callShape, canon_activation, CallPreC, CallPostC,
       canon_atom_eq, canon_str_eq,
-      canon_bool_eq, canon_callRef_eq, canon_argView_eq, canon_deferred_eq, canon_pendingList_eq,
+      canon_bool_eq, canon_callRef_eq, canon_argView_eq,
       canon_emptySequence_eq, canon_normalize_eq, canon_list_iff, and_true, true_and, implies_true,
       forall_const] $[$loc]?)
 

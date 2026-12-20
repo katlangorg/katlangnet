@@ -107,7 +107,7 @@ theorem ofSuspension_full {susp : NeedSuspension} {shape : NeedPlan.CallShape}
     (h : NeedPlan.ofSuspension? susp = some shape) (hs : minted w susp) : minted w shape := by
   cases susp with
   | expression source caller values => exact callShape_minted h hs.1 hs.2
-  | collector => cases h
+  | collector | viewTarget => cases h
   | ready => cases h
   | applied => cases h
 
@@ -452,11 +452,8 @@ theorem minted_getD {w : MintWorld} {α : Type} [Minted α] {o : Option α} {d :
   | none => exact hd
   | some x => exact ho x rfl
 
-/-- A stage's callback control names its cell only. -/
-theorem callbackSlot_minted {w : MintWorld} (slot : ResolvedArgumentAlgorithm) :
-    minted w (LazyList.callbackSlot slot) := trivial
 
-attribute [mint_lemmas] collectSequenceCallableCallItems_minted minted_getD callbackSlot_minted
+attribute [mint_lemmas] collectSequenceCallableCallItems_minted minted_getD
 
 attribute [ms_spec] reduceChain_ms minLoop_ms maxLoop_ms collectSingleAtomicNumbers_ms
 
@@ -589,18 +586,6 @@ theorem whileDiscover_dm (form : EvalRec → Expr → EvalM (List Result)) (h : 
     dm_open; dm_tac
 
 set_option maxHeartbeats 4000000 in
-/-- **SPREAD LAYERS.** Every request of `peelSpreadLayers` meets its contract, given that of the forcing
-    capability. -/
-theorem peelSpreadLayers_dm (force : EvalRec → Result → EvalM Result) (hf : ∀ v, Sequential (fun r => force r v)) :
-    ∀ (layers : Nat) (value : Result) {w : MintWorld} {s : EvalState},
-      (∀ v u t, w.Le u → MInv u t → DialogueMinted (fun u x => minted u x) u ((hf v) t).1) → MInv w s →
-      DialogueMinted (fun u x => minted u x) w ((Proofs.KatLang.peelSpreadLayers force hf layers value) s).1
-  | 0, value, w, s, hc, hs => by dm_open; dm_tac
-  | .succ n, value, w, s, hc, hs => by
-    have ih := @peelSpreadLayers_dm force hf n
-    dm_open; dm_tac
-
-set_option maxHeartbeats 4000000 in
 /-- **PREPARED OUTPUT ROWS.** The row collector of `evalOutputRowsPreparedCore` over minted rows in a minted
     context: every request meets its contract and the collected values are minted. -/
 theorem outputRowsCollect_dm (rowCtx : EvalCtx) (env : ValEnv) :
@@ -624,19 +609,6 @@ theorem rowSlotsCollect_dm (rowCtx : EvalCtx) (env : ValEnv) :
   | [], acc, w, s, _, _, hs => by dm_open; dm_tac
   | e :: rest, acc, w, s, hc, hr, hs => by
     have ih := @rowSlotsCollect_dm rowCtx env rest
-    dm_open; dm_tac
-
-set_option maxHeartbeats 4000000 in
-/-- **LIST LITERALS.** The element collector of `evalListLiteralCounted` over minted elements in a minted
-    context. -/
-theorem listLiteralCollect_dm (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (elements : List Expr) (acc : List Result) {w : MintWorld} {s : EvalState},
-      minted w ctx → minted w elements → MInv w s →
-      DialogueMinted (fun u x => minted u x) w
-        ((Proofs.KatLang.EvalBody.evalListLiteralCounted.collect ctx env elements acc) s).1
-  | [], acc, w, s, _, _, hs => by dm_open; dm_tac
-  | e :: rest, acc, w, s, hc, hr, hs => by
-    have ih := @listLiteralCollect_dm ctx env rest
     dm_open; dm_tac
 
 set_option maxHeartbeats 4000000 in
@@ -719,21 +691,6 @@ theorem selectMany_dm {α : Type} [Minted α] (demand : EvalRec → α → EvalM
     dm_open; dm_tac
 
 set_option maxHeartbeats 4000000 in
-/-- **LAZY DISCOVERY.** `LazyList.discover`, given the contracts of its demand and visit capabilities. -/
-theorem lazyDiscover_dm (demand : EvalRec → Nat → EvalM CountedResult) (hd : ∀ a, Sequential (fun r => demand r a))
-    (visit : EvalRec → Nat → EvalM Result) (hv : ∀ a, Sequential (fun r => visit r a)) :
-    ∀ (candidates : List (Nat × Nat)) (limit : Option Nat) {w : MintWorld} {s : EvalState},
-      (∀ a u t, w.Le u → MInv u t → DialogueMinted (fun u x => minted u x) u ((hd a) t).1) →
-      (∀ a u t, w.Le u → MInv u t → DialogueMinted (fun u x => minted u x) u ((hv a) t).1) →
-      MInv w s →
-      DialogueMinted (fun u x => minted u x) w
-        ((Proofs.KatLang.LazyList.discover demand hd visit hv limit candidates) s).1
-  | [], limit, w, s, _, _, hs => by dm_open; dm_tac
-  | c :: rest, limit, w, s, h1, h2, hs => by
-    have ih := @lazyDiscover_dm demand hd visit hv rest
-    dm_open; dm_tac
-
-set_option maxHeartbeats 4000000 in
 /-- **`List.mapM`.** Over minted inputs and a minted accumulator, given the contract of its step, every request
     meets its contract and the mapped list is minted. -/
 theorem mapMLoop_dm {α β : Type} [Minted α] [Minted β] (f : EvalRec → α → EvalM β)
@@ -787,21 +744,6 @@ theorem retainedCellSlice_dm :
 attribute [dm_spec] selectMany_dm
 
 set_option maxHeartbeats 4000000 in
-/-- **POSITIONAL SELECTION.** `selectPositionsWith` over minted selectors, given the contracts of its demand,
-    position and read capabilities. -/
-theorem selectPositionsWith_dm {α : Type} [Minted α] (demand : EvalRec → α → EvalM Result)
-    (hd : ∀ a, Sequential (fun r => demand r a)) (positionAt : EvalRec → Nat → EvalM (Option Result))
-    (hp : ∀ a, Sequential (fun r => positionAt r a)) (read : EvalRec → Result → EvalM Result)
-    (hr : ∀ v, Sequential (fun r => read r v)) (selectors : List α) {w : MintWorld} {s : EvalState}
-    (h1 : ∀ a u t, w.Le u → MInv u t → minted u a → DialogueMinted (fun u x => minted u x) u ((hd a) t).1)
-    (h2 : ∀ n u t, w.Le u → MInv u t → DialogueMinted (fun u x => minted u x) u ((hp n) t).1)
-    (h3 : ∀ v u t, w.Le u → MInv u t → DialogueMinted (fun u x => minted u x) u ((hr v) t).1)
-    (hsel : minted w selectors) (hs : MInv w s) :
-    DialogueMinted (fun u x => minted u x) w
-      ((Proofs.KatLang.selectPositionsWith demand hd positionAt hp read hr selectors) s).1 := by
-  dm_open; dm_tac
-
-set_option maxHeartbeats 4000000 in
 /-- **VIEW SELECTION.** `selectViewWith` over minted selectors, given the contracts of its demand, cell and
     cell-demand capabilities. -/
 theorem selectViewWith_dm {α : Type} [Minted α] (demand : EvalRec → α → EvalM Result)
@@ -816,8 +758,8 @@ theorem selectViewWith_dm {α : Type} [Minted α] (demand : EvalRec → α → E
       ((Proofs.KatLang.selectViewWith demand hd cellsOf hc demandCell hdc selectors) s).1 := by
   dm_open; dm_tac
 
-attribute [dm_spec] formLeftToRight_dm whileDiscover_dm peelSpreadLayers_dm outputRowsCollect_dm rowSlotsCollect_dm
-  listLiteralCollect_dm filterLoop_dm mapLoop_dm expectPrepared_dm prepareControls_dm repeatLoop_dm
-  lazyDiscover_dm mapMLoop_dm foldlM_dm forM_dm retainedCellSlice_dm selectPositionsWith_dm selectViewWith_dm
+attribute [dm_spec] formLeftToRight_dm whileDiscover_dm outputRowsCollect_dm rowSlotsCollect_dm
+ filterLoop_dm mapLoop_dm expectPrepared_dm prepareControls_dm repeatLoop_dm
+ mapMLoop_dm foldlM_dm forM_dm retainedCellSlice_dm selectViewWith_dm
 
 end KatLang.ActivationChainWalk

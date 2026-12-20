@@ -240,7 +240,8 @@
     "probes": [
       {
         "source": "Ceiling(a, b) = b * 2\nMath.Ceiling(2.1)",
-        "expectedNeutral": "ok raw=4.2 n=1"
+        "expectedNeutral": "ok raw=4.2 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "Lib = {\n    public Double(x) = 2 * x\n}\nLib.Dubel(4)",
@@ -248,11 +249,13 @@
       },
       {
         "source": "Math.Ceiling(2.1)",
-        "expectedNeutral": "err unresolvedImplicitParams"
+        "expectedNeutral": "err unresolvedImplicitParams",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "P = Math.Ceiling(2.1)\nTwice(a, b) = b * 2\nP(Twice)",
-        "expectedNeutral": "ok raw=4.2 n=1"
+        "expectedNeutral": "ok raw=4.2 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "A member name the receiver does not declare is not an error by itself, and a statically known receiver (`Math`, a block, a module) gets no special status: `Lib.Dubel(4)` has no structural `Dubel`, so it is the ordinary lexical fallback `Dubel(Lib, 4)` — `a` receives the `Lib` algorithm and `b` receives `4`. Static receiver knowledge never changes the resolution: it improves the DIAGNOSTIC when no such callable is visible (the report names the receiver, explains the fallback, and suggests a real member), and it makes the fallback statically CERTAIN — so in an implicitly parameterized body the name is inferred like a written callee name, while under a closed parameter list it is checked like one (`closed-list-must-fallback-name-is-checked`).",
@@ -358,7 +361,8 @@
       },
       {
         "source": "(Math.Abs)(-3)",
-        "expectedNeutral": "ok raw=3 n=1"
+        "expectedNeutral": "ok raw=3 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "Math = {\n    public Abs(x) = 100\n}\n(Math.Abs)(-3)",

@@ -1775,7 +1775,7 @@ theorem ofSuspension_minted {w : MintWorld} {susp : NeedSuspension} {shape : Nee
       cases h
       exact ⟨⟨hsrc.1, hsrc.2.1, trivial⟩, hc, fun r n f hf => by cases hf; exact ⟨hsrc.1, hsrc.2.1⟩⟩
     · cases h
-  | collector => cases h
+  | collector | viewTarget => cases h
   | ready => cases h
   | applied => cases h
 

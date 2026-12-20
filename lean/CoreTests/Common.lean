@@ -202,26 +202,22 @@ def countedRootStep (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs) :
        public admission check of the identified program, so a malformed definition refuses the run
        even when nothing reads it;
     2. `countedRootStep` over the identified program;
-    3. the value is materialized before it leaves the run (lazy collections, issue #204);
-    4. the run result boundary `exportRunValue` refuses a value that holds a call reference.
+    3. the run result boundary `exportRunValue` refuses a value that holds a call reference.
     `CoreTests/RootInputRows.lean` § 8 pins these steps against the raw runner. -/
 def runCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
     KatLang.EvalOutcome KatLang.CountedResult :=
   KatLang.runEvalM (KatLang.withAdmittedProgram e fun e => do
     let counted <- countedRootStep e rootRows
-    let value <- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst
-    let _ <- KatLang.exportRunValue value
-    pure (value, counted.snd))
+    let _ <- KatLang.exportRunValue counted.fst
+    pure counted)
 
 /-- For guards that observe evaluator internals, such as an expression's own count before
     a root output row consumes it. Enters `countedRootStep` on the tree as written in an empty
-    evaluator state, then materializes the value and keeps its count. This bypasses declaration
+    evaluator state, keeping both the value and its count. This bypasses declaration
     identification (`identifyPropertyExpr`), admission (`validateExplicitParamOutputInvariantExpr`)
     and the run result boundary (`exportRunValue`), so a call reference can reach the guard. -/
 def runRawCountedProgram (e : KatLang.Expr) (rootRows : KatLang.RootRowInputs := []) :
     KatLang.EvalOutcome KatLang.CountedResult :=
-  KatLang.runEvalM (do
-    let counted <- countedRootStep e rootRows
-    pure (<- KatLang.materializeVia KatLang.demandNeedRecursive counted.fst, counted.snd))
+  KatLang.runEvalM (countedRootStep e rootRows)
 
 end KatLangTests

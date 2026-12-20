@@ -5,10 +5,9 @@ namespace KatLang.Benchmarks;
 
 /// <summary>
 /// Filter→count fusion ON (<c>Optimized</c>) against OFF (<c>Generic</c>) when the counted filter's receiver
-/// is a LIST EVALUATED ON DEMAND (lazy collections, issue #204). <c>Optimized</c> runs the fused route's
-/// lazy-receiver branch (<c>SequencePipelineOptimizer.ExecuteLazyFilterCount</c>: each receiver position is
-/// found and read, then the predicate runs, with no verdict cells); <c>Generic</c> builds the ordinary
-/// <c>filter</c> stage (<c>FilteredList</c>) and counts it (<c>count</c> discovers every position). Both
+/// is a completed ordinary list. The original benchmark IDs and class names keep comparisons
+/// reproducible. Optimized execution counts successes directly. Generic execution builds
+/// the filter result before counting it. Both
 /// modes evaluate the same prepared root with the run-scoped property cache and the loop optimizer on, as
 /// the other sequence-pipeline ON/OFF classes do. The shapes: <c>MappedFilterCount100k</c> counts a
 /// 100,000-position <c>map</c> stage (<c>range(1, 100000).map(Inc).filter(Pos).count</c>, every item kept),

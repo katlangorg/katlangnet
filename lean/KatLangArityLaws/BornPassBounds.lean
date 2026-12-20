@@ -173,7 +173,6 @@ theorem prepareLexicalDotCallArgs_bnd {receiver : Expr} {extraArgs : Option Outp
 theorem bnd_arg_source {x : ResolvedArgumentAlgorithm} (h : bnd n x) : bnd n x.source? := h
 theorem bnd_item_source {x : CallableCallItem} (h : bnd n x) : bnd n x.source? := h.1
 theorem bnd_item_callable {x : CallableCallItem} (h : bnd n x) : bnd n x.callable? := h.2
-theorem bnd_callbackSlot (slot : ResolvedArgumentAlgorithm) : bnd n (LazyList.callbackSlot slot) := trivial
 theorem selectDotEdge_member {ctx : EvalCtx} {target : Expr} {name : Ident} {o : Option Algorithm}
     {a : Algorithm} {p : PropDef} {reads : List Nat}
     (e : selectDotEdge ctx target name o = .ok (.member a p reads)) (h : bnd n o) : bnd n a ∧ bnd n p := by
@@ -222,7 +221,7 @@ theorem bnd_resolved_binding {r : ResolvedProperty} (h : bnd n r) : bnd n r.bind
 end Free
 
 attribute [bp_lemmas] bnd_arg_source bnd_item_source bnd_item_callable
-  bnd_callbackSlot selectDotEdge_alg selectDotEdge_prop bnd_terminal_alg bnd_terminal_ownerOr bnd_terminal_bindingOr
+  selectDotEdge_alg selectDotEdge_prop bnd_terminal_alg bnd_terminal_ownerOr bnd_terminal_bindingOr
   And.intro bnd_map_mem bnd_param' bnd_resolve' bnd_num' bnd_str' bnd_bool' bnd_empty' bnd_none' bnd_nil'
   bnd_some' bnd_cons' bnd_append' bnd_getD bnd_snd bnd_fst peel_bnd
   prepareLexicalDotCallArgs_bnd KatLang.AddressInvariant.validAddresses_takePrefix
@@ -235,19 +234,6 @@ attribute [bp_fwd] selectDotEdge_alg selectDotEdge_prop flatBinder_bnd bnd_drop_
   bnd_eq_cons_tail bnd_propDefAny bnd_propDefAny_prop
 
 /-! ## Operations whose combined contract is proved in `HeapInsertionCellsBorn*.lean` -/
-
-/-- A stage's callback cell (`HeapInsertionCellsBorn.callbackCell_bsound`). -/
-theorem callbackCell_spec {P : EvalState → Prop} {b : Builtin}
-    {descriptors : List SequenceBuiltinSuffixArgDescriptor} {controls : List PreparedSequenceBuiltinSuffixArg}
-    {index : Nat} (hreq : ∀ s, P s → SuffixLV s controls) :
-    CSound P (LazyList.callbackCell b descriptors controls index) (fun a s => a < s.needs.size) :=
-  fun _ => HeapInsertionCellsBorn.callbackCell_bsound b descriptors controls index hreq
-
-/-- The stage adapter (`HeapInsertionCellsBorn.stageCallback_bsound`). -/
-theorem stageCallback_spec {P : EvalState → Prop} {b : Builtin} {metadata : SequenceBuiltinMetadata}
-    {controls : List PreparedSequenceBuiltinSuffixArg} (hreq : ∀ s, P s → SuffixLV s controls) :
-    CSound P (LazyList.stageCallback b metadata controls) (fun a s => a < s.needs.size) :=
-  fun _ => HeapInsertionCellsBorn.stageCallback_bsound b metadata controls hreq
 
 /-- The raw lexical lookup reads no state: the selection it answers is bounded
     (`HeapInsertionCellsBorn.okPost_lexicalSelection`). -/
@@ -280,6 +266,5 @@ attribute [bp_lemmas] GotS.susp_map_source GotS.susp_map_caller
 attribute [bp_fwd] GotS.susp_map_source GotS.susp_map_caller
 
 attribute [bp_spec] lookupRaw_spec
-attribute [bp_spec] callbackCell_spec stageCallback_spec
 
 end KatLang.BornPass

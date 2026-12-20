@@ -33,7 +33,7 @@ the two binders. Ledger row E-9.
   reading can do: no allocation, no other field, and no cell the read value does not reach.
   `demand_again` is the reuse: a second demand returns the memo and changes nothing.
 
-Not represented: strings, Booleans, call references, argument views and lazy list positions, which the paper
+Not represented: strings, Booleans, call references and argument views, which the paper
 has no constructor for, and suspended computations, which are no values. Nothing here concerns C#.
 -/
 

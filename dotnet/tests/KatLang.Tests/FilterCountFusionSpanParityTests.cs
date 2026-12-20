@@ -1,6 +1,6 @@
 using KatLang.Evaluation.Caching;
 using KatLang.Optimizations.Sequences;
-using static KatLang.Tests.LazyReceiverFilterCountFusionTests;
+using static KatLang.Tests.CompleteReceiverFilterCountFusionTests;
 
 namespace KatLang.Tests;
 
@@ -85,16 +85,16 @@ public class FilterCountFusionSpanParityTests
     }
 
     [Theory]
-    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}\nF.filter{x > 0}.count", false)]
-    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.take(5)\nF.filter{x > 0}.count", false)]
-    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.map{x}\ncount(F.filter{x > 0})", false)]
-    [InlineData("F = [1, 1 / 0, 3]\nF.filter{x > 0}.count", true)]
-    [InlineData("F = range(1, 5).map{10 / (x - 3)}\nF.filter{x > 0}.count", true)]
-    public async Task LazyReceiver_FiltersFrameStartsWhenAnExistingPositionIsRead(string source, bool inVerdict)
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}\nF.filter{x > 0}.count")]
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.take(5)\nF.filter{x > 0}.count")]
+    [InlineData("F = range(1, 5).filter{10 / (x - 3) > 0}.map{x}\ncount(F.filter{x > 0})")]
+    [InlineData("F = [1, 1 / 0, 3]\nF.filter{x > 0}.count")]
+    [InlineData("F = range(1, 5).map{10 / (x - 3)}\nF.filter{x > 0}.count")]
+    public async Task ReceiverFailure_PrecedesFusionAndKeepsTheFilterFrame(string source)
     {
-        var diagnostic = AssertFusionTransparentFailure(source, sourceExecution: LazySourceExecution);
+        var diagnostic = AssertFusionTransparentFailure(source, expectFusion: false);
         Assert.Equal(nameof(EvalError.DivByZero), diagnostic.Kind);
-        Assert.Equal(inVerdict, diagnostic.Message.Contains("while evaluating dotCall .filter of F:", StringComparison.Ordinal));
+        Assert.Contains("while evaluating dotCall .filter of F:", diagnostic.Message, StringComparison.Ordinal);
         var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
         Assert.Equal("err", observation.Kind);
     }
@@ -170,8 +170,7 @@ public class FilterCountFusionSpanParityTests
         data.Add("plain-count-dot-filter", "comparison source", "F(x) = x, x\ncount((1 < 2).filter(F))");
         data.Add("dot-filter-dot-count", "call on dot result", $"{badPredicate}\nObj = {{ Data = 5 }}\n((Obj.Data)()).filter(F).count");
 
-        // A receiver evaluated on demand: the lazy branch positions the failure at the filter expression itself.
-        data.Add("plain-count-dot-filter", "lazy receiver", $"{badPredicate}\ncount(range(1, 3).map({{ x + 1 }}).filter(F))");
+        data.Add("plain-count-dot-filter", "mapped receiver", $"{badPredicate}\ncount(range(1, 3).map({{ x + 1 }}).filter(F))");
 
         return data;
     }
@@ -184,7 +183,7 @@ public class FilterCountFusionSpanParityTests
         Assert.False(string.IsNullOrEmpty(sourceKind));
 
         var diagnostic = AssertFusionTransparentFailure(
-            source, sourceExecution: sourceKind == "lazy receiver" ? LazySourceExecution : null);
+            source, sourceExecution: sourceKind == "mapped receiver" ? EagerSourceExecution : null);
 
         Assert.Equal(nameof(EvalError.TypeMismatch), diagnostic.Kind);
 
@@ -234,7 +233,7 @@ public class FilterCountFusionSpanParityTests
 
         data.Add("dot-filter-dot-count", "generic source", $"{failingPredicate}\nData = 1, 2, 3\nData.filter(F).count");
         data.Add("plain-count-dot-filter", "generic source", $"{failingPredicate}\nData = 1, 2, 3\ncount(Data.filter(F))");
-        data.Add("dot-filter-dot-count", "lazy receiver", $"{failingPredicate}\nrange(1, 3).map({{ x + 1 }}).filter(F).count");
+        data.Add("dot-filter-dot-count", "mapped receiver", $"{failingPredicate}\nrange(1, 3).map({{ x + 1 }}).filter(F).count");
 
         return data;
     }
@@ -247,7 +246,7 @@ public class FilterCountFusionSpanParityTests
         Assert.False(string.IsNullOrEmpty(sourceKind));
 
         var diagnostic = AssertFusionTransparentFailure(
-            source, sourceExecution: sourceKind == "lazy receiver" ? LazySourceExecution : null);
+            source, sourceExecution: sourceKind == "mapped receiver" ? EagerSourceExecution : null);
 
         Assert.Equal(nameof(EvalError.DivByZero), diagnostic.Kind);
 

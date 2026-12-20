@@ -664,7 +664,7 @@ def cellRefFreeB (c : NeedCell) : Bool :=
    | .ready (v, _) => !v.containsCallRef
    | .expression _ _ values => envRefFreeB values
    | .applied _ _ _ values _ => envRefFreeB values
-   | .collector _ => true)
+   | .collector _ | .viewTarget _ => true)
 
 /-- **No stored reference at all** (the Prop form of `PlanConservativityGuards.refFree`'s state
     half): no cell, property-cache entry or lexical activation stores a value containing a call

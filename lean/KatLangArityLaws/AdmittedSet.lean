@@ -21,9 +21,7 @@ not depend on the entry state. This module states WHICH trees it accepts.
   subexpression — is admitted in turn. `Admitted e` adds the HOST-LEAN-O6 host token check
   (`hostTokenViolation?`), the one declaration rule (`declarationViolation?`, FWD-03, owner decision
   of 2026-12-10, option B-2: every occurrence of a declaration identity is one written declaration;
-  `public_refused_declaration`), the absence of every internal pipeline step anywhere in the tree
-  (`internalOperationViolation?`: the materializer, the map element, filter verdict and take verdict
-  steps; `public_refused_internalMaterializer`, `public_refused_internalOperation`),
+  `public_refused_declaration`),
   then the duplicate name rule (`duplicateNameViolation?`, owner decision of 2026-12-10, option A-1: no
   declaration level of the tree declares a name more than once; `public_refused_duplicateName`).
   `AdmittedRoot` adds the same conditions to an algorithm tree.
@@ -60,10 +58,8 @@ not depend on the entry state. This module states WHICH trees it accepts.
   `PublicRunBridge.Incomplete`; it does not say whether a public incomplete outcome may or should
   occur (Constitution Q-82, open).
 * **The rules before the walk** (§ 5): the host token check passes exactly on a clean host-token
-  scan (`hostTokenViolation_none_iff`); a tree that breaks the one declaration rule, holds an
-  internal pipeline step or declares a name twice in one level is refused at admission with the
+  scan (hostTokenViolation_none_iff). A tree that breaks the one declaration rule or declares a name twice is refused at admission with the
   entry state and the error of that rule's violation (`public_refused_declaration`,
-  `public_refused_internalOperation`, `public_refused_internalMaterializer`,
   `public_refused_duplicateName`), each under the rules the check applies before it. They read a
   received program that holds no activated host level, which the incoming check refuses first.
 
@@ -72,80 +68,6 @@ What is NOT re-expressed: the node conditions are the validator's own total exec
 as such, not restated in a second vocabulary; and the admitted set is a set of IDENTIFIED trees —
 how identification moves a source tree into or out of it is not characterized here.
 -/
-
-/-! ## The builtin scan
-
-The specification the laws of § 5 read the internal operation rule against: one scan per builtin. No run
-calls it, so it stands here, in the namespace of the model, and not in `KatLang.lean` (since 2026-12-13,
-with its text unchanged). -/
-
-namespace KatLang
-
-/- A BUILTIN IN A TREE: whether a tree holds one builtin `b` anywhere. The scan matches the builtin
-   itself, never a name: a host binding such as `M = materializedBuiltin` holds it, an ordinary
-   declaration named `M` or `map` does not. It reads every part of the tree the host provenance scan
-   reads — expressions, algorithm bodies, opens, properties, clause-family branches, alias targets and
-   host-built parent scopes with their output rows and branches — so a builtin held as an uncalled
-   member counts as much as a called one. The internal operation rule reads the same parts for all four
-   internal pipeline steps in one pass (`Expr.heldInternalOperations`); this scan answers for one
-   builtin, which is how the laws state that a tree holds none. -/
-mutual
-  /-- Whether an algorithm holds the builtin `b`: it is that builtin, or a part holds it. -/
-  def Algorithm.holdsBuiltin (b : Builtin) : Algorithm -> Bool
-    | .mk p _ op pr out _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || (out.map (Expr.holdsBuiltin b)).any id
-    | .builtin held => held == b
-    | .conditional p op branches _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
-    | .alias p op pr target _ _ =>
-        ScopeCtx.parentHoldsBuiltin b p || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || target.holdsBuiltin b
-  termination_by a => sizeOf a
-  decreasing_by validation_decreasing
-
-  /-- Whether a parent scope chain holds the builtin `b`: in a level's opens, properties, output rows
-      or branches, or in an outer level. -/
-  def ScopeCtx.parentHoldsBuiltin (b : Builtin) : Option ScopeCtx -> Bool
-    | none => false
-    | some (.mk parent? _ op pr out branches _ _) =>
-        ScopeCtx.parentHoldsBuiltin b parent? || (op.map (Expr.holdsBuiltin b)).any id
-          || (pr.map (fun prop => prop.alg.holdsBuiltin b)).any id
-          || (out.map (Expr.holdsBuiltin b)).any id
-          || (branches.map (fun branch => branch.body.holdsBuiltin b)).any id
-  termination_by p => sizeOf p
-  decreasing_by validation_decreasing
-
-  /-- Whether an expression holds the builtin `b` in one of its blocks. -/
-  def Expr.holdsBuiltin (b : Builtin) : Expr -> Bool
-    | .algorithmExpr alg => alg.holdsBuiltin b
-    | .unary _ operand => operand.holdsBuiltin b
-    | .binary _ left right => left.holdsBuiltin b || right.holdsBuiltin b
-    | .comparison first links =>
-        first.holdsBuiltin b || (links.map (fun link => link.operand.holdsBuiltin b)).any id
-    | .index target selectors =>
-        target.holdsBuiltin b || (selectors.map (Expr.holdsBuiltin b)).any id
-    | .sequenceSpread operand => operand.holdsBuiltin b
-    | .listLiteral items => (items.map (Expr.holdsBuiltin b)).any id
-    | .capture rows => (rows.map (Expr.holdsBuiltin b)).any id
-    | .call fn args => fn.holdsBuiltin b || (args.map (Expr.holdsBuiltin b)).any id
-    | .dotMember target _ fallback args? =>
-        target.holdsBuiltin b || fallback.holdsBuiltin b || (match args? with
-          | none => false
-          | some args => (args.map (Expr.holdsBuiltin b)).any id)
-    | .param _ | .num _ | .stringLiteral _ | .boolLiteral _ | .emptySequence | .resolve _ => false
-  termination_by e => sizeOf e
-  decreasing_by validation_decreasing
-end
-
-/-- Whether an expression holds the internal materializer (`Builtin.materializedBuiltin`) anywhere. -/
-def Expr.holdsInternalMaterializer (e : Expr) : Bool :=
-  e.holdsBuiltin .materializedBuiltin
-
-end KatLang
 
 namespace KatLang.AdmittedSet
 
@@ -306,21 +228,20 @@ end
 /-- **THE ADMITTED SET** of the pre-evaluation validation: a program tree whose host tokens are
     coherent (HOST-LEAN-O6, `hostTokenViolation?`), in which every occurrence of a declaration
     identity is one written declaration (`declarationViolation?`, FWD-03, owner decision of
-    2026-12-10, option B-2), that holds no internal pipeline step (`internalOperationViolation?`: no
-    materializer, map element, filter verdict or take verdict step), in which no declaration level
+    2026-12-10, option B-2), in which no declaration level
     declares a name more than once (`duplicateNameViolation?`, owner decision of 2026-12-10, option
     A-1) and that is admitted at the root, with the empty static chain and the tree's own alias
     count. The conjuncts follow the order of the check (`checkProgramAdmission`). -/
 def Admitted (e : Expr) : Prop :=
   hostTokenViolation? e = none ∧ declarationViolation? e = none ∧
-    internalOperationViolation? e = none ∧ duplicateNameViolation? e = none ∧
+    duplicateNameViolation? e = none ∧
     AdmittedExpr e [] e.aliasCount
 
 /-- The admitted set of one algorithm tree (`validateExplicitParamOutputInvariant`): the conditions of
     `Admitted` in the order of its check (`checkAlgorithmAdmission`), over the algorithm's own walk. -/
 def AdmittedRoot (a : Algorithm) (name : Ident) : Prop :=
   hostTokenViolation? (.algorithmExpr a) = none ∧ declarationViolation? (.algorithmExpr a) = none ∧
-    internalOperationViolation? (.algorithmExpr a) = none ∧ duplicateNameViolation? (.algorithmExpr a) = none ∧
+    duplicateNameViolation? (.algorithmExpr a) = none ∧
     AdmittedAlgorithm a name [] a.aliasCount
 
 /-! ## 3. The characterization -/
@@ -403,13 +324,8 @@ theorem checkProgramAdmission_ok_iff (e : Expr) : checkProgramAdmission e = .ok 
   | some violation => simp [ok_error_bind]
   | none =>
     cases declarationViolation? e with
-    | some violation =>
-      -- A declaration conflict refuses the tree before or after the internal operation rule.
-      cases hp : violation.precedesInternalOperations <;> cases internalOperationViolation? e <;>
-        simp [ok_error_bind, Option.filter, hp]
-    | none =>
-      cases internalOperationViolation? e <;> cases duplicateNameViolation? e <;>
-        simp [ok_error_bind, Option.filter, validateExprTree_passes]
+    | some violation => simp [ok_error_bind]
+    | none => cases duplicateNameViolation? e <;> simp [ok_error_bind, validateExprTree_passes]
 
 /-- The admission check of one algorithm tree succeeds exactly on `AdmittedRoot`. -/
 theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
@@ -419,12 +335,8 @@ theorem checkAlgorithmAdmission_ok_iff (a : Algorithm) (name : Ident) :
   | some violation => simp [ok_error_bind]
   | none =>
     cases declarationViolation? (.algorithmExpr a) with
-    | some violation =>
-      cases hp : violation.precedesInternalOperations <;> cases internalOperationViolation? (.algorithmExpr a) <;>
-        simp [ok_error_bind, Option.filter, hp]
-    | none =>
-      cases internalOperationViolation? (.algorithmExpr a) <;> cases duplicateNameViolation? (.algorithmExpr a) <;>
-        simp [ok_error_bind, Option.filter, validateAlgorithmTree_passes]
+    | some violation => simp [ok_error_bind]
+    | none => cases duplicateNameViolation? (.algorithmExpr a) <;> simp [ok_error_bind, validateAlgorithmTree_passes]
 
 /-- **THE ADMITTED-SET THEOREM.** From any entry state, the pre-evaluation validation of `e`
     returns `ok` exactly when `e` is in the admitted set. -/
@@ -563,13 +475,7 @@ theorem public_incomplete_from_empty (e : Expr) (rootRows : RootRowInputs) :
 clean. `public_refused_declaration` — a tree whose host tokens are coherent and that breaks the one
 declaration rule (`declarationViolation?`, FWD-03, owner decision of 2026-12-10, option B-2) is
 refused at admission with the entry state, before evaluation or publication, with the error of the
-rule's violation, when the violation is one the check reports before the internal operation rule or
-the tree holds no internal operation. `public_refused_internalOperation`,
-`public_refused_internalMaterializer` and `public_refused_duplicateName` state the same of the
-internal operation rule and the duplicate name rule, each under the rules the check applies before
-it. `internalOperationViolation?_eq_scans` — the internal operation rule, which reads the four steps
-in one pass (`Expr.heldInternalOperations`), reports what the builtin scan finds at each step
-(`Expr.heldInternalOperations_has`). The guards of `ValidationFrameGuards` and of
+rule's violation. The duplicate name rule follows declaration coherence. The guards of ValidationFrameGuards and of
 `CoreTests/AliasDeclarationIdentity`, `CoreTests/DeclarationIdentityCoherence` and
 `CoreTests/DeclarationStructure` exercise the rules executably. What these theorems do not state:
 which difference the one declaration rule reports, and that a reported difference is a real one. -/
@@ -584,233 +490,25 @@ theorem hostTokenViolation_none_iff (e : Expr) :
   obtain ⟨levels, misplaced, conflict⟩ := scan
   cases misplaced <;> cases conflict <;> simp
 
-/-- The early declaration check keeps a violation the checks report before the internal operation
-    rule. -/
-theorem filter_precedes_of_true {v : AdmissionViolation} (h : v.precedesInternalOperations = true) :
-    (some v).filter AdmissionViolation.precedesInternalOperations = some v := by
-  simp [Option.filter, h]
-
-/-- The early declaration check leaves every other violation to the late one. -/
-theorem filter_precedes_of_false {v : AdmissionViolation} (h : v.precedesInternalOperations = false) :
-    (some v).filter AdmissionViolation.precedesInternalOperations = none := by
-  simp [Option.filter, h]
-
 /-- **A DECLARATION CONFLICT IS REFUSED AT ADMISSION** (owner decision of 2026-12-10, option B-2). For
     a received program with no activated host level and coherent host tokens, an identified tree in
     which two occurrences of one declaration identity are not one written declaration
     (`declarationViolation?`) is refused at admission, before the walk, with the violation's error and
-    the entry state, for every root-row input — when the violation ranks before the internal operation
-    rule (`AdmissionViolation.precedesInternalOperations`) or the tree holds no internal operation:
+    the entry state, for every root-row input. During this check
     nothing is looked up, evaluated or published. -/
 theorem public_refused_declaration (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
     (incoming : e.holdsActivatedHostLevel = false)
     (hv : hostTokenViolation? (identified e) = none)
-    (h : declarationViolation? (identified e) = some v)
-    (order : v.precedesInternalOperations = true ∨ internalOperationViolation? (identified e) = none) :
+    (h : declarationViolation? (identified e) = some v) :
     (runResultM e rootRows).runState s = (.error v.toError, s) := by
   rw [public_split_clean e rootRows s incoming]
   unfold checkProgramAdmission
-  cases hp : v.precedesInternalOperations
-  · have hi : internalOperationViolation? (identified e) = none := by
-      rcases order with ho | ho
-      · rw [hp] at ho; cases ho
-      · exact ho
-    simp only [hv, h, filter_precedes_of_false hp, hi]
-    rfl
-  · simp only [hv, h, filter_precedes_of_true hp]
-    rfl
-
-/-! ### The one-pass internal operation scan -/
-
-/-- The operations a union holds are those either part holds. -/
-theorem HeldInternalOperations.has_union (a b : HeldInternalOperations) (op : InternalOperation) :
-    (a.union b).has op = (a.has op || b.has op) := by
-  cases op <;> rfl
-
-/-- The empty flags hold no operation. -/
-theorem HeldInternalOperations.has_empty (op : InternalOperation) : ({} : HeldInternalOperations).has op = false := by
-  cases op <;> rfl
-
-/-- The operations a union of mapped parts holds are those some part holds. -/
-theorem HeldInternalOperations.has_unionAll_map {α : Type} (l : List α) (f : α → HeldInternalOperations)
-    (op : InternalOperation) :
-    (HeldInternalOperations.unionAll (l.map f)).has op = (l.map (fun x => (f x).has op)).any id := by
-  induction l with
-  | nil => exact HeldInternalOperations.has_empty op
-  | cons x xs ih =>
-    show ((f x).union (HeldInternalOperations.unionAll (xs.map f))).has op = _
-    rw [HeldInternalOperations.has_union, ih]
-    rfl
-
-/-- A builtin holds the operation it is. -/
-theorem HeldInternalOperations.has_ofBuiltin (b : Builtin) (op : InternalOperation) :
-    (HeldInternalOperations.ofBuiltin b).has op = (b == op.builtin) := by
-  cases op <;> rfl
-
-/-- Two maps of one list that agree on every member hold alike. -/
-theorem any_map_congr {α : Type} {l : List α} {f g : α → Bool} (h : ∀ x ∈ l, f x = g x) :
-    (l.map f).any id = (l.map g).any id := by
-  rw [List.map_congr_left h]
-
-set_option maxHeartbeats 1000000 in
-mutual
-/-- **THE ONE-PASS SCAN IS THE BUILTIN SCAN.** Each flag of the internal operation scan of an
-    expression (`Expr.heldInternalOperations`) is the builtin scan (`Expr.holdsBuiltin`) at that step's
-    builtin. -/
-theorem Expr.heldInternalOperations_has (op : InternalOperation) (e : Expr) :
-    e.heldInternalOperations.has op = e.holdsBuiltin op.builtin := by
-  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf e) => Expr.heldInternalOperations_has op x
-  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf e) => Algorithm.heldInternalOperations_has op x
-  rw [Expr.heldInternalOperations.eq_def, Expr.holdsBuiltin.eq_def]
-  cases e
-  all_goals dsimp only
-  case algorithmExpr alg => exact ihA alg (by validation_decreasing)
-  case unary _ operand => exact ihE operand (by validation_decreasing)
-  case binary _ left right =>
-    simp only [HeldInternalOperations.has_union]
-    rw [ihE left (by validation_decreasing), ihE right (by validation_decreasing)]
-  case comparison first links =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihE first (by validation_decreasing),
-      any_map_congr (l := links) fun link _ => ihE link.operand (by validation_decreasing)]
-  case index target selectors =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihE target (by validation_decreasing),
-      any_map_congr (l := selectors) fun selector _ => ihE selector (by validation_decreasing)]
-  case sequenceSpread operand => exact ihE operand (by validation_decreasing)
-  case listLiteral items =>
-    simp only [HeldInternalOperations.has_unionAll_map]
-    exact any_map_congr fun item _ => ihE item (by validation_decreasing)
-  case capture rows =>
-    simp only [HeldInternalOperations.has_unionAll_map]
-    exact any_map_congr fun row _ => ihE row (by validation_decreasing)
-  case call fn args =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihE fn (by validation_decreasing),
-      any_map_congr (l := args) fun arg _ => ihE arg (by validation_decreasing)]
-  case dotMember target _ fallback args? =>
-    cases args? with
-    | none =>
-      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_empty]
-      rw [ihE target (by validation_decreasing), ihE fallback (by validation_decreasing)]
-    | some args =>
-      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-      rw [ihE target (by validation_decreasing), ihE fallback (by validation_decreasing),
-        any_map_congr (l := args) fun arg _ => ihE arg (by validation_decreasing)]
-  all_goals exact HeldInternalOperations.has_empty op
-termination_by sizeOf e
-decreasing_by all_goals (simp_wf; assumption)
-
-/-- The one-pass scan of an algorithm is the builtin scan at each step. -/
-theorem Algorithm.heldInternalOperations_has (op : InternalOperation) (a : Algorithm) :
-    a.heldInternalOperations.has op = a.holdsBuiltin op.builtin := by
-  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf a) => Expr.heldInternalOperations_has op x
-  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf a) => Algorithm.heldInternalOperations_has op x
-  have ihS := fun (x : Option ScopeCtx) (_ : sizeOf x < sizeOf a) =>
-    ScopeCtx.parentHeldInternalOperations_has op x
-  rw [Algorithm.heldInternalOperations.eq_def, Algorithm.holdsBuiltin.eq_def]
-  cases a
-  all_goals dsimp only
-  case mk p _ opens props out _ =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihS p (by validation_decreasing),
-      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
-      any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
-      any_map_congr (l := out) fun x _ => ihE x (by validation_decreasing)]
-  case builtin held => exact HeldInternalOperations.has_ofBuiltin held op
-  case conditional p opens branches _ =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihS p (by validation_decreasing),
-      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
-      any_map_congr (l := branches) fun branch _ => ihA branch.body (by validation_decreasing)]
-  case alias p opens props target _ _ =>
-    simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-    rw [ihS p (by validation_decreasing),
-      any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
-      any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
-      ihE target (by validation_decreasing)]
-termination_by sizeOf a
-decreasing_by all_goals (simp_wf; assumption)
-
-/-- The one-pass scan of a parent scope chain is the builtin scan at each step. -/
-theorem ScopeCtx.parentHeldInternalOperations_has (op : InternalOperation) (p : Option ScopeCtx) :
-    (ScopeCtx.parentHeldInternalOperations p).has op = ScopeCtx.parentHoldsBuiltin op.builtin p := by
-  have ihE := fun (x : Expr) (_ : sizeOf x < sizeOf p) => Expr.heldInternalOperations_has op x
-  have ihA := fun (x : Algorithm) (_ : sizeOf x < sizeOf p) => Algorithm.heldInternalOperations_has op x
-  have ihS := fun (x : Option ScopeCtx) (_ : sizeOf x < sizeOf p) =>
-    ScopeCtx.parentHeldInternalOperations_has op x
-  rw [ScopeCtx.parentHeldInternalOperations.eq_def, ScopeCtx.parentHoldsBuiltin.eq_def]
-  cases p with
-  | none => exact HeldInternalOperations.has_empty op
-  | some scope =>
-    cases scope with
-    | mk parent? _ opens props out branches _ _ =>
-      dsimp only
-      simp only [HeldInternalOperations.has_union, HeldInternalOperations.has_unionAll_map]
-      rw [ihS parent? (by validation_decreasing),
-        any_map_congr (l := opens) fun x _ => ihE x (by validation_decreasing),
-        any_map_congr (l := props) fun prop _ => ihA prop.alg (by validation_decreasing),
-        any_map_congr (l := out) fun x _ => ihE x (by validation_decreasing),
-        any_map_congr (l := branches) fun branch _ => ihA branch.body (by validation_decreasing)]
-termination_by sizeOf p
-decreasing_by all_goals (simp_wf; assumption)
-end
-
-/-- **THE ONE-PASS RULE IS THE FOUR SCANS.** The internal operation rule reports what the builtin
-    scan finds at each step, in the rule's order: the materializer, then the map element, filter
-    verdict and take verdict steps. -/
-theorem internalOperationViolation?_eq_scans (e : Expr) :
-    internalOperationViolation? e =
-      if e.holdsInternalMaterializer then some (.internalOperation .materializer)
-      else if e.holdsBuiltin .mappedBuiltin then some (.internalOperation .mapElement)
-      else if e.holdsBuiltin .keptBuiltin then some (.internalOperation .filterVerdict)
-      else if e.holdsBuiltin .takenBuiltin then some (.internalOperation .takeVerdict)
-      else none := by
-  have hm := Expr.heldInternalOperations_has .materializer e
-  have hp := Expr.heldInternalOperations_has .mapElement e
-  have hk := Expr.heldInternalOperations_has .filterVerdict e
-  have ht := Expr.heldInternalOperations_has .takeVerdict e
-  simp only [HeldInternalOperations.has, InternalOperation.builtin] at hm hp hk ht
-  unfold internalOperationViolation? Expr.holdsInternalMaterializer
-  simp only [hm, hp, hk, ht]
-
-/-- A tree that holds the internal materializer is refused with the materializer's violation. -/
-theorem internalOperationViolation?_of_materializer {e : Expr} (h : e.holdsInternalMaterializer = true) :
-    internalOperationViolation? e = some (.internalOperation .materializer) := by
-  simp [internalOperationViolation?_eq_scans, h]
-
-/-- **A HELD INTERNAL PIPELINE STEP IS REFUSED.** For a received program with no activated host
-    level, coherent host tokens and no declaration conflict, an identified tree that holds an internal
-    pipeline step — called or not — is refused at admission, before the walk, with the error of the
-    internal operation rule's violation (`internalOperationViolation?`) and the entry state, for every
-    root-row input: nothing is evaluated. -/
-theorem public_refused_internalOperation (e : Expr) (rootRows : RootRowInputs) (s : EvalState) {v : AdmissionViolation}
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostTokenViolation? (identified e) = none)
-    (hd : declarationViolation? (identified e) = none)
-    (h : internalOperationViolation? (identified e) = some v) :
-    (runResultM e rootRows).runState s = (.error v.toError, s) := by
-  rw [public_split_clean e rootRows s incoming]
-  unfold checkProgramAdmission
-  rw [hv, hd, h]
+  rw [hv, h]
   rfl
-
-/-- **A HELD INTERNAL MATERIALIZER IS REFUSED**. Under the conditions of
-    `public_refused_internalOperation`, an identified tree that holds the internal materializer
-    (`Expr.holdsInternalMaterializer`) is refused with the exact error of the materializer's violation
-    and the entry state, for every root-row input: nothing is evaluated. The internal operation rule
-    reads the materializer first, whatever other step the tree holds. -/
-theorem public_refused_internalMaterializer (e : Expr) (rootRows : RootRowInputs) (s : EvalState)
-    (incoming : e.holdsActivatedHostLevel = false)
-    (hv : hostTokenViolation? (identified e) = none)
-    (hd : declarationViolation? (identified e) = none)
-    (h : (identified e).holdsInternalMaterializer = true) :
-    (runResultM e rootRows).runState s = (.error (.illegalInEval internalMaterializerMessage), s) := by
-  exact public_refused_internalOperation e rootRows s incoming hv hd (internalOperationViolation?_of_materializer h)
 
 /-- **A NAME DECLARED TWICE IS REFUSED** (owner decision of 2026-12-10, option A-1). For a received
     program with no activated host level whose identified tree passes the host token check, the one
-    declaration rule and the internal operation rule, a duplicate name violation of that tree
+    declaration rule, a duplicate name violation of that tree
     (`duplicateNameViolation?`: a declaration level, read or not, that declares a name more than once)
     is refused at admission, before the walk, with the violation's error and the entry state, for
     every root-row input: nothing is looked up, evaluated or published. -/
@@ -819,12 +517,11 @@ theorem public_refused_duplicateName (e : Expr) (rootRows : RootRowInputs) (s : 
     (incoming : e.holdsActivatedHostLevel = false)
     (hv : hostTokenViolation? (identified e) = none)
     (hd : declarationViolation? (identified e) = none)
-    (hs : internalOperationViolation? (identified e) = none)
     (h : duplicateNameViolation? (identified e) = some v) :
     (runResultM e rootRows).runState s = (.error v.toError, s) := by
   rw [public_split_clean e rootRows s incoming]
   unfold checkProgramAdmission
-  rw [hv, hd, hs, h]
+  rw [hv, hd, h]
   rfl
 
 /-! ## 6. Success of arbitrary EvalM steps -/

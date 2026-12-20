@@ -338,8 +338,7 @@ theorem production_entry_eval (e : Expr) :
   fun s vs _ => SoundOver.value (production_sound_all (.evalCounted e { callStack := [preludeAlg] } [])) s vs
     ⟨entry_ctx_valid _, VEV.nil⟩
 
-/-- **Entry (the run value).** The public run's one root call: the root assembled, then its value
-    materialized (issue #204). -/
+/-- The public run's one root call completes each reached row in order. -/
 theorem production_entry_runValue (e : Expr) :
     SoundOver Inv (fun _ => True) (evalRunValue e { callStack := [preludeAlg] } []) (fun r h => RV h r) :=
   fun s vs _ => (production_sound_all (.evalRunValue e { callStack := [preludeAlg] } [])) s vs

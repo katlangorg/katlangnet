@@ -12,8 +12,7 @@ reader `EvalBody.evalAlgOutputPreparedCore` and the written-slot reader
 
 * a BUILTIN body is the bare builtin refusal `bareBuiltinError` — `tick` requires invocation
   (`bareBuiltinError_tick`), every other builtin is the arity error its empty call reports
-  (`bareBuiltinError_arity`), over the WHOLE builtin universe, the internal pipeline builtins a host
-  may build included. Nothing is checked, entered or read, and the entry state is the exit state
+  (bareBuiltinError_arity), over the WHOLE builtin universe. Nothing is checked, entered or read, and the entry state is the exit state
   (`bare_builtin_reads_fail`, for every evaluator answer; `production_bare_builtin_reads_fail`, at
   production). An actual invocation is the builtin dispatch (`EvalBody.applyBuiltinCounted`), never
   this refusal;
@@ -44,7 +43,7 @@ theorem bareBuiltinError_tick :
     bareBuiltinError .tickBuiltin = Error.illegalInEval (builtinInvocationRequiredMessage .tickBuiltin) :=
   rfl
 
-/-- Every other builtin — the surface builtins and the internal pipeline builtins alike — keeps the
+/-- Every other builtin keeps the
     very arity error its empty call reports. -/
 theorem bareBuiltinError_arity (b : Builtin) (h : b ≠ .tickBuiltin) :
     bareBuiltinError b = builtinArityError b 0 := by
@@ -143,8 +142,7 @@ def allBuiltins : List Builtin :=
   [.ifBuiltin, .whileBuiltin, .repeatBuiltin, .atomsBuiltin, .rangeBuiltin, .filterBuiltin,
    .mapBuiltin, .orderBuiltin, .orderDescBuiltin, .countBuiltin, .containsBuiltin, .firstBuiltin,
    .lastBuiltin, .distinctBuiltin, .takeBuiltin, .skipBuiltin, .minBuiltin, .maxBuiltin, .sumBuiltin,
-   .avgBuiltin, .reduceBuiltin, .tickBuiltin, .mappedBuiltin, .keptBuiltin, .takenBuiltin,
-   .materializedBuiltin]
+   .avgBuiltin, .reduceBuiltin, .tickBuiltin]
 
 theorem allBuiltins_complete (b : Builtin) : b ∈ allBuiltins := by
   cases b <;> simp [allBuiltins]

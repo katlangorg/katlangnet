@@ -985,10 +985,6 @@ public static partial class Evaluator
     /// </summary>
     private static EvalResult<T> WithCallCtx<T>(CallDiagnosticName function, EvalCtx ctx, EvalResult<T> result)
     {
-        // A `map` / `filter` stage this call built reports its later steps under this call's
-        // frame (lazy collections, issue #204; LazyList.StageSite).
-        if (FreshStage(result) is { Site: null } stage)
-            stage.NoteSiteFrame(function, null, ctx);
         return result.IsError && !result.Error.IsTerminalForRun && !function.IsDiagnosticallyTransparent
             ? new EvalError.WithContext(CtxCall(function, ctx), result.Error) { Span = result.Error.Span }
             : result;
@@ -1024,10 +1020,6 @@ public static partial class Evaluator
     /// </summary>
     private static EvalResult<T> WithDotCallCtx<T>(Expr.DotCall dotCall, EvalCtx ctx, EvalResult<T> result)
     {
-        // A `map` / `filter` stage this dot call built reports its later steps under this
-        // frame (lazy collections, issue #204; LazyList.StageSite).
-        if (FreshStage(result) is { Site: null } stage)
-            stage.NoteSiteFrame(null, dotCall, ctx);
         return result.IsError && !result.Error.IsTerminalForRun
             ? new EvalError.WithContext(
                 CtxDotCall(dotCall.Target, dotCall.Name, ctx),
@@ -1075,10 +1067,6 @@ public static partial class Evaluator
     /// </summary>
     internal static EvalResult<T> WithSpanOf<T>(Expr expr, EvalResult<T> result)
     {
-        // The written call that built a `map` / `filter` stage positions the stage's later
-        // spanless failures (lazy collections, issue #204; LazyList.StageSite).
-        if (FreshStage(result) is { Site: { } site })
-            site.NoteSpan(expr.Span);
         return result.IsError ? AtSpanIfMissing(result.Error, expr.Span) : result;
     }
 
@@ -2953,10 +2941,6 @@ public static partial class Evaluator
         Result.Str => $"a string: {FormatResultForDiagnostic(value)}",
         Result.Bool(var flag) => $"a Boolean value: {Rendering.ValueTextRenderer.FormatBool(flag)}",
         Result.Atom(var number) => $"numeric value {Rendering.ValueTextRenderer.FormatNumberInvariant(number)}",
-        // A list evaluated on demand (issue #204) is described without reading any position: its
-        // cardinality when that is known, never its unread elements.
-        Result.ListValue { Lazy: { IsPending: true } } => "a list value whose elements are not yet evaluated",
-        Result.ListValue { Lazy: { } positions } => $"a list value with {positions.Discovered} {Pluralize(positions.Discovered, "element")}: {FormatResultForDiagnostic(value)}",
         Result.ListValue(var items) => $"a list value with {items.Count} {Pluralize(items.Count, "element")}: {FormatResultForDiagnostic(value)}",
         Result.CallReference { IsArgumentView: true } => "an argument view",
         Result.CallReference => "a call reference",
@@ -4595,10 +4579,8 @@ public static partial class Evaluator
         // Read only now that the root output succeeded: counts never accompany a failure.
         var rootRowSlotCounts = rootOutputRows.TakeSlotCounts();
 
-        // A whole-output read failure precedes export. Only an exportable output
-        // permits automatic property reads, each materialized in turn.
-        outputR = MaterializeRunOutput(outputR, ctx);
-        outputR = ExportMaterializedOutput(outputR, root, ctx);
+        // Only an exportable output permits automatic property reads.
+        outputR = ExportRunValue(outputR, root, ctx);
         if (outputR.IsError)
             return outputR.Error;
 
@@ -4611,12 +4593,7 @@ public static partial class Evaluator
                 return propertyR.Error;
 
             if (propertyR.Value is { } read)
-            {
-                var wholeR = MaterializeRunOutput(EvalResult<CountedResult>.Ok(read), ctx);
-                if (wholeR.IsError)
-                    return wholeR.Error;
-                properties[i] = wholeR.Value;
-            }
+                properties[i] = read;
         }
 
         return EvalResult<CountedRootProgramResult>.Ok(

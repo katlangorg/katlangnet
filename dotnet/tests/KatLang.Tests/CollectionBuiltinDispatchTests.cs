@@ -16,7 +16,7 @@ namespace KatLang.Tests;
 /// the three engines are unchanged; the outcomes pinned here are those of the commit before the change.
 /// The strict allocation counts run in the isolated child process; the workload bounds are coarse.
 ///
-/// <para>The four C# binding paths share one four-word value type. Ledger E-33 relates the paths
+/// <para>The three C# binding paths share one four-word value type. Ledger E-33 relates the paths
 /// to Lean's <c>BoundSequenceBuiltinArguments</c>. The program rows check demand order and sharing
 /// on all three engines.</para>
 /// </summary>
@@ -38,9 +38,8 @@ public class CollectionBuiltinDispatchTests
         { "reduce([1, 2, 3], Add, 10), [1, 2, 3, 4].filter(IsBig).map(Inc)", "ok (16, [3, 4, 5])", "", true },
         { "take([1, 2, 3], count((1, 2))), skip([1, 2, 3], take([5], 1).count)", "ok ([1, 2], [2, 3])", "", true },
         // A callback is invoked per element, in order; an empty collection invokes none, and a VALUE
-        // control is still demanded exactly once. The mapped list's callbacks run when the result is
-        // read — after both rows were evaluated (lazy collections, issue #204).
-        { "[1, 2].map(Square), reduce([2], Add, trace(0))", "ok ([1, 4], 2)", "0,1,2", true },
+        // control is still demanded exactly once.
+        { "[1, 2].map(Square), reduce([2], Add, trace(0))", "ok ([1, 4], 2)", "1,2,0", true },
         { "reduce([], Add, trace(7)), map([], Square), filter([], Square)", "ok (7, [], [])", "7", true },
         // The collection is demanded before the controls, the controls in written order.
         { "reduce(trace([1, 2]), Add, trace(0)), take(trace((1, 2, 3)), trace(2))", "ok (3, [1, 2])", "[1, 2],0,(1, 2, 3),2", true },
@@ -67,18 +66,13 @@ public class CollectionBuiltinDispatchTests
         { "First(meta op) = first(op.Arguments)\nInspect(Add(trace(1), 2)), First(Add(trace(5), 6))", "ok (2, 5)", "5", false },
         { "Total(meta op) = sum(op.Arguments)\nTotal(Add(trace(1), 2))", "err TypeMismatch | while evaluating call to Total: while evaluating call to sum: Type mismatch: To use an argument view with `sum`, unpack its positions into a list first, for example with `*items = R.Arguments`. @[23:18, 23:35)", "", false },
         // ── One alternative of the binding each (Lean `BoundSequenceBuiltinArguments`, ledger E-33) ──
-        // POSITIONS over a list evaluated on demand (Lean: `ordinary` over `collectionPositions`): `count`
-        // reads no position, `first` / `last` read the one they select, and `take` validates its count first
-        // and shares the positions the result reads later.
-        { "count([trace(1), trace(2)]), first([trace(3), trace(4)]), last([trace(5), trace(6)])", "ok (2, 3, 6)", "3,6", true },
-        { "take([trace(5), trace(6)], trace(1))", "ok [5]", "1,5", true },
+        // Ordinary data completes before count, selection and the take control.
+        { "count([trace(1), trace(2)]), first([trace(3), trace(4)]), last([trace(5), trace(6)])", "ok (2, 3, 6)", "1,2,3,4,5,6", true },
+        { "take([trace(5), trace(6)], trace(1))", "ok [5]", "5,6,1", true },
         // Every reader of one list shares its positions: each is read once, whichever read comes first.
         { "M = [trace(1), trace(2)]\ncount(M), first(M), M", "ok (2, 1, [1, 2])", "1,2", true },
-        // POSITIONS over a pending list (Lean `pendingCandidates`): `take` and `map` keep it pending, so
-        // the result discovers only what it reads (the third candidate of the first row never).
-        { "take(filter([trace(1), trace(2), trace(3)], IsBig), 1), map(filter([trace(4), trace(5)], IsBig), Inc)", "ok ([2], [5, 6])", "1,2,4,5", true },
-        // ORDINARY over a list evaluated on demand: a strict builtin reads every position, in order, before
-        // its control.
+        // Filtering finishes before either downstream operation.
+        { "take(filter([trace(1), trace(2), trace(3)], IsBig), 1), map(filter([trace(4), trace(5)], IsBig), Inc)", "ok ([2], [5, 6])", "1,2,3,4,5", true },
         { "skip([trace(1), trace(2), trace(3)], trace(2)), sum([trace(4), trace(5)])", "ok ([3], 9)", "1,2,3,2,4,5", true },
         // RETAINED SLICE: the control is demanded and validated before any element, and a later whole value
         // shares the cells a selective read demanded.
@@ -200,20 +194,19 @@ public class CollectionBuiltinDispatchTests
             ReadControl("ExpectPreparedAlgorithmSuffixArg", BuiltinId.map, [new("count")], whole, 0));
     }
 
-    // ── Four binding alternatives in four words ─────────────────────────────────────────────────────────
+    // ── Three binding alternatives in four words ─────────────────────────────────────────────────────────
 
     private static readonly Type BoundType = typeof(Evaluator).GetNestedType("BoundSequenceBuiltinArguments", BindingFlags.NonPublic)!;
     private static readonly Type AlternativeType = typeof(Evaluator).GetNestedType("BoundCollectionAlternative", BindingFlags.NonPublic)!;
 
     // Every member that reads one alternative's payload.
-    private static readonly string[] BoundMembers = ["Input", "Controls", "View", "Slice", "Source"];
+    private static readonly string[] BoundMembers = ["Input", "Controls", "View", "Slice"];
 
     [Fact]
-    public void Binding_HasFourAlternatives_InAFourWordValue()
+    public void Binding_HasThreeAlternatives_InAFourWordValue()
     {
-        // Lean `BoundSequenceBuiltinArguments` (ledger E-33): `ordinary`, `argumentView`, `retainedSlice` and
-        // `pendingCandidates` (C# positions, which also cover the position-reading arms of Lean's `ordinary`).
-        Assert.Equal(["Ordinary", "ArgumentView", "RetainedSlice", "Positions"], Enum.GetNames(AlternativeType));
+        // Lean BoundSequenceBuiltinArguments (E-33).
+        Assert.Equal(["Ordinary", "ArgumentView", "RetainedSlice"], Enum.GetNames(AlternativeType));
         // Zero names no alternative, so a default binding is none.
         Assert.DoesNotContain(0, Enum.GetValues(AlternativeType).Cast<object>().Select(Convert.ToInt32));
 
@@ -221,7 +214,7 @@ public class CollectionBuiltinDispatchTests
         Assert.True(BoundType.IsValueType);
         Assert.All(BoundType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), static ctor => Assert.True(ctor.IsPrivate));
         Assert.Equal(
-            ["ArgumentView", "Ordinary", "Positions", "RetainedSlice"],
+            ["ArgumentView", "Ordinary", "RetainedSlice"],
             BoundType.GetMethods(BindingFlags.Static | BindingFlags.Public).Where(static m => m.ReturnType == BoundType).Select(static m => m.Name).Order());
 
         // ONE reference for whichever collection the alternative holds, the numeric projection, the controls and
@@ -248,14 +241,12 @@ public class CollectionBuiltinDispatchTests
         var controls = PreparedList(Prepared("WholeNumberArg", (Decimal128)1));
         var view = new Result.CallReference(new Evaluator.InvocationPlan(Evaluator.EvalCtx.Empty, [])).ArgumentView;
         IReadOnlyList<NeedCell> slice = [NeedCell.Ready(new(new Result.Atom(3), 1))];
-        var source = New("ConcreteSlots", items);
 
         var bindings = new (string Alternative, object Bound, Dictionary<string, object> Payload)[]
         {
             ("Ordinary", Factory("Ordinary", input, controls), new() { ["Input"] = input, ["Controls"] = controls }),
             ("ArgumentView", Factory("ArgumentView", view), new() { ["View"] = view }),
             ("RetainedSlice", Factory("RetainedSlice", slice, controls), new() { ["Slice"] = slice, ["Controls"] = controls }),
-            ("Positions", Factory("Positions", source, controls), new() { ["Source"] = source, ["Controls"] = controls }),
         };
 
         foreach (var (alternative, bound, payload) in bindings)
@@ -318,13 +309,6 @@ public class CollectionBuiltinDispatchTests
     /// iterator, the list or the per-read delegate fails its row. Each window is the minimum of five runs,
     /// so one background-GC quantum moves a figure by at most about 8 bytes. The exact per-piece counts are
     /// the isolated child tests below.
-    ///
-    /// <para>Re-anchored on 2026-11-23 for lists evaluated on demand (issue #204): every workload maps
-    /// 1,000 elements and a mapped position is now a cell read on demand, and Callbacks also builds a
-    /// <c>filter</c> scan and a second <c>map</c> stage per element. Measured on the Debug build before
-    /// (base <c>cd9bffa4</c>) and after: ZeroControl 2,597.7 → 3,934.7, Callbacks 15,081.0 → 22,370.0.
-    /// The two bounds are the new values plus the headroom the old bounds had; ValueControls still sits
-    /// below its bound.</para>
     /// </summary>
     [Theory]
     [InlineData("ZeroControl", 3_980)]

@@ -596,7 +596,7 @@ theorem noncollector_parameter (name : Ident) (caller : EvalCtx) (s t : EvalStat
   simp only [spreadCollectorSlice?, bind_run, hp, collectorSliceAt?, get_run, present]
   cases hs : cell.suspension with
   | expression e ctx env => rfl
-  | ready v => rfl
+  | ready _ | viewTarget _ => rfl
   | applied _ _ _ _ _ => rfl
   | collector slice => exact (kind slice hs).elim
 
@@ -1065,7 +1065,7 @@ theorem suspended_transparent_without_written
       shouldWrapArgExprAsValue source = true) :
     CallableTransparent a (NeedProjection.suspended written suspension) := by
   cases suspension with
-  | ready _ => exact transparent_pure a none
+  | ready _ | viewTarget _ => exact transparent_pure a none
   | collector _ => exact transparent_pure a none
   | applied _ _ _ _ _ => exact transparent_pure a none
   | expression source caller values =>
@@ -1084,7 +1084,7 @@ theorem identityless_projection (written : Expr → EvalCtx → EvalM (Option Al
       (.ok none, setCallable a (.projected (.ok none)) s) := by
   have hnone : (NeedProjection.suspended written cell.suspension).runState s = (.ok none, s) := by
     cases hsus : cell.suspension with
-    | ready _ => rfl
+    | ready _ | viewTarget _ => rfl
     | collector _ => rfl
     | applied _ _ _ _ _ => rfl
     | expression source caller values =>

@@ -40,7 +40,6 @@ public class GcIsolatedAllocationTests
                 "KatLang.Tests.LayeredNeedTierTests.ANarrowBoundaryOverAWideTier_AllocatesOneLayer_AtEveryWidth_GcIsolatedChild",
                 "KatLang.Tests.LiteralClauseRunTests.ASelection_AllocatesNothing_GcIsolatedChild",
                 "KatLang.Tests.LiteralClauseRunTests.ATableRead_AllocatesWhatTheOrderedRouteAllocates_AndItsIndexOnce_GcIsolatedChild",
-                "KatLang.Tests.LiteralElementReleaseTests.ReleasingAnElement_AddsNoSizeToACell_AndAllocatesNothingBeyondTheDemand_GcIsolatedChild",
                 "KatLang.Tests.MetaCallBindingContextTests.AnEmptyMintedNeedTier_CostsNoExtraAllocation_GcIsolatedChild",
                 "KatLang.Tests.NeedCellContextAndRecordTests.ARecordsFirstPair_AllocatesNoTable_GcIsolatedChild",
                 "KatLang.Tests.NeedCellDemandScaffoldingTests.AMathNativeCall_AllocatesExactlyItsReadsAndItsResult_GcIsolatedChild",

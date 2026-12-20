@@ -738,15 +738,14 @@ public class HostOperationNormalizationTests
     }
 
     /// <summary>
-    /// A host return read through a LAZY list position is admitted when that position is read — and
-    /// only then: the neighbouring position, which would fail, is never evaluated.
+    /// The host return is admitted during construction, before the next list item.
     /// </summary>
     [Theory]
-    [InlineData("[Wrap(7), 1 / 0][0] == 7", "true")]
-    [InlineData("[Wrap(7), 1 / 0][0]", "7")]
+    [InlineData("[Wrap(7), 8][0] == 7", "true")]
+    [InlineData("[Wrap(7), 8][0]", "7")]
     [InlineData("[Wrap(7)] == [7]", "true")]
     [InlineData("[Wrap(7)][0] == 7", "true")]
-    public void SyncOperation_ReadThroughALazyListPosition_IsCanonical_AndItsNeighbourIsNeverRead(
+    public void SyncOperation_InsideAList_IsCanonicalBeforeTheNextItem(
         string program, string expectedDisplay)
     {
         var options = new RunOptions
@@ -754,6 +753,12 @@ public class HostOperationNormalizationTests
             HostOperations = HostOperations.Create(
                 HostOperation.Create("Wrap", (args, _) => SingletonSequenceAround(args[0]), "x")),
         };
+
+        foreach (var failing in new[] { "[Wrap(7), 1 / 0][0]", "[Wrap(7), 1 / 0][0] == 7" })
+        {
+            var failure = Assert.IsType<RunResult.EvalFailure>(KatLangEngine.Run(failing, options));
+            Assert.Equal(KatLangErrorCode.DivisionByZero, Assert.Single(failure.Errors).Code);
+        }
 
         var success = Assert.IsType<RunResult.Success>(KatLangEngine.Run(program, options));
         Assert.Equal(expectedDisplay, success.ToDisplayString());

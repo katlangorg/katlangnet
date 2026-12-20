@@ -182,7 +182,7 @@ public class LeanMutationRunnerCaseLabelTests
         -- root__l12: [1, 2]
         def other := 1
         #guard other == 1
-        -- sem2b/v2/sys/meta/0 [alpha-rename]
+        -- sem2b/v3/sys/meta/0 [alpha-rename]
         def renamed := 2
         #guard renamed == 2
         -- R-1
@@ -198,7 +198,7 @@ public class LeanMutationRunnerCaseLabelTests
         """.ReplaceLineEndings("\n");
 
     // Every named case of the label rules' fixture.
-    private static readonly string[] LabelRulesCases = ["HP-25a", "root__l12", "sem2b/v2/sys/meta/0 [alpha-rename]", "exporter-example"];
+    private static readonly string[] LabelRulesCases = ["HP-25a", "root__l12", "sem2b/v3/sys/meta/0 [alpha-rename]", "exporter-example"];
 
     /// <summary>
     /// The driver of the label rules' tests. It loads the copied runner's functions through the runner's own
@@ -414,7 +414,7 @@ public class LeanMutationRunnerCaseLabelTests
     /// The label rules, read off the runner's own <c>Get-GuardCases</c>: the exact label of every guard of
     /// <see cref="LabelRulesCorpus"/>, in source order. A known divergence's three-line header names its case;
     /// a bracket after a header's colon is source text, not a role (<c>root__l12</c>); a member's role is part
-    /// of its label (<c>sem2b/v2/sys/meta/0 [alpha-rename]</c>); a guard that refers to a program takes that
+    /// of its label (<c>sem2b/v3/sys/meta/0 [alpha-rename]</c>); a guard that refers to a program takes that
     /// program's case, whatever header-shaped note stands above it (<c>-- R-1</c>, <c>-- Evidence: ...</c>), and
     /// neither a trailing comment nor a string naming a later program changes that, also when the guard
     /// continues on the next line; a standalone guard takes the header above it; an unnamed guard its line.
@@ -432,7 +432,7 @@ public class LeanMutationRunnerCaseLabelTests
         Assert.True(result.ExitCode == 0, result.Describe());
         string[] expected =
         [
-            .. new[] { "HP-25a", "root__l12", "sem2b/v2/sys/meta/0 [alpha-rename]", "HP-25a", "HP-25a", "exporter-example" }
+            .. new[] { "HP-25a", "root__l12", "sem2b/v3/sys/meta/0 [alpha-rename]", "HP-25a", "HP-25a", "exporter-example" }
                 .Select((label, index) => $"label\t{guards[index].ToString(CultureInfo.InvariantCulture)}\t{label}"),
             $"label\t{guards[6].ToString(CultureInfo.InvariantCulture)}\t(line {guards[6].ToString(CultureInfo.InvariantCulture)})",
         ];

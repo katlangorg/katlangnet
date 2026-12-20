@@ -37,7 +37,7 @@ characterized by `canon_result_iff`); every entry state.
 * § 6, A REPEATED NAME is a counterexample: the algebra binds both occurrences, production compares them.
 
 NOT COVERED, because the paper algebra has nothing for it, and not added to it: structural and literal patterns,
-`meta` parameters, callable identity, failing or effectful arguments, argument views and lazy list positions, and
+`meta` parameters, callable identity, failing or effectful arguments, argument views, and
 the general repeated-name rule (`RepeatedNameLaws.lean`, `NestedRepeatedNames.lean`). The algebra stays a model:
 the evaluator is the semantics, and nothing here concerns C#.
 -/
@@ -1238,28 +1238,13 @@ private theorem project_value_cell {a : Nat} {v : Val} {s : EvalState} (hv : Den
         exact hb cellb hcb
   · exact ⟨s, rfl, fun _ _ h => h, fun _ h => h⟩
 
-mutual
-/-- A paper value has no position that is still to be read. -/
-theorem result_is_concrete : ∀ v : Val, (result v).isLazy = false
-  | .atom _ => rfl
-  | .seq xs => by rw [result, Result.isLazy]; exact results_are_concrete xs
-  | .list xs => by rw [result, Result.isLazy]; exact results_are_concrete xs
-
-theorem results_are_concrete : ∀ xs : List Val, Result.anyIsLazy (results xs) = false
-  | [] => rfl
-  | x :: xs => by rw [results, Result.anyIsLazy, result_is_concrete x, results_are_concrete xs]; rfl
-end
+theorem result_is_concrete (v : Val) : Complete (result v) := complete_data _
+theorem results_are_concrete (xs : List Val) : ∀ r ∈ results xs, Complete r := fun r _ => complete_data _
 
 private theorem whole_value {a : Nat} {v : Val} {s : EvalState} (hv : Denotes s.needs a v) :
-    ∃ t, (bindingChannels.capabilities.whole a).runState s = (.ok (value v), t) ∧ ReadOf a v s t := by
+    ∃ t, (bindingChannels.capabilities.value a).runState s = (.ok (value v), t) ∧ ReadOf a v s t := by
   obtain ⟨t, hrun, hread⟩ := channel_demand_denotes a v s hv
-  refine ⟨t, ?_, hread⟩
-  show (bindingChannels.value a >>= fun p => materializeVia bindingChannels.value p.1 >>= fun r =>
-    pure (r, p.2)).runState s = _
-  rw [EvalM.bind_runState, hrun]
-  dsimp only [value, counted]
-  rw [LazyCollections.materializeVia_concrete _ _ _ (result_is_concrete v)]
-  rfl
+  exact ⟨t, hrun, hread⟩
 
 private theorem reads_identityless {s t : EvalState} (h : Reads s t) {b : Nat} (hb : Identityless s.needs b) :
     Identityless t.needs b := by

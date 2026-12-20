@@ -29,15 +29,18 @@
     "probes": [
       {
         "source": "0.1 + 0.2 == 0.3",
-        "expectedNeutral": "ok raw=true n=1"
+        "expectedNeutral": "ok raw=true n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "2.50 * 4",
-        "expectedNeutral": "ok raw=10.00 n=1"
+        "expectedNeutral": "ok raw=10.00 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "1.50, 0e-7000 == 0, 6e-6177 == 1e-6176, 1e-6176 / 10 == 0",
-        "expectedNeutral": "ok raw=S[1.50, true, true, true] n=4"
+        "expectedNeutral": "ok raw=S[1.50, true, true, true] n=4",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "Numbers are IEEE 754 Decimal128, so decimal fractions are exact (`0.1 + 0.2 == 0.3` is `true`) and ordinary arithmetic exposes the Decimal128-selected result quantum without canonicalizing it: `0.5 + 0.5` displays `1.0`, not `1`. Quantum affects display, not structural numeric equality; formatting never re-rounds the computed value.",
@@ -67,7 +70,8 @@
     "probes": [
       {
         "source": "7 / 2",
-        "expectedNeutral": "ok raw=3.5 n=1"
+        "expectedNeutral": "ok raw=3.5 n=1",
+        "leanExclusionReason": "The result needs a fractional quotient or power outside the Int model."
       }
     ],
     "explanation": "`/` returns the exact decimal quotient, correctly rounded to KatLang's 34 significant digits: `1 / 3` is `0.3333333333333333333333333333333333` and `7 / 2` is `3.5`. Use `div` for the truncated integer quotient.",
@@ -89,31 +93,38 @@
     "probes": [
       {
         "source": "N = (-2) ^ 0.5\nN != (-3) ^ 0.5",
-        "expectedNeutral": "ok raw=false n=1"
+        "expectedNeutral": "ok raw=false n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\ncontains((1, N), (-3) ^ 0.5)",
-        "expectedNeutral": "ok raw=true n=1"
+        "expectedNeutral": "ok raw=true n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\ndistinct((N, (-3) ^ 0.5))",
-        "expectedNeutral": "ok raw=L[NaN] n=1"
+        "expectedNeutral": "ok raw=L[NaN] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\norder((1, N, -1))",
-        "expectedNeutral": "ok raw=L[NaN, -1, 1] n=1"
+        "expectedNeutral": "ok raw=L[NaN, -1, 1] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\norderDesc((1, N, -1))",
-        "expectedNeutral": "ok raw=L[1, -1, NaN] n=1"
+        "expectedNeutral": "ok raw=L[1, -1, NaN] n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\nmin((3, N, 1))",
-        "expectedNeutral": "ok raw=NaN n=1"
+        "expectedNeutral": "ok raw=NaN n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "N = (-2) ^ 0.5\nif(N, 1, 2)",
-        "expectedNeutral": "err type"
+        "expectedNeutral": "err type",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "NaN splits by operation: structural `==`/`!=` (also `contains`/`distinct`) treat NaN as ONE value, so two independently computed NaN results compare equal; the ordering operators follow IEEE, so every `<`/`>`/`<=`/`>=` involving NaN is `false`; and `order`/`orderDesc` sort by the total order, where NaN comes before every other value ascending. `min`/`max` propagate NaN. Like every number, NaN is rejected in a Boolean predicate position.",
@@ -135,15 +146,18 @@
     "probes": [
       {
         "source": "(0 - 9e6144) * 10",
-        "expectedNeutral": "ok raw=-Infinity n=1"
+        "expectedNeutral": "ok raw=-Infinity n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "9e6144 * 10 - 9e6144 * 10",
-        "expectedNeutral": "ok raw=NaN n=1"
+        "expectedNeutral": "ok raw=NaN n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "9e6144 * 10 > 9e6144",
-        "expectedNeutral": "ok raw=true n=1"
+        "expectedNeutral": "ok raw=true n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       }
     ],
     "explanation": "Arithmetic past Decimal128's finite range (about ±1e6145) produces `Infinity`/`-Infinity` instead of erroring or clamping to a finite boundary, and the infinities then behave by IEEE rules: `Infinity - Infinity` is `NaN`, and an infinity compares beyond every finite value.",
@@ -168,7 +182,8 @@
       },
       {
         "source": "distinct((-0, 0))",
-        "expectedNeutral": "ok raw=L[-0] n=1"
+        "expectedNeutral": "ok raw=L[-0] n=1",
+        "leanExclusionReason": "The expected representation distinguishes Decimal128 negative zero."
       },
       {
         "source": "1 / -0",
@@ -194,19 +209,23 @@
     "probes": [
       {
         "source": "Math.Pow(0.9999999, 10000000)",
-        "expectedNeutral": "ok raw=0.3678794227774694966078669291031613 n=1"
+        "expectedNeutral": "ok raw=0.3678794227774694966078669291031613 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "pow(0.9999999, 10000000)",
-        "expectedNeutral": "ok raw=0.3678794227774694966078669291031613 n=1"
+        "expectedNeutral": "ok raw=0.3678794227774694966078669291031613 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "5 ^ 49",
-        "expectedNeutral": "ok raw=17763568394002504646778106689453120 n=1"
+        "expectedNeutral": "ok raw=17763568394002504646778106689453120 n=1",
+        "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       },
       {
         "source": "1.1 ^ -34",
-        "expectedNeutral": "ok raw=0.03914251301220414284805399307112554 n=1"
+        "expectedNeutral": "ok raw=0.03914251301220414284805399307112554 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "An integer power that does not fit 34 significant digits is the exact mathematical power rounded ONCE to the nearest Decimal128 (ties to even): `0.9999999 ^ 10000000` is correct in every digit, `5 ^ 49` resolves its exact midpoint to even, and a negative exponent rounds once at the reciprocal. `^`, `Math.Pow`, and `pow` share the implementation.",
@@ -226,23 +245,28 @@
       },
       {
         "source": "0 ^ -2.5",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "Math.Pow(0, -0.5)",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "pow(0, -2.5)",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "(-0) ^ -0.5",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "z = 1 - 1\nz ^ -0.5",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       },
       {
         "source": "0 ^ 0",
@@ -254,7 +278,8 @@
       },
       {
         "source": "0 ^ 0.5",
-        "expectedNeutral": "ok raw=0 n=1"
+        "expectedNeutral": "ok raw=0 n=1",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "Raising zero to ANY negative exponent is an evaluation error, whether or not the exponent is an integer: `0 ^ -1`, `0 ^ -0.5`, and `Math.Pow(0, -2.5)` all report `zero cannot be raised to a negative exponent` instead of producing `Infinity`. Zero and positive exponents are unchanged (`0 ^ 0` is `1`, `0 ^ 0.5` is `0`).",
@@ -276,23 +301,28 @@
     "probes": [
       {
         "source": "[1, -2].map(abs)",
-        "expectedNeutral": "ok raw=L[1, 2] n=1"
+        "expectedNeutral": "ok raw=L[1, 2] n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "[1, -2].map(Math.Abs)",
-        "expectedNeutral": "ok raw=L[1, 2] n=1"
+        "expectedNeutral": "ok raw=L[1, 2] n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "G(radians) = [0, 1].map(sin)\nG(0.5) == [sin(0), sin(1)]",
-        "expectedNeutral": "ok raw=true n=1"
+        "expectedNeutral": "ok raw=true n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "abs(-2)",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "ok raw=2 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "F(x, y) = reduce([2, 3], pow, 1)\nF(100, 200)",
-        "expectedNeutral": "ok raw=9 n=1"
+        "expectedNeutral": "ok raw=9 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       }
     ],
     "explanation": "A math function is an ordinary callable, so its lowercase alias, opened canonical name, and qualified `Math.X` spelling work directly as callbacks: the callback binds its own arguments and never captures same-named values from the surrounding algorithm — the ambient `x = 5` does not leak into `abs`. Direct calls such as `abs(-2)` are unchanged.",

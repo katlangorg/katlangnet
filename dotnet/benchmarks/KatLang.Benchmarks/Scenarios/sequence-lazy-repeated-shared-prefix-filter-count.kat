@@ -2,7 +2,7 @@ S(k) = k
 Keep(n) = n mod 2 == 0
 Project(n) = 200 + n
 Round(i) = {
-    F = [S(i), S(i + 1), S(i + 2), S(i + 3), 1 / 0].filter(Keep)
+    F = [S(i), S(i + 1), S(i + 2), S(i + 3), S(i + 4)].filter(Keep)
     M = F.map(Project)
     P = M.take(1)
     P.count + M.take(2).filter{x > 0}.count

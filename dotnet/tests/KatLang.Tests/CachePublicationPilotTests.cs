@@ -165,10 +165,11 @@ public class CachePublicationPilotTests
         "#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding \"P\" == some 1|#guard cacheEntries case_algorithm_route_dot_form_reuses_the_binding \"Q\" == some 0|#guard cacheTotal case_algorithm_route_dot_form_reuses_the_binding == some 1")]
     [InlineData(Spec, "exported-property-reads-through-callable-of-its-own-call", CachePilotCase.SuccessWithEntries, "ok raw=1 n=1",
         "#guard cacheEntries case_exported_property_reads_through_callable_of_its_own_call \"P\" == some 1|#guard cacheTotal case_exported_property_reads_through_callable_of_its_own_call == some 1")]
-    // The Option S sites (2026-12-08): the receiver's callee Ref published once when the runtime alias A is first used,
+    // The map input now consumes ticks 1 and 2 before the nonempty stage projects A (tick 3).
+    // The receiver's callee Ref publishes once when the runtime alias A is first used,
     // the aliases R and A watched at zero; the unused inline (R.Algorithm)(1) step publishes nothing, Ref watched at
     // zero, and the running one publishes Ref once at its first iteration (owner decision 2026-12-09).
-    [InlineData(Spec, "runtime-alias-map-callback-projects-when-applied", CachePilotCase.SuccessWithEntries, "ok raw=S[L[], 2, 3] n=1",
+    [InlineData(Spec, "runtime-alias-map-callback-projects-when-applied", CachePilotCase.SuccessWithEntries, "ok raw=S[L[], 3, 4] n=1",
         "#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"A\" == some 0|#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"R\" == some 0|#guard cacheEntries case_runtime_alias_map_callback_projects_when_applied \"Ref\" == some 1|#guard cacheTotal case_runtime_alias_map_callback_projects_when_applied == some 1")]
     [InlineData(Spec, "runtime-alias-forwarded-callable-projects-when-called", CachePilotCase.SuccessWithEntries, "ok raw=S[0, 2, 3] n=1",
         "#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"A\" == some 0|#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"R\" == some 0|#guard cacheEntries case_runtime_alias_forwarded_callable_projects_when_called \"Ref\" == some 1|#guard cacheTotal case_runtime_alias_forwarded_callable_projects_when_called == some 1")]
@@ -183,14 +184,14 @@ public class CachePublicationPilotTests
     [InlineData(Spec, "cache-collecting-member-read", CachePilotCase.SuccessWithEntries, "ok raw=S[S[1, 1], 2] n=2",
         "#guard cacheEntries case_cache_collecting_member_read \"Coll\" == some 1|#guard cacheEntries case_cache_collecting_member_read \"H\" == some 1|#guard cacheTotal case_cache_collecting_member_read == some 2")]
     // SEM-2C generated cases (identity-prelude base members; the alpha-rename member guards the total).
-    [InlineData(Generated, "sem2b/v2/sys/cache/0", CachePilotCase.SuccessWithEntries, "ok raw=S[L[1, 1], 997] n=2",
-        "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fcache_2F0 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0 == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F0_alpha == some 1")]
-    [InlineData(Generated, "sem2b/v2/sys/cache/2", CachePilotCase.SuccessWithEmptyCache, "ok raw=S[2, 997] n=2",
-        "#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F2 == some 0|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2F2_alpha == some 0")]
-    [InlineData(Generated, "sem2b/v2/sys/select-fail/3", CachePilotCase.FailureAfterPublication, "err index",
-        "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fselect_2Dfail_2F3 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fselect_2Dfail_2F3 == some 1|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fselect_2Dfail_2F3_alpha == some 1")]
-    [InlineData(Generated, "sem2b/v2/sys/cache-fail/0", CachePilotCase.FailureBeforePublication, "err div0",
-        "#guard cacheEntries case_sem2b_2Fv2_2Fsys_2Fcache_2Dfail_2F0 \"v1\" == some 0|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2Dfail_2F0 == some 0|#guard cacheTotal case_sem2b_2Fv2_2Fsys_2Fcache_2Dfail_2F0_alpha == some 0")]
+    [InlineData(Generated, "sem2b/v3/sys/cache/0", CachePilotCase.SuccessWithEntries, "ok raw=S[L[1, 1], 997] n=2",
+        "#guard cacheEntries case_sem2b_2Fv3_2Fsys_2Fcache_2F0 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2F0 == some 1|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2F0_alpha == some 1")]
+    [InlineData(Generated, "sem2b/v3/sys/cache/2", CachePilotCase.SuccessWithEmptyCache, "ok raw=S[2, 997] n=2",
+        "#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2F2 == some 0|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2F2_alpha == some 0")]
+    [InlineData(Generated, "sem2b/v3/sys/select-fail/3", CachePilotCase.FailureAfterPublication, "err index",
+        "#guard cacheEntries case_sem2b_2Fv3_2Fsys_2Fselect_2Dfail_2F3 \"v1\" == some 1|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fselect_2Dfail_2F3 == some 1|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fselect_2Dfail_2F3_alpha == some 1")]
+    [InlineData(Generated, "sem2b/v3/sys/cache-fail/0", CachePilotCase.FailureBeforePublication, "err div0",
+        "#guard cacheEntries case_sem2b_2Fv3_2Fsys_2Fcache_2Dfail_2F0 \"v1\" == some 0|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2Dfail_2F0 == some 0|#guard cacheTotal case_sem2b_2Fv3_2Fsys_2Fcache_2Dfail_2F0_alpha == some 0")]
     public void PilotCase_HasTheReviewedClassAndExactlyTheReviewedGuardLines(
         string corpus, string caseId, string expectedClass, string expectedNeutral, string expectedGuardLines)
     {

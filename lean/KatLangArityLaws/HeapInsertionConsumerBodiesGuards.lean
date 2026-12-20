@@ -8,7 +8,7 @@ open KatLang KatLang.HeapInsertion
 `HeapInsertionConsumerBodies.lean` proves that the argument view's cells, a cell's VALUE demand and `reduce`'s fold
 simulate themselves under the heap insertion over recursive answers that do. These kernel guards run evaluator
 bodies (`evalStep` over the oracle `orc`) on a call from a production state and on the SHIFTED call from that state's
-embedding, with one inserted cell at base 1 and plan cell 0 (`HeapInsertionPendingCandidates.Witness.insertionAt`).
+embedding, with one inserted cell at base 1 and plan cell 0 (`HeapInsertionControls.Witness.insertionAt`).
 The oracle answers every request without touching the state. Its dispatch returns the positions of the cells it
 receives, so a dispatch result shows where the supply was allocated. The positive guards give both outcomes and the
 full `embed` state equation by kernel reduction.
@@ -18,10 +18,7 @@ full `embed` state equation by kernel reduction.
   recorded supply and appends nothing (`view_again_*`).
 * DEMAND. The VALUE demand of the same call runs its `.call` route: the callee, the one supply and the one dispatch,
   which receives the shifted cells (`demand_*`). The completed cell's memo answers a second demand, with nothing
-  appended (`demand_again_*`). A collector demands its elements and allocates nothing (`collector_*`). The
-  ordinary `map` and `filter` allocate and demand applications for a deferred position and a concrete item
-  (`map_*`, `filter_*`). The materializer allocates a source, an empty path and its application; the demand shell
-  passes the shifted source and path cell addresses to the oracle's dispatch (`materialized_*`).
+  appended (demand_again_*). A collector demands its elements. The stage guards check order and the full shifted outcome.
 * THE STEP CALLBACK. The suffix accessor reads the callback's cell through its CALLABLE projection
   (`callback_outcome`, `callback_state`).
 * `reduce` over two items appends `2 + 2 * 2` cells on both sides: the empty start, the start application and, per
@@ -35,7 +32,7 @@ full `embed` state equation by kernel reduction.
 
 namespace KatLang.HeapInsertionConsumerBodiesGuards
 
-open KatLang.HeapInsertionPendingCandidates.Witness (planCell insertionAt)
+open KatLang.HeapInsertionControls.Witness (planCell insertionAt)
 
 def alg : Algorithm := .builtin .countBuiltin
 
@@ -55,7 +52,7 @@ def orcWith (algRoute : Bool) : EvalRec := fun c =>
       | some (.ready (.atom 4, _)) => pure (some alg)
       | _ => pure none : EvalM (Option Algorithm))
   | .evalSuppliedCallCounted _ _ cells _ _ _ =>
-      (pure (.listValue (cells.map fun c => .deferred c.1), 1) : EvalM CountedResult)
+      (pure (.listValue (cells.map fun c => .callRef c.1), 1) : EvalM CountedResult)
   | _ => EvalM.error .badArity
 
 def orc : EvalRec := orcWith false
@@ -110,8 +107,8 @@ def demandPlan (a : Nat) (s : EvalState) : EvalOutcome CountedResult × EvalStat
   (evalStep orc (shiftCall ι.site (.demandNeedRecursive a))).runState (embed ι s)
 
 /-- The `.call` route: the dispatch receives cells 2 and 3, on the plan side 3 and 4. -/
-theorem demand_outcome : (demandProd 1 s1).1 = .ok (.listValue [.deferred 2, .deferred 3], 1) := by rfl
-theorem demand_plan_outcome : (demandPlan 1 s1).1 = .ok (.listValue [.deferred 3, .deferred 4], 1) := by rfl
+theorem demand_outcome : (demandProd 1 s1).1 = .ok (.listValue [.callRef 2, .callRef 3], 1) := by rfl
+theorem demand_plan_outcome : (demandPlan 1 s1).1 = .ok (.listValue [.callRef 3, .callRef 4], 1) := by rfl
 theorem demand_state : (demandPlan 1 s1).2 = embed ι (demandProd 1 s1).2 := by rfl
 theorem demand_appends : (demandProd 1 s1).2.needs.size = 4 := by rfl
 
@@ -120,7 +117,7 @@ theorem demand_again_outcome : (demandProd 1 (demandProd 1 s1).2) = ((demandProd
   rfl
 theorem demand_again_state : (demandPlan 1 (demandProd 1 s1).2).2 = embed ι (demandProd 1 s1).2 := by rfl
 theorem demand_again_plan_outcome :
-    (demandPlan 1 (demandProd 1 s1).2).1 = .ok (.listValue [.deferred 3, .deferred 4], 1) := by rfl
+    (demandPlan 1 (demandProd 1 s1).2).1 = .ok (.listValue [.callRef 3, .callRef 4], 1) := by rfl
 
 /-- A collector over cells 1 and 2 at 3. -/
 def sCol : EvalState := { needs := #[planCell, ready (.atom 3), ready (.atom 4), { suspension := .collector [1, 2] }] }
@@ -130,48 +127,26 @@ theorem collector_plan_outcome : (demandPlan 3 sCol).1 = (demandProd 3 sCol).1 :
 theorem collector_state : (demandPlan 3 sCol).2 = embed ι (demandProd 3 sCol).2 := by rfl
 theorem collector_appends : (demandProd 3 sCol).2.needs.size = 4 := by rfl
 
-/-! ## Demand of the applications allocated by ordinary collection operations -/
+/-! ## Complete stages transport opaque values and preserve their order -/
 
-def items : List Result := [.deferred 1, .atom 9]
-def mapProd := (LazyList.mapItems (2, none) EvalCtx.empty [] items).runState sCol
-def mapPlan := (LazyList.mapItems (3, none) EvalCtx.empty [] (items.map (shiftResult ι.site))).runState (embed ι sCol)
+def items : List CountedResult := [(.callRef 1, 1), (.atom 9, 1)]
+def stageOracle : EvalRec := fun c =>
+  match c with
+  | .evalResolvedCallbackCallCounted .. => (pure (.bool true, 1) : EvalM CountedResult)
+  | _ => EvalM.error .badArity
 
-/-- Two step applications and one Ready item; demanding the second application appends nothing. -/
-theorem map_appends : mapProd.2.needs.size = 4 + 3 ∧ mapPlan.2.needs.size = 5 + 3 := ⟨rfl, rfl⟩
-theorem map_outcomes : mapProd.1 = .ok (.listValue [.deferred 4, .deferred 6]) ∧
-    mapPlan.1 = .ok (.listValue [.deferred 5, .deferred 7]) := ⟨rfl, rfl⟩
-theorem map_demand_outcomes : (demandProd 6 mapProd.2).1 = .ok (.listValue [.deferred 5, .deferred 2], 1) ∧
-    (demandPlan 6 mapProd.2).1 = .ok (.listValue [.deferred 6, .deferred 3], 1) := ⟨rfl, rfl⟩
-theorem map_states : mapPlan.2 = embed ι mapProd.2 ∧
-    (demandPlan 6 mapProd.2).2 = embed ι (demandProd 6 mapProd.2).2 ∧
-    (demandProd 6 mapProd.2).2.needs.size = mapProd.2.needs.size := ⟨rfl, rfl, rfl⟩
+def mapped : EvalCall := .evalMapCounted items alg EvalCtx.empty []
+def filtered : EvalCall := .evalFilterCounted 0 items alg EvalCtx.empty []
 
-def filterProd := (LazyList.filterItems (2, none) EvalCtx.empty [] items).runState sCol
-def filterPlan :=
-  (LazyList.filterItems (3, none) EvalCtx.empty [] (items.map (shiftResult ι.site))).runState (embed ι sCol)
+theorem map_outcomes :
+    (evalStep stageOracle mapped).runState sCol = (.ok (.listValue [.bool true, .bool true], 1), sCol) ∧
+    (evalStep stageOracle (shiftCall ι.site mapped)).runState (embed ι sCol) =
+      (.ok (.listValue [.bool true, .bool true], 1), embed ι sCol) := ⟨rfl, rfl⟩
 
-/-- An empty source, a marker and verdict per item, and one Ready item; demanding the first verdict appends nothing. -/
-theorem filter_appends : filterProd.2.needs.size = 4 + 6 ∧ filterPlan.2.needs.size = 5 + 6 := ⟨rfl, rfl⟩
-theorem filter_outcomes : filterProd.1 = .ok (.pendingList [(1, 6), (7, 9)]) ∧
-    filterPlan.1 = .ok (.pendingList [(2, 7), (8, 10)]) := ⟨rfl, rfl⟩
-theorem filter_demand_outcomes :
-    (demandProd 6 filterProd.2).1 = .ok (.listValue [.deferred 2, .deferred 1, .deferred 5, .deferred 4, .deferred 5], 1) ∧
-    (demandPlan 6 filterProd.2).1 = .ok (.listValue [.deferred 3, .deferred 2, .deferred 6, .deferred 5, .deferred 6], 1) :=
-  ⟨rfl, rfl⟩
-theorem filter_states : filterPlan.2 = embed ι filterProd.2 ∧
-    (demandPlan 6 filterProd.2).2 = embed ι (demandProd 6 filterProd.2).2 ∧
-    (demandProd 6 filterProd.2).2.needs.size = filterProd.2.needs.size := ⟨rfl, rfl, rfl⟩
-
-def materializedProd :=
-  (materializeVia (evalStep orc).demandNeedRecursive (.listValue [.deferred 1])).runState sCol
-def materializedPlan :=
-  (materializeVia (evalStep orc).demandNeedRecursive (.listValue [.deferred 2])).runState (embed ι sCol)
-
-theorem materialized_outcomes : materializedProd.1 = .ok (.listValue [.deferred 4, .deferred 5]) ∧
-    materializedPlan.1 = .ok (.listValue [.deferred 5, .deferred 6]) := ⟨rfl, rfl⟩
-theorem materialized_state : materializedPlan.2 = embed ι materializedProd.2 := by rfl
-theorem materialized_appends : materializedProd.2.needs.size = 4 + 3 ∧ materializedPlan.2.needs.size = 5 + 3 :=
-  ⟨rfl, rfl⟩
+theorem filter_outcomes :
+    (evalStep stageOracle filtered).runState sCol = (.ok (.listValue [.callRef 1, .atom 9], 1), sCol) ∧
+    (evalStep stageOracle (shiftCall ι.site filtered)).runState (embed ι sCol) =
+      (.ok (.listValue [.callRef 2, .atom 9], 1), embed ι sCol) := ⟨rfl, rfl⟩
 
 /-! ## The `reduce` step's callback -/
 
@@ -189,7 +164,7 @@ theorem callback_state : (callbackProd 2).2 = sCol ∧ (callbackPlan 2).2 = embe
 
 /-! ## `reduce` -/
 
-def reduceCall : EvalCall := .evalReduceCounted [(.atom 1, 1), (.deferred 1, 1)] alg (2, none) EvalCtx.empty []
+def reduceCall : EvalCall := .evalReduceCounted [(.atom 1, 1), (.callRef 1, 1)] alg (2, none) EvalCtx.empty []
 
 def reduceProd : EvalOutcome CountedResult × EvalState := (evalStep orc reduceCall).runState sCol
 def reducePlan : EvalOutcome CountedResult × EvalState :=

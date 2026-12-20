@@ -209,7 +209,7 @@ theorem monotone_projectionSuspended
   intro x y hxy s
   cases s with
   | ready _ => exact Lean.Order.PartialOrder.rel_refl
-  | collector _ => exact Lean.Order.PartialOrder.rel_refl
+  | collector _ | viewTarget _ => exact Lean.Order.PartialOrder.rel_refl
   | applied _ _ _ _ _ => exact Lean.Order.PartialOrder.rel_refl
   | expression source caller values =>
     show NeedProjection.suspended (written x) (.expression source caller values) ⊑
@@ -270,44 +270,18 @@ theorem monotone_demandMaterialize
     monotone (fun x => NeedDemand.materialize (demand x) slice) := by
   unfold NeedDemand.materialize; mono_cb_tac
 
-/-! ### Lazy collections (issue #204): position discovery and materialization
-
-At each fixed limit and candidate list, `LazyList.discover` is monotone in its VALUE demand
-and visit callback. `LazyList.positions` specializes discovery to a fixed visitor and is monotone
-in the demand. For each value and visiting path, `materializeVia` is also monotone in the demand.
-The latter two lemmas give `bindingCaps_mono` the positional reads for the binder's `positions`
-and `whole` capabilities, respectively. -/
-
-@[partial_fixpoint_monotone] theorem monotone_lazyDiscover
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand)
-    (visit : γ → Nat → EvalM Result) (hv : monotone visit)
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    monotone (fun x => LazyList.discover (demand x) (visit x) limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; mono_cb_tac
-  | cons candidate rest ih => unfold LazyList.discover; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_lazyPositions
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand)
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    monotone (fun x => LazyList.positions (demand x) limit candidates) := by
-  unfold LazyList.positions; mono_cb_tac
-
-@[partial_fixpoint_monotone] theorem monotone_materializeVia
-    (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (value : Result) (visiting : List Nat) :
-    monotone (fun x => materializeVia (demand x) value visiting) := by
-  unfold materializeVia; mono_cb_tac
-
 theorem monotone_suspendedValue
     (ev : γ → Expr → EvalCtx → ValEnv → EvalM CountedResult) (hev : monotone ev)
     (route : γ → NeedPlan.Route) (hroute : RouteMono route)
     (demand : γ → Nat → EvalM CountedResult) (hd : monotone demand) (a : Nat) (sus : NeedSuspension) :
     monotone (fun x => NeedDemand.suspendedValue (ev x) (route x) (demand x) a sus) := by
   cases sus with
-  | ready v =>
-    -- A Ready cell holding a deferred list item is that position's demand; any other is constant.
-    simp only [NeedDemand.suspendedValue]
-    mono_cb_tac
+  | ready v => exact monotone_const _
+  | viewTarget source =>
+    cases source with
+    | cell b => exact monotone_apply b _ hd
+    | collector slice => exact monotone_withNestedMissingOutput _ (monotone_demandMaterialize demand hd slice)
+    | missing => exact monotone_const _
   | collector slice =>
     exact monotone_withNestedMissingOutput _ (monotone_demandMaterialize demand hd slice)
   | applied callee cells caller values calleeName =>
@@ -349,8 +323,6 @@ structure CapsMono (caps : γ → NeedCapabilities EvalM) : Prop where
   callable : monotone (fun x => (caps x).callable)
   allocate : monotone (fun x => (caps x).allocate)
   reference : monotone (fun x => (caps x).reference)
-  positions : monotone (fun x => (caps x).positions)
-  whole : monotone (fun x => (caps x).whole)
 
 @[partial_fixpoint_monotone] theorem monotone_cardinalityGate {β : Type} (patterns : List NeedPattern) (count : Nat) (family : Bool)
     (accepted : γ → EvalM (Option β)) (h : monotone accepted) :
@@ -376,17 +348,8 @@ theorem monotone_sourceAddress (allocate : γ → NeedSuspension → EvalM Nat) 
 theorem monotone_bindName (caps : γ → NeedCapabilities EvalM) (hc : CapsMono caps)
     (name : Ident) (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) :
     monotone (fun x => NeedBinder.bindName (caps x) name address repeated bound family) := by
-  have hv := hc.whole; have hcl := hc.callable
+  have hv := hc.value; have hcl := hc.callable
   unfold NeedBinder.bindName; mono_tac
-
-/-- The read a structural pattern opens its cell through (issue #204) is one of two monotone
-    capabilities. -/
-theorem monotone_structuralRead (caps : γ → NeedCapabilities EvalM) (hc : CapsMono caps)
-    (pattern : NeedPattern) (address : Nat) :
-    monotone (fun x => NeedBinder.structuralRead (caps x) pattern address) := by
-  cases pattern <;> first
-    | exact Lean.Order.monotone_apply address _ hc.value
-    | exact Lean.Order.monotone_apply address _ hc.positions
 
 theorem monotone_binder (caps : γ → NeedCapabilities EvalM) (hc : CapsMono caps)
     (repeated : List Ident) (family : Bool) :
@@ -395,7 +358,6 @@ theorem monotone_binder (caps : γ → NeedCapabilities EvalM) (hc : CapsMono ca
     (∀ patterns sources current,
       monotone (fun x => NeedBinder.bindSources (caps x) patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hread := monotone_structuralRead caps hc
   have hname := monotone_bindName caps hc
   have hsrc := monotone_sourceAddress (fun x => (caps x).allocate) hal
   refine NeedBinder.bindOne.mutual_induct
@@ -497,16 +459,10 @@ theorem bindingCaps_mono {γ : Type} [PartialOrder γ] (recOf : γ → EvalRec) 
     exact monotone_demandStep (fun x => (recOf x).evalSuppliedAt a) (fun _ _ hxy _ _ _ => h _ _ hxy _)
       _ (planRoute_mono recOf h) (fun x => (recOf x).demandNeedRecursive) (fun _ _ hxy _ => h _ _ hxy _)
       a x y hxy
-  refine ⟨hvalue, ?_, monotone_const _, monotone_const _, ?_, ?_⟩
+  refine ⟨hvalue, ?_, monotone_const _, monotone_const _⟩
   · intro x y hxy a
     exact monotone_projectionStep _ (monotone_projectionSuspended
       (fun x => (recOf x).projectNeedWrittenAt a) (fun _ _ hxy _ _ => h _ _ hxy _)) a x y hxy
-  -- The two lazy-collection capabilities (issue #204) are the VALUE channel followed by a
-  -- positional helper over that same channel.
-  · apply Lean.Order.monotone_of_monotone_apply; intro address
-    dsimp only [NeedChannels.capabilities]; mono_cb_tac
-  · apply Lean.Order.monotone_of_monotone_apply; intro address
-    dsimp only [NeedChannels.capabilities]; mono_cb_tac
 
 @[partial_fixpoint_monotone] theorem monotone_bindNeedPatterns {γ : Type} [PartialOrder γ]
     (recOf : γ → EvalRec) (h : monotone recOf) (patterns : List NeedPattern) (cells : List Nat)

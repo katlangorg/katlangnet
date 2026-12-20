@@ -116,11 +116,11 @@
     "outcome": "Evaluates",
     "displayChecks": [
       {
-        "text": "[3, 4]\n1"
+        "text": "[2, 3]\n3"
       }
     ],
-    "expectedRaw": "S[L[3, 4], 1]",
+    "expectedRaw": "S[L[2, 3], 3]",
     "expectedEmittedCount": 2,
-    "explanation": "Both rows are evaluated before the result is read: `map` builds its list without invoking the callback, so the bare `Only` is the first tick (its own cached read, `1`). Reading the result then invokes the callback once per item, in collection order (ticks 2 and 3, each plus one supplied item), and each invocation of `Only` is fresh."
+    "explanation": "The first row invokes Only once per item, in order. Each call adds one supplied item to its tick. The bare read then draws 3 with an empty collector."
   }
 ]

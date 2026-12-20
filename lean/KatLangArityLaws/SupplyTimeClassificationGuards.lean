@@ -5,7 +5,7 @@ namespace KatLang.SupplyTimeClassificationGuards
 open LanguageSpecCases
 
 -- Use the canonical elaborated Option S programs. The final state counts effects even if a run
--- performs one after computing its last visible tick value, for example during list materialization.
+-- performs one after computing its last visible tick value, for example in a subsequent row.
 private def finalTicks (outcome : EvalOutcome CountedResult) (state : EvalState) : Option Nat :=
   outcome.completed?.map fun _ => state.tickCounter
 
@@ -16,7 +16,7 @@ private def ticks (program : ProgramCase) : Option Nat :=
   let (outcome, state) := (runCountedM program.expr program.rootRows).runState EvalState.empty
   finalTicks outcome state
 
-#guard ticks case_runtime_alias_map_callback_projects_when_applied == some 3
+#guard ticks case_runtime_alias_map_callback_projects_when_applied == some 4
 #guard ticks case_runtime_alias_forwarded_callable_projects_when_called == some 3
 #guard ticks case_loop_step_extension_runtime_alias_projects_when_the_step_runs == some 3
 

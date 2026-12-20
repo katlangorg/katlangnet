@@ -513,7 +513,8 @@
       },
       {
         "source": "map([1], Math.Pi)",
-        "expectedNeutral": "err arity"
+        "expectedNeutral": "err arity",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "Z = 5\nrepeat(Z(0), 1)",
@@ -555,7 +556,8 @@
       },
       {
         "source": "sqrt((4, 9))",
-        "expectedNeutral": "err type"
+        "expectedNeutral": "err type",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "A = 1, 2\nA[[0]]",
@@ -587,7 +589,8 @@
       },
       {
         "source": "take([1, 2], 1.5)",
-        "expectedNeutral": "err illegalInEval"
+        "expectedNeutral": "err illegalInEval",
+        "leanExclusionReason": "The program uses Decimal128 fractions or stored decimal places outside the Int model."
       }
     ],
     "explanation": "A present value of a kind the operation does not accept is TypeMismatch, whatever its shape: a Boolean, a string, a sequence (`()` included) or a list where a number is required — the operand of unary `-`, a Math argument, a selector, a `range` bound, a `repeat` count, a `take`/`skip` count, a numeric collection element. A number of the right kind that the operation cannot use, such as the fractional count `1.5`, is a domain failure instead (IllegalInEval).",

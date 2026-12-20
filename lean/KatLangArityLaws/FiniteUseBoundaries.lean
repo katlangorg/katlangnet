@@ -23,7 +23,7 @@ Reachability of the constructed states from a public program is outside these ex
   its entry states (`no_uniform_bound_over_states`).
 * **The completion premise is needed** (§ 2). Production keeps the noncanonical entry state of a
   request that never completes, while every fuel iterate returns THE canonical incomplete outcome
-  (`demand6_production`), so `FuelReached` without its premise is false
+  (`recursive_production`), so `FuelReached` without its premise is false
   (`premise_free_fuelReached_false`).
 * **The raw fixed point is false** (§ 3). Production and its body over production can both be
   incomplete with different retained states (`body_runL`), so `production_fixpoint` holds only
@@ -156,95 +156,64 @@ example : type_of% @finite_call := fun c => (seq_ask c).finite
 
 /-! ## 2. The completion premise is needed -/
 
-/-- A seven-cell state from the whole-read witness of `RecursiveMapWholeRead` (E-24 (vii)): its
-    materialization cell 6 is demanded and never completes. -/
-abbrev s₁ : EvalState := matAlloc rootOutputState (.listValue [.deferred 3]) []
+/-- The state after allocating a callback's one Ready argument. -/
+abbrev s₁ : EvalState := pushCell rootSupplied (.ready (.atom 1, 1))
+theorem s₁_size : s₁.needs.size = 2 := rfl
+def recursiveCall : EvalCall := .evalNeedUserSupply FW [rootSupplied.needs.size] rootCtx []
 
-theorem s₁_size : s₁.needs.size = 7 := by
-  rw [matAlloc_size, rootOutputState_size]
-
-theorem demand6_never_completes : ∀ f, Inc (evalFuel f (.demandNeedRecursive 6)) s₁ :=
-  fun f => gen_incomplete f 0 [progW, preludeAlg] 1 0 [] _ gen_root
+theorem recursive_never_completes (f : Nat) : Inc (evalFuel f recursiveCall) s₁ := by
+  have h := fCall f rootCtx rootSupplied.needs.size s₁ { suspension := .ready (.atom 1, 1) }
+    rfl (by decide) rfl ⟨rfl, .inl rfl⟩
+  exact congrArg Prod.fst (disjoint (h (.atom 0)) (h (.atom 1)) (by intro h; cases h))
 
 /-- Production keeps the entry state of the request that never completes. -/
-theorem demand6_production :
-    (evalUnbounded (.demandNeedRecursive 6)).runState s₁ = (.incomplete, s₁) := by
+theorem recursive_production :
+    (evalUnbounded recursiveCall).runState s₁ = (.incomplete, s₁) := by
   apply production_incomplete_state
   intro hc
   obtain ⟨k, _, hck⟩ := (production_completes_iff _ s₁ _).1 ⟨rfl, hc⟩
-  exact hck (evalFuel_incomplete_normal k _ s₁ (demand6_never_completes k))
+  exact hck (evalFuel_incomplete_normal k _ s₁ (recursive_never_completes k))
 
 /-- **`FuelReached` without its completion premise is false**, already for one recursive request:
     production keeps the noncanonical entry state, and every fuel iterate returns the canonical
     empty one. -/
 theorem premise_free_fuelReached_false :
-    ¬ ∀ s, ∃ m, ((fun rec : EvalRec => rec (.demandNeedRecursive 6)) (evalFuel m)).runState s =
-      ((fun rec : EvalRec => rec (.demandNeedRecursive 6)) evalUnbounded).runState s := by
+    ¬ ∀ s, ∃ m, ((fun rec : EvalRec => rec recursiveCall) (evalFuel m)).runState s =
+      ((fun rec : EvalRec => rec recursiveCall) evalUnbounded).runState s := by
   intro h
   obtain ⟨m, hm⟩ := h s₁
-  have hf : (evalFuel m (.demandNeedRecursive 6)).runState s₁ = (.incomplete, {}) :=
-    evalFuel_incomplete_normal m _ s₁ (demand6_never_completes m)
+  have hf : (evalFuel m recursiveCall).runState s₁ = (.incomplete, {}) :=
+    evalFuel_incomplete_normal m _ s₁ (recursive_never_completes m)
   have h' : (({} : EvalState)).needs.size = s₁.needs.size := by
-    have := hf.symm.trans (hm.trans demand6_production)
+    have := hf.symm.trans (hm.trans recursive_production)
     exact congrArg (fun x => x.2.needs.size) this
   rw [s₁_size] at h'
   exact absurd h' (by decide)
 
 /-! ## 3. The raw fixed point is false -/
 
-/-- An empty call stack: the `param` arm reads the value environment directly. -/
-def ctx0 : EvalCtx := { callStack := [] }
+/-- Production preserves the caller state. Its raw callback body first pushes a Ready cell. -/
+def runL : EvalCall := .evalUserCallbackCallCounted FW [(.atom 1, 1)] rootCtx []
+theorem body_runL : (evalStep evalUnbounded runL).runState rootSupplied = (.incomplete, s₁) := by
+  change (evalUnbounded recursiveCall).runState s₁ = _
+  exact recursive_production
 
-/-- `L` holds a list whose one position is the deferred cell 3 of `rootOutputState`. -/
-def env0 : ValEnv := [("L", .listValue [.deferred 3])]
-
-/-- The whole read of `L`. -/
-def runL : EvalCall := .evalRunValue (.param "L") ctx0 env0
-
-theorem param_answer_free (rec : EvalRec) :
-    (evalStep rec (.evalCounted (.param "L") ctx0 env0)).runState rootOutputState =
-      (.ok (.listValue [.deferred 3], Result.valueCount (.listValue [.deferred 3])), rootOutputState) := rfl
-
-/-- The body of `runL` over production allocates the materialization (seven cells) and then stops
-    incomplete at the request that never completes, keeping the seven-cell state. -/
-theorem body_runL : (evalStep evalUnbounded runL).runState rootOutputState = (.incomplete, s₁) := by
-  have hp : (evalUnbounded (.evalCounted (.param "L") ctx0 env0)).runState rootOutputState =
-      (.ok (.listValue [.deferred 3], Result.valueCount (.listValue [.deferred 3])), rootOutputState) :=
-    production_of_answer_free _ _ _ param_answer_free nofun
-  have hv : (EvalRec.eval evalUnbounded (.param "L") ctx0 env0).runState rootOutputState =
-      (.ok (.listValue [.deferred 3]), rootOutputState) := by
-    show ((evalUnbounded (.evalCounted (.param "L") ctx0 env0)) >>= fun out => pure out.fst).runState _ = _
-    rw [EvalM.bind_runState, hp]; rfl
-  show (EvalBody.evalRunValue evalUnbounded (.param "L") ctx0 env0).runState rootOutputState = _
-  unfold EvalBody.evalRunValue
-  dsimp only
-  rw [EvalM.bind_runState, hv]
-  show (materializeVia (EvalRec.demandNeedRecursive evalUnbounded) (.listValue [.deferred 3]) []).runState
-    rootOutputState = _
-  rw [materializeVia_lazy_run _ _ [] rootOutputState rfl, rootOutputState_size]
-  show (Prod.fst <$> evalUnbounded (.demandNeedRecursive 6)).runState s₁ = _
-  rw [KatLang.CallPlan.map_run, demand6_production]
-  rfl
-
-/-- **The raw fixed-point equation is false**: production and its body over production differ as
-    `EvalM` values. Both are incomplete from `rootOutputState`, production with that entry state
-    (four cells) and the body with the seven cells it allocated. `production_fixpoint` is the
-    equation after normalization. -/
+/-- The fixed-point law needs normalization of incomplete states. -/
 theorem raw_fixpoint_false : evalUnbounded runL ≠ evalStep evalUnbounded runL := by
   intro h
-  have hnc : ¬ ProductionCompletes (evalUnbounded runL) rootOutputState := by
+  have hnc : ¬ ProductionCompletes (evalUnbounded runL) rootSupplied := by
     intro hc
-    have := (production_completes_iff_step runL rootOutputState).1 hc
+    have := (production_completes_iff_step runL rootSupplied).1 hc
     unfold ProductionCompletes at this
     rw [body_runL] at this
     exact this rfl
   have hprod := production_incomplete_state _ _ hnc
-  have h2 : (evalUnbounded runL).runState rootOutputState =
-      (evalStep evalUnbounded runL).runState rootOutputState := by
+  have h2 : (evalUnbounded runL).runState rootSupplied =
+      (evalStep evalUnbounded runL).runState rootSupplied := by
     rw [h]
   rw [hprod, body_runL] at h2
-  have h3 : rootOutputState.needs.size = s₁.needs.size := congrArg (fun x => x.2.needs.size) h2
-  rw [s₁_size, rootOutputState_size] at h3
+  have h3 : rootSupplied.needs.size = s₁.needs.size := congrArg (fun x => x.2.needs.size) h2
+  rw [s₁_size, show rootSupplied.needs.size = 1 from rfl] at h3
   exact absurd h3 (by decide)
 
 /-! ## 4. Monotonicity is not enough -/

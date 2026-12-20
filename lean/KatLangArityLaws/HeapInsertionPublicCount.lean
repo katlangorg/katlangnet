@@ -272,8 +272,7 @@ theorem public_count_literal (value : Int) (rows : RootRowInputs) :
   have admit : checkProgramAdmission (program (.num value)) = .ok () := by
     simp [program, callee, checkProgramAdmission, hostTokenViolation?, scanHostProvenanceExpr,
       declarationViolation?, declarationConflict?, declarationDifferences, declarationOccurrencesExpr,
-      declarationDifferencesIn, declarationDifferencesIn.go, internalOperationViolation?, Expr.heldInternalOperations,
-      HeldInternalOperations.union, HeldInternalOperations.unionAll,
+      declarationDifferencesIn, declarationDifferencesIn.go,
       duplicateNameViolation?, Algorithm.findDuplicatePropName.firstDuplicateName,
       validateExprTree, List.attach_cons]
     rfl

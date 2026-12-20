@@ -21,7 +21,7 @@ recovers it.
 
 1. **Routes** (`stacked_production`, `grouped_production`; equations). With
    `F = firstLayers e` (ONE evaluation of the base operand, then the opening of every star of `e*`)
-   and `L` opening the remaining stars (`outerStars forceProduction m`) and returning
+   and `L` opening the remaining stars (`outerStars m`) and returning
    `spreadSupplyResult` of their items,
    `evalCounted (stacked m e)` is `F >>= L` and `evalCounted (grouped m e)` is
    `mapFailure (groupedFailure e) F >>= L`, both read as production reads a body (`settled`: an
@@ -40,12 +40,10 @@ recovers it.
    `spreadMissingOutput` (the operand's OWN missing output) and `missingOutput` (a nested one) are never
    exchanged. The internal ORIGIN mark of a `missingOutput` is kept too, except that a raw
    `missingOutput .own` raised by `F` becomes a nested one: that is the only possible difference
-   (`groupedFailure_innermost`). No operand but an inline algorithm block and no known list position can
-   raise one (`operand_never_own`, `forced_position_never_own`); a pending list whose verdict cell
-   stores one can, and `RepeatedSpreadProductionGuards.lean` runs such a hand-made state. That no
-   reachable state does is NOT proved here, and only the conditional `origin_exact` needs it.
+   (`groupedFailure_innermost`). Only inline algorithm operands can raise an own missing output
+   (`operand_never_own`).
 4. **Demand and effects.** `first_layers_split` and `first_layers_split_supply` hold for EVERY operand
-   computation and EVERY forcing operation, whatever effects they have, so both routes force the same
+   computation, whatever effects it has. Both routes open the same
    levels in the same order and stop at the same first failure. `operand_enters_once` and
    `grouped_operand_enters_once`: an arbitrary state change attached to the operand computation is
    applied exactly once, first, on either route. `one_operand_run` reads this at production: after the
@@ -165,112 +163,69 @@ theorem attempt_is_mapFailure {α : Type} (g : Error → Error) (m : EvalM α) :
 /-- Ordinary capture of an item supply, the value each further star opens (`reopenSpreadItems`). -/
 abbrev recapture (items : List Result) : Result := Result.normalize (Result.sequenceValue items)
 
-/-- The operand evaluated ONCE, then `layers + 1` written stars opened: the route of
-    `EvaluatorInstallation.spread_installs`, over any operand computation and any forcing operation. -/
-def openedLayers (operand : EvalM Result) (force : Result → EvalM Result) (layers : Nat) :
-    EvalM (List Result) := do
+/-- The operand finishes before opening its data. Each intermediate supply is recaptured. -/
+def openedLayers (operand : EvalM Result) (layers : Nat) : EvalM (List Result) := do
   let value ← operand
-  let (remaining, opened) ← peelSpreadLayers force layers value
-  openSpreadItems remaining opened
+  openSpreadItems layers value
 
-/-- `outer + 1` further stars over a supply: it is recaptured and opened as a spread's value is. -/
-def outerStars (force : Result → EvalM Result) (outer : Nat) (items : List Result) : EvalM (List Result) := do
-  let (remaining, opened) ← peelSpreadLayers force outer (recapture items)
-  openSpreadItems remaining opened
+def outerStars (outer : Nat) (items : List Result) : EvalM (List Result) :=
+  openSpreadItems outer (recapture items)
 
-/-- `outerStars` in a supply, where the LAST star may transport an argument view. -/
-def outerSupplyStars (force : Result → EvalM Result) (outer : Nat) (items : List Result) :
-    EvalM SpreadOpening := do
-  let (remaining, opened) ← peelSpreadLayers force outer (recapture items)
-  openSupplySpread remaining opened
+def outerSupplyStars (outer : Nat) (items : List Result) : EvalM SpreadOpening :=
+  openSupplySpread outer (recapture items)
 
-/-- **The stars of a spread split anywhere**: opening `n + 1 + outer + 1` stars is opening the first
-    `n + 1` and then the rest over the recaptured items, for every forcing operation. An argument view
-    met by an inner star is refused at the same point either way. -/
-theorem peel_split (force : Result → EvalM Result) (outer : Nat) : ∀ (n : Nat) (v : Result),
-    (peelSpreadLayers force (n + 1 + outer) v >>= fun p => (openSpreadItems p.1 p.2 : EvalM (List Result))) =
-      ((peelSpreadLayers force n v >>= fun p => (openSpreadItems p.1 p.2 : EvalM (List Result))) >>=
-        outerStars force outer)
-  | 0, v => by
-    apply EvalM.ext; intro s
+theorem peel_split (outer : Nat) (n : Nat) (v : Result) :
+    (openSpreadItems (n + 1 + outer) v : EvalM (List Result)) =
+      ((openSpreadItems n v : EvalM (List Result)) >>= outerStars outer) := by
+  induction n generalizing v with
+  | zero =>
     rw [show 0 + 1 + outer = outer + 1 by omega]
-    simp only [peelSpreadLayers, EvalM.bind_runState]
-    rcases (force v).runState s with ⟨_ | opened | _, t⟩
-    · rfl
-    · cases opened <;> rfl
-    · rfl
-  | Nat.succ n, v => by
-    apply EvalM.ext; intro s
-    rw [show Nat.succ n + 1 + outer = (n + 1 + outer) + 1 by omega, peelSpreadLayers, peelSpreadLayers]
-    simp only [EvalM.bind_assoc]
-    rw [EvalM.bind_runState, EvalM.bind_runState]
-    rcases (force v).runState s with ⟨_ | opened | _, t⟩
-    · rfl
-    · have ih := fun w => congrArg (fun m => m.runState t) (peel_split force outer n w)
-      simp only [EvalM.bind_assoc] at ih
-      cases opened <;> first | exact ih _ | rfl
-    · rfl
+    cases v <;> simp only [openSpreadItems] <;> rfl
+  | succ n ih =>
+    rw [show Nat.succ n + 1 + outer = (n + 1 + outer) + 1 by omega]
+    cases v <;> simp only [openSpreadItems] <;> first | rfl | exact ih _
 
-/-- `peel_split` for a supply: only the outer part may transport a view. -/
-theorem peel_split_supply (force : Result → EvalM Result) (outer : Nat) : ∀ (n : Nat) (v : Result),
-    (peelSpreadLayers force (n + 1 + outer) v >>= fun p => (openSupplySpread p.1 p.2 : EvalM SpreadOpening)) =
-      ((peelSpreadLayers force n v >>= fun p => (openSpreadItems p.1 p.2 : EvalM (List Result))) >>=
-        outerSupplyStars force outer)
-  | 0, v => by
-    apply EvalM.ext; intro s
+theorem peel_split_supply (outer : Nat) (n : Nat) (v : Result) :
+    (openSupplySpread (n + 1 + outer) v : EvalM SpreadOpening) =
+      ((openSpreadItems n v : EvalM (List Result)) >>= outerSupplyStars outer) := by
+  induction n generalizing v with
+  | zero =>
     rw [show 0 + 1 + outer = outer + 1 by omega]
-    simp only [peelSpreadLayers, EvalM.bind_runState]
-    rcases (force v).runState s with ⟨_ | opened | _, t⟩
-    · rfl
-    · cases opened <;> rfl
-    · rfl
-  | Nat.succ n, v => by
-    apply EvalM.ext; intro s
-    rw [show Nat.succ n + 1 + outer = (n + 1 + outer) + 1 by omega, peelSpreadLayers, peelSpreadLayers]
-    simp only [EvalM.bind_assoc]
-    rw [EvalM.bind_runState, EvalM.bind_runState]
-    rcases (force v).runState s with ⟨_ | opened | _, t⟩
-    · rfl
-    · have ih := fun w => congrArg (fun m => m.runState t) (peel_split_supply force outer n w)
-      simp only [EvalM.bind_assoc] at ih
-      cases opened <;> first | exact ih _ | rfl
-    · rfl
+    cases v <;> simp only [openSupplySpread, openSpreadItems] <;> rfl
+  | succ n ih =>
+    rw [show Nat.succ n + 1 + outer = (n + 1 + outer) + 1 by omega]
+    cases v <;> simp only [openSupplySpread, openSpreadItems] <;> first | rfl | exact ih _
 
-/-- **The same forcing operations, for every operand and every forcing operation.** Both arguments are
-    arbitrary computations, so the equation also holds when they record what they are asked: the stacked
-    route requests exactly the levels of the shared layers and then those of the outer stars, in that
-    order, and the first failure ends it. -/
-theorem first_layers_split (operand : EvalM Result) (force : Result → EvalM Result) (n outer : Nat) :
-    openedLayers operand force (n + 1 + outer) = openedLayers operand force n >>= outerStars force outer := by
+theorem first_layers_split (operand : EvalM Result) (n outer : Nat) :
+    openedLayers operand (n + 1 + outer) = openedLayers operand n >>= outerStars outer := by
   unfold openedLayers
   rw [EvalM.bind_assoc]
   congr 1; funext v
-  exact peel_split force outer n v
+  exact peel_split outer n v
 
-theorem first_layers_split_supply (operand : EvalM Result) (force : Result → EvalM Result) (n outer : Nat) :
-    (operand >>= fun v => peelSpreadLayers force (n + 1 + outer) v >>= fun p =>
-        (openSupplySpread p.1 p.2 : EvalM SpreadOpening)) =
-      openedLayers operand force n >>= outerSupplyStars force outer := by
+theorem first_layers_split_supply (operand : EvalM Result) (n outer : Nat) :
+    (operand >>= fun v => (openSupplySpread (n + 1 + outer) v : EvalM SpreadOpening)) =
+      openedLayers operand n >>= outerSupplyStars outer := by
   unfold openedLayers
   rw [EvalM.bind_assoc]
   congr 1; funext v
-  exact peel_split_supply force outer n v
+  exact peel_split_supply outer n v
 
 /-- **One use of the operand.** An arbitrary state change `f` attached to the operand computation is
     applied exactly once, before everything else. A route that ran its operand twice, or not at all,
     would not satisfy this for every `f`. -/
 theorem operand_enters_once (f : EvalState → EvalState) (operand : EvalM Result)
-    (force : Result → EvalM Result) (n : Nat) :
-    openedLayers (modify f >>= fun _ => operand) force n =
-      (modify f >>= fun _ => openedLayers operand force n) := by
+    (n : Nat) :
+    openedLayers (modify f >>= fun _ => operand) n =
+      (modify f >>= fun _ => openedLayers operand n) := by
   unfold openedLayers
   rw [EvalM.bind_assoc]
 
 /-- The same for the grouped route: the capture evaluates its one row, and so the operand, once. -/
 theorem grouped_operand_enters_once (f : EvalState → EvalState) (g : Error → Error) (operand : EvalM Result)
-    (force : Result → EvalM Result) (n outer : Nat) :
-    (mapFailure g (openedLayers (modify f >>= fun _ => operand) force n) >>= outerStars force outer) =
-      (modify f >>= fun _ => mapFailure g (openedLayers operand force n) >>= outerStars force outer) := by
+    (n outer : Nat) :
+    (mapFailure g (openedLayers (modify f >>= fun _ => operand) n) >>= outerStars outer) =
+      (modify f >>= fun _ => mapFailure g (openedLayers operand n) >>= outerStars outer) := by
   rw [operand_enters_once]
   rfl
 
@@ -360,13 +315,10 @@ theorem peel_spread (e : Expr) :
 abbrev operandOf (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM Result :=
   evalSequenceSpreadOperandValue (spreadBase e) ctx env
 
-/-- The production forcing of one level: every position of a list read in order. -/
-abbrev forceProduction : Result → EvalM Result := forceLevel demandNeedRecursive
-
 /-- **The shared part of both routes**: the base operand of `e*` evaluated once and every star of
     `e*` opened. -/
 def firstLayers (e : Expr) (ctx : EvalCtx) (env : ValEnv) : EvalM (List Result) :=
-  openedLayers (operandOf e ctx env) forceProduction (writtenStars e)
+  openedLayers (operandOf e ctx env) (writtenStars e)
 
 /-- What the capture `(e*)`, read as a spread operand, reports for a failure of `e*`: its row is a
     subordinate computation (`nestMissingOutput`), and its own failure is a spread operand's. -/
@@ -390,7 +342,7 @@ theorem spread_production (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
 theorem stacked_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     evalCounted (stacked outer e) ctx env =
       settled (firstLayers e ctx env >>= fun items =>
-        outerStars forceProduction outer items >>= fun supplied => pure (spreadSupplyResult supplied)) := by
+        outerStars outer items >>= fun supplied => pure (spreadSupplyResult supplied)) := by
   have h1 : evalCounted (stacked outer e) ctx env =
       settled (evalSequenceSpreadCounted (stacked outer e) ctx env) := production_is_settled _
   have h2 : evalSequenceSpreadCounted (stacked outer e) ctx env =
@@ -398,13 +350,12 @@ theorem stacked_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEn
     production_is_settled _
   rw [h1, h2, settled_settled, spread_installs, peel_stacked]
   congr 1
-  have hs := first_layers_split (operandOf e ctx env) forceProduction (writtenStars e) outer
+  have hs := first_layers_split (operandOf e ctx env) (writtenStars e) outer
   show (operandOf e ctx env >>= fun value =>
-      peelSpreadLayers forceProduction (writtenStars e + 1 + outer) value >>= fun p =>
-        (openSpreadItems p.1 p.2 : EvalM (List Result)) >>= fun items => pure (spreadSupplyResult items)) = _
+      (openSpreadItems (writtenStars e + 1 + outer) value : EvalM (List Result)) >>= fun items => pure (spreadSupplyResult items)) = _
   rw [← EvalM.bind_assoc (firstLayers e ctx env)]
-  show _ = ((openedLayers (operandOf e ctx env) forceProduction (writtenStars e) >>=
-    outerStars forceProduction outer) >>= _)
+  show _ = ((openedLayers (operandOf e ctx env) (writtenStars e) >>=
+    outerStars outer) >>= _)
   rw [← hs]
   simp only [openedLayers, EvalM.bind_assoc]
 
@@ -478,7 +429,7 @@ theorem captured_operand_production (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
 theorem grouped_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     evalCounted (grouped outer e) ctx env =
       settled (mapFailure (groupedFailure e) (firstLayers e ctx env) >>= fun items =>
-        outerStars forceProduction outer items >>= fun supplied => pure (spreadSupplyResult supplied)) := by
+        outerStars outer items >>= fun supplied => pure (spreadSupplyResult supplied)) := by
   have h1 : evalCounted (grouped outer e) ctx env =
       settled (evalSequenceSpreadCounted (grouped outer e) ctx env) := production_is_settled _
   have h2 : evalSequenceSpreadCounted (grouped outer e) ctx env =
@@ -486,8 +437,7 @@ theorem grouped_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEn
     production_is_settled _
   rw [h1, h2, settled_settled, spread_installs, peel_grouped]
   show settled (evalSequenceSpreadOperandValue (.capture [.sequenceSpread e]) ctx env >>= fun value =>
-      peelSpreadLayers forceProduction outer value >>= fun p =>
-        (openSpreadItems p.1 p.2 : EvalM (List Result)) >>= fun items => pure (spreadSupplyResult items)) = _
+      (openSpreadItems outer value : EvalM (List Result)) >>= fun items => pure (spreadSupplyResult items)) = _
   rw [captured_operand_production, settled_bind_left]
   simp only [EvalM.bind_assoc, EvalM.pure_bind, outerStars]
 
@@ -787,20 +737,6 @@ theorem operand_never_own (operand : Expr) (ctx : EvalCtx) (env : ValEnv) (h : �
   rcases hm' : m.runState s with ⟨e | v | _, u⟩ <;> rw [hm'] at run <;> cases run
   exact spreadOperandFailure_never_own operand e
 
-/-- A position of a known list is a subordinate computation: its missing output is a nested one, for
-    every demand. -/
-theorem forced_position_never_own (demand : Nat → EvalM CountedResult) (item : Result) (s t : EvalState)
-    (err : Error) (run : (forcePosition demand item).runState s = (.error err, t)) :
-    isOwnMissingOutputError err = false := by
-  cases item with
-  | deferred cell =>
-    change (withNestedMissingOutput (Prod.fst <$> demand cell)).runState s = _ at run
-    rw [nested_is_mapFailure, mapFailure_run] at run
-    rcases hd : (Prod.fst <$> demand cell : EvalM Result).runState s with ⟨e | v | _, u⟩ <;>
-      rw [hd] at run <;> cases run
-    exact nest_never_own e
-  | _ => cases run
-
 /-- The innermost error is IDENTICAL, origin mark included, whenever the shared layers' failure is no
     raw own missing output. This premise is about the one shared failure, not about the comparison. -/
 theorem origin_exact (e : Expr) (err : Error) (h : isOwnMissingOutputError err = false) :
@@ -892,7 +828,7 @@ theorem repeated_spread_phases (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : V
 
 /-- The rest of the shared layers, from the operand's VALUE: no operand computation occurs in it. -/
 def layersOf (e : Expr) (value : Result) : EvalM (List Result) :=
-  peelSpreadLayers forceProduction (writtenStars e) value >>= fun p => openSpreadItems p.1 p.2
+  openSpreadItems (writtenStars e) value
 
 /-- **ONE RUN OF THE OPERAND.** From every entry state both spellings first run the base operand, once.
     Its failure is their failure, its incompleteness theirs, and after its value `v` in the state `t`
@@ -941,18 +877,17 @@ theorem no_known_slice (outer : Nat) (e : Expr) (ctx : EvalCtx) :
 theorem stacked_supply_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     evalSupplySpread (stacked outer e) ctx env =
       settled (firstLayers e ctx env >>= fun items =>
-        outerSupplyStars forceProduction outer items >>= supplyContribution) := by
+        outerSupplyStars outer items >>= supplyContribution) := by
   have h1 : evalSupplySpread (stacked outer e) ctx env =
       settled (EvalBody.evalSupplySpread evalUnbounded (stacked outer e) ctx env) := production_is_settled _
   rw [h1, supply_spread_installs, (no_transparent_slice evalUnbounded outer e ctx).1, peel_stacked]
   congr 1
-  have hs := first_layers_split_supply (operandOf e ctx env) forceProduction (writtenStars e) outer
+  have hs := first_layers_split_supply (operandOf e ctx env) (writtenStars e) outer
   show (operandOf e ctx env >>= fun value =>
-      peelSpreadLayers forceProduction (writtenStars e + 1 + outer) value >>= fun p =>
-        (openSupplySpread p.1 p.2 : EvalM SpreadOpening) >>= _) = _
+      (openSupplySpread (writtenStars e + 1 + outer) value : EvalM SpreadOpening) >>= _) = _
   rw [← EvalM.bind_assoc (firstLayers e ctx env)]
-  show _ = ((openedLayers (operandOf e ctx env) forceProduction (writtenStars e) >>=
-    outerSupplyStars forceProduction outer) >>= _)
+  show _ = ((openedLayers (operandOf e ctx env) (writtenStars e) >>=
+    outerSupplyStars outer) >>= _)
   rw [← hs]
   simp only [EvalM.bind_assoc]
   congr 1
@@ -960,13 +895,12 @@ theorem stacked_supply_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env 
 theorem grouped_supply_production (outer : Nat) (e : Expr) (ctx : EvalCtx) (env : ValEnv) :
     evalSupplySpread (grouped outer e) ctx env =
       settled (mapFailure (groupedFailure e) (firstLayers e ctx env) >>= fun items =>
-        outerSupplyStars forceProduction outer items >>= supplyContribution) := by
+        outerSupplyStars outer items >>= supplyContribution) := by
   have h1 : evalSupplySpread (grouped outer e) ctx env =
       settled (EvalBody.evalSupplySpread evalUnbounded (grouped outer e) ctx env) := production_is_settled _
   rw [h1, supply_spread_installs, (no_transparent_slice evalUnbounded outer e ctx).2, peel_grouped]
   show settled (evalSequenceSpreadOperandValue (.capture [.sequenceSpread e]) ctx env >>= fun value =>
-    peelSpreadLayers forceProduction outer value >>= fun p =>
-      (openSupplySpread p.1 p.2 : EvalM SpreadOpening) >>= _) = _
+    (openSupplySpread outer value : EvalM SpreadOpening) >>= _) = _
   rw [captured_operand_production, settled_bind_left]
   simp only [EvalM.bind_assoc, EvalM.pure_bind, outerSupplyStars]
   congr 2
@@ -1092,7 +1026,7 @@ theorem last_view_transported (e : Expr) (ctx : EvalCtx) (env : ValEnv) (s t u :
     (hcells : (NeedPlan.viewSupply evalSupplySpread productionPlanRoute.classify a).runState t = (.ok cells, u)) :
     (evalSupplySpread (stacked 0 e) ctx env).runState s = (.ok cells, u) ∧
     (evalSupplySpread (grouped 0 e) ctx env).runState s = (.ok cells, u) := by
-  have ho : (outerSupplyStars forceProduction 0 [.argView a] >>= supplyContribution).runState t = (.ok cells, u) := by
+  have ho : (outerSupplyStars 0 [.argView a] >>= supplyContribution).runState t = (.ok cells, u) := by
     unfold outerSupplyStars
     rw [recapture_lone_view]
     exact hcells

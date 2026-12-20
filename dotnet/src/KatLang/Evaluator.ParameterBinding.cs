@@ -269,26 +269,6 @@ public static partial class Evaluator
     }
 
     /// <summary>
-    /// <see cref="EvalListLiteral"/> uses this reader for explicit spreads and literal constants
-    /// (<see cref="IsListLiteralConstant"/>). A spread supplies its operand's immediate items and a
-    /// constant supplies one value. For all other elements the literal obtains a cell through
-    /// <see cref="DeferListElement"/>. Lean's corresponding cases are in
-    /// <c>evalExplicitSequenceValueExprSlots</c> (ledger E-27).
-    /// </summary>
-    private static EvalResult<IReadOnlyList<Result>> EvalExplicitSequenceValueExprSlots(
-        Expr expr,
-        EvalCtx ctx,
-        ValEnv valEnv)
-    {
-        var countedR = EvalCounted(expr, ctx, valEnv);
-        if (countedR.IsError) return countedR.Error;
-
-        return expr is Expr.SequenceSpread
-            ? EvalResult<IReadOnlyList<Result>>.Ok(CountedTopLevelValues(countedR.Value))
-            : EvalResult<IReadOnlyList<Result>>.Ok([countedR.Value.Value]);
-    }
-
-    /// <summary>
     /// An ordinary structural pattern that received a value of another kind — a sequence
     /// pattern given a list or a scalar, a list pattern given a sequence or a scalar — fails
     /// its binding with this <see cref="EvalError.TypeMismatch"/>, naming the written pattern

@@ -7,6 +7,9 @@ namespace KatLang.Tests.InvocationRoute;
 /// independently reviewed research prototype matrix (490 observations, identical except the two reworded
 /// refusal messages). The production review corrected omitted parameter-read checkpoints: S3 invokes its
 /// rebuilt parameter-callee plan twice (+2); S4 and S9 once (+1 each). Other fields are unchanged.
+/// Option E charges one expression-machine return transition per completed literal element
+/// (A9, A9c, EQ13 and EQ105 add one, E14 adds two, EQ19 and EQ20 add three). The dispatch head
+/// and every other field stay as before. Both variants of each pair pay the same charge.
 /// A change here is a semantic change and must be justified as one.
 /// </summary>
 internal static class InvocationRouteExpectations
@@ -21,8 +24,8 @@ internal static class InvocationRouteExpectations
         ["A6"] = "ok (12, 12)\tcount=2\ttrace=\tsteps=51\tcheckpoints=492\titems=2\tchars=0",
         ["A7"] = "ok 3\tcount=1\ttrace=0\tsteps=6\tcheckpoints=50\titems=0\tchars=0",
         ["A8"] = "ok (1, 3, (1, true))\tcount=1\ttrace=0\tsteps=7\tcheckpoints=69\titems=5\tchars=0",
-        ["A9"] = "err BadIndex | while evaluating dotCall .Loop of Step(...): while evaluating dotCall .while of op.Algorithm(...): Bad index @[24:10, 24:11)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=13\titems=1\tchars=0",
-        ["A9c"] = "err BadIndex | while evaluating dotCall .while of Step(...): Bad index @[23:10, 23:11)\tcount=-1\ttrace=\tsteps=0\tcheckpoints=9\titems=1\tchars=0",
+        ["A9"] = "err BadIndex | while evaluating dotCall .Loop of Step(...): while evaluating dotCall .while of op.Algorithm(...): Bad index @[24:10, 24:11)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=14\titems=1\tchars=0",
+        ["A9c"] = "err BadIndex | while evaluating dotCall .while of Step(...): Bad index @[23:10, 23:11)\tcount=-1\ttrace=\tsteps=0\tcheckpoints=10\titems=1\tchars=0",
         ["A10"] = "ok 3\tcount=1\ttrace=\tsteps=6\tcheckpoints=52\titems=0\tchars=0",
         ["B1"] = "ok 5\tcount=1\ttrace=\tsteps=6\tcheckpoints=37\titems=0\tchars=0",
         ["B2"] = "ok 5\tcount=1\ttrace=\tsteps=6\tcheckpoints=37\titems=0\tchars=0",
@@ -52,7 +55,7 @@ internal static class InvocationRouteExpectations
         ["E11"] = "ok false\tcount=1\ttrace=\tsteps=1\tcheckpoints=7\titems=0\tchars=0",
         ["E12"] = "ok 10\tcount=1\ttrace=1\tsteps=3\tcheckpoints=19\titems=0\tchars=0",
         ["E13"] = "err ArityMismatch | while evaluating dotCall .Algorithm of R: Property 'G' on `Box` expects 1 parameter, but was called with 0 arguments. @[23:13, 23:21)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=4\titems=0\tchars=0",
-        ["E14"] = "ok (70, [10, 20])\tcount=2\ttrace=\tsteps=7\tcheckpoints=30\titems=6\tchars=0",
+        ["E14"] = "ok (70, [10, 20])\tcount=2\ttrace=\tsteps=7\tcheckpoints=32\titems=6\tchars=0",
         ["E15"] = "err ArityMismatch | while evaluating call to Apply: Callable `f(a, b)` expects 2 arguments, but was called with 1 argument. @[7:15, 7:19)\tcount=-1\ttrace=\tsteps=4\tcheckpoints=5\titems=0\tchars=0",
         ["S1"] = "ok (1, 30, 20, 20)\tcount=4\ttrace=2\tsteps=9\tcheckpoints=31\titems=4\tchars=0",
         ["S2"] = "ok (1, 16, 9, 16)\tcount=4\ttrace=4,4,3,4\tsteps=14\tcheckpoints=36\titems=4\tchars=0",
@@ -127,8 +130,8 @@ internal static class InvocationRouteExpectations
         ["EQ11m"] = "ok '3'\tcount=1\ttrace=\tsteps=1\tcheckpoints=4\titems=0\tchars=1",
         ["EQ12p"] = "ok 4\tcount=1\ttrace=2,2\tsteps=4\tcheckpoints=13\titems=0\tchars=0",
         ["EQ12m"] = "ok 4\tcount=1\ttrace=2,2\tsteps=4\tcheckpoints=13\titems=0\tchars=0",
-        ["EQ13p"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .G of Box: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=11\titems=1\tchars=0",
-        ["EQ13m"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .G of Box: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=11\titems=1\tchars=0",
+        ["EQ13p"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .G of Box: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=1\tchars=0",
+        ["EQ13m"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .G of Box: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=1\tchars=0",
         // CACHE-PUB-1 (2026-10-22): the first `Box.V()` establishes V's entry, which the bare `Box.V` reuses
         // (formerly `(1, 2, 3)` with steps=8, checkpoints=13: one more evaluation of V).
         // Native tick() removes one host-wrapper step and checkpoint per execution (two here).
@@ -142,10 +145,10 @@ internal static class InvocationRouteExpectations
         ["EQ17m"] = "err TypeMismatch | while evaluating call to Id: while evaluating dotCall .Abs of Math: Type mismatch: Expected a number, got a Boolean value @[23:4, 23:18)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=5\titems=0\tchars=0",
         ["EQ18p"] = "err ArityMismatch | while evaluating call to Id: Callable `Add(a, b)` expects 2 arguments, but was called with 3 arguments. @[23:4, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=3\titems=0\tchars=0",
         ["EQ18m"] = "err ArityMismatch | while evaluating call to Id: Callable `Add(a, b)` expects 2 arguments, but was called with 3 arguments. @[23:4, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=3\titems=0\tchars=0",
-        ["EQ19p"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=27\titems=5\tchars=0",
-        ["EQ19m"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=27\titems=5\tchars=0",
-        ["EQ20p"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=27\titems=5\tchars=0",
-        ["EQ20m"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=27\titems=5\tchars=0",
+        ["EQ19p"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=30\titems=5\tchars=0",
+        ["EQ19m"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=30\titems=5\tchars=0",
+        ["EQ20p"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=30\titems=5\tchars=0",
+        ["EQ20m"] = "ok 2\tcount=1\ttrace=\tsteps=4\tcheckpoints=30\titems=5\tchars=0",
         ["EQ21p"] = "ok 3\tcount=1\ttrace=\tsteps=5\tcheckpoints=46\titems=0\tchars=0",
         ["EQ21m"] = "ok 3\tcount=1\ttrace=\tsteps=5\tcheckpoints=46\titems=0\tchars=0",
         ["EQ22p"] = "err ArityMismatch | while evaluating call to Id: Property 'string' on `3` expects 0 parameters, but was called with 1 argument. @[23:4, 23:15)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=3\titems=0\tchars=0",
@@ -168,8 +171,8 @@ internal static class InvocationRouteExpectations
         ["EQ103m"] = "err TypeMismatch | while evaluating call to Id: while evaluating dotCall .G of Box: while evaluating `x * 10`: Type mismatch: operator `*` expects numeric scalar operands, but the left operand was a sequence value with 0 sequence elements: () @[10:10, 10:16)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=10\titems=0\tchars=0",
         ["EQ104p"] = "err TypeMismatch | while evaluating call to Id: while evaluating dotCall .G of Box: while evaluating `x * 10`: Type mismatch: operator `*` expects numeric scalar operands, but the left operand was a sequence value with 2 sequence elements: (1, 2) @[10:10, 10:16)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=2\tchars=0",
         ["EQ104m"] = "err TypeMismatch | while evaluating call to Id: while evaluating dotCall .G of Box: while evaluating `x * 10`: Type mismatch: operator `*` expects numeric scalar operands, but the left operand was a sequence value with 2 sequence elements: (1, 2) @[10:10, 10:16)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=2\tchars=0",
-        ["EQ105p"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .Add of 5: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=11\titems=1\tchars=0",
-        ["EQ105m"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .Add of 5: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=11\titems=1\tchars=0",
+        ["EQ105p"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .Add of 5: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=1\tchars=0",
+        ["EQ105m"] = "err BadIndex | while evaluating call to Id: while evaluating dotCall .Add of 5: Bad index @[23:14, 23:15)\tcount=-1\ttrace=\tsteps=2\tcheckpoints=12\titems=1\tchars=0",
         ["EQ106p"] = "err NotAnAlgorithm | while evaluating call to Id: `5.Inc` is a computed value, not a callable: a dot expression can be called only when it names a member that its receiver declares (such as `Lib.F`); otherwise it evaluates to a value. @[23:4, 23:11)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=3\titems=0\tchars=0",
         ["EQ106m"] = "err NotAnAlgorithm | while evaluating call to Id: `5.Inc` is a computed value, not a callable: a dot expression can be called only when it names a member that its receiver declares (such as `Lib.F`); otherwise it evaluates to a value. @[23:4, 23:11)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=3\titems=0\tchars=0",
         ["EQ107p"] = "err NotAnAlgorithm | while evaluating call to Id: `3.string` is a computed value, not a callable: a dot expression can be called only when it names a member that its receiver declares (such as `Lib.F`); otherwise it evaluates to a value. @[23:4, 23:14)\tcount=-1\ttrace=\tsteps=1\tcheckpoints=3\titems=0\tchars=0",

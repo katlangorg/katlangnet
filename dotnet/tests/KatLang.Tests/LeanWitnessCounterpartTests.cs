@@ -147,11 +147,12 @@ public class LeanWitnessCounterpartTests(ITestOutputHelper output)
     public static TheoryData<string, string, string, string, long> RecursiveCountPrograms => new()
     {
         // Lean `run [("A", recursiveCount)] [readA]`: atoms [5, 7], the entry ("A", [5, 7], 2), 2 ticks.
-        { "A", "ok S[5, 7] n=1", "read d1 miss 5#1; read d0 miss S[5, 7]#2", "steps=2 checkpoints=24 depth=2 items=7 strings=0", 2 },
+        // Three list return transitions across [A, 7] and [5], including the re-entrant read.
+        { "A", "ok S[5, 7] n=1", "read d1 miss 5#1; read d0 miss S[5, 7]#2", "steps=2 checkpoints=27 depth=2 items=7 strings=0", 2 },
         // The published owner pair is reused by the second read; `tick()` shows only two ticks ran.
-        { "A, A, tick()", "ok S[S[5, 7], S[5, 7], 3] n=3", "read d1 miss 5#1; read d0 miss S[5, 7]#2; read d0 hit S[5, 7]#2", "steps=3 checkpoints=26 depth=2 items=10 strings=0", 3 },
+        { "A, A, tick()", "ok S[S[5, 7], S[5, 7], 3] n=3", "read d1 miss 5#1; read d0 miss S[5, 7]#2; read d0 hit S[5, 7]#2", "steps=3 checkpoints=29 depth=2 items=10 strings=0", 3 },
         // Lean `[callA, readA]`: [[5, 7], [5, 7]], the invocation owner publishes the property-level pair.
-        { "A(), A, tick()", "ok S[S[5, 7], S[5, 7], 3] n=3", "read d1 miss 5#1; invoke d0 S[5, 7]#2; read d0 hit S[5, 7]#2", "steps=3 checkpoints=26 depth=2 items=10 strings=0", 3 },
+        { "A(), A, tick()", "ok S[S[5, 7], S[5, 7], 3] n=3", "read d1 miss 5#1; invoke d0 S[5, 7]#2; read d0 hit S[5, 7]#2", "steps=3 checkpoints=29 depth=2 items=10 strings=0", 3 },
     };
 
     /// <summary>
@@ -210,7 +211,7 @@ public class LeanWitnessCounterpartTests(ITestOutputHelper output)
             Assert.Equal(3, observed.HostTicks);
             Assert.Equal(0, observed.BuiltinTicks);
             Assert.Equal("", observed.Diagnostic);
-            Assert.Equal("steps=6 checkpoints=29 depth=3 items=10 strings=0", observed.Accounting);
+            Assert.Equal("steps=6 checkpoints=32 depth=3 items=10 strings=0", observed.Accounting);
             Assert.Equal(seam || ForcedInvocationPlansHook.Forced, observed.Retains);
             Assert.False(observed.PerSite);
             Assert.Equal(0, observed.Plans);

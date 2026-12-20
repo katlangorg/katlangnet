@@ -35,8 +35,6 @@ partial def neutral : Result → String
   | .listValue rs => "L[" ++ String.intercalate ", " (rs.map neutral) ++ "]"
   | .callRef _ => "CallReference"
   | .argView _ => "CallReference"
-  | .deferred _ => "Deferred"
-  | .pendingList _ => "Deferred"
 
 /-- One public run from the empty state: its neutral value, or the refusal message. -/
 def observe (e : Expr) : String :=
@@ -183,25 +181,23 @@ def aliasAndBody : Expr :=
     privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 20]))]
     [.resolve "A", .resolve "B"])
 #guard verdict aliasAndBody == some (.declarationConflict (.aliasTarget "C" "D"))
--- The internal operation rule before a body part: a held internal step beside the body conflict.
-def internalStepAndBody : Expr :=
-  .algorithmExpr (alg [] [] [{ name := "S", alg := .builtin .mappedBuiltin, isPublic := false },
+-- Priority of a body conflict beside a duplicate property.
+def duplicateAndBody : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]),
     privateProp "A" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 10])),
     privateProp "B" (Algorithm.withDeclarationId (some (.shared 0)) (alg [] [] [] [.num 20]))]
     [.resolve "A", .resolve "B"])
-#guard verdict internalStepAndBody == some (.internalOperation .mapElement)
--- The own declarations before the internal operation rule: the held step beside two lists of own
--- declarations (`P` and `Q`, which differ on the tree as written; identification would also give two
--- unmarked `P` blocks two declarations).
-def internalStepAndDeclarations : Expr :=
-  .algorithmExpr (alg [] [] [{ name := "S", alg := .builtin .mappedBuiltin, isPublic := false },
+#guard verdict duplicateAndBody == some (.declarationConflict .output)
+-- The own declarations differ even before identification.
+def duplicateAndDeclarations : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 5]),
     privateProp "A" (Algorithm.withDeclarationId (some (.shared 1))
       (alg [] [] [privateProp "P" (alg [] [] [] [.num 1])] [.resolve "P"])),
     privateProp "B" (Algorithm.withDeclarationId (some (.shared 1))
       (alg [] [] [privateProp "Q" (alg [] [] [] [.num 1])] [.resolve "P"]))]
     [.resolve "A", .resolve "B"])
-#guard verdict internalStepAndDeclarations == some (.declarationConflict .declarations)
-#guard refusedWith internalStepAndDeclarations (.declarationConflict .declarations)
+#guard verdict duplicateAndDeclarations == some (.declarationConflict .declarations)
+#guard refusedWith duplicateAndDeclarations (.declarationConflict .declarations)
 -- The walk after: an explicit parameter list without output beside the body conflict.
 def bodyAndWalk : Expr :=
   .algorithmExpr (alg [] [] [privateProp "W" (.mk none [ParameterPattern.sequenceValue []] [] [] []),

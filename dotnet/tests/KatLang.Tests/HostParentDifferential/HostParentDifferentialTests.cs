@@ -604,13 +604,13 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// THE HELD MEMBER CALL FROM ORDINARY SOURCE, IN BOTH ENGINES (ledger R-1; owner decision 2026-12-05). HP-25o is the
-    /// tracked replay's witness W as written (<c>docs/design/experiments/receiver-head/witness.kat</c>, compared byte for byte
+    /// THE HELD MEMBER CALL FROM ORDINARY SOURCE, IN BOTH ENGINES (ledger R-1; owner decision 2026-12-05). HP-25o recreates the
+    /// tracked replay's witness W with an argument view for the held data. The original source is pinned (<c>docs/design/experiments/receiver-head/witness.kat</c>, compared byte for byte
     /// with <see cref="HostParentDifferentialCorpus.HeldMemberCallWitness"/>) under the front end's own classification, which
     /// Lean's exposure judgment derives too. Each source witness pins, on every C# route, the outcome and publications of the
     /// rule of owner decision 2026-12-12 (option B: an exported calculation inherits nothing from its reader), under which
     /// every execution of a held call is admitted inside its plan's call: W gives WC2's five values (HP-25o), WC1 reads
-    /// its own selection's list where W reads the argument count (HP-25p), WC2 is unchanged (HP-25q), and the repeated
+    /// the stored view count in place of early route selection (HP-25p), WC2 is unchanged (HP-25q), and the repeated
     /// invocation of one held call gives the controls' value, directly and through the opened path (HP-25r, HP-25t; HP-25s
     /// is their control); WC4 (HP-25u) and the two held plans of one path text (HP-25v; through the opened path, HP-25w)
     /// give values too. Each publishes <c>P</c> once, and <c>Q</c> once where <c>Q</c> runs (the controls HP-25q and
@@ -624,19 +624,22 @@ public class HostParentDifferentialTests
     {
         var tracked = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs/design/experiments/receiver-head/witness.kat")).ReplaceLineEndings("\n");
         Assert.Equal(HostParentDifferentialCorpus.HeldMemberCallWitness, tracked);
+        // Keep the original program as a control. Its lists finish before A(1) now.
+        Assert.Equal("S[7, L[6], L[6], 1, 6]", SemanticExplorerHarness.Neutral(
+            Assert.IsType<RunResult.Success>(KatLangEngine.Run(tracked)).Value));
         var cases = HostParentDifferentialCorpus.AllCases();
         var lines = GenerateArtifact(cases).Split('\n');
         foreach (var (id, neutral, q) in new (string, string, int)[]
         {
-            ("HP-25o", "ok raw=S[7, L[6], L[6], 1, 6] n=5", 1),
-            ("HP-25p", "ok raw=S[7, L[6], L[6], L[6], 6] n=5", 1),
-            ("HP-25q", "ok raw=S[7, L[6], L[6], 1, 6] n=5", 0),
-            ("HP-25r", "ok raw=S[7, L[6], L[6], 6, 6] n=5", 1),
-            ("HP-25s", "ok raw=S[7, L[6], L[6], 6, 6] n=5", 0),
-            ("HP-25t", "ok raw=S[7, L[6], L[6], 6, 6] n=5", 1),
-            ("HP-25u", "ok raw=S[7, L[6], 1, L[6], 6] n=5", 1),
-            ("HP-25v", "ok raw=S[7, L[6, 6], L[6, 6], 1, 6, 6] n=6", 1),
-            ("HP-25w", "ok raw=S[7, L[6, 6], L[6, 6], 1, 6, 6] n=6", 1),
+            ("HP-25o", "ok raw=S[7, 1, 1, 1, 6] n=5", 1),
+            ("HP-25p", "ok raw=S[7, 1, 1, 1, 6] n=5", 1),
+            ("HP-25q", "ok raw=S[7, 1, 1, 1, 6] n=5", 0),
+            ("HP-25r", "ok raw=S[7, 1, 1, 6, 6, 6] n=6", 1),
+            ("HP-25s", "ok raw=S[7, 1, 1, 6, 6, 6] n=6", 0),
+            ("HP-25t", "ok raw=S[7, 1, 1, 6, 6, 6] n=6", 1),
+            ("HP-25u", "ok raw=S[7, 1, 1, 1, 6] n=5", 1),
+            ("HP-25v", "ok raw=S[7, 2, 2, 1, 6, 6] n=6", 1),
+            ("HP-25w", "ok raw=S[7, 2, 2, 1, 6, 6] n=6", 1),
         })
         {
             var hostCase = cases.Single(c => c.Id == id);
@@ -654,16 +657,16 @@ public class HostParentDifferentialTests
     }
 
     /// <summary>
-    /// The held member call's witnesses (HP-25a…h) with the value Lean's model gives each since owner decision 2026-12-12
+    /// The first output of HP-25a…h counts a list holding a view. Q reads its cell after A(1). The outcome keeps the owner decision of 2026-12-12
     /// (option B; until then each late execution was refused, at the open step <c>Sub</c> in HP-25a…f and at the local-only
     /// member <c>Mk</c> in HP-25g/h). Reviewed constants: the C# observation, which the generated guards require of Lean.
     /// </summary>
     internal static IReadOnlyList<(string Id, string Neutral)> HeldMemberCallWitnesses { get; } =
     [
-        ("HP-25a", "ok raw=S[L[2], 1, 2] n=1"), ("HP-25b", "ok raw=S[L[2], 1, 2] n=1"),
-        ("HP-25c", "ok raw=S[L[2], 6, 2] n=1"), ("HP-25d", "ok raw=S[L[2], 6, 2] n=1"),
-        ("HP-25e", "ok raw=S[L[2], 2, 2] n=1"), ("HP-25f", "ok raw=S[L[2], 2, 2] n=1"),
-        ("HP-25g", "ok raw=S[L[2], 1, 2] n=1"), ("HP-25h", "ok raw=S[L[2], 1, 2] n=1"),
+        ("HP-25a", "ok raw=S[1, 1, 2] n=1"), ("HP-25b", "ok raw=S[1, 1, 2] n=1"),
+        ("HP-25c", "ok raw=S[1, 6, 2] n=1"), ("HP-25d", "ok raw=S[1, 6, 2] n=1"),
+        ("HP-25e", "ok raw=S[1, 2, 2] n=1"), ("HP-25f", "ok raw=S[1, 2, 2] n=1"),
+        ("HP-25g", "ok raw=S[1, 1, 2] n=1"), ("HP-25h", "ok raw=S[1, 1, 2] n=1"),
     ];
 
     /// <summary>Encoding is a pure function of the graph: two encodings of one case are identical.</summary>

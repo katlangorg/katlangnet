@@ -78,7 +78,7 @@ namespace KatLang.HeapInsertionProbeSettles
 
 open KatLang.ActivationChainMinting
 open KatLang.HeapInsertionBinderExits (FuelStable Settles fuelStable_of_settles ProbeFuel BinderCalls get_bind_run)
-open KatLang.HeapInsertionPendingStages (BodyInsertedAt)
+open KatLang.HeapInsertionAllocation (BodyInsertedAt)
 open KatLang.OwnerContextStability (ActivationPrefix)
 open KatLang.CallPlan (HeapKept)
 
@@ -1257,7 +1257,7 @@ theorem BornSusp.mono {s t : EvalState} (h : ActivationPrefix s t) {a : Nat} :
       ⟨hn, w, hs, hc, Nat.le_trans hb h.size_le, fun k act hkb hact => by
         rw [h.lookup (Nat.lt_of_lt_of_le hkb hb)] at hact
         exact hk k act hkb hact⟩
-  | .collector _, _ => trivial
+  | .collector _, _ | .viewTarget _, _ => trivial
   | .ready _, _ => trivial
   | .applied .., _ => trivial
 
@@ -1494,7 +1494,7 @@ theorem walk_settles {rec : EvalRec} (hst : RecStatic rec) (hk : RecKeeps rec) (
             exact BornSusp.mono hK.2 (hborn x _ (by omega) hc0)
           exact .hop hc hsusp hrun (settles_mono (ih next hlt t hborn') a (by omega))
         · exact .ends hc hsusp hrun (fun next h => hnext ⟨next, h⟩)
-      | collector slice => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
+      | collector _ | viewTarget _ => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
       | ready v => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
       | applied callee cells caller values name => exact .stops hc (fun _ _ _ h => by rw [hsusp] at h; cases h)
 
@@ -1685,7 +1685,7 @@ theorem settles_of_no_residual (rec : EvalRec) : ∀ n a s, residual? rec n a s 
             | some next =>
               exact .hop hc hs hr (settles_of_no_residual rec n next t (by simpa [residual?, hc, hs, hr] using h))
           | incomplete => exact .ends hc hs hr (fun _ he => nomatch he)
-        | collector | ready | applied => exact .stops hc (fun _ _ _ he => by rw [hs] at he; cases he)
+        | collector | ready | applied | viewTarget => exact .stops hc (fun _ _ _ he => by rw [hs] at he; cases he)
 
 /-- At an exhausted bound the extra fuel runs precisely from the first uninspected address, in the state left by
     the last hop. In particular at extra fuel zero the answer is a miss in that state. -/
@@ -1697,7 +1697,7 @@ theorem run_at_residual (rec : EvalRec) : ∀ n a s b t, residual? rec n a s = s
       | none => simp [residual?, hc] at h
       | some c =>
         cases hs : c.suspension with
-        | collector | ready | applied => simp [residual?, hc, hs] at h
+        | collector | ready | applied | viewTarget => simp [residual?, hc, hs] at h
         | expression src caller values =>
           rcases hr : (EvalBody.transparentRetainedCell? rec src caller).runState s with ⟨o, u⟩
           cases o with
@@ -1733,10 +1733,7 @@ private theorem afterProbe_exits (rec : EvalRec) (b : Builtin) (m : SequenceBuil
     · split
       · exact okPost_pure (fun h => nomatch h)
       · exact okPost_error_bind _
-    · split
-      · exact okPost_bind_any (fun _ => okPost_pure (fun h => nomatch h))
-      · exact okPost_bind_any (fun _ => okPost_bind_any (fun _ => okPost_bind_any (fun _ =>
-          okPost_pure (fun h => nomatch h))))
+    · exact okPost_bind_any (fun _ => okPost_bind_any (fun _ => okPost_pure (fun h => nomatch h)))
 
 /-- Every production binder that actually returns a retained slice settled its probe in the entry heap bound.
     This covers the retained-slice exit at arbitrary public entries, independently of any heap invariant or

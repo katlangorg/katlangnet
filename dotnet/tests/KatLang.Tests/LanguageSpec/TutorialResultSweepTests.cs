@@ -60,6 +60,10 @@ public class TutorialResultSweepTests
                     "**Result:** error — division by zero, while computing `Bad*` for the call.",
                     KatLangErrorCode.DivisionByZero),
                 new(
+                    "[10, 1 / 0][0]",
+                    "**Result:** error — division by zero.",
+                    KatLangErrorCode.DivisionByZero),
+                new(
                     "[1, 1 / 0]",
                     "**Result:** error — division by zero.",
                     KatLangErrorCode.DivisionByZero),
@@ -67,6 +71,14 @@ public class TutorialResultSweepTests
                     "sum(1, 2, 3)",
                     "**Result:** error — `sum` takes one collection, but three separate numbers were passed.",
                     KatLangErrorCode.ArityMismatch),
+                new(
+                    "[1, 2].map{if(n == 1, 10, 1 / 0)}.first",
+                    "**Result:** error — division by zero.",
+                    KatLangErrorCode.DivisionByZero),
+                new(
+                    "[1, 0].filter{1 / n > 0}.take(1)",
+                    "**Result:** error — division by zero.",
+                    KatLangErrorCode.DivisionByZero),
                 new(
                     "Grade(1) = 'excellent'\nGrade(2) = 'good'\n\nGrade(3)",
                     "**Result:** error — no clause of `Grade` matches the argument `3`.",

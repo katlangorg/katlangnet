@@ -233,14 +233,8 @@ theorem cells_mono {t t' : Table} (h : Extends t t') {c1 c2 : List Nat} (hc : Ce
 theorem cells_length {t : Table} {c1 c2 : List Nat} (h : Cells t c1 c2) : c1.length = c2.length :=
   Rel2.length_eq h
 
-/-- THE VALUE CORRESPONDENCE of two reads (lazy collections, issue #204): EQUAL counted values that
-    are CONCRETE (`Result.isLazy` is false). A lazy value names need cells of ONE heap — a deferred
-    list item its position cell, a pending list its candidates' cells — so two runs over DIFFERENT
-    heaps can hold the same lazy value and still read different things through it. The
-    heap-renaming correspondence of this module is therefore stated for concrete values: the
-    Ready supplies of a callback route whose arguments are concrete, the collectors over them,
-    and everything a binder opens from them. -/
-def ValCorr (_ : Table) (v w : CountedResult) : Prop := v = w ∧ v.1.isLazy = false
+/-- Equal counted values. Completeness is now a structural theorem for every Result. -/
+def ValCorr (_ : Table) (v w : CountedResult) : Prop := v = w ∧ Complete v.1
 
 theorem res_corr_imp {α β : Type} {P Q : α → β → Prop} (h : ∀ a b, P a b → Q a b) :
     ∀ {o1 : EvalOutcome α} {o2 : EvalOutcome β}, ResCorr P o1 o2 → ResCorr Q o1 o2
@@ -264,7 +258,7 @@ theorem sim_val_eq {R : StateRel} {t : Table} {x y : EvalM CountedResult} (h : S
 
 /-- Equal completed outcomes of two corresponding VALUE reads, and their concreteness. -/
 theorem res_val_eq {t : Table} {o1 o2 : EvalOutcome CountedResult} (h : ResCorr (ValCorr t) o1 o2) :
-    o1 = o2 ∧ ∀ v, o1 = .ok v → v.1.isLazy = false := by
+    o1 = o2 ∧ ∀ v, o1 = .ok v → Complete v.1 := by
   cases o1 with
   | error e1 =>
     cases o2 with
@@ -287,23 +281,15 @@ theorem res_val_eq {t : Table} {o1 o2 : EvalOutcome CountedResult} (h : ResCorr 
 
 /-! ### Concrete values open to concrete items -/
 
-open KatLang.LazyCollections (anyIsLazy_false anyIsLazy_of_all spreadItems_concrete)
 
 /-- The items a structural pattern opens from a concrete value are concrete. -/
 theorem structuralItems_concrete {p : NeedPattern} {value : Result} {items : List Result}
-    (h : value.isLazy = false) (hs : structuralItems p value = some items) :
-    ∀ x ∈ items, x.isLazy = false := by
-  have hsub : items = value.spreadItems := by
-    cases p <;> cases value <;>
-      simp_all [structuralItems, Result.listPatternItems?, Result.sequencePatternItems?, Result.spreadItems,
-        Result.projectionItems]
-  rw [hsub]
-  exact spreadItems_concrete h
+    (h : Complete value) (hs : structuralItems p value = some items) :
+    ∀ x ∈ items, Complete x := by
+  exact fun x _ => complete_data x
 
 /-- Corresponding suspensions of the two cells the binder may allocate: Ready cells of the SAME
-    CONCRETE counted value (`ValCorr`: a Ready cell holding a deferred list item would read
-    another cell of its own heap), or collectors over corresponding slices. Expression
-    suspensions never correspond here. -/
+    counted value or collectors over corresponding slices. -/
 def SuspCorr (t : Table) : NeedSuspension → NeedSuspension → Prop
   | .ready v, .ready w => ValCorr t v w
   | .collector s1, .collector s2 => Cells t s1 s2
@@ -320,6 +306,9 @@ theorem susp_mono {t t' : Table} (h : Extends t t') : ∀ {s1 s2 : NeedSuspensio
   | .ready _, .collector _, hs => hs.elim
   | .collector _, .expression _ _ _, hs => hs.elim
   | .collector _, .ready _, hs => hs.elim
+  | .viewTarget _, _, h => by cases h
+  | .collector _, .viewTarget _, h => by cases h
+  | .ready _, .viewTarget _, h => by cases h
 
 /-- Corresponding sources of one pattern. -/
 def SrcCorr (t : Table) : NeedSource Nat → NeedSource Nat → Prop
@@ -437,15 +426,6 @@ structure CapCorr (R : StateRel) (k1 k2 : NeedCapabilities EvalM) : Prop where
   callable : ∀ t a1 a2, Addr t a1 a2 → Sim R (fun _ v w => v = w) t (k1.callable a1) (k2.callable a2)
   allocate : ∀ t s1 s2, SuspCorr t s1 s2 → Sim R Addr t (k1.allocate s1) (k2.allocate s2)
   reference : ∀ t a1 a2, Addr t a1 a2 → Sim R Addr t (k1.reference a1) (k2.reference a2)
-  /-- The two lazy-collection reads (issue #204) correspond like the VALUE demand. -/
-  positions : ∀ t a1 a2, Addr t a1 a2 → Sim R ValCorr t (k1.positions a1) (k2.positions a2)
-  whole : ∀ t a1 a2, Addr t a1 a2 → Sim R ValCorr t (k1.whole a1) (k2.whole a2)
-
-/-- Corresponding records open a structural pattern's cell through corresponding reads. -/
-theorem CapCorr.structuralRead {R : StateRel} {k1 k2 : NeedCapabilities EvalM} (hk : CapCorr R k1 k2)
-    (p : NeedPattern) (t : Table) (a1 a2 : Nat) (ha : Addr t a1 a2) :
-    Sim R ValCorr t (NeedBinder.structuralRead k1 p a1) (NeedBinder.structuralRead k2 p a2) := by
-  cases p <;> first | exact hk.value t a1 a2 ha | exact hk.positions t a1 a2 ha
 
 /-! ## The simulation of the binder core -/
 
@@ -490,14 +470,14 @@ theorem name_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R
       simp only
       rcases b2.groupOf name with _ | (earlier | anchor)
       · simp only
-        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.whole t1 a1 a2 ha1) ?_
+        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.value t1 a1 a2 ha1) ?_
         intro t2 own own' x2 ho
         obtain ⟨ho, -⟩ := ho
         subst ho
         exact sim_pure R OptStateCorr t2 _ _ (state_withFirst name (state_mono x2 hb1) (x2 _ ha1) _)
       · exact mismatch t1 _
       · simp only
-        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.whole t1 a1 a2 ha1) ?_
+        refine sim_bind R ValCorr OptStateCorr t1 _ _ _ _ (hk.value t1 a1 a2 ha1) ?_
         intro t2 own own' x2 ho
         obtain ⟨ho, -⟩ := ho
         subst ho
@@ -512,7 +492,7 @@ theorem name_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R
     exact sim_pure R OptStateCorr t _ _ (state_withPlain name hb ha)
 
 theorem ready_loop_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R k1 k2) :
-    ∀ (items : List Result) (acc1 acc2 : List Nat) (t : Table), (∀ item ∈ items, item.isLazy = false) →
+    ∀ (items : List Result) (acc1 acc2 : List Nat) (t : Table), (∀ item ∈ items, Complete item) →
       Cells t acc1 acc2 →
       Sim R Cells t (List.mapM.loop (fun item => k1.allocate (.ready (item, Result.valueCount item))) items acc1)
         (List.mapM.loop (fun item => k2.allocate (.ready (item, Result.valueCount item))) items acc2)
@@ -529,7 +509,7 @@ theorem ready_loop_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : Cap
 
 /-- READY ALLOCATION, simulated: the same CONCRETE items allocate corresponding cells, in order. -/
 theorem ready_cells_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : CapCorr R k1 k2)
-    (items : List Result) (hitems : ∀ item ∈ items, item.isLazy = false) (t : Table) :
+    (items : List Result) (hitems : ∀ item ∈ items, Complete item) (t : Table) :
     Sim R Cells t (readyCells k1 items) (readyCells k2 items) := by
   unfold readyCells List.mapM
   exact ready_loop_sim R k1 k2 hk items [] [] t hitems Rel2.nil
@@ -618,7 +598,7 @@ theorem structural_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : Cap
     Sim R OptStateCorr t (NeedBinder.bindOne k1 p a1 repeated b1 family)
       (NeedBinder.bindOne k2 p a2 repeated b2 family) := by
   rw [bindOne_structural_shape k1 p ps hp, bindOne_structural_shape k2 p ps hp]
-  refine sim_bind R ValCorr OptStateCorr t _ _ _ _ (hk.structuralRead p t a1 a2 ha) ?_
+  refine sim_bind R ValCorr OptStateCorr t _ _ _ _ (hk.value t a1 a2 ha) ?_
   intro t1 v w x1 hvw
   obtain ⟨hvw, hconc⟩ := hvw
   subst hvw
@@ -784,11 +764,11 @@ theorem select_family_sim {γ δ : Type} (R : StateRel) (k1 k2 : NeedCapabilitie
 /-! ## The production heap correspondence -/
 
 /-- Two cells correspond: corresponding suspensions (equal concrete Ready values, corresponding
-    collector slices), the same VALUE state — a completed value CONCRETE (`ValCorr`, issue #204) —,
+    collector slices), the same VALUE state with complete results (ValCorr),
     the same CALLABLE memo and the same plan supply. -/
 def CellCorr (t : Table) (c1 c2 : NeedCell) : Prop :=
   SuspCorr t c1.suspension c2.suspension ∧ c1.state = c2.state ∧ c1.callable = c2.callable ∧
-    c1.plan = c2.plan ∧ ∀ v, c1.state = .completed (.ok v) → v.1.isLazy = false
+    c1.plan = c2.plan ∧ ∀ v, c1.state = .completed (.ok v) → Complete v.1
 
 theorem cell_mono {t t' : Table} (h : Extends t t') {c1 c2 : NeedCell} (hc : CellCorr t c1 c2) :
     CellCorr t' c1 c2 :=
@@ -853,6 +833,9 @@ theorem no_plan_of_corr {t : Table} : ∀ {sp1 sp2 : NeedSuspension}, SuspCorr t
   | .ready _, .collector _, h => by cases h
   | .collector _, .expression _ _ _, h => by cases h
   | .collector _, .ready _, h => by cases h
+  | .viewTarget _, _, h => by cases h
+  | .collector _, .viewTarget _, h => by cases h
+  | .ready _, .viewTarget _, h => by cases h
 
 /-- THE PRODUCTION META CAPABILITY meets the reference premise: corresponding (Ready or
     collector) cells are not supplied call computations, so both captures refuse with the same
@@ -892,7 +875,7 @@ theorem heap_modify (t : Table) (s1 s2 : EvalState) (a1 a2 : Nat) (f : NeedCell 
     exact ⟨c1, c2, by simp [Array.getElem?_modify, e, h1], by simp [Array.getElem?_modify, e', h2], hc⟩
 
 theorem state_update_corr (t : Table) (st : NeedState)
-    (hst : ∀ v, st = .completed (.ok v) → v.1.isLazy = false) :
+    (hst : ∀ v, st = .completed (.ok v) → Complete v.1) :
     ∀ c1 c2, CellCorr t c1 c2 → CellCorr t { c1 with state := st } { c2 with state := st } :=
   fun _ _ hc => ⟨hc.1, rfl, hc.2.2.1, hc.2.2.2.1, hst⟩
 
@@ -913,17 +896,17 @@ theorem loop_eq_sim {γ : Type} (R : StateRel) (f : Nat → EvalM γ)
 /-- A loop over corresponding cells whose reads return equal CONCRETE values collects equal lists
     of concrete values. -/
 theorem loop_concrete_sim (R : StateRel) (f : Nat → EvalM Result)
-    (hf : ∀ t b1 b2, Addr t b1 b2 → Sim R (fun _ v w => v = w ∧ v.isLazy = false) t (f b1) (f b2)) :
+    (hf : ∀ t b1 b2, Addr t b1 b2 → Sim R (fun _ v w => v = w ∧ Complete v) t (f b1) (f b2)) :
     ∀ (xs1 xs2 : List Nat) (acc : List Result) (t : Table), Cells t xs1 xs2 →
-      (∀ v ∈ acc, v.isLazy = false) →
-      Sim R (fun _ vs ws => vs = ws ∧ ∀ v ∈ vs, v.isLazy = false) t
+      (∀ v ∈ acc, Complete v) →
+      Sim R (fun _ vs ws => vs = ws ∧ ∀ v ∈ vs, Complete v) t
         (List.mapM.loop f xs1 acc) (List.mapM.loop f xs2 acc)
   | [], [], acc, t, _, hacc => by
       simp only [List.mapM.loop]
       exact sim_pure R _ t _ _ ⟨rfl, fun v hv => hacc v (List.mem_reverse.mp hv)⟩
   | x :: xs, y :: ys, acc, t, Rel2.cons hxy hr, hacc => by
       simp only [List.mapM.loop]
-      refine sim_bind R (fun _ v w => v = w ∧ v.isLazy = false) _ t _ _ _ _ (hf t x y hxy) ?_
+      refine sim_bind R (fun _ v w => v = w ∧ Complete v) _ t _ _ _ _ (hf t x y hxy) ?_
       intro t1 b1 b2 x1 hb
       obtain ⟨hb, hb1⟩ := hb
       subst hb
@@ -938,7 +921,7 @@ theorem materialize_sim (recur : Nat → EvalM CountedResult)
     (t : Table) (sl1 sl2 : List Nat) (h : Cells t sl1 sl2) :
     Sim HeapCorr ValCorr t (NeedDemand.materialize recur sl1) (NeedDemand.materialize recur sl2) := by
   unfold NeedDemand.materialize List.mapM
-  refine sim_bind HeapCorr (fun _ vs ws => vs = ws ∧ ∀ v ∈ vs, v.isLazy = false) _ t _ _ _ _ ?_ ?_
+  refine sim_bind HeapCorr (fun _ vs ws => vs = ws ∧ ∀ v ∈ vs, Complete v) _ t _ _ _ _ ?_ ?_
   · refine loop_concrete_sim HeapCorr (fun a => Prod.fst <$> recur a) ?_ sl1 sl2 [] t h
       (fun _ hv => by cases hv)
     intro t' b1 b2 hb
@@ -952,8 +935,7 @@ theorem materialize_sim (recur : Nat → EvalM CountedResult)
     obtain ⟨hvw, hall⟩ := hvw
     subst hvw
     refine sim_pure HeapCorr _ t1 _ _ ⟨rfl, ?_⟩
-    show (Result.listValue v).isLazy = false
-    simpa [Result.isLazy] using anyIsLazy_of_all hall
+    exact complete_data _
 
 theorem nested_run {α : Type} (m : EvalM α) (s : EvalState) :
     runEval (withNestedMissingOutput m) s =
@@ -1004,20 +986,16 @@ theorem suspended_value_sim (ev1 ev2 : Expr → EvalCtx → ValEnv → EvalM Cou
       Sim HeapCorr ValCorr t (NeedDemand.suspendedValue ev1 route recur a1 sp1)
         (NeedDemand.suspendedValue ev2 route recur a2 sp2)
   | .ready v, .ready w, h => by
-      -- A corresponding Ready value is concrete, so it is no deferred list item: its VALUE is itself.
-      simp only [SuspCorr] at h
-      obtain ⟨hvw, hconc⟩ := h
-      subst hvw
-      obtain ⟨value, count⟩ := v
-      cases value <;> first
-        | exact sim_pure HeapCorr ValCorr t _ _ ⟨rfl, hconc⟩
-        | (simp [Result.isLazy] at hconc)
+      exact sim_pure HeapCorr ValCorr t _ _ h
   | .collector sl1, .collector sl2, h => sim_nested_gen (materialize_sim recur hrec t sl1 sl2 h)
   | .expression _ _ _, _, h => by cases h
   | .ready _, .expression _ _ _, h => by cases h
   | .ready _, .collector _, h => by cases h
   | .collector _, .expression _ _ _, h => by cases h
   | .collector _, .ready _, h => by cases h
+  | .viewTarget _, _, h => by cases h
+  | .collector _, .viewTarget _, h => by cases h
+  | .ready _, .viewTarget _, h => by cases h
 
 theorem res_corr_eq {α : Type} {o1 o2 : EvalOutcome α} (h : ResCorr (fun v w => v = w) o1 o2) : o1 = o2 := by
   cases o1 <;> cases o2 <;> simp_all [ResCorr]
@@ -1109,37 +1087,11 @@ theorem heap_corr_capabilities (channels : NeedChannels)
   callable t a1 a2 ha := hcal t a1 a2 ha
   allocate t sp1 sp2 h := allocate_need_sim t sp1 sp2 h
   reference t a1 a2 ha := reference_sim t a1 a2 ha
-  -- The two lazy-collection reads (issue #204): the VALUE demand, whose corresponding outcome is
-  -- CONCRETE — so it is no pending list to discover, and materializing it is the identity.
-  positions t a1 a2 ha := by
-    have hvalue : Sim HeapCorr ValCorr t (channels.value a1) (channels.value a2) := by
-      rw [hv]; exact step_sim ev route recur hrec t a1 a2 ha
-    simp only [NeedChannels.capabilities]
-    refine sim_bind HeapCorr ValCorr ValCorr t _ _ _ _ hvalue ?_
-    intro t1 v w _ hvw
-    obtain ⟨hvw, hconc⟩ := hvw
-    subst hvw
-    obtain ⟨value, count⟩ := v
-    cases value <;> first
-      | exact sim_pure HeapCorr ValCorr t1 _ _ ⟨rfl, hconc⟩
-      | (simp [Result.isLazy] at hconc)
-  whole t a1 a2 ha := by
-    have hvalue : Sim HeapCorr ValCorr t (channels.value a1) (channels.value a2) := by
-      rw [hv]; exact step_sim ev route recur hrec t a1 a2 ha
-    simp only [NeedChannels.capabilities]
-    refine sim_bind HeapCorr ValCorr ValCorr t _ _ _ _ hvalue ?_
-    intro t1 v w _ hvw
-    obtain ⟨hvw, hconc⟩ := hvw
-    subst hvw
-    obtain ⟨value, count⟩ := v
-    simp only at hconc
-    simp only [materializeVia, hconc, Bool.false_eq_true, ↓reduceIte, EvalM.pure_bind]
-    exact sim_pure HeapCorr ValCorr t1 _ _ ⟨rfl, hconc⟩
 
 /-! ## Ready supply formation, and the callback route -/
 
 theorem ready_need_loop_sim : ∀ (args : List CountedResult) (acc1 acc2 : List Nat) (t : Table),
-    (∀ a ∈ args, a.1.isLazy = false) →
+    (∀ a ∈ args, Complete a.1) →
     Cells t acc1 acc2 → Sim HeapCorr Cells t (List.mapM.loop readyNeed args acc1) (List.mapM.loop readyNeed args acc2)
   | [], acc1, acc2, t, _, h => by
       simp only [List.mapM.loop]
@@ -1155,7 +1107,7 @@ theorem ready_need_loop_sim : ∀ (args : List CountedResult) (acc1 acc2 : List 
 /-- READY SUPPLY FORMATION, simulated: the callback route's `args.mapM readyNeed`, run from two
     corresponding states (any two states, from the empty table), allocates corresponding cells
     position by position — the same counted values in the same order. -/
-theorem ready_formation_sim (args : List CountedResult) (hargs : ∀ a ∈ args, a.1.isLazy = false)
+theorem ready_formation_sim (args : List CountedResult) (hargs : ∀ a ∈ args, Complete a.1)
     (t : Table) : Sim HeapCorr Cells t (args.mapM readyNeed) (args.mapM readyNeed) := by
   unfold List.mapM
   exact ready_need_loop_sim args [] [] t hargs Rel2.nil
@@ -1175,7 +1127,7 @@ theorem ready_supplies_bind_correspondingly (channels : NeedChannels)
     (hrec : ∀ t b1 b2, Addr t b1 b2 → Sim HeapCorr ValCorr t (recur b1) (recur b2))
     (hcal : ∀ t b1 b2, Addr t b1 b2 →
       Sim HeapCorr (fun _ v w => v = w) t (channels.callable b1) (channels.callable b2))
-    (args : List CountedResult) (hargs : ∀ a ∈ args, a.1.isLazy = false)
+    (args : List CountedResult) (hargs : ∀ a ∈ args, Complete a.1)
     (ps : List NeedPattern) (family : Bool) (s1 s2 : EvalState) :
     RunCorr HeapCorr OptEnvCorr []
       (runEval (do let cells ← args.mapM readyNeed; bindNeedPatterns channels ps cells family) s1)
@@ -1196,7 +1148,7 @@ theorem ready_supplies_select_correspondingly {γ : Type} (channels : NeedChanne
     (Q : Table → γ → γ → Prop) (activate : CondBranch → NeedEnv → EvalM γ)
     (hact : ∀ t b e1 e2, EnvCorr t e1 e2 → Sim HeapCorr Q t (activate b e1) (activate b e2))
     (callee : Algorithm) (calleeName : String) (args : List CountedResult)
-    (hargs : ∀ a ∈ args, a.1.isLazy = false) (s1 s2 : EvalState) :
+    (hargs : ∀ a ∈ args, Complete a.1) (s1 s2 : EvalState) :
     RunCorr HeapCorr Q []
       (runEval (do let cells ← args.mapM readyNeed
                    NeedBinder.selectFamily channels.capabilities callee cells calleeName activate) s1)

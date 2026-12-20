@@ -6,23 +6,18 @@ namespace KatLang.Tests;
 
 /// <summary>
 /// THE STAGE CONTROL CHECK (owner decision 2026-12-08, option 1; ledger E-33). Building a <c>map</c> or <c>filter</c>
-/// stage first checks the STRUCTURE of its prepared controls: as many controls as the metadata declares descriptors,
+/// stage checks the structure of its prepared controls after input completion. The controls must match the descriptors,
 /// the first descriptor the callback slot (<c>Algorithm</c>), and its control a callback control (a supplied cell),
 /// with any further control matching its descriptor. A missing, extra or wrongly typed control
-/// is the internal metadata diagnostic, returned BY THE
-/// CONSTRUCTION — over a known-empty input too, for a stage that is never read, before any input position is found or
-/// read and before the callback is projected, resolved or invoked. The former accessor checked the count and the
-/// callback slot. C# called it at the first step. Lean called it at construction except for empty ordinary
-/// collections and single supplied callback cells.
+/// returns the internal metadata diagnostic even for empty input, before callback projection.
 /// <para>Two hand-built seams reach the check, since the binder prepares well-formed controls for the builtins' own
 /// metadata. HAND-BUILT METADATA goes through the binder (<c>ApplyBuiltinCountedSequence</c> and its asynchronous
 /// twin), which prepares the controls that metadata declares: no callback slot, or a value or whole-number slot.
-/// HAND-BUILT CONTROLS go straight to the positional consumer (<c>EvalPositionalBuiltin</c>): a missing, an extra
+/// HAND-BUILT CONTROLS go straight to the stage consumer. This tests a missing, an extra
 /// or a value control, or a further declared slot with a mismatched control. Every malformed row runs on both routes
-/// over ordinary and pending lists (a <c>filter</c> stage's result), including known-empty inputs.</para>
-/// <para>A VALID control keeps every lazy behaviour (contrast rows here; the rows over a supplied written block are
-/// <see cref="HandBuiltCallbackStageTests"/>): the construction projects nothing, the first item stays readable when
-/// the callback fails on the second, and an empty input never uses the callback. Lean runs corresponding rows in
+/// over direct and filtered lists, including empty inputs.</para>
+/// <para>Empty input never projects the callback. A nonempty call must finish every item.
+/// Lean runs corresponding rows in
 /// <c>lean/KatLangArityLaws/StageControlCheckGuards.lean</c>.</para>
 /// </summary>
 public sealed class StageControlCheckTests
@@ -53,10 +48,8 @@ public sealed class StageControlCheckTests
     private static readonly ApplySequenceAsync SequenceAsynchronous =
         Method("ApplyBuiltinCountedSequenceAsync").CreateDelegate<ApplySequenceAsync>();
 
-    /// <summary>The positional consumer: its controls are a private type, so it is invoked through reflection.</summary>
-    private static readonly MethodInfo PositionalConsumer = Method("EvalPositionalBuiltin");
-
-    private static readonly MethodInfo PositionsOfMethod = Method("PositionsOf");
+    // Hand-built prepared controls have private types.
+    private static readonly MethodInfo StageConsumer = Method("EvalCollectionStage");
 
     private static readonly Type ControlType =
         typeof(Evaluator).GetNestedType("PreparedSequenceBuiltinSuffixArg", BindingFlags.NonPublic)!;
@@ -87,12 +80,12 @@ public sealed class StageControlCheckTests
                 ? await SequenceAsynchronous(builtin, metadata, args, Ctx, NoValues)
                 : SequenceSynchronous(builtin, metadata, args, Ctx, NoValues);
 
-        /// <summary>The positional consumer over <paramref name="collection"/> with hand-built controls.</summary>
+        /// <summary>Stage construction with hand-built controls.</summary>
         public async Task<EvalResult<Evaluator.CountedResult>> BuildOver(
             BuiltinId builtin, Array controls, Result collection, SequenceBuiltinMetadata? metadata = null)
         {
-            var positions = PositionsOfMethod.Invoke(null, [collection]);
-            var built = (ValueTask<EvalResult<Evaluator.CountedResult>>)PositionalConsumer.Invoke(
+            var positions = Evaluator.BuiltinCollectionItems(collection);
+            var built = (ValueTask<EvalResult<Evaluator.CountedResult>>)StageConsumer.Invoke(
                 null, [builtin, metadata ?? OwnMetadata(builtin), controls, positions, Ctx, NoValues, asynchronous])!;
             return await built;
         }
@@ -292,11 +285,9 @@ public sealed class StageControlCheckTests
         /// <summary>The empty list: a known-empty input.</summary>
         OrdinaryEmpty,
 
-        /// <summary>The PENDING list <c>filter([1, 2], KeepAll)</c>, none of whose candidates is judged.</summary>
-        Pending,
+        Filtered,
 
-        /// <summary>The pending list <c>filter([1, 2], RejectAll)</c> after <c>count</c>: discovered to be empty, so known-empty.</summary>
-        PendingEmpty,
+        FilteredEmpty,
     }
 
     private static async Task<Result> Build(Run run, Source source)
@@ -308,9 +299,9 @@ public sealed class StageControlCheckTests
                 return ordinary;
             case Source.OrdinaryEmpty:
                 return new Result.ListValue([]);
-            case Source.Pending:
+            case Source.Filtered:
                 return await run.Stage(BuiltinId.filter, ordinary, SuppliedArguments.Block(KeepAll(), run.Ctx));
-            case Source.PendingEmpty:
+            case Source.FilteredEmpty:
                 {
                     var none = await run.Stage(BuiltinId.filter, ordinary, SuppliedArguments.Block(RejectAll(), run.Ctx));
                     var counted = await run.Read(BuiltinId.count, none);
@@ -380,63 +371,31 @@ public sealed class StageControlCheckTests
                 // Nothing was used: the callback was neither projected nor demanded …
                 Assert.Equal(0, callback.Projections);
                 Assert.Equal(0, callback.ValueDemands);
-                // … and a pending input judged no candidate.
-                if (source == Source.Pending)
-                {
-                    var positions = ((Result.ListValue)collection).Lazy!;
-                    Assert.Equal(0, positions.Discovered);
-                    Assert.False(positions.IsExhausted);
-                }
             }
         }
     }
-
-    // ── … before a competing failure of the first item ───────────────────────────────────────────
-
-    [Theory]
-    [MemberData(nameof(MalformedRows))]
-    public async Task TheRefusal_PrecedesAFirstItemThatWouldFail(bool asynchronous, Shape shape)
-    {
-        foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
-        {
-            foreach (var pending in new[] { false, true })
-            {
-                var run = new Run(asynchronous);
-                // The input's FIRST ITEM fails when it is demanded: the ordinary list `map([1, 2], G)`, whose first
-                // position is G(1), or the pending list `filter([1, 2], G)`, whose first candidate's verdict is G(1).
-                var inputCallback = new CountingCallback(AlwaysFails(), run.Ctx);
-                var input = await run.Stage(pending ? BuiltinId.filter : BuiltinId.map,
-                    new Result.ListValue([new Result.Atom(1), new Result.Atom(2)]), inputCallback.Argument);
-                var callback = new CountingCallback(AlwaysFails(), run.Ctx);
-
-                // The metadata diagnostic wins: the input's first item was never demanded …
-                AssertRefused(builtin, shape, await BuildMalformed(run, builtin, shape, input, callback));
-                Assert.Equal(0, inputCallback.Projections);
-                var positions = ((Result.ListValue)input).Lazy!;
-                if (pending)
-                    Assert.Equal(0, positions.Discovered);
-                else
-                    Assert.Null(positions.PeekSlot(0));
-                // … and the stage's callback neither.
-                Assert.Equal(0, callback.Projections);
-
-                // With a VALID control the same input builds the stage, and the first item's failure arrives at the
-                // FIRST DEMAND.
-                var valid = await run.Stage(
-                    builtin, input, SuppliedArguments.Block(builtin == BuiltinId.map ? Callback(new Expr.Num(7)) : KeepAll(), run.Ctx));
-                Assert.Equal(0, inputCallback.Projections);
-                AssertDivByZero(await run.Read(BuiltinId.first, valid));
-                Assert.Equal(1, inputCallback.Projections);
-            }
-        }
-    }
-
-    // ── A valid control keeps the stage lazy ─────────────────────────────────────────────────────
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ValueOnlyCallbackCell_BuildsTheStage_AndReportsNotAnAlgorithmOnDemand(bool asynchronous)
+    public async Task AFailingCollectionPrecedesMalformedCallbackMetadata(bool asynchronous)
+    {
+        foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
+        {
+            var run = new Run(asynchronous);
+            var input = new NeedCell(
+                () => new EvalError.DivByZero(),
+                () => new(new EvalError.DivByZero()),
+                budget: run.Ctx.Budget);
+            AssertDivByZero(await run.ApplyWith(builtin, Declaring(), new Evaluator.ResolvedArgumentAlgorithm(input)));
+        }
+    }
+
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ValueOnlyCallbackCell_FailsAtTheFirstCall(bool asynchronous)
     {
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
@@ -444,8 +403,7 @@ public sealed class StageControlCheckTests
             var input = await Build(run, Source.Ordinary);
             var callback = Supplied(new Result.Atom(7));
 
-            var stage = await run.Stage(builtin, input, callback);
-            var demanded = await run.Read(BuiltinId.first, stage);
+            var demanded = await run.Apply(builtin, Supplied(input), callback);
 
             Assert.True(demanded.IsError);
             var error = Assert.IsType<EvalError.NotAnAlgorithm>(Innermost(demanded.Error));
@@ -455,28 +413,16 @@ public sealed class StageControlCheckTests
 
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task AValidSlotWhoseCallbackFailsLater_BuildsTheStage_AndTheFirstItemStaysReadable(bool asynchronous, bool pending)
+    public async Task AValidSlotWhoseCallbackFailsLater_ExposesTheFailure(bool asynchronous, bool filtered)
     {
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
             var run = new Run(asynchronous);
-            var input = await Build(run, pending ? Source.Pending : Source.Ordinary);
+            var input = await Build(run, filtered ? Source.Filtered : Source.Ordinary);
             var callback = new CountingCallback(FailsAtTheSecondItem(builtin), run.Ctx);
 
-            // The same hand-built-metadata seam as the malformed rows, with the builtin's OWN metadata: the controls are
-            // well formed, so the construction builds the stage and uses nothing.
             var built = await run.ApplyWith(builtin, OwnMetadata(builtin), Supplied(input), callback.Argument);
-            Assert.True(built.IsOk, built.IsError ? built.Error.ToString() : null);
-            var stage = Assert.IsType<Result.ListValue>(built.Value.Value);
-            Assert.NotNull(stage.Lazy);
-            Assert.Equal(0, callback.Projections);
-
-            // The first demand: F(1) = 10, or the first match 1 — the second candidate's verdict is not needed.
-            AssertAtom(builtin == BuiltinId.map ? 10 : 1, await run.Read(BuiltinId.first, stage));
-            Assert.Equal(1, callback.Projections);
-            // A later demand reaches the second item and exposes its failure; the first stays readable.
-            AssertDivByZero(await run.Read(BuiltinId.last, stage));
-            AssertAtom(builtin == BuiltinId.map ? 10 : 1, await run.Read(BuiltinId.first, stage));
+            AssertDivByZero(built);
             Assert.Equal(1, callback.Projections);
             Assert.Equal(0, callback.ValueDemands);
         }
@@ -489,7 +435,7 @@ public sealed class StageControlCheckTests
     {
         foreach (var builtin in new[] { BuiltinId.map, BuiltinId.filter })
         {
-            foreach (var source in new[] { Source.OrdinaryEmpty, Source.PendingEmpty })
+            foreach (var source in new[] { Source.OrdinaryEmpty, Source.FilteredEmpty })
             {
                 var run = new Run(asynchronous);
                 var input = await Build(run, source);
@@ -511,8 +457,7 @@ public sealed class StageControlCheckTests
 
     /// <summary>
     /// The check is the shared structural one: metadata that declares a FURTHER slot with its own control is no
-    /// descriptor/control mismatch, so the stage is built, invokes the control of the first slot and ignores the other,
-    /// as each step did before (Lean: <c>SuppliedCallbackCells.Forged.current_builds</c>).
+    /// descriptor/control mismatch. The consumer invokes the first slot and ignores the other.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -525,7 +470,7 @@ public sealed class StageControlCheckTests
         var metadata = Declaring(new("mapper"), new("further"));
 
         var built = await run.ApplyWith(BuiltinId.map, metadata,
-            Supplied(new Result.ListValue([new Result.Atom(1), new Result.Atom(2)])), first.Argument, further.Argument);
+            Supplied(new Result.ListValue([new Result.Atom(1)])), first.Argument, further.Argument);
         Assert.True(built.IsOk, built.IsError ? built.Error.ToString() : null);
 
         AssertAtom(10, await run.Read(BuiltinId.first, built.Value.Value));

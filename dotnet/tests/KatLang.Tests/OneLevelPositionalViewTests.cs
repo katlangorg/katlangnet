@@ -15,11 +15,11 @@ namespace KatLang.Tests;
 /// <para>The first half pins the three names against each other on every <see cref="Result"/> variant,
 /// with what the view shares (a collection's own stored read-only view, each element by reference) and
 /// what stays a different rule: <see cref="Result.ToItems"/> keeps a list whole, the structural
-/// pattern views open only their own kind, and a list evaluated on demand is never read through the
-/// pure view. The second half runs selection, the explicit spread (in a list, in an argument supply,
+/// pattern views open only their own kind. The second half runs selection and the explicit spread
+/// (in a list, in an argument supply,
 /// through assignment deconstruction's receiver) and the collection builtins over the same operands on
 /// every route of <see cref="SixRouteAgreement"/>, with the cases each consumer keeps for itself: an
-/// argument view's cells and a lazy list's positions.</para>
+/// argument view's cells and an ordinary list's complete items.</para>
 ///
 /// <para>Lean: <c>Result.projectionItems</c>, through which <c>Result.spreadItems</c> and
 /// <c>builtinCollectionItems</c> are defined; laws <c>positional_view_is_shared</c> and
@@ -170,44 +170,6 @@ public sealed class OneLevelPositionalViewTests
             Assert.Same(StoredItems(value), value.ListPatternItems());
         else
             Assert.Null(value.ListPatternItems());
-    }
-
-    /// <summary>Positions that count every read: the pure view must make none.</summary>
-    private sealed class CountingPositions : Evaluator.LazyList
-    {
-        internal int Reads;
-
-        internal override int Discovered { get { Reads++; return 2; } }
-        internal override bool IsExhausted { get { Reads++; return true; } }
-
-        internal override ValueTask<EvalError?> Discover(int wanted, bool asynchronous)
-        {
-            Reads++;
-            return default;
-        }
-
-        internal override object Slot(int index) { Reads++; return Atom(index); }
-        internal override object? PeekSlot(int index) { Reads++; return Atom(index); }
-        internal override Result? ValueAt(int index) { Reads++; return Atom(index); }
-    }
-
-    [Fact]
-    public void AListEvaluatedOnDemand_IsNeverReadThroughThePureView()
-    {
-        var positions = new CountingPositions();
-        var lazy = Result.ListValue.Deferred(positions);
-
-        // Every consumer reads such a list through its position source first. Reaching the pure view
-        // with one is the same refusal under all three names — never a discovery or a position read.
-        Assert.Throws<InvalidOperationException>(() => lazy.ProjectionItems());
-        Assert.Throws<InvalidOperationException>(() => lazy.SpreadItems());
-        Assert.Throws<InvalidOperationException>(() => Evaluator.BuiltinCollectionItems(lazy));
-        Assert.Throws<InvalidOperationException>(() => lazy.Index(0));
-
-        // It is still one item where a list stays whole.
-        Assert.Same(lazy, Assert.Single(lazy.ToItems()));
-        Assert.Null(lazy.SequencePatternItems());
-        Assert.Equal(0, positions.Reads);
     }
 
     // ── 2. The consumers, on every route ──────────────────────────────────────────────────────
@@ -369,18 +331,17 @@ public sealed class OneLevelPositionalViewTests
     /// <summary>source, expected outcome, expected host-call log.</summary>
     public static TheoryData<string, string, string> DemandCases() => new()
     {
-        // Each consumer decides what it reads; the shared view decides only which positions exist.
-        { "[trace(1), trace(2)].count", "ok 2", "" },
-        { "[trace(1), trace(2)][1]", "ok 2", "trace(2)" },
-        { "[trace(1), trace(2)].first", "ok 1", "trace(1)" },
-        { "[10, 1 / 0][0]", "ok 10", "" },
-        // A spread reads the level it opens; a strict builtin reads every position, in order.
+        // A consumer obtains a complete ordinary collection before using it.
+        { "[trace(1), trace(2)].count", "ok 2", "trace(1),trace(2)" },
+        { "[trace(1), trace(2)][1]", "ok 2", "trace(1),trace(2)" },
+        { "[trace(1), trace(2)].first", "ok 1", "trace(1),trace(2)" },
+        { "[10, 1 / 0][0]", "err DivisionByZero", "" },
         { "[[trace(1), trace(2)]*]", "ok L[1, 2]", "trace(1),trace(2)" },
         { "skip([trace(1), trace(2)], 1)", "ok L[2]", "trace(1),trace(2)" },
         { "[[10, 1 / 0]*]", "err DivisionByZero", "" },
-        // Nested values are never read to open the level above them.
-        { "[[trace(1)], [trace(2)]].count", "ok 2", "" },
-        { "count([[[trace(1)], [trace(2)]]*])", "ok 2", "" },
+        // Opening exposes one level. Construction has already completed all the inner lists.
+        { "[[trace(1)], [trace(2)]].count", "ok 2", "trace(1),trace(2)" },
+        { "count([[[trace(1)], [trace(2)]]*])", "ok 2", "trace(1),trace(2)" },
     };
 
     [Theory]

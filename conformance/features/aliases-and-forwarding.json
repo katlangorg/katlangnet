@@ -307,11 +307,13 @@
       },
       {
         "source": "G = abs + 0\nG(0 - 4)",
-        "expectedNeutral": "ok raw=4 n=1"
+        "expectedNeutral": "ok raw=4 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "G = Math.Abs * 2\nG(0 - 4)",
-        "expectedNeutral": "ok raw=8 n=1"
+        "expectedNeutral": "ok raw=8 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "P(0, y) = y\nP(x, y) = x + y\nG = P * 10\nG(2, 5), G(0, 5)",
@@ -792,7 +794,8 @@
       },
       {
         "source": "K(z) = count({ abs })\nK(1)",
-        "expectedNeutral": "err arity"
+        "expectedNeutral": "err arity",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "E(0) = 0\nE(n) = n\nK(z) = count({ E })\nK(1)",
@@ -939,7 +942,8 @@
     "probes": [
       {
         "source": "A = abs\nInc(x) = x + 1\nK = A(Inc)\nK(-5)",
-        "expectedNeutral": "ok raw=4 n=1"
+        "expectedNeutral": "ok raw=4 n=1",
+        "leanExclusionReason": "The core has no native Math wrapper for this binding."
       },
       {
         "source": "C = count\nPair(x) = x, x\nK = C(Pair)\nK(1)",

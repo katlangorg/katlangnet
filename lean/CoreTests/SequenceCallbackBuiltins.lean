@@ -294,9 +294,7 @@ def test68 : Bool :=
 
 -- Every non-Boolean predicate result is the ONE Boolean-requirement error
 -- naming the result (`booleanRequiredMessage "filter predicate result"`).
--- The verdict is a deferred step (lazy collections, issue #204): `filter` returns its stage, and
--- the requirement is raised when the run reads the first position — so the model's error
--- carries no written-call frame. (C# reports the step under the call that built its stage.)
+-- A non-Boolean predicate fails inside the call to filter.
 def filterPredicateRejected (predicate : Algorithm) (description : String) : Bool :=
   match runResult (.algorithmExpr (algPrivate [] [] [("Bad", predicate)] [
     .call (resolve "filter") [

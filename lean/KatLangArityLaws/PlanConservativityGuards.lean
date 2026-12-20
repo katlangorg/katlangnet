@@ -69,7 +69,7 @@ def storedRefs (x : EvalState) : List Nat :=
      | .ready (v, _) => refsOf v
      | .expression _ _ values => envRefs values
      | .applied _ _ _ values _ => envRefs values
-     | .collector _ => [])) ++
+     | .collector _ | .viewTarget _ => [])) ++
   (x.zeroArgPropertyCache.flatMap fun (_, (v, _)) => refsOf v) ++
   (x.lexicalActivations.toList.flatMap fun act => envRefs act.values)
 
@@ -82,7 +82,8 @@ def edges (x : EvalState) (b : Nat) : List Nat :=
      | .prepared (.ok cells) => cells.map Prod.fst
      | _ => []) ++
     (match cell.suspension with
-     | .collector slice => slice
+     | .collector slice | .viewTarget (.collector slice) => slice
+     | .viewTarget (.cell a) => [a]
      | .applied _ cells _ _ _ => cells.map Prod.fst
      | _ => []) ++
     cell.callee.toList ++ cell.receiver.toList

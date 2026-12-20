@@ -46,7 +46,6 @@ abbrev RLV (s : EvalState) (xs : List Result) : Prop := AddressInvariant.RLV s.n
 abbrev CRLV (s : EvalState) (xs : List CountedResult) : Prop := AddressInvariant.CRLV s.needs xs
 abbrev VEV (s : EvalState) (env : ValEnv) : Prop := AddressInvariant.VEV s.needs env
 abbrev OptAddr (s : EvalState) (o : Option Nat) : Prop := AddressInvariant.OptAddr s.needs o
-abbrev CandV (s : EvalState) (cs : List (Nat × Nat)) : Prop := AddressInvariant.CandV s.needs cs
 abbrev PreparedV (s : EvalState) (p : PreparedAlgorithmOutput) : Prop := AddressInvariant.PreparedV s.needs p
 abbrev OptRLV (s : EvalState) (o : Option (List Result)) : Prop := AddressInvariant.OptRLV s.needs o
 abbrev OptSliceV (s : EvalState) (r : Option (List Nat)) : Prop := AddressInvariant.OptSliceV s.needs r
@@ -503,6 +502,7 @@ end
     bnd n (NeedSuspension.expression e c v) ↔ bnd n e ∧ bnd n c := Iff.rfl
 @[bp_simp] theorem bnd_susp_collector (xs : List Nat) : bnd n (NeedSuspension.collector xs) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_susp_ready (v : CountedResult) : bnd n (NeedSuspension.ready v) ↔ True := Iff.rfl
+@[bp_simp] theorem bnd_susp_view (v : NeedSource Nat) : bnd n (NeedSuspension.viewTarget v) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_susp_applied (callee : Algorithm) (cells : List (Nat × Option Expr)) (c : EvalCtx)
     (v : ValEnv) (name : String) :
     bnd n (NeedSuspension.applied callee cells c v name) ↔ bnd n callee ∧ bnd n cells ∧ bnd n c := Iff.rfl
@@ -555,8 +555,6 @@ end
   Iff.rfl
 @[bp_simp] theorem bnd_bound_slice (xs : List Nat) (cs : List PreparedSequenceBuiltinSuffixArg) :
     bnd n (BoundSequenceBuiltinArguments.retainedSlice xs cs) ↔ bnd n cs := Iff.rfl
-@[bp_simp] theorem bnd_bound_pending (xs : List (Nat × Nat)) (cs : List PreparedSequenceBuiltinSuffixArg) :
-    bnd n (BoundSequenceBuiltinArguments.pendingCandidates xs cs) ↔ bnd n cs := Iff.rfl
 
 /-- The recursive conjunction over a list of expressions is the list's bound. -/
 @[bp_simp] theorem bExprs_iff : ∀ {xs : List Expr}, BExprs n xs ↔ bnd n xs
@@ -827,15 +825,9 @@ theorem CSound.mapM_sourced {α : Type} {P : EvalState → Prop} {f : α → Eva
       (fun _ _ _ g v => ⟨Nat.lt_of_lt_of_le v.1 g.1, Bnd.mono g.2 _ v.2⟩) xs hf)
     (fun _ _ _ h => ⟨fun p m => (h p m).1, fun p m => ⟨trivial, (h p m).2⟩⟩)
 
-theorem CSound.mapM_cand {α : Type} {P : EvalState → Prop} {f : α → EvalM (Nat × Nat)} {xs : List α}
-    (hf : ∀ x ∈ xs, CSound P (f x) (fun c s => c.1 < s.needs.size ∧ c.2 < s.needs.size)) :
-    CSound P (xs.mapM f) (fun ys s => CandV s ys) :=
-  CSound.mapM (q := fun (c : Nat × Nat) s => c.1 < s.needs.size ∧ c.2 < s.needs.size)
-    (fun _ _ _ g v => ⟨Nat.lt_of_lt_of_le v.1 g.1, Nat.lt_of_lt_of_le v.2 g.1⟩) xs hf
-
 attribute [bp_spec] CSound.rec_call get_spec CSound.lift CSound.liftM CSound.attempt CSound.withCtx
   CSound.withMissingOutputCtx CSound.withNestedMissingOutput CSound.withMissingOutputNesting CSound.modify_cell
-  CSound.mapM_nat CSound.mapM_result CSound.mapM_sourced CSound.mapM_cand CSound.captureMeta
+  CSound.mapM_nat CSound.mapM_result CSound.mapM_sourced CSound.captureMeta
 attribute [bp_spec] CSound.attempt_true CSound.withCtx_true CSound.withMissingOutputCtx_true
   CSound.withNestedMissingOutput_true CSound.withMissingOutputNesting_true
 
@@ -1066,7 +1058,7 @@ set_option hygiene false in
 /-- The state-carried predicates as their E-5 and activation-bound atoms. -/
 macro "bp_unwrap" : tactic => `(tactic|
     simp only [KatLang.BornPass.Bd, KatLang.BornPass.RV, KatLang.BornPass.CRV, KatLang.BornPass.RLV,
-      KatLang.BornPass.CRLV, KatLang.BornPass.VEV, KatLang.BornPass.OptAddr, KatLang.BornPass.CandV,
+      KatLang.BornPass.CRLV, KatLang.BornPass.VEV, KatLang.BornPass.OptAddr,
       KatLang.BornPass.PreparedV, KatLang.BornPass.OptRLV, KatLang.BornPass.OptSliceV, KatLang.BornPass.OptActV,
       KatLang.BornPass.ActV, KatLang.BornPass.StateV, KatLang.BornPass.ValidAddresses,
       KatLang.BornPass.ValidNeedEnv, KatLang.BornPass.ValidCtx, KatLang.BornPass.ValidSourced,
@@ -1080,7 +1072,7 @@ set_option hygiene false in
     request contracts by cases, and a bound of a constructed value as the bounds of its parts. -/
 macro "bp_norm" : tactic => `(tactic|
     simp only [bp_simp, KatLang.BornPass.Bd, KatLang.BornPass.RV, KatLang.BornPass.CRV, KatLang.BornPass.RLV,
-      KatLang.BornPass.CRLV, KatLang.BornPass.VEV, KatLang.BornPass.OptAddr, KatLang.BornPass.CandV,
+      KatLang.BornPass.CRLV, KatLang.BornPass.VEV, KatLang.BornPass.OptAddr,
       KatLang.BornPass.PreparedV, KatLang.BornPass.OptRLV, KatLang.BornPass.OptSliceV, KatLang.BornPass.OptActV,
       KatLang.BornPass.ActV, KatLang.BornPass.StateV, KatLang.BornPass.ValidAddresses,
       KatLang.BornPass.ValidNeedEnv, KatLang.BornPass.ValidCtx, KatLang.BornPass.ValidSourced,
@@ -1175,7 +1167,6 @@ macro "bp_mono_atom" g:term : tactic => `(tactic| with_reducible_and_instances f
   | exact KatLang.AddressInvariant.ActV.mono (KatLang.BornPass.growsHeap $g) ‹_›
   | exact KatLang.AddressInvariant.CellV.mono (KatLang.BornPass.growsHeap $g) ‹_›
   | exact KatLang.AddressInvariant.SuspV.mono (KatLang.BornPass.growsHeap $g) ‹_›
-  | exact KatLang.AddressInvariant.CandV.mono (KatLang.BornPass.growsHeap $g) ‹_›
   | exact KatLang.HeapInsertionCellsBorn.Bnd.mono (KatLang.BornPass.growsActs $g) _ ‹_›
   | exact KatLang.HeapInsertionCellsBorn.shapeBnd_mono (KatLang.BornPass.growsActs $g) ‹_›
   | exact KatLang.HeapInsertionCellsBorn.callPreB_mono (KatLang.BornPass.growsActs $g) _ ‹_›

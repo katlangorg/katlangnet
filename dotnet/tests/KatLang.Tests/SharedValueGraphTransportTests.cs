@@ -189,9 +189,7 @@ public class SharedValueGraphTransportTests
     [InlineData(true)]
     public void SequenceItemSlot_SharedDescendantsAreReadyDataWithNoCallableIdentity(bool optimize)
     {
-        // The element is a written SEQUENCE of sequences, so reading it evaluates the shared
-        // graph `A` twice over (a written list would keep its elements — and `A` — unread: lazy
-        // collections, issue #204).
+        // The nested sequence reads two references to the same completed graph.
         var run = ObserveSource(
             DagProgram("Loop(f, s) = while(f(s))\n[((A, 1), (A, 2))].reduce(Loop, 1)", ShallowDepth),
             optimize);

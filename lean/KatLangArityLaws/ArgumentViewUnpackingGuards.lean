@@ -67,8 +67,8 @@ def issueDecon : List (Ident × Algorithm) := storedV ++ decon [fix "firstArg", 
 -- With only the final row changed to `others[0]`: the second argument's own failure, as `V[1]`.
 #guard isDivByZero (run issueCall [at' (name "others") 0] issueDecon)
 #guard isDivByZero (run issueCall [at' V 1] issueDecon)
--- Counting the collected list reads no position; reading it whole reads every one.
-#guard valueIs (run issueCall [callF "count" [name "others"]] issueDecon) (.atom 1)
+-- Counting the ordinary tail demands the same slice as reading the tail.
+#guard isDivByZero (run issueCall [callF "count" [name "others"]] issueDecon)
 #guard isDivByZero (run issueCall [name "others"] issueDecon)
 -- A direct view (`= R.Arguments`) is the same value.
 #guard valueIs (run issueCall [name "firstArg"] (decon [fix "firstArg", col "others"] (args R))) (.atom 10)
@@ -140,22 +140,24 @@ def headRest : List (Ident × Algorithm) := storedV ++ decon [fix "first", col "
 #guard cellsOf (heap threeSq [name "b", at' V 1, name "b"] threeFixed) xx == 1
 #guard cellsOf (heap threeSq [at' V 1, name "b"] threeFixed) xx == 1
 #guard cellsOf (heap threeSq [name "a", name "c"] threeFixed) xx == 2
--- Binding and counting the collected list run no argument.
+-- Counting the collected list reads both cells in its slice.
 #guard valueIs (run threeSq [callF "count" [name "others"]] headRest) (.atom 2)
-#guard cellsOf (heap threeSq [callF "count" [name "others"]] headRest) xx == 0
--- Selecting one collected position runs that argument only, shared with the view.
+#guard cellsOf (heap threeSq [callF "count" [name "others"]] headRest) xx == 2
+-- Selecting one collected position reads the same whole slice, shared with the view.
 #guard valueIs (run threeSq [at' (name "others") 1] headRest) (.atom 49)
-#guard cellsOf (heap threeSq [at' (name "others") 1] headRest) xx == 1
-#guard cellsOf (heap threeSq [at' (name "others") 1, at' V 2, at' (name "others") 1] headRest) xx == 1
+#guard cellsOf (heap threeSq [at' (name "others") 1] headRest) xx == 2
+#guard cellsOf (heap threeSq [at' (name "others") 1, at' V 2, at' (name "others") 1] headRest) xx == 2
 -- A whole read runs every collected argument, and none twice.
 #guard valueIs (run threeSq [name "others"] headRest) (atoms [36, 49])
 #guard cellsOf (heap threeSq [name "others"] headRest) xx == 2
 #guard cellsOf (heap threeSq [at' (name "others") 1, name "others", at' V 1] headRest) xx == 2
 
--- Selecting one collected position leaves a FAILING neighbour suspended.
+-- A fixed read skips a failing tail. Any tail read must construct the entire slice.
 def failingMiddle : Expr := callF "Pick" [.num 10, div0, .num 30]
-#guard valueIs (run failingMiddle [at' (name "others") 1, callF "count" [name "others"], name "first"]
-    (decon [fix "first", col "others"] (args R))) (seq [30, 2, 10])
+#guard valueIs (run failingMiddle [name "first"] headRest) (.atom 10)
+#guard isDivByZero (run failingMiddle [callF "count" [name "others"]] headRest)
+#guard isDivByZero (run failingMiddle [at' (name "others") 1, callF "count" [name "others"], name "first"]
+    (decon [fix "first", col "others"] (args R)))
 #guard isDivByZero (run failingMiddle [at' (name "others") 0] (decon [fix "first", col "others"] (args R)))
 #guard isDivByZero (run failingMiddle [name "others"] (decon [fix "first", col "others"] (args R)))
 
@@ -216,10 +218,10 @@ def apInc : Expr := callF "Ap" [.resolve "Inc", .num 5]
     (decon [fix "x", col "y", fix "z"] (.listLiteral [.num 1, .capture [.num 2, .num 3], .num 4])))
   (.sequenceValue [.atom 1, .listValue [seq [2, 3]], .atom 4])
 #guard valueIs (run add1020 [name "a", name "b"] (decon [fix "a", col "b"] (.num 7))) (.sequenceValue [.atom 7, atoms []])
--- A list's own collecting target still materializes its whole slice when it is read (NEED-07).
+-- A list source must complete even to read a fixed target.
 #guard isDivByZero (run add1020 [at' (name "rest") 1]
     (decon [fix "a", col "rest"] (.listLiteral [.num 1, div0, .num 5])))
-#guard valueIs (run add1020 [name "a"] (decon [fix "a", col "rest"] (.listLiteral [.num 1, div0, .num 5]))) (.atom 1)
+#guard isDivByZero (run add1020 [name "a"] (decon [fix "a", col "rest"] (.listLiteral [.num 1, div0, .num 5])))
 
 /-! ## Host-built heads: the ordinary call, the loop step, and where the receiver is not the whole head -/
 

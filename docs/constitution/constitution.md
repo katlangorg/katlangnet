@@ -117,7 +117,7 @@ true == 1, [1] == 1, [] == (), '1' == 1, (1, 2) == [1, 2], false == 0
 ### VAL-03 — Sequences are canonical: there is no one-item sequence
 
 - **A sequence with one item is that item wherever a KatLang value is observed. A list retains its boundary at every length.** This is a language guarantee. A property can return a number directly or several related values as a tuple, and a collecting parameter always receives a list, including for zero or one supplied item (VAR-01).
-- It holds wherever a value is observed, inside a program as well as in its result: by equality, selection, `count`, a structural pattern, an operator, a spread and a call argument. Nothing is read to establish it: a list position that no consumer reads is never evaluated (`[7, 1 / 0][0]` is `7`).
+- It holds wherever a value is observed, inside a program as well as in its result: by equality, selection, `count`, a structural pattern, an operator, a spread and a call argument. Canonicalization does no evaluation. Constructing the input follows [SEQ-02](#law-seq-02).
 - Every sequence produced by construction or capture is normalized. A sequence of exactly one item IS that item, recursively at every depth, and nested empty sequences collapse (`(())` is `()`). A sequence therefore has either zero elements or at least two.
 - `(v)`, `((v))` and the capture of a one-item supply such as `([v]*)` all equal `v`.
 - Normalization never removes a list boundary (SEQ-01). It does normalize sequence structure inside list elements: `[(5)] == [5]`.
@@ -131,7 +131,7 @@ true == 1, [1] == 1, [] == (), '1' == 1, (1, 2) == [1, 2], false == 0
 - Parentheses around ONE ordinary expression are erased by the parser (SYN), so `(7) == 7` alone exercises grouping. The second example spreads a list to exercise capture at different lengths.
 - With `Row = ('Ada', 10)`, `Captured = ([Row]*)` and `Rows = [Row]`, `Captured[0]` selects the first field, because the capture of a one-row table IS the row, while `Rows[0]` selects the whole row.
 
-*Evidence for Q-50.* [Ledger rows E-25 and E-24](../design/formal-correspondence-ledger.md#evaluator-and-heap) distinguish canonical values and successful demands from the separate question of whether a result contains unread list positions.
+*Evidence for Q-50.* [Ledger rows E-25 and E-24](../design/formal-correspondence-ledger.md#evaluator-and-heap) cover canonical shape and ordinary data completeness separately.
 
 **Examples**
 
@@ -243,7 +243,7 @@ C(repeat(Fib(0, 1), 3)), repeat(Fib(0, 1), 3), 9
 **Qualifications**
 - A capture group `(a, b)` uses the same row loop, but from outside it is a value boundary.
 - The display format of rows is presentation only.
-- Evaluating a row gives its value, and a list in that value can still hold positions that are evaluated only when read (SEQ-02). The run reads its assembled output whole afterwards ([RUN-07](#law-run-07) (g)).
+- Finish the ordinary value of each reached row recursively before entering the next row. This is the construction rule of [SEQ-02](#law-seq-02) and [COLL-04](#law-coll-04). In `L = [tick(), tick()]` / `L, tick()` the result is `S[L[1, 2], 3]` with row counts `[1, 1]`. Writing `(L, tick())` produces the same value with counts `[1]`. A row can emit zero items. A later root input gate can prevent that row from being entered (RUN-07).
 
 **Examples**
 
@@ -377,7 +377,7 @@ distinct((1.0, 1)), order((1.0, 1)), (0.5 + 0.5).string
 
 ## SEQ — Sequences, lists, and selection
 
-KatLang has two collection kinds. A **sequence value** is the canonical value that commas, several outputs and surviving parentheses produce; its redundant structure normalizes, so there is no one-element sequence (VAL-03). A **list value** `[…]` keeps its exact shape: its own boundary is never normalized and it never equals a sequence. A list's ordinary elements are **positions**, each evaluated at most once, when it is first read (SEQ-02), while a sequence value's elements are values from the moment it exists: `[10, 1 / 0][0]` is `10`, and `(10, 1 / 0)[0]` is `DivisionByZero`. Apart from normalization, identity and when their elements are evaluated, the kinds behave alike. [SEQ-03](#law-seq-03) defines the **openers** and their one-level view. **Selection** (`A[i, …]`, `first`, `last`) chooses stored elements of the receiver's one-level positions and never opens them (SEQ-04, SEQ-05).
+KatLang has two collection kinds. A **sequence value** is the canonical value that commas, several outputs and surviving parentheses produce; its redundant structure normalizes, so there is no one-element sequence (VAL-03). A **list value** `[…]` keeps its exact shape: its own boundary is never normalized and it never equals a sequence. Both kinds contain complete data. In separate runs, `[10, 1 / 0][0]` and `(10, 1 / 0)[0]` both fail with `DivisionByZero`. [SEQ-03](#law-seq-03) defines the **openers** and their one-level view. **Selection** (`A[i, …]`, `first`, `last`) chooses stored elements of the receiver's one-level positions and never opens them (SEQ-04, SEQ-05).
 
 <a id="law-seq-01"></a>
 
@@ -404,22 +404,22 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 
 <a id="law-seq-02"></a>
 
-### SEQ-02 — A list literal builds exactly one list from its written slots; each ordinary slot is a position evaluated at most once, when it is first read
+### SEQ-02 — A list literal completes its items in written order and yields one exact list
 
-- `[e1, …, en]` yields exactly one list value (emitted count 1) and evaluates none of its ordinary slots (issue #204). Each non-spread slot becomes one **position**: a deferred VALUE computation captured in the literal's own environment. For a parameter slot, [NEED-01](#law-need-01) applies while the literal is formed. The position shares the parameter's completion but exposes only VALUE ([ALG-02](#law-alg-02)). A number, string or Boolean literal and `()` are their values.
-- A spread slot is formed while the literal is built, as in every supply: its operand is evaluated, the level it opens is read in order, and its items enter as values (SUP-02); `()*` and `[]*` contribute nothing. A declaration-level output spread is formed the same way (SUP-08). The literal's cardinality is therefore known when it is built, and counting it or checking a bound reads no position.
-- A position is evaluated at most once per LIST INSTANCE, when it is first read, and keeps its value or its ordinary failure for every later reader of that instance. Each evaluation of a literal creates a fresh list instance. A parameter slot still refers to its original argument cell (NEED-01). Effects, draws and failures follow the order in which positions are read, not the written order, and a position that no consumer reads is never evaluated.
+- A declaration installs a binding. When the list itself is demanded, evaluate its slots from left to right. Complete each reached item recursively before the next slot. A failure ends construction immediately. If a slot does not finish, later slots are never reached. A successful literal yields one list with emitted count 1.
+- Form each explicit spread at its written slot ([SUP-02](#law-sup-02)). Each star opens one boundary. All other slots contribute their whole value.
+- This rule stops at run-owned handles. Storing a call reference or argument view neither executes the call nor reads the view. Export restrictions still apply ([CR-12](#law-cr-12)).
 - A non-spread slot contributes exactly one element: its value whole, whatever it is, including `()`, `[]`, a multi-output property's sequence value, a selection, and a block's output value. The literal opens nothing by itself.
-- An output-less slot still occupies a position. `[1, {}]` has two positions, and reading its second position raises `MissingOutput`, including during a whole read.
+- An output-less slot fails during construction. Both `[1, {}].count` and `[1, {}][0]` raise `MissingOutput`.
 - Bracket content is a pure expression list: a declaration inside brackets is a parse error (`[X = 1]`), and whitespace never separates slots (`[1 2]` and `Data[0 1]` are `UnseparatedSameLineItem`, SYN-07). Inside an open `[`, a newline separates slots as it does inside `(`: `[1` / `2, 3` / `]` on three lines is `[1, 2, 3]`.
 - A capture or zero-parameter block used as an element has its ordinary value or failure.
 - A `[` that begins an expression or a slot, or stands on a later physical line, begins a new list literal. A `[` on the same physical line as a completed receiver expression (any whitespace except LF may intervene, SYN-03) opens that receiver's selector list instead (SEQ-05): `A[1]` and `A [1]` select from `A`, while `A, [1]` and `A` newline `[1]` are two slots. `[` is never a call delimiter.
-- A list can hold itself through a position: `L = [L]` builds `L` without reading it, and `L.count` is `1`. Reading such a value whole reaches a list it is already inside, which is `DemandCycle`, never an endless read; a position whose computation reads itself (`L = [L[0]]`) is its own cell's `DemandCycle` (NEED-09).
+- Recursive property reads obey [PROP-09](#law-prop-09). In `L = [L]` / `count(L)` another read begins before the first can publish. No finite ordinary list results. The C# run stops at a resource limit. A running need cell retains its own cycle rule.
 
 **Qualifications**
-- How a consumer reads positions belongs to that consumer: selection (SEQ-05), the collection builtins and their stages (COLL-04), structural patterns and deconstruction (NEED-04, PAT-08, VAR-05), spread (SUP-02), equality (CMP-03), and the run's output and host-operation arguments, which are read whole (RUN-07, RUN-05). Reading a collecting binding as a value demands its slice one level deep (NEED-07).
-- A position keeps the context of the literal that built it, an exported calculation's included (NEED-10, PROP-08).
-- C#-only: a diagnostic never reads an unread position ([Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) gives its display), and a list of known cardinality reserves its positions when it is built (RUN-03).
+- A declaration or an unused argument can leave an entire list unevaluated. For example, `Ignore(x) = 5` / `Ignore([1 / 0, 5])` is `5`. For retained collectors see [NEED-07](#law-need-07), for argument views [CR-10](#law-cr-10) and [VAR-05](#law-var-05).
+- The literal evaluates in its own lexical environment, including when an exported calculation constructs it (NEED-10, PROP-08).
+- C# reserves a fixed width before the first item. For a width determined by expansion it checks the exact size after successful formation ([RUN-03](#law-run-03)).
 
 **Examples**
 
@@ -427,9 +427,9 @@ KatLang has two collection kinds. A **sequence value** is the canonical value th
 A = 1, 2
 [trace(1), A, A*, (), [], { 4, 5 }, trace(6)]
 ```
-⇒ `L[1, S[1, 2], 1, 2, S[], L[], S[4, 5], 6]` with host log `[trace(1), trace(6)]`: `A*` is formed while the list is built, and the run reads the list whole afterwards, left to right.
+⇒ `L[1, S[1, 2], 1, 2, S[], L[], S[4, 5], 6]` with host log `[trace(1), trace(6)]`. The two reads of `A` share its value.
 
-`[trace(1), trace(2)].count` is `2` with an empty host log, `[trace(1), trace(2)][1]` is `2` after `[trace(2)]`, and `[trace(1), (trace(2), trace(3))*][0]` is `1` after `[trace(2), trace(3), trace(1)]`: the spread was formed with the list. `X = [trace(1)]` / `X[0], X[0]` traces once, and `F = [trace(1)]` / `F()[0], F()[0]` twice. With `L = [tick(), tick(), tick()]`, the rows `L[2, 0, 2], L[0], tick()` are `S[S[1, 2, 1], 2, 3]`. `F(a) = [a, a][1] + a` / `F(trace(3))` is `6` after one `trace(3)`. A nested list is a position like any other: `[[1 / 0], 2][1]` is `2`, and `[[1 / 0], 2][0].count` is `1`. `Coll(*xs) = xs` / `Coll([1, {}])` raises `MissingOutput` when the run materializes its nested list. Counting `[1, {}]` needs only its cardinality. `L = [L]` / `L` is `DemandCycle`.
+`[trace(1), trace(2)].count` and `[trace(1), trace(2)][1]` each yield `2` after both calls in order. `[10, 1 / 0][0]` raises `DivisionByZero` before selection.
 
 <a id="law-seq-03"></a>
 
@@ -438,7 +438,7 @@ A = 1, 2
 - A sequence or list stays one whole value until an explicit opener acts on it. This holds for a call argument, fixed parameter, collected item, dot receiver, callback element, stored property, root row, loop-state slot and selected element.
 - A list never coerces to a number (`[5] + 1` is `TypeMismatch`) and never has a truth value (BOOL).
 - The **one-level view** gives the ordered positions of an ordinary value already in hand. A sequence or list offers its immediate items. Each nested sequence or list occupies one position. `()` and `[]` offer none. A number, Boolean, string (including `''`) or call reference offers itself once.
-- Knowing the positions does not require eagerly reading every value. Each operation determines which positions it discovers or reads and when (SEQ-02, COLL-04).
+- An ordinary value has already completed all its items. A retained supply and an argument view keep their distinct observation rules (NEED-07, CR-10).
 - The only openers are the spread marker `v*` ([SUP-02](#law-sup-02)), assignment deconstruction's unpacking receiver ([VAR-05](#law-var-05)), selection of positions on a receiver ([SEQ-05](#law-seq-05)), a collection builtin's post-binding view of its `collection` argument ([COLL-03](#law-coll-03)) and structural parameter patterns ([PAT-06](#law-pat-06), [PAT-08](#law-pat-08)). Each opens exactly one boundary.
 - The first four share the one-level view. A sequence and a list with the same items offer the same positions. Equality compares whole values without opening them and distinguishes the two kinds (SEQ-01, CMP-03).
 - A sequence pattern opens only a sequence and a list pattern only a list. Neither treats a scalar as a one-item structure.
@@ -468,7 +468,7 @@ With `Add(x, y) = x + y`, `Add([1, 2])` is `ArityMismatch` while `Add([1, 2]*)` 
 
 ### SEQ-04 — Selection chooses stored values and never opens them
 
-- `A[i]`, `first(A)` and `last(A)` choose one element of the receiver's position view (SEQ-05) and return it exactly as stored; for a list position, that is the value its one demand produced (SEQ-02). `A[i1, …, in]` chooses one element per supplied index, in supplied order, a repeated index repeating the stored element. A chosen element is never rebuilt, normalized, projected or opened: a selected sequence stays one sequence value, a selected list one exact list, a selected `()` the value `()`.
+- `A[i]`, `first(A)` and `last(A)` choose one element of the receiver's position view (SEQ-05) and return it exactly as stored. `A[i1, …, in]` chooses one element per supplied index, in supplied order, a repeated index repeating the stored element. A chosen element is never rebuilt, normalized, projected or opened: a selected sequence stays one sequence value, a selected list one exact list, a selected `()` the value `()`.
 - The result passes through the ordinary value boundary (VAL-06), so a selected `()` spreads to nothing and any other selected value is one value.
 - Only the result grouping is normalized, by ordinary capture (SUP-06): zero selections give `()`, one gives the chosen element itself, several give one sequence of the chosen elements, each kept whole (a chosen `()` or `[]` stays an element). No selector count survives. A multi-selection is one sequence value, never an argument supply.
 - The selection's origin is forgotten. Every later consumer sees exactly what it would see for the same value from any other source, including a stored `X = A[0]`: fixed parameter, collector, dot receiver, pattern, `count`, list slot, root row and loop-state slot alike.
@@ -499,7 +499,7 @@ With `Data = [10, 20, 30]`, `Data[2, 0, 2]` is `(30, 10, 30)` and `Data[]` is `(
 
 - **Evaluation order.** When `T[s1, …, sn]` is demanded: (1) the receiver `T` supplies its retained collector slice (NEED-07) or is demanded once through its ordinary value path (`Data` is the ordinary cached read; `Data()` is one fresh invocation that never reads or replaces the entry, though its owning success may establish an empty entry, PROP-05, PROP-06), and a receiver failure stops the selection before any selector runs, even for `T[]`; (2) the selector list forms its supply exactly like a call's argument list ([SUP-02](#law-sup-02), [NEED-07](#law-need-07), [CR-11](#law-cr-11)), with ordinary selectors supplied under [NEED-01](#law-need-01); (3) the supplied indices are taken from left to right. Each is demanded and validated, and the position it names is read before the next is demanded. The first failure ends the selection. (4) Only the result grouping is normalized ([SEQ-04](#law-seq-04)). Formation precedes validation.
 - **Positions.** The receiver's positions are those of its one-level view ([SEQ-03](#law-seq-03)), numbered from zero. A scalar is therefore position 0 of itself: `7[0]` is `7`, `'ab'[0]` is `'ab'`, the empty string too (`''[0]` is `''`), and a string is never its characters. An argument view `R.Arguments` offers the captured call's effective argument cells: each selector is validated before it reads the view's supply, and only the selected cells are demanded (`R.Arguments[]` reads nothing).
-- **List positions are read on demand.** Over a list, a selection reads only the positions it names, in written order, each through its one VALUE demand (SEQ-02). A selector's bound is checked first, against the known cardinality or by discovering positions up to the one it names (a `filter` stage, COLL-04), and a repeated selector reads the position's completed value: `[10, 1 / 0][0]` is `10`, `[1, 1 / 0][5]` is `BadIndex`, and `[trace(1), trace(2), trace(3)][2, 0]` is `S[3, 1]` after `[trace(3), trace(1)]`.
+- **Ordinary receiver.** [SEQ-02](#law-seq-02) and [COLL-04](#law-coll-04) apply before any selector. Even an empty selection requires the receiver. `[1 / 0][99]` raises `DivisionByZero`. With `Data = [10]`, `Data[9, 1 / 0]` raises `BadIndex`, while `Data[[9, 1 / 0]*]` raises `DivisionByZero` during selector formation.
 - `count`, `first`, `last` and selection read the same one-level view (COLL-03): `count('abc')` is `1` and `'abc'[1]` is `BadIndex`. The view is distinct from argument cardinality, emitted count and explicit-spread supply.
 - Positions are zero-based and counted from the front only. A numeric selector that names no position is `BadIndex`, never a default or empty value; in C# this covers negative, fractional, non-finite and beyond-int-range selectors. A selector whose value is not numeric (string, Boolean, `()`, sequence, list) is `TypeMismatch`.
 - A selector is a whole expression slot of the selector list: `A[i + 1]`, `A[B.I]` and `A[f(1)]` select the positions those expressions name, and `A[-1]` is `BadIndex`. There is no negative indexing, slicing, string-character indexing, mutation or user-defined indexing, and `[…]` never resolves a user-visible name.
@@ -531,7 +531,7 @@ KatLang separates values from item supplies. A **supply** is the ordered list of
 - A slot without a spread marker contributes exactly one item: its whole value ([SEQ-03](#law-seq-03)) or the computation supplying it, whatever the value is (number, string, Boolean, sequence, list, `()`, `[]`) and whatever produced it. No construct turns a non-spread slot into zero items or into several; a nested `while`/`repeat` result is one value (LOOP-07).
 - A slot `E*` contributes the items of [SUP-02](#law-sup-02).
 - A spread creates no value of its own. The receiver decides: a capture yields one canonical value (SUP-06), a list literal one exact list (SEQ-02), a call binds argument slots (CALL), a collector one exact list (VAR), root and body output emit rows (VAL-07), a loop step's rows become the next state's slots (LOOP-03).
-- Evaluation follows the receiver. Root and body output rows, a surviving parenthesized group, a definition body and a `repeat` step's rows evaluate each reached slot once in written order (NEED-03). A list literal evaluates only its spread slots while it is built; each of its other slots is a position, evaluated at most once, when it is read (SEQ-02). A `while` receiver discovers its flag by forming rows right to left until one supplies an item, then forms the earlier rows left to right only after `true`; each row is formed at most once (LOOP-06). A call, dot-call or selector list uses [SUP-02](#law-sup-02) for ordinary spreads, [NEED-07](#law-need-07) for known slices and [CR-11](#law-cr-11) for argument views. For non-spread argument cells see [NEED-01](#law-need-01) and [NEED-02](#law-need-02).
+- Evaluation follows the receiver. Root and body output rows, a surviving parenthesized group, a definition body and a `repeat` step's rows evaluate each reached slot once in written order (NEED-03). A list literal follows this order too (SEQ-02). A `while` receiver discovers its flag by forming rows right to left until one supplies an item, then forms the earlier rows left to right only after `true`; each row is formed at most once (LOOP-06). A call, dot-call or selector list uses [SUP-02](#law-sup-02) for ordinary spreads, [NEED-07](#law-need-07) for known slices and [CR-11](#law-cr-11) for argument views. For non-spread argument cells see [NEED-01](#law-need-01) and [NEED-02](#law-need-02).
 
 **Qualifications**
 - A same-line item after a spread needs a comma (`A*, B`); without it `A* B` is multiplication. An attached `A*` at the end of a line already ends its item (SYN-11).
@@ -553,7 +553,7 @@ A*,
 ```
 ⇒ `S[S[1, 2], L[0, 1, 2, S[]], L[1, 2, S[]], 3, 1, 2, 9]`
 
-The same `A*` becomes a captured sequence (the property body), list elements, collected items, two fixed arguments, and two root rows; the unspread `()` stays one visible item in both the list and the collector. A capture and the rows evaluate in written order ([SUP-06](#law-sup-06)), while a list row's remaining positions are read when the run materializes its assembled output: `[trace(1), [trace(2), trace(3)]], trace(4)` is `S[L[1, L[2, 3]], 4]` after `[trace(4), trace(1), trace(2), trace(3)]` (RUN-07). With `F(x, y) = y, x`, `F(trace(1), trace(2))` is `(2, 1)` after `trace(2), trace(1)` (the body's rows are in order, the argument computations run in demand order), and with `F(x, y) = x`, `F(1, trace(2))` never runs `trace(2)`. Compare [NEED-07](#law-need-07) with [SUP-02](#law-sup-02). With `F(a, b) = a` and `Fwd(*xs) = F(xs*)`, `Fwd(trace(1), trace(2))` logs only `trace(1)`, while `Mk(a, b) = [a, b]` / `F(Mk(trace(1), trace(2))*)` logs both. See the order in [NEED-05](#law-need-05).
+The same `A*` becomes a captured sequence (the property body), list elements, collected items, two fixed arguments, and two root rows; the unspread `()` stays one visible item in both the list and the collector. Captures, lists and reached output rows all follow written order ([SUP-06](#law-sup-06)). `[trace(1), [trace(2), trace(3)]], trace(4)` is `S[L[1, L[2, 3]], 4]` after `[trace(1), trace(2), trace(3), trace(4)]` (RUN-07). With `F(x, y) = y, x`, `F(trace(1), trace(2))` is `(2, 1)` after `trace(2), trace(1)` (the body's rows are in order, the argument computations run in demand order), and with `F(x, y) = x`, `F(1, trace(2))` never runs `trace(2)`. Compare [NEED-07](#law-need-07) with [SUP-02](#law-sup-02). With `F(a, b) = a` and `Fwd(*xs) = F(xs*)`, `Fwd(trace(1), trace(2))` logs only `trace(1)`, while `Mk(a, b) = [a, b]` / `F(Mk(trace(1), trace(2))*)` logs both. See the order in [NEED-05](#law-need-05).
 
 <a id="law-sup-02"></a>
 
@@ -569,7 +569,7 @@ The same `A*` becomes a captured sequence (the property body), list elements, co
 
 **Qualifications**
 - `A[0]*` is `(A[0])*`, and a multi-selection spreads its chosen elements: `A[0, 1]*` (SEQ-04).
-- Over a list, the spread reads the positions of the level it opens, in order, and supplies their values; deeper lists keep their own positions (SEQ-02): `F(*xs) = xs.count` / `F([1, 1 / 0]*)` is `DivisionByZero`, while `F([1, 1 / 0])` is `1`, and `[[trace(1)], trace(2)]*` is `S[L[1], 2]` after `[trace(2), trace(1)]`.
+- A list must finish before a spread supplies its immediate values, in order. Deeper lists keep their boundaries. `Second(a, b) = b` gives `5` for `Second(1 / 0, 5)`. In `Second([1 / 0, 5]*)`, construction raises `DivisionByZero` before binding.
 - `Coll({})` and `Coll({})*` both fail with `MissingOutput` because the argument lacks output. See [Spread semantics](../design/language-rules/sequences-lists-and-calls.md#spread-semantics) and [Blame for an output-less written argument](../design/language-rules/evaluator-and-hosting.md#blame-for-an-output-less-written-argument) for the reports.
 - Only the operand's own `MissingOutput` is rewritten: with `F(x, y) = x`, `F(1)*` is `ArityMismatch`, and `Coll((1 + 'a')*)` is `TypeMismatch`.
 - A loop step's top-level spread output row supplies its items exactly as everywhere: `Step((a, b)) = { (b, a + b)* }` supplies two next-state slots, which its one-pattern head cannot rebind, so `Step((0, 1)).repeat(3)` is `ArityMismatch`; `Step((a, b)) = (b, a + b)` keeps one slot (`(2, 3)`); the flat two-row `Step((a, b)) = b, a + b` is the same `ArityMismatch`.
@@ -700,7 +700,7 @@ With `A = [1, 2]`, each of `A* + 1`, `1 < A*, 0`, `-A*, 0` and `A* == A*, 0` is 
 
 **Qualifications**
 - `()` is the empty-sequence node, not a capture; `((1, 2))` is the pair itself and `(())` is `()`. The rule deciding which groups survive is C#-only; Lean sees only the resulting `.capture`.
-- A list literal is the other materialization. It is exact, and it evaluates its ordinary slots only when they are read, while a capture demands its slots in order as it is formed: `[10, 1 / 0][0]` is `10`, and `(10, 1 / 0)[0]` is `DivisionByZero` (SEQ-02).
+- A list literal uses this same written order. Its result keeps the list boundary at every size ([SEQ-02](#law-seq-02)).
 - A capture element is a value role for implicit-parameter lifting (PAR-07): with `A = x + 1`, `F = (A + 1, 2)` / `F(3)` is `(5, 2)` and `F = (A, 2)` / `F(3)` is `(4, 2)`.
 
 **Examples**
@@ -920,8 +920,8 @@ A supplied computation runs in the caller's environment.
 - **Which callables are builtins.** Math functions, their lowercase aliases, `random`/`randomInt` and host operations are C#-only prelude bindings that follow user-call rules (CALL-02, [Math members and host operations](../design/language-rules/ownership-and-lookup.md#math-members-host-operations-and-the-prelude-in-every-layer-audit-8)). Math wrappers demand arguments in parameter order and require each to be a number before demanding the next (`pow(trace('a'), trace(1))` is `TypeMismatch` after `[trace('a')]`). Random wrappers also check each bound's domain at that demand ([RAND-03](#law-rand-03), compare [COLL-09](#law-coll-09)). A host wrapper demands arguments in parameter order, reads each whole, then rejects a call reference or argument view at any depth before demanding the next. Only after all pass does it invoke the host ([RUN-05](#law-run-05)).
 - **Non-sequence builtins** (`if`, `while`, `repeat`, `range`, `atoms`): the builtin demands its value slots (through CALL-05) or invokes its step slots in its own order, and makes no demand on a slot it does not select. Each value slot is demanded and validated before the next one is demanded: the `if` condition before any branch, and then only the selected branch (BOOL-05); `repeat`'s count only after inert `meta step` capture and the preparation in [CR-9](#law-cr-9) ([LOOP-01](#law-loop-01), [LOOP-05](#law-loop-05)); the `range` start before the stop.
 - **Collection builtins** (a collection plus controls), each slot by the role its position has in the builtin's metadata:
-  - a value slot, which is the collection and every value or whole-number control (`contains`'s `item`, `take`/`skip`'s `count`), is demanded once, when the builtin executes, the collection first (use [NEED-07](#law-need-07) for a retained slice and [CALL-05](#law-call-05) for a callable-shaped argument); its outcome, a value or a failure, is final and never retried ([NEED-02](#law-need-02), [CALL-06](#law-call-06)). Demanding a list reads none of its positions: the builtin reads them by its own rule (COLL-04). For the deferred value slot `initial` in `reduce`, apply [HO-02](#law-ho-02).
-  - a callback slot (the `map` mapper, the `filter` predicate, the `reduce` reducer) is never VALUE-demanded: its callable identity is projected only when the builtin first needs to invoke it — when a `map` position or a `filter` candidate is first read, or when a fold over a nonempty collection starts ([COLL-04](#law-coll-04), [HO-02](#law-ho-02)) — so an empty collection, and a stage that no consumer reads, never projects it (HO-04; NEED-06). A callback slot with no callable identity reports `NotAnAlgorithm` at that point;
+  - a value slot, which is the collection and every value or whole-number control (`contains`'s `item`, `take`/`skip`'s `count`), is demanded once, when the builtin executes, the collection first (use [NEED-07](#law-need-07) for a retained slice and [CALL-05](#law-call-05) for a callable-shaped argument); its outcome, a value or a failure, is final and never retried ([NEED-02](#law-need-02), [CALL-06](#law-call-06)). Demanding a list completes every item (COLL-04). For the deferred value slot `initial` in `reduce`, apply [HO-02](#law-ho-02).
+  - the callback slot receives the supplied algorithm. Project it only for invocation. Empty input makes no callback request. A nonempty map or filter checks callability after obtaining the entire input (COLL-04, HO-02, HO-04, NEED-06). Missing callable identity gives `NotAnAlgorithm`.
   - each spread item takes the role of its destination, whether it arrives ready ([SUP-02](#law-sup-02)) or as a transferred cell ([NEED-07](#law-need-07), [CR-11](#law-cr-11)).
   - a surplus position (past the signature) makes an admitted supply fail the arity check before the builtin demands any ordinary slot.
 
@@ -1044,7 +1044,7 @@ A raised failure ends the run ([RUN-07](#law-run-07)). [NEED-09](#law-need-09) c
 | Builtin value slot | The builtin chooses which slots to demand and in what order. It reads parameters through their cells. | [CALL-03](#law-call-03), [HO-04](#law-ho-04) |
 | Plain binding (non-repeated), transport, forwarding or collecting | None. | [NEED-01](#law-need-01), [NEED-04](#law-need-04), [VAR-03](#law-var-03) |
 | Collector | Materialization demands every top-level item in order. `count`, `first`, `last`, `take` and postfix selection use a retained slice directly. | [NEED-07](#law-need-07) |
-| Pattern inspection | Literal and structural patterns demand inspected slots. List positions stay deferred until needed. In clause families, attempted patterns and the selected body determine demand. | [NEED-04](#law-need-04), [PAT-07](#law-pat-07) |
+| Pattern inspection | Literal and structural patterns demand inspected slots. Each inspected ordinary list completes before matching. In clause families, attempted patterns and the selected body determine demand. | [NEED-04](#law-need-04), [PAT-07](#law-pat-07) |
 | CALLABLE projection or structural navigation (`o.X`) | None on this cell. Runtime projection may demand others. Projection failure propagates unchanged, never as absence. | [NEED-06](#law-need-06), [DOT-02](#law-dot-02) |
 | Invocation through a parameter | `f(x)`, `f()` and invoking builtin slots call afresh. Invocation never reads, repairs or replaces the slot's VALUE outcome. | [PAR-01](#law-par-01), [NEED-06](#law-need-06) |
 
@@ -1721,7 +1721,7 @@ Twice(tick()), Stable(randomInt(1, 1000000))
 - Only executed supply opening, inspecting patterns and semantic consumers demand computations.
 - Effects, random draws, suspensions and failures follow first-demand order. Supply positions do not prescribe effect order.
 - Plain unused bindings execute nothing.
-- Operators, output rows, collection construction and other consumers keep the internal order and demand policy their own laws fix: `and` and `or` evaluate their right operand only when the left one does not decide (BOOL-04), and a list literal and the `map`, `filter` and `take` stages evaluate a position only when it is read (SEQ-02, COLL-04).
+- Operators, output rows, collection construction and other consumers keep the internal order and demand policy their own laws fix: `and` and `or` evaluate their right operand only when the left one does not decide (BOOL-04). Ordinary data and stages finish in order (SEQ-02, COLL-04).
 - For the effect of a failure on subsequent work see [RUN-07](#law-run-07).
 - No evaluation may speculate on an undemanded computation.
 - `tick()` (RUN-09) makes executed demands observable and adds no law. Each actual execution is an effect like a host call: an undemanded supply runs nothing, a supplied `tick()` demanded twice is one cell outcome, a bare `tick` reference is CALLABLE transport only, and the effect is never rolled back by a later failure.
@@ -1742,7 +1742,7 @@ Swap(tick(), tick()), Ignore(tick()), tick()
 - After cardinality validation, patterns are traversed left to right, recursively in written order.
 - A non-repeated plain binder retains its complete cell: it neither projects CALLABLE nor demands VALUE.
 - A literal demands its position.
-- A structural pattern demands the supplied value and checks its kind and cardinality before binding its fields. It reads that cardinality as `count` does ([COLL-04](#law-coll-04)). For a `filter` result this discovers every match unless a failure intervenes, whatever the pattern's length, `[]` included. A sequence's elements are values. A list's positions stay deferred: binders and collecting binders bind the original positions, and a literal, a nested pattern, a repeated-name inspection or a later use can demand a field (SEQ-02): `P([a, b]) = b` / `P([1 / 0, 2])` is `2`. Every opened child has only a VALUE channel.
+- A structural pattern demands the supplied value. Only after completion does it test kind and cardinality and bind fields. Each opened child carries VALUE alone. `P([a, b]) = b` / `P([1 / 0, 2])` is `DivisionByZero`, as is a clause family whose first pattern would reject the completed list (SEQ-02, COLL-04).
 - Collector positions establish exact slice boundaries without reading slice elements. The same traversal rule applies to their fixed prefix and suffix and to nested patterns.
 - Each clause attempt uses the same supply cells and retains earlier outcomes. [PAT-07](#law-pat-07) decides whether inspection continues with another clause. A successful branch retains both channels of its bound cells.
 
@@ -1887,7 +1887,7 @@ K(1)
 
 **Results are calculation values**
 - For the channels preserved on input see [NEED-01](#law-need-01), [NEED-07](#law-need-07) and [NEED-08](#law-need-08).
-- [ALG-02](#law-alg-02) applies at every result boundary. Output rows, `if` and clause selection, sequence construction, selection, spreading a result, a loop's final state and a property's value demand VALUE. A list literal defers each ordinary slot's VALUE demand until its position is read ([SEQ-02](#law-seq-02)).
+- [ALG-02](#law-alg-02) applies at every result boundary. Output rows, `if` and clause selection, sequence construction, selection, spreading a result, a loop's final state and a property's value demand VALUE. A list literal demands each ordinary slot's VALUE in order ([SEQ-02](#law-seq-02)).
 - Thus a call result cannot be invoked. A callable used as a result follows [CALL-05](#law-call-05).
 - An invocation must satisfy its supply contract. An undersupplied call is an arity failure, never a partially applied callable. KatLang has no implicit partial application, and collector arity keeps its own rules.
 - Bare forwarding (`Wrapper(x) = Target`) invokes `Target` with existing supplies and yields its result. It never returns `Target`. A bare nested callable in a closed body is bare forwarding, so a nested algorithm cannot escape its creator either.
@@ -1930,8 +1930,8 @@ Apply(ReturnF(Inc), 3)
 - A collector's ordinary VALUE demand materializes all its cells left to right into one exact eager list, preserving nested and empty values as elements. An empty slice yields `[]`.
 - Every consumer of that VALUE (`.sum`, `.skip`, `.map`, a list or capture element, a structural pattern, an output row, a result boundary) receives the complete list: `F(*xs) = xs` / `F(1, 1 / 0)` is `DivisionByZero`, and a written list holding a collector's spread items holds their values (`F(*xs) = [xs*][0]` / `F(10, 1 / 0)` is `DivisionByZero`).
 - Five observers read a retained collector's slice instead of its VALUE: `count` reads its length and demands no element; `first` and `last` check that a position exists and demand only that element; postfix selection validates each selector before it demands its one element; and `take` validates its count before it demands exactly its prefix. They reach the slice through a transparent reference too, while a brace carrier is a computed value that they read whole. `CountItems(*xs) = xs.count` / `CountItems(1 / 0)` is `1`, and `F(*xs) = xs[1], xs[1]` / `F(tick(), tick())` is `S[1, 1]`.
-- A list's own positions are a different rule (SEQ-02, COLL-04): they are evaluated on demand wherever the list goes, while a collector's VALUE contains all its top-level items. Nested lists keep their own positions. The collecting target of a deconstructed argument view is such a list of positions, not a collector (VAR-05).
-- A collector passed without opening is one collection-valued computation. A capture demands it when forming the slot. A list literal holding it in an ordinary slot demands it when that position is read (SEQ-02). A spread in either construct reads it during construction (SUP-02).
+- [SEQ-02](#law-seq-02) and [COLL-04](#law-coll-04) give a complete ordinary list to every consumer. Opening that list into an argument or selector supply gives ready values. A view's collecting target produces this same kind of list upon demand ([VAR-05](#law-var-05)).
+- An unspread collector passed as an argument is one computation. A reached ordinary slot in a list or capture demands it, and a spread into either construct supplies its values during construction.
 
 **Qualifications**
 - For the C# size limit on these supplies see [RUN-03](#law-run-03) and the formation order in [NEED-05](#law-need-05).
@@ -1955,7 +1955,7 @@ In [SEQ-05](#law-seq-05), spreading the second selector raises `DivisionByZero` 
 - Bare forwarding applies [PAR-07](#law-par-07)'s name rule with [FWD-02](#law-fwd-02)'s compatibility and source-kind requirements.
 - A forwarded parameter follows [NEED-01](#law-need-01) and a re-supplied slice follows [NEED-07](#law-need-07).
 - A fixed source stays one item. Where the contract permits a collecting source for a fixed destination, its collector cell passes as one collection-valued computation, not as expanded slots.
-- Incompatible structure is still refused statically. A structural reconstruction uses the demand rule of the corresponding written construct. A sequence capture evaluates its slots at construction. A list literal forms its spreads at construction and defers its ordinary positions (FWD-02, SEQ-02).
+- Incompatible structure is still refused statically. A structural reconstruction uses the demand rule of the corresponding written construct. Sequence captures and list literals complete their slots in order (FWD-02, SEQ-02).
 - Alias indirection introduces neither a force nor a wrapper memo domain.
 - Unnameable families stay callable and aliasable with call-by-need, but have neither a by-name forwarding contract nor a formula-lifting signature.
 - Explicit `F(x)` uses ordinary parameter transport ([NEED-01](#law-need-01)). Bare forwarding can differ in static requirements and property access ([FWD-02](#law-fwd-02)).
@@ -2635,10 +2635,8 @@ F(0, 9), F(0, 1, 2), F(0, (1, 2), 3, 4), G((1, 2))
 
 ### VAR-03 — Which bindings retain a known slice and what a whole read demands
 
-*Open: whether a list pattern's collector should give a list whose positions are read on demand.*
-
 - A collecting binding `*name` at the top level of a parameter list binds an exact slice of the supplied argument cells (NEED-01): the cells VAR-02 allocates to it, in supply order.
-- A nested structural collector (`F((x, *r))`, `F((*xs))`, `F([*xs])`) and a deconstruction collector (`x, *r = …`) instead collect elements of a value that their pattern (NEED-04) or the unpacking receiver (VAR-05) has demanded: a sequence's elements are values, and a list's are its positions, collected as VALUE-only computations that run when read (SEQ-02). A collector in a parameter pattern retains a slice of those positions. Reading a deconstruction's collecting target over a list first materializes its whole slice, so `a, *r = [1, 1 / 0, 5]` / `count(r)` is `DivisionByZero` ([VAR-05](#law-var-05)). A collecting target over an argument view produces a lazy list whose positions are read on demand (VAR-05). Each opened child supplies only its value (NEED-04): `P((x, *r)) = x` / `K(z) = P((1, 1 / z))` / `K(0)` is `DivisionByZero`, while `P(x, *r) = x` / `K(z) = P(1, 1 / z)` / `K(0)` is `1`, and `P([a, *rest]) = rest.count` / `P([1, 1 / 0, 1 / 0])` is `2`.
+- A structural collector at any pattern depth takes its slice from data that is already complete ([NEED-04](#law-need-04)). Its cells hold only values. `P([a, *rest]) = rest.count` / `P([1, 1 / 0, 5])` fails with `DivisionByZero` while obtaining the input. Reading only `a` or spreading `rest*` gives the same failure. The same applies to a sequence pattern. For `P(a, *rest) = a`, the distinct call `P(1, 1 / 0, 5)` returns `1`. Assignment and argument views follow [VAR-05](#law-var-05).
 - **Collecting.** Binding the slice demands no element's VALUE and projects no element's CALLABLE identity. An unused collected argument is never evaluated, whether it is a callable that requires arguments, a failing calculation or an output-less block.
 - **Known slice.** A collector cell retains its own slice of known length, including in an enclosing body or when transported whole through a fixed parameter ([NEED-01](#law-need-01)). A suspended name or accessible static member path reaching a parameter through transparent references alone (`A = xs`, `B = A`, `Box.A`, [FWD-03](#law-fwd-03)) retains whatever slice that parameter's cell retains in the captured context. Thus `Pass(A)` and `Pass(Box.A)` keep their own argument cells and still retain the slice, even after VALUE completion. A runtime-only path does not qualify. [NEED-07](#law-need-07) governs re-supply.
   - A callable passed on this way can be invoked afresh ([NEED-06](#law-need-06)). Its VALUE demands share the original computation ([NEED-02](#law-need-02)).
@@ -2708,8 +2706,6 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
 
 ### VAR-05 — Assignment deconstruction is the explicit unpacking receiver
 
-*Open: whether a list's collecting target should read its positions on demand, as an argument view's does.*
-
 - This rule covers `t1, …, tn = RHS` (flat targets, at most one of them `*name`) and the lone form `*name = RHS`. Binding happens in three steps:
   1. The right-hand side's rows are captured into one value by ordinary capture.
   2. The captured value is opened once to the positions of its one-level view ([SEQ-03](#law-seq-03)). An argument view opens to its effective argument positions, in index order.
@@ -2723,16 +2719,16 @@ Coll((1, 2)*, 3), Coll(1, 2, 3), P.Coll, Coll(P), Fwd(P), Fwd(P*), F(P*, 3), F(1
   - An unused deconstruction prepares nothing. The first target demand reads the view's effective count as `count(V)` does, without invoking the captured target. Route selection can have effects or fail before preparation (CR-2). Preparation, including its explicit spreads, runs once and all observers share its success or failure ([CR-9](#law-cr-9)).
   - A wrong target count is the usual assignment `ArityMismatch`, raised before any ordinary positional value is demanded.
   - A fixed target observes its position's VALUE as selection would (CR-10). Reading it is the original cell's one VALUE demand, so the target, `V[i]`, the original VALUE and every `Invoke()` share one memoized success or failure. The target has no CALLABLE identity.
-  - The collecting target takes the exact slice between the fixed targets as one list of positions (SEQ-02), not as a collector that materializes them (NEED-07). Binding and counting it read no position, selecting one reads that position alone, and a whole read reads them all.
+  - A collecting target delays construction of its allocated slice. The first demand for the list reads **every** original VALUE in that slice, in index order, stopping at the first failure. Fixed targets outside the slice remain independent. All later readers share the original outcomes. Neither target kind acquires the original CALLABLE or META channel. A collecting target cannot re-supply the raw slice.
 
 **Qualifications**
 - Deconstruction heads are flat. `x, (y, z) = 1, (2, 3)` is a parse error; deeper structure needs a patterned helper such as `F((x, (y, z)))` or, for lists, `F([x, [y, z]])` (PAT-06).
 - A single target `x = RHS` is an ordinary property: it captures and does not open.
 - Two collecting targets are `InvalidCollectingBinding`.
 - A count mismatch is an error only when a target is used. Where the written right-hand side already proves it, the C# front end also warns at the assignment ([VAR-06](#law-var-06)).
-- Unpacking a list checks kind and cardinality before binding targets. As in [NEED-04](#law-need-04), checking the cardinality of a `filter` result discovers every match unless a failure intervenes. Each fixed target then demands its bound position when read (SEQ-02): `a, b = [trace(1), 1 / 0]` / `a` is `1` after `[trace(1)]`. A right-hand side that reads a collecting binding demands that collector's VALUE first, which runs every collected computation (NEED-07).
+- Finish ordinary input before checking its kind or count or inspecting any field. `a, b = [trace(1), 1 / 0]` / `a` raises `DivisionByZero` after `trace(1)`. In `x, y = [1 / 0]` / `x` that same kind of failure prevents the count check. A known width alone cannot establish the warning in [VAR-06](#law-var-06).
 - Unpacking a view is local to assignment deconstruction. An argument spread `Forward(V*)` still transports the original cells and their callability, and spreading the view on the right-hand side is still the value-position `TypeMismatch` ([CR-11](#law-cr-11)): `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `x, y = R.Arguments*` / `x` is `TypeMismatch`. A plain `saved = V` retains the view, and `all = [V]` is an ordinary list containing the view ([CR-10](#law-cr-10)). For example, `Capture(meta op) = op` / `F(a, b) = a + b` / `R = Capture(F(1, 2))` / `V = R.Arguments` / `all = [V]` / `count(all), all[0][1]` is `S[1, 2]`.
-- A list's own collecting target is unchanged and still materializes its whole slice when it is read (NEED-07): `a, *r = [1, 1 / 0, 5]` / `r[1]` is `DivisionByZero`, while the collecting target of a view leaves a failing position that nobody selects suspended.
+- In `a, *r = [1, 1 / 0, 5]`, reading `a`, counting `r`, selecting `r[1]` and spreading `r*` all fail while obtaining the right-hand side. With an argument view of those three computations, `a` is `1`, and all three uses of `r` fail while building the slice.
 - C#-only: unpacking passes the view's run-ownership checks (CR-12), and the collected list reserves its positions on its first VALUE demand, as a collecting binding's list does (RUN-03).
 
 **Examples**
@@ -2759,7 +2755,7 @@ firstArg
 ```
 ⇒ `10`
 
-With only the final row changed to `others[0]`, the program is `DivisionByZero` from the captured second argument, as `V[1]` is. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(10, 1 / 0, 30))` / `first, *others = R.Arguments` / `others[1], count(others)` is `S[30, 2]`: the failing position beside the selected one stays suspended. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(1 / 0, 2, 3))` / `a, b = R.Arguments` / `a` is `ArityMismatch`, not `DivisionByZero`. `Capture(meta op) = op` / `F(a, b) = 0` / `R = Capture(F(tick(), 5))` / `V = R.Arguments` / `a, b = V` / `a, V[0], a, tick()` is `S[1, 1, 1, 2]`: the target and the view share the argument's one execution. `Capture(meta op) = op` / `Pack(*items) = 0` / `R = Capture(Pack(1, (2, 3), [4, 5], 6))` / `a, b, *rest = R.Arguments` / `a, b, rest` is `S[1, S[2, 3], L[L[4, 5], 6]]`, and `Capture(meta op) = op` / `Zero() = 7` / `R = Capture(Zero())` / `*all = R.Arguments` / `all` is `L[]`.
+With only the final row changed to `others[0]`, the program is `DivisionByZero` from the captured second argument, as `V[1]` is. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(10, 1 / 0, 30))` / `first, *others = R.Arguments` / `others[1], count(others)` raises `DivisionByZero` while building `others`. `Capture(meta op) = op` / `F(a, b, c) = 0` / `R = Capture(F(1 / 0, 2, 3))` / `a, b = R.Arguments` / `a` is `ArityMismatch`, not `DivisionByZero`. `Capture(meta op) = op` / `F(a, b) = 0` / `R = Capture(F(tick(), 5))` / `V = R.Arguments` / `a, b = V` / `a, V[0], a, tick()` is `S[1, 1, 1, 2]`: the target and the view share the argument's one execution. `Capture(meta op) = op` / `Pack(*items) = 0` / `R = Capture(Pack(1, (2, 3), [4, 5], 6))` / `a, b, *rest = R.Arguments` / `a, b, rest` is `S[1, S[2, 3], L[L[4, 5], 6]]`, and `Capture(meta op) = op` / `Zero() = 7` / `R = Capture(Zero())` / `*all = R.Arguments` / `all` is `L[]`.
 
 <a id="law-var-06"></a>
 
@@ -2779,7 +2775,7 @@ With only the final row changed to `others[0]`, the program is `DivisionByZero` 
 **Qualifications**
 - C# may reuse one shared bind of the source across targets and consumers, and Lean may rebind the same cached source. The reuse never changes what a target computes: values, effects and their order, and non-resource errors are unchanged. Its only observable effect is resource accounting, so a run near a limit may complete, or reach the limit at a later operation (RUN-03).
 - A deconstruction in a parameterless nested owner follows that owner's binding context (PROP-08): its targets share the source entry of the enclosing call of `F`, whether the owner is first read inside a callback or helper or through a member; an explicit call of the owner is a fresh calculation of its own, and two calls of `F` never share one. `F(k) = { B = { a, b = tick(), k` / `a }` / `B.a, B.a, B(), B.a }` / `F(1)` is `S[1, 1, 2, 1]`.
-- C#-only: **a provable count mismatch is warned about (issue #157).** In written source the front end issues one non-blocking warning, `DeconstructionCountMismatch`, on each assignment whose right-hand side surely supplies a number of items its targets cannot take (VAR-02, VAR-05), whether or not a target is read. The count is known for literals, a number literal under one prefix minus (`-1`), `()` and combinations of these in rows, groups, lists and blocks containing only rows. A single spread of one of these forms has a known count if every position it opens is sure to succeed. Chained spreads leave the count unknown. An ordinary list position counts as one item without being read (SEQ-02), even in `[1 / 0]`. A whole name, call or member path in that position leaves the count unknown because the check precedes name resolution and elaboration may spread it (SUP-08). Elsewhere a name, call, member path, selection or other operator leaves the count unknown. An unknown count gets no warning. The first demand of a target checks it. An assignment the parser had to recover gets its errors alone. See [Provable deconstruction count mismatches](../design/language-rules/sequences-lists-and-calls.md#provable-deconstruction-count-mismatches) for the report.
+- C#-only: **a provable count mismatch is warned about (issue #157).** In written source the front end issues one non-blocking warning, `DeconstructionCountMismatch`, on each assignment whose right-hand side surely supplies a number of items its targets cannot take (VAR-02, VAR-05), whether or not a target is read. The count is known for literals, a number literal under one prefix minus (`-1`), `()` and combinations of these in rows, groups, lists and blocks containing only rows. A single spread of one of these forms has a known count if every position it opens is sure to succeed. Chained spreads leave the count unknown. A written width alone is insufficient. In `x, y = [1 / 0]`, a demand for `x` fails during construction, before the count check. A name, call, member path, selection or other operator leaves the count unknown. An unknown count gets no warning. The first demand of a target checks it. An assignment the parser had to recover gets its errors alone. See [Provable deconstruction count mismatches](../design/language-rules/sequences-lists-and-calls.md#provable-deconstruction-count-mismatches) for the report.
 - C#-only: that warning is advisory and a static diagnostic (FORMAL-02): it blocks nothing, and the elaborated tree, the demand order, the effects and the `ArityMismatch` of a read target are those of the same source without it. A host-built tree gets none.
 - Targets can be reached by structural dot access: `Obj = { a, b = 1, 2 }` / `Obj.b` is `2`.
 - Targets can never be provided by `open`: they are never public, so with `open Obj` the name `b` is an unresolved implicit parameter.
@@ -5265,7 +5261,7 @@ A loop step agrees: `W(n) = n + 1, 0 <= trace(n) < 3` / `W(0).while` is `3`, wit
 - Values of different kinds are simply unequal: a Boolean never equals a number, a list never equals a sequence, and `[] != ()`.
 - Equality compares canonical values: redundant grouping has already normalized (`(7) == 7`, `(()) == ()`). It never opens a value; there is no element-wise comparison.
 - [VAL-11](#law-val-11) specifies which consumers share this relation. For the extra emitted-count check on repeated names see [NEED-04](#law-need-04).
-- Equality reads both operands whole, the left one first, before it compares: every position of a list evaluated on demand is read, depth first (SEQ-02), so a failing element fails the comparison even where earlier elements already differ. `[1, 1 / 0] == [2, 3]` is `DivisionByZero`, and `[trace(1)] == [trace(2)]` is `false` after `[trace(1), trace(2)]`.
+- Equality obtains both operands, left first. A failing item aborts construction even where earlier items already differ. `[1, 1 / 0] == [2, 3]` is `DivisionByZero`, and `[trace(1)] == [trace(2)]` is `false` after `[trace(1), trace(2)]`.
 
 **Qualifications**
 - Only values can be compared. `A = {}` / `A == ()` is `MissingOutput`, because `{}` has no output (VAL-05). `A* == A*` is the parse failure `MisplacedSpread` (SUP-05), while the grouped `(A*) == A` is `true` for `A = 1, 2` and `false` for `A = [1, 2]` because capture produces a sequence (SUP-06).
@@ -5751,7 +5747,7 @@ A zero-parameter block crosses the channel, a one-parameter block is called, a b
   - As a callee, a computed form is `NotAnAlgorithm`. In source, `F(1)(2)` and `R.F(1)(2)` are already parse errors.
   - As a user-call argument, a computed form binds the value channel only.
 - A spread creates no identity. Existing capabilities can survive cell transport under [NEED-01](#law-need-01), [NEED-07](#law-need-07) or [CR-11](#law-cr-11). An ordinary value spread supplies only values ([SUP-02](#law-sup-02)).
-- The value domain has no algorithm kind. An algorithm therefore can never be returned by a call, stored in a list (even at a deferred position), or produced by selection. A callable read as a result is its zero-argument value demand ([CALL-05](#law-call-05)), never a callable result. [NEED-06](#law-need-06) distinguishes absent identity from failed projection.
+- The value domain has no algorithm kind. An algorithm therefore can never be returned by a call, stored in a list, or produced by selection. A callable read as a result is its zero-argument value demand ([CALL-05](#law-call-05)), never a callable result. [NEED-06](#law-need-06) distinguishes absent identity from failed projection.
 
 **Qualifications**
 - A parameter bound to a value is not callable, even if a same-named caller callable exists (PAR-01).
@@ -5942,11 +5938,11 @@ Get(A), Get(Lib), Nav(C), Call(C)
 
 ### HO-02 — The callback law: each element is one ordinary argument, and each callback call is the ordinary call
 
-- `map(c, F)` and `filter(c, F)` call `F(element)` with one whole element of the collection's one-level view (COLL-03). `map` invokes at most once per position, on first read. `filter` invokes at most once per candidate, in source order, as far as discovery requires. Neither invokes on empty input (COLL-04).
+- `map(c, F)` and `filter(c, F)` call `F(element)` with one whole element of the collection's one-level view (COLL-03). Both stages invoke once for every input in order until the first failure or incompletion. Empty input needs no invocation (COLL-04).
 - `reduce(c, F, initial)` supplies the already evaluated element first and a deferred VALUE-only accumulator second in `F(element, accumulator)`. Demanding the accumulator runs the preceding step or, for the first step, demands `initial`. The left fold `reduce([a, b], F, i)` follows `F(b, F(a, i))` for accumulator VALUE demand under HO-03's conditions.
 - Each callback invocation uses those cells ([NEED-05](#law-need-05)). HO-03 specifies how each consumer uses the result.
 - A callback may be a user algorithm, block, clause family, builtin, Math function, host operation or alias of any of these.
-- **`reduce` demand** (issue #203). After the ordinary three-argument check ([NEED-05](#law-need-05)), `reduce` demands the collection and reads every top-level position in order before projecting the reducer or running any step. A failure there ends the fold. If a position yields a nested list, that list retains its own deferred positions.
+- **`reduce` demand** (issue #203). After the ordinary three-argument check ([NEED-05](#law-need-05)), `reduce` demands the collection and reads every top-level position in order before projecting the reducer or running any step. A failure there ends the fold. A nested list is already complete.
   - For an EMPTY collection it demands `initial` once and returns it; the reducer is never projected.
   - For a NONEMPTY collection it projects the reducer and demands the last step first. Earlier steps run only through accumulator demand.
   - A demanded accumulator is evaluated once and keeps its value or its ordinary failure. Forwarding passes it unevaluated, and reads and pattern inspections share its completion. A reducer that ignores its accumulator skips every step that only the accumulator would reach, and `initial` with them, and effects follow actual demand.
@@ -5978,7 +5974,7 @@ map([1, 2], Only), Only
 ```
 ⇒ `S[L[3, 4], 1]`: building the list invokes nothing, so the bare `Only` takes the first tick, and reading the result then invokes the callback once per position, in order.
 
-`filter([1, 2, 3], { x + tick() * 0 > 1 }).count, tick()` is `S[2, 4]`: counting discovers every match, with one predicate call per candidate. `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `2`, and so is `R(item, acc) = if(item == 1, 1 / 0, item)` / `reduce([1, 2], R, 0)`, while `R(item, (a, b)) = item` / `reduce([1, 2], R, 1 / 0)` is `DivisionByZero`: the inspecting pattern demands the start. `Pick(item, acc) = item` / `reduce([1 / 0, 2], Pick, 0)` is `DivisionByZero`, and `reduce([], 1 / 0, 7)` is `7`. With `Inc(x) = x + 1` and `Call(item, acc) = acc(item)`, `Call(1, Inc)` is `2`, while `Probe(u) = reduce([1], Call, Inc)` / `Probe(0)` is `NotAnAlgorithm`: an accumulator has no callable identity.
+`filter([1, 2, 3], { x + tick() * 0 > 1 }).count, tick()` is `S[2, 4]`: the stage completes before counting, with one predicate call per candidate. `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `2`, and so is `R(item, acc) = if(item == 1, 1 / 0, item)` / `reduce([1, 2], R, 0)`, while `R(item, (a, b)) = item` / `reduce([1, 2], R, 1 / 0)` is `DivisionByZero`: the inspecting pattern demands the start. `Pick(item, acc) = item` / `reduce([1 / 0, 2], Pick, 0)` is `DivisionByZero`, and `reduce([], 1 / 0, 7)` is `7`. With `Inc(x) = x + 1` and `Call(item, acc) = acc(item)`, `Call(1, Inc)` is `2`, while `Probe(u) = reduce([1], Call, Inc)` / `Probe(0)` is `NotAnAlgorithm`: an accumulator has no callable identity.
 
 `Add(x, y) = x + y` / `map([(1, 2)], Add)` is `ArityMismatch`, exactly as `Add(x, y) = x + y` / `Add((1, 2))` is `ArityMismatch`. `Sub(e, acc) = acc - e` / `reduce([1, 2, 3], Sub, 100), Sub(3, Sub(2, Sub(1, 100)))` is `S[94, 94]`.
 
@@ -5987,12 +5983,12 @@ map([1, 2], Only), Only
 ### HO-03 — A callback returns its ordinary call result: `map` stores it as one element, `reduce` passes it as the next accumulator; `filter` needs a Boolean
 
 - **`map` and `reduce`.** Each invocation returns ONE value at the call boundary (HO-02, VAL-06). Several written rows, or a spread row's several items, arrive as one sequence value, and `()` and `[]` are ordinary values. Every successful invocation is accepted: `map` stores the value as ONE element of its result list, and `reduce` passes it whole as the next accumulator, the last one being `reduce`'s result. No callback result is spread or opened, and no cardinality or non-empty check applies to it.
-- **Failure.** A failure of the invocation (binding per HO-02, dispatch, a demanded value, `MissingOutput` for an algorithm without output rows per VAL-05, a resource limit) is the failure of the position, candidate or step that made it, raised to the consumer that demanded it: a whole read stops there, a `filter` discovery retains an ordinary failure at its frontier (COLL-04), and a demanded fold step fails the fold (HO-02). After a resource refusal [RUN-03](#law-run-03) precludes even reads of earlier matches.
+- **Failure.** An invocation failure ends its stage or demanded fold step. This includes binding, dispatch, a failed value demand, output-less invocation (VAL-05) and a resource refusal. A later candidate or downstream reader never runs (RUN-03, RUN-07).
 - **`filter`.** A `filter` predicate result must be a Boolean (BOOL-02).
 - **Unfolding.** For pure, deterministic, total computations, `map(L, F)` has the same result value as `[F(L[0]), …, F(L[n-1])]`, and `reduce([a, b], R, i)` has the same result value as `R(b, R(a, i))`. This holds for a user algorithm, a clause family (its selected clause's ordinary call, PAT-11), an alias, a builtin, a Math member and a host operation alike. The `reduce` equation also describes when one step demands the preceding step or the start as a VALUE. It assumes the same element values and VALUE-only accumulator uses and the collection read of [HO-02](#law-ho-02). A written argument in the nested calls can additionally carry a callable, a capturable invocation or a retained collector slice, capabilities the fold's accumulator does not carry.
 
 **Qualifications**
-- For `map` the equation compares result values only: it guarantees nothing about effect order, argument demand, random draws, resource consumption or error timing. A mapped position reads its source position before its transform runs, while an expanded ordinary call can skip an unused argument: `L = [1 / 0, 2]` / `F(x) = 0` / `map(L, F)` is `DivisionByZero`, while `[F(L[0]), F(L[1])]` is `L[0, 0]`. For `reduce` the demand of the accumulators agrees as well: `R(x, acc) = x` / `reduce([1, 2], R, 1 / 0)` and `R(2, R(1, 1 / 0))` are both `2`. The elements still differ: `Sub(x, acc) = x - acc` / `[tick(), tick()].reduce(Sub, 0), Sub(tick(), Sub(tick(), 0))` is `S[1, -1]`.
+- For `map` the equation compares result values only: it guarantees nothing about effect order, argument demand, random draws, resource consumption or error timing. A map obtains its complete input before the first transform runs, while an expanded ordinary call can skip an unused argument: `L = [1 / 0, 2]` / `F(x) = 0` / `map(L, F)` is `DivisionByZero`, while `[F(L[0]), F(L[1])]` is `L[0, 0]`. For `reduce` the demand of the accumulators agrees as well: `R(x, acc) = x` / `reduce([1, 2], R, 1 / 0)` and `R(2, R(1, 1 / 0))` are both `2`. The elements still differ: `Sub(x, acc) = x - acc` / `[tick(), tick()].reduce(Sub, 0), Sub(tick(), Sub(tick(), 0))` is `S[1, -1]`.
 - `()` is an ordinary element and accumulator. It never means "skip this element" or "keep the previous accumulator", and `filter` is the way to omit elements.
 - A callback with an unintended extra output row is valid and yields a sequence value the author did not mean, exactly as its direct call would. An error, if any, arises where that value is used: `Net(x) = x, x * 2` / `sum(map([1, 2], Net))` is `TypeMismatch`.
 - `reduce`'s `initial` is a value slot whose demand is deferred ([HO-04](#law-ho-04), [HO-02](#law-ho-02)). For example, `Sub(e, acc) = acc - e` / `reduce([], Sub, 7)` is `7`.
@@ -6017,7 +6013,7 @@ reduce([1, 2], R, 0)
 ```
 ⇒ `4`, and so is `R(2, R(1, 0))` in a fresh run: the step for `2` runs first, draws `1` and then demands its accumulator, exactly as the nested calls do.
 
-`L = [tick(), tick()]` / `F(x) = tick()` / `map(L, F)` is `L[2, 4]`: each position reads its source position, then calls `F`. With the same `L` and `F`, `[F(L[0]), F(L[1])]` is `L[1, 2]`, and the elements of `L` never run. `Lib = { public V = 1 }` / `F(x) = Lib` / `map([1], F)` is `MissingOutput`: an algorithm without output is never `()`. `filter([1, 2], {x})` is `TypeMismatch`, and so is `P(x) = x > 1, x < 5` / `filter([2], P)`.
+`L = [tick(), tick()]` / `F(x) = tick()` / `map(L, F)` is `L[3, 4]`. Both source ticks precede the calls to `F`. With the same `L` and `F`, `[F(L[0]), F(L[1])]` is `L[1, 2]`, and the elements of `L` never run. `Lib = { public V = 1 }` / `F(x) = Lib` / `map([1], F)` is `MissingOutput`: an algorithm without output is never `()`. `filter([1, 2], {x})` is `TypeMismatch`, and so is `P(x) = x > 1, x < 5` / `filter([2], P)`.
 
 <a id="law-ho-04"></a>
 
@@ -6035,7 +6031,7 @@ reduce([1, 2], R, 0)
 **Qualifications**
 - Plain binding and forwarding demand nothing (NEED-01, NEED-08), so an invoking slot never causes an earlier VALUE read of its callable.
 - An explicit `f()` through a forwarded parameter is fresh. If it qualifies and owns an empty entry, success establishes that entry (PROP-06, PROP-09). An invoking slot's own invocation never establishes an entry.
-- Projection happens at the first invocation: for `map`, when a position is first read, after its source position (COLL-04). Read as the run's result, `map([trace(1), 2], 5)` is `NotAnAlgorithm` with host log `[trace(1)]`, while `map([1], 7).count` is `1`: a stage that no consumer reads projects nothing.
+- Project the callback at the first invocation (COLL-04). `map([trace(1), 2], 5)` is `NotAnAlgorithm` after `trace(1)`. `map([1], 7).count` is also `NotAnAlgorithm`. An empty map needs no projection.
 - A forwarded clause family returns its ordinary call result as a callback, exactly as when it is passed directly (HO-03, PAT-11).
 
 **Examples**
@@ -6141,8 +6137,8 @@ Bare `count` at the root and `reduce([1, 2], {x + y})` are `ArityMismatch`, each
 **Qualifications**
 - A dotted receiver fills `collection` as an ordinary leading argument: `A.take(2)` is `take(A, 2)` (DOT). A collecting parameter's list passed unspread is the one collection: `Q(*args) = args.sum / args.count` / `Q(1, 2, 3), Q((1, 2)*)` is `S[2, 1.5]`, while `M(*values) = map(values*, {x})` / `M(1, 2)` is an arity error (three arguments).
 - `if`, `atoms` and `range` are fixed-arity with no collection view. The initial state of `while` and `repeat` is the captured step call's own supply (LOOP).
-- The `collection` slot and the value controls (`contains`'s `item`, `take`/`skip`'s `count`, `reduce`'s `initial`) are value positions: each is demanded at most once through the zero-argument value-demand law (CALL), `reduce`'s `initial` only when its fold reaches the start (HO-02); a named property is read through the property cache (PROP), and a failure is final. Callback controls receive the callable, are never VALUE-demanded, and are projected only when the builtin invokes them, so an empty collection, and a `map` or `filter` stage that no consumer reads, never projects them (HO-02, COLL-04, NEED-06).
-- The cardinality of the formed supply is checked before any non-spread demand, for builtins and user callables alike; each builtin then obtains its collection or retained slice (NEED-07). `skip` and `contains` read the collection's top-level positions at binding before demanding their controls. `take` validates its count before reading a position, and `reduce` defers `initial` ([COLL-04](#law-coll-04), [HO-02](#law-ho-02)). `count(1 / 0, 2)` is `ArityMismatch`, while `take('a', 1 / 0)` is `DivisionByZero`: `'a'` is a valid one-item collection, so the count is demanded next.
+- The `collection` slot and the value controls (`contains`'s `item`, `take`/`skip`'s `count`, `reduce`'s `initial`) are value positions: each is demanded at most once through the zero-argument value-demand law (CALL), `reduce`'s `initial` only when its fold reaches the start (HO-02); a named property is read through the property cache (PROP), and a failure is final. Callback controls receive the callable, are never VALUE-demanded, and are projected only when the builtin invokes them, so empty input skips projection (HO-02, COLL-04, NEED-06).
+- The cardinality of the formed supply is checked before any non-spread demand, for builtins and user callables alike; each builtin then obtains its collection or retained slice (NEED-07). Ordinary data precedes value controls. On a retained collector, `take` validates its count before any slice demand, and `reduce` defers `initial` ([COLL-04](#law-coll-04), [HO-02](#law-ho-02)). `count(1 / 0, 2)` is `ArityMismatch`, while `take('a', 1 / 0)` is `DivisionByZero`: `'a'` is a valid one-item collection, so the count is demanded next.
 
 **Examples**
 
@@ -6169,7 +6165,7 @@ sum((A*, B*)), sum((1, 2, 3)), [1, 2, 3].sum, A.count, count(A)
 - A control is one value compared whole, never viewed: `contains([(1, 2), 3], (1, 2))` is `true`, but `contains((1, 2), (1, 2))` is `false`, because the collection `(1, 2)` views as the items `1` and `2`.
 - `count({})` is `MissingOutput` blamed at the argument (CALL).
 - A parameter holds the value whole: `L(xs) = xs.count` / `L(range(1, 10)), L((1, 2, 3))` is `S[10, 3]`.
-- `count` needs the view's cardinality only: it reads no position of a list whose cardinality is known (a literal, or a `map` or `take` over known positions), and it makes a `filter` discover every match (COLL-04): `[trace(1), trace(2)].count` is `2` with an empty host log.
+- `count` returns the one-level length of an ordinary value. `[trace(1), trace(2)].count` is `2` after both calls. A retained collector or argument view has a supply length independent of ordinary argument VALUE demands (NEED-07, CR-10).
 - A `filter` that feeds `count` reads the same view: `7.filter{x > 1}.count` is `1` and `().filter{x > 1}.count` is `0`.
 
 **Examples**
@@ -6190,23 +6186,22 @@ In the same `F`, `sum(c.Arguments)` is `TypeMismatch`.
 
 <a id="law-coll-04"></a>
 
-### COLL-04 — Collection-producing builtins return one exact list. Each consumer determines which positions it needs
+### COLL-04 — Collection stages finish their ordinary results in order
 
 - `filter`, `map`, `order`, `orderDesc`, `distinct`, `take`, `skip`, `range` and `atoms` each return ONE exact list value with emitted count 1: no items give `[]`, one item gives `[item]` (never erased to the item), many give `[a, b, …]`.
 - Kept elements are stored exactly: nested sequences and lists stay elements. The result kind never depends on the input kind or the item count.
 - `count`, `sum`, `avg`, `min` and `max` return one number, and `contains` returns one Boolean, each with emitted count 1. `first` and `last` select one stored element (SEQ-05).
 - A builtin result re-enters every receiver as one value ([SEQ-03](#law-seq-03)). To supply a list's items use an explicit spread ([SUP-02](#law-sup-02)). A list never equals a sequence ([CMP-03](#law-cmp-03)).
-- **Stages** (issue #204). After obtaining the collection, `map` and `filter` can return a list without reading a source position or projecting the callback. `take` also demands and validates its count. For example, forming the sequence receiver of `(trace(1), trace(2)).map{x + 1}.first` runs both traces, even though the consumer needs only the first mapped position.
-  - `map` preserves positions: position `i` of `map(c, f)` is `f` applied to position `i` of `c`, whatever `c`'s cardinality or discovery state. Its first read reads the source position, then projects `f` (on first use) and makes the ordinary callback call (HO-02, HO-03). A source known to be empty maps to `[]`.
-  - `filter` discovers its matches in source order, only as far as its consumers ask. It keeps the positions accepted so far and its scan frontier, so a later discovery resumes where the last one stopped and no candidate is inspected twice. Inspecting a candidate reads its value, projects the predicate on first use and calls it. An ordinary failure is kept at the frontier: every later discovery that reaches it reports it again, while the matches before it stay readable. A predicate that needs the scan it belongs to is `DemandCycle`.
-  - For an ordinary collection, `take` returns a prefix sharing its source's positions and discovery state: a count of at most `0` is `[]` and reads nothing, and a full prefix inspects no further candidate.
-- **Consumers read what they need.** `count` reads the cardinality only, known for a literal and for a `map` or `take` over known positions, discovered in full for a `filter`; `first` reads position zero; `last` finds the final position and reads it; selection reads the positions it names (SEQ-05). `sum`, `avg`, `min`, `max`, `order`, `orderDesc`, `skip`, `distinct` and `contains` read the collection's positions in order at binding. For `reduce`'s collection read and step order see [HO-02](#law-ho-02). `contains`, `distinct` and `atoms` read whole values (COLL-07, COLL-10). A position's effects, draws and failures happen when it is read, so a position that no consumer reads never runs.
+- Obtain the complete ordinary input and prepare controls in builtin order. A `map` or `filter` checks prepared controls against its metadata even on empty input. An empty input does not require the callback's callable identity. On nonempty input project it before the first call.
+- `map` calls its mapper once per input, in order. Each successful call contributes one whole result, including a sequence or `()`. A successful map has exactly the input length.
+- `filter` applies its predicate in order and requires a Boolean after every call. It keeps exactly the accepted inputs in their original order.
+- A failure or incompletion prevents later work. On success the next stage receives the complete result. `take` returns the first items up to its count, clamped to the available length, with an empty result for a nonpositive count. A subsequent `take`, selection or `count` cannot suppress an earlier call.
 
 **Qualifications**
 - `reduce` returns its final accumulator as one value, not necessarily a list. Its callback results, like `map`'s, are ordinary call results (HO-03).
 - Over a retained collector, `take` instead demands the kept cells in order when called and returns an exact list of those values (NEED-07, COLL-08).
-- A stage is one list instance, so every reader of it shares its positions and verdicts: `M = [1, 2, 3].map{trace(x)}` / `M[1], M[1], M.count` is `S[2, 2, 3]` after one `trace(2)`. The other producers read their collection when they bind it, so their result holds values: `skip([trace(1), trace(2)], 1)` is `L[2]` after both traces.
-- See [Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) for stage execution, reservations and failure reports.
+- `M = [1, 2, 3].map{trace(x)}` / `M[1], M[1], M.count` logs 1, 2 and 3 once each, before the first selection. All readers reuse the same property entry (PROP-04). Explicit calls retain their fresh bindings.
+- C# reserves the known map length before any mapper call and the exact filter length after the last successful verdict (RUN-03).
 
 **Examples**
 
@@ -6221,7 +6216,7 @@ G(take((1, 2, 3), 2)), G(take((1, 2, 3), 2)*), take((1, 2, 3), 2)*
 ```
 ⇒ `S[L[L[1, 2]], L[1, 2], 1, 2]`
 
-`[1, 2].map{if(n == 1, 10, 1 / 0)}.first` is `10`, `count(map([1 / 0, 2], 7))` is `2`, `first(map([1 / 0], 7))` is `DivisionByZero`, and `first(map([1], 7))` is `NotAnAlgorithm`. `[1, 0].filter{1 / n > 0}.take(1)` is `L[1]`, while `.take(2)` and `.count` on the same stage are `DivisionByZero`. `[trace(1), trace(2), trace(3)].filter{x > 1}.first` is `2` after `[trace(1), trace(2)]`. `[1 / 0, 2].take(0)` is `L[]`, and `[1 / 0].take('a')` is `TypeMismatch`.
+`[1, 2].map{if(n == 1, 10, 1 / 0)}.first` and `[1, 0].filter{1 / n > 0}.take(1)` both raise `DivisionByZero`. `count(map([1, 2], 7))` raises `NotAnAlgorithm`. Both `map([], 7)` and `filter([], 7)` return `L[]`. With `Draw(x) = x + tick()`, `map(map([0, 0], Draw), Draw)` yields `L[4, 6]`.
 
 <a id="law-coll-05"></a>
 
@@ -6303,7 +6298,7 @@ order(Numbers), Once, orderDesc(Once), first(orderDesc([2.0, 1, 2.00])).string
 **Qualifications**
 - When two numbers compare equal under [CMP-05](#law-cmp-05), `distinct` keeps the first number's representation. For example, `distinct((1.0, 1))` is `[1.0]` and `distinct((1, 1.0))` is `[1]`.
 - Both read the collection's top-level positions in order at binding. Only `contains` then demands an `item` argument ([CALL-03](#law-call-03), [COLL-02](#law-coll-02)).
-- After that demand, `contains` reads every element whole, in order, and then the item whole (CMP-03). Only then does it compare. It reads the item whole even for an empty collection and reads elements beyond a possible match. `distinct` likewise reads every element whole, in order, before it compares. For example, `contains([[trace(1)], 2], [1])` is `true` after `[trace(1)]`.
+- `contains` completes its collection and then its item (CMP-03), even for an empty collection. Only then does it compare. Every element has finished, including those beyond a possible match. Likewise `distinct` receives the complete input. For example, `contains([[trace(1)], 2], [1])` is `true` after `[trace(1)]`.
 - NaN equals NaN under `==`, so `distinct` collapses NaNs and `contains((1, N), (-3) ^ 0.5)` is `true` with `N = (-2) ^ 0.5` (C#-only, spec `nan-equality-vs-ordering`).
 
 **Examples**
@@ -6330,7 +6325,7 @@ distinct((1, 2, 1, (1, 2), (1, 2), [1, 2], 'a', 'a', true, true)), contains([(1,
 
 **Qualifications**
 - A scalar collection is one item: `take(5, 1)` is `[5]`.
-- `take` validates its count before reading an element. With an ordinary list its prefix shares the source positions (COLL-04): `[1 / 0, 2].take(0)` is `L[]`, and `L = [tick(), tick()]` / `P = L.take(1)` / `P[0], L[0], tick()` is `S[1, 1, 2]`. With a retained collector, `Prefix(*xs) = xs.take(2)` / `Prefix(10, 1 / 0)` raises `DivisionByZero` as the kept cells are demanded. With an ordinary list, `[1 / 0, 2].take(2).count` is `2`. `skip` reads all top-level positions at binding, including those it discards.
+- Ordinary input precedes the count, even when no items will be kept. `[1 / 0, 2].take(0)` fails with `DivisionByZero`. `L = [tick(), tick()]` / `P = L.take(1)` / `P[0], L[0], tick()` yields `S[1, 1, 3]`. Over a retained collector, `Prefix(*xs) = xs.take(0)` / `Prefix(1 / 0)` is `L[]` (NEED-07).
 - Lean models the saturation over `Int` (`evalTakeCounted`, `evalSkipCounted`). It cannot write a fractional count, so whole-number validation is C#-only.
 
 **Examples**
@@ -6534,11 +6529,11 @@ F(0)
 ```katlang
 Tail([]) = []
 Tail([head, *rest]) = rest
-Tail(['a', ['b', 'c'], 'd']), Tail([]), Tail(['a']), Tail([1 / 0, 'b'])
+Tail(['a', ['b', 'c'], 'd']), Tail([]), Tail(['a']), Tail([1, 'b'])
 ```
 ⇒ `S[L[L['b', 'c'], 'd'], L[], L[], L['b']]`
 
-The empty list takes the first clause, and `Tail(['a'])` collects an empty slice. Binding the unused `head` leaves that list position undemanded. `Tail([]) = []` / `Tail([head, *rest]) = rest` / `Tail(('a', 'b'))` is `NoMatchingBranch`: one argument was supplied, and neither list pattern matches a sequence. With the same two clauses, `Tail('a', 'b')` is `ArityMismatch` at the family call, before branch selection.
+The empty list takes the first clause, and `Tail(['a'])` collects an empty slice. The last call would raise `DivisionByZero` with `Tail([1 / 0, 'b'])` because the input list completes even when the clause ignores `head`. `Tail([]) = []` / `Tail([head, *rest]) = rest` / `Tail(('a', 'b'))` is `NoMatchingBranch`: one argument was supplied, and neither list pattern matches a sequence. With the same two clauses, `Tail('a', 'b')` is `ArityMismatch` at the family call, before branch selection.
 
 ```katlang
 Payload(('packet', *fields, 'end')) = fields
@@ -6629,7 +6624,7 @@ Only([7]), Only([[1, 2]]), ListSum([S*])
 
 A written call forms its supply under CALL-02. Once the family accepts the count ([NEED-05](#law-need-05)), all attempts share the same cells.
 
-- **Ordered inspection.** The clauses are tried in written order (PAT-02), each against the same supply cells (NEED-04). A clause head is inspected left to right, recursively in written order: a literal pattern demands its argument's VALUE and compares it (PAT-05), a structural pattern demands its argument's value and checks its kind and shape (PAT-06, PAT-08), leaving a list's positions unread until a field inspects them (NEED-04), each occurrence of a repeated name follows NEED-04 (PAT-09), and a plain binder whose name does not repeat demands nothing. A collecting binder inside a structural pattern binds its slice of the opened elements unread (VAR-03).
+- **Ordered inspection.** The clauses are tried in written order (PAT-02), each against the same supply cells (NEED-04). A clause head is inspected left to right, recursively in written order: a literal pattern demands its argument's VALUE and compares it (PAT-05), a structural pattern demands its argument's value and checks its kind and shape (PAT-06, PAT-08), with every ordinary position complete before inspection (NEED-04), each occurrence of a repeated name follows NEED-04 (PAT-09), and a plain binder whose name does not repeat demands nothing. A collecting binder inside a structural pattern binds a slice of the completed elements (VAR-03).
 - **Selective demand.** A family therefore demands exactly what the inspected patterns need and, after selection, what the selected body reads. An argument that no inspected pattern and no selected body demands is never evaluated, so it cannot fail, run an effect or draw. A cell demanded during one clause attempt keeps its completed outcome for the later attempts.
 - **Mismatch versus failure.** After cardinality is accepted, a literal, kind, shape (including length) or repeated-name incompatibility is a non-match. Try the next clause. A failure from a required demand or projection aborts dispatch with that failure. Exhausting the clauses without a match gives `NoMatchingBranch` ([PAT-02](#law-pat-02)).
 - **Both channels.** A successful clause binds each plain binder to its cell with both channels (NEED-04), so a family receives callables. A binder still shadows same-named outer bindings on every channel, and calling a binder whose argument has no callable identity is `NotAnAlgorithm`.
@@ -6664,7 +6659,7 @@ Written at the inferring root the same call lifts `Inc`: `Inc(x) = x + 1` / `App
 
 - Unused failing argument: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(0, 1 / 0)` gives `'zero'`. A failure an inspecting pattern demands aborts dispatch: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(1 / 0, 2)` is `DivisionByZero`.
 - A list argument is read by kind and cardinality first: `P([a]) = 1` / `P(x) = 2` / `P([1 / 0, 2])` gives `2`, and so does `P(0) = 1` / `P(x) = 2` / `P([1 / 0])`, whose literal rejects the list by kind without reading it.
-- A collected position stays unread until the collected list is read: `Tail([]) = []` / `Tail([head, *rest]) = rest` / `Tail([1 / 0, 'b'])` gives `L['b']`. A position a literal inspects is demanded, and its failure aborts dispatch: `Lit([0, *rest]) = rest` / `Lit(other) = 'other'` / `Lit([1 / 0, 2])` is `DivisionByZero`, never `'other'`.
+- A failure while building a list aborts dispatch. For `Tail([]) = []` / `Tail([head, *rest]) = rest`, the call `Tail([1 / 0, 'b'])` raises `DivisionByZero`. A later catch-all cannot handle a failed construction.
 - Output-less argument: `F(x, 0) = 1` / `F(x, y) = 2` / `F({ }, 0)` gives `1`, because the binder `x` never demands the block.
 - Binder shadowing: `f(x) = x + 1` / `F(f, 0) = f(2)` / `F(f, n) = n` / `F(7, 0)` is `NotAnAlgorithm`.
 - Demand order: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(trace(0), trace(1))` gives `'zero'` after `[trace(0)]`, and `F(0, y) = 'zero'` / `F(x, y) = y` / `F(trace(5), trace(1))` gives `1` after `[trace(5), trace(1)]`. `F((a, b), 0) = a` / `F(x, y) = y` / `F(trace((1, 2)), 5)` gives `5` after `[trace(S[1, 2])]`. `F(0) = 1` / `F(1) = 2` / `F(trace(5))` is `NoMatchingBranch` after one `trace(5)`. `F(0) = 1` / `F(1) = 2` / `F(trace(1), trace(2))` is `ArityMismatch` with no host event.
@@ -6676,7 +6671,7 @@ Written at the inferring root the same call lifts `Inc`: `Inc(x) = x + 1` / `App
 - **Where it applies.** Every ordinary parameter-pattern list: a single literal-free clause head, callback binding, loop-state binding, and the zero-argument demand's empty supply. The deconstruction helper binds through the unpacking receiver instead (VAR-05).
 - **One slot, opened once.** A structural pattern, a sequence pattern `(p1, …, pn)` or a list pattern `[p1, …, pn]`, consumes exactly one supplied argument slot. It binds its items against that slot's VALUE, opened once, and only if that value has the pattern's own kind (PAT-06):
   - a sequence pattern opens a sequence value to its immediate elements, `()` to zero;
-  - a list pattern opens a list value to its positions, `[]` to zero, without reading them: its names bind the original positions, read when used (SEQ-02);
+  - a list pattern opens an ordinary list to its complete elements, `[]` to zero (SEQ-02),
   - any other value is the pattern's kind mismatch (PAT-06), never a one-item supply.
 - **Ordinary binder inside.** The opened items are bound by the ordinary prefix/collector/suffix binder. A nested `*rest` collects exactly the remaining opened items as one list (VAR-01, VAR-02). A nested pattern opens its own item once more, again through its own kind.
 - **Call-shape syntax.** Pattern delimiters never create a runtime value boundary, and no pattern is ever unwrapped (a one-item sequence pattern is invalid, PAT-06). How the argument was written (`F(S)`, `F((S))`, `F({S})`, `F((S*))`) never matters; only its value does (SYN).
@@ -7647,7 +7642,7 @@ A **route** is one way the C# runtime evaluates a program. A **run** is one top-
 - The C# routes also agree on diagnostic presentation. [Limits observe a run](../design/language-rules/evaluator-and-hosting.md#limits-observe-a-run-host-stack-headroom-is-not-semantic) covers that engineering contract and the execution strategies.
 - Identical accounting includes work before an ordinary failure (Q-09b, Q-41). `Step(s) = if(s, 1, 2)` / `repeat(Step(0), 3)` gives `TypeMismatch` after the same charges on every strategy. A step limit reached first gives `EvaluationStepLimitExceeded` at the same point. Limits never select a strategy (RUN-03).
 - The nearest look-alike is `A` versus `A()`. That is no route difference: `A()` is a different call shape with different semantics (PROP-06). Programs that differ only in spelling are other rules' laws: `(E)` and `E` (SYN-06), `x.F` and `F(x)` (DOT-03).
-- Passive observation reads only published root properties. It forces no position, charges nothing, makes no draw and observes no cancellation. An unsettled, unread, failed or cyclic part at any depth withholds the whole observation, as does a call reference or its argument view (CR-6, CR-12). Absence proves nothing. `Whole = [1 + 1, 2]` / `Whole` observes `L[2, 2]`, while `Part = [1 + 1, 1 / 0]` / `Part.count` withholds `Part` (SEQ-02). See [Passive root-property observations](../design/language-rules/evaluator-and-hosting.md#passive-root-property-observations-iv-1iv-2-2026-10-21).
+- Passive observation reads only published root properties. It charges nothing, makes no draw and observes no cancellation. A call reference or argument view at any depth withholds the value (CR-6, CR-12). `Part = [1 + 1, 3]` / `Part.count` publishes `L[2, 3]`. Replacing `3` by `1 / 0` fails before publication. See [Passive root-property observations](../design/language-rules/evaluator-and-hosting.md#passive-root-property-observations-iv-1iv-2-2026-10-21).
 - A program without output is recognized from the root's own output rows (exception 3). `Rate = 7` is `NoProgramOutput`. `()` is a `Success` whose value is the empty sequence. `{}` is an `EvalFailure` with `MissingOutput`: the root has one output row, and it demands the empty body. `Settings = {` / `Rate = 7` / `}` / `Settings` is an `EvalFailure` with `MissingOutput` when that row demands `Settings` (VAL-05).
 - Lean terms are trees, so the sharing clause has no Lean counterpart. The plain/counted route is FORMAL-05.
 
@@ -7731,7 +7726,8 @@ A, A, R, R, randomInt(0, 1000)
   - A limit never crashes the process and never becomes a KatLang value.
   - **Limits never choose an execution strategy.** The program, requested optimizations and host capabilities determine how it runs. An explicit default has the same effect as leaving the limit unset.
   - Accounting is per run. Changing a limit that remains unreached leaves the value, effects, random draws, accounting, strategy and completion unchanged on the same host.
-  - A known-size list can reach a limit when built even if no position is read. An unread element incurs no evaluation charge. A result that keeps building lists during a whole read is bounded like recursion. A `reduce` fold over an admitted collection fits the depth limit exactly when one step does, including any recursion inside the reducer. For reservation and charge points see [Budgets and cancellation](../design/language-rules/evaluator-and-hosting.md#budgets-and-cancellation), [String values](../design/language-rules/evaluator-and-hosting.md#string-values), [Lazy collections and pipelines](../design/language-rules/sequences-lists-and-calls.md#lazy-collections-and-pipelines) and [Lazy `reduce` accumulators](../design/language-rules/sequences-lists-and-calls.md#lazy-reduce-accumulators).
+  - A fixed-width list reserves once before its items. A map reserves after input and metadata checks, before mapper execution. A view collector reserves its known slice on first demand. An expanding list and a filter process contributions once and reserve the exact count after successful formation. During transient expansion overflow only the count continues to grow. A formation failure wins, otherwise report the full requested size. A terminal refusal ends work. Children keep their own charges. See [Budgets and cancellation](../design/language-rules/evaluator-and-hosting.md#budgets-and-cancellation).
+  - Recursive list construction uses the ordinary recursion bound. A `reduce` fold over an admitted collection fits the depth limit exactly when one step does, including any recursion inside the reducer. See [Lazy `reduce` accumulators](../design/language-rules/sequences-lists-and-calls.md#lazy-reduce-accumulators).
   - **Loop nesting** (Q-39). Each round counts as work. Each unfinished loop counts once, even while waiting for another calculation. A loop counts until it has returned its value, so a completed loop still counts while it demands what remains of its final state (LOOP-01). A zero-round `repeat` never counts. Consecutive loops reuse the allowance. Running a loop takes no depth. A loop over the nesting limit fails with `EvaluationLoopNestingExceeded` before projecting, planning or invoking its step, with no step charge or step effect. A pending host exception, cancellation or retained failure takes priority, in that order (RUN-05). The synchronous host stack can run out first.
   - **Deterministic limits.** With the same inputs and configuration, all routes and strategies agree on the verdict and failure point for depth, loop nesting, steps, collection size, cumulative items, string length and cumulative string units (`StringSizeLimitExceeded` and `StringMaterializationLimitExceeded` for strings) unless the host stack intervenes first. The error kind belongs to the language. Thresholds belong to the host.
   - **Host-stack headroom is environmental.** `EvaluationStackExhausted` can pre-empt a deterministic limit or stop a run that completes on another route (RUN-01 exception 2). The firing depth is never promised. [Limits observe a run](../design/language-rules/evaluator-and-hosting.md#limits-observe-a-run-host-stack-headroom-is-not-semantic) explains the accounting and the effect of the host environment.
@@ -7920,7 +7916,7 @@ A / 3, A
 ### RUN-07 — The first failure in evaluation order ends the run without partial output
 
 - **(a) One value or one error.** [VAL-10](#law-val-10) distinguishes an expression's value from its failure and rules out recovery.
-- **(b) Propagation.** An ordinary failure belongs to the computation that raises it. The first failure actually raised in evaluation order propagates through every enclosing evaluation and becomes the run's single error. For supplied computations and list positions, first demand determines that order (NEED-03, SEQ-02). Each construct fixes its own order (OP-03, BOOL-04, CMP-02, PAT-10). No later work starts, including later operands, selectors, supply slots, callback invocations, loop iterations or output rows (SEQ-05, SUP-01, CALL-02, HO-02, COLL-04, LOOP-03, VAL-07). The run discards completed output rows. It cannot undo earlier host effects.
+- **(b) Propagation.** An ordinary failure belongs to the computation that raises it. The first failure actually raised in evaluation order propagates through every enclosing evaluation and becomes the run's single error. First demand determines when a supplied computation starts (NEED-03). Ordinary data finishes in written order (SEQ-02). Each construct fixes its own order (OP-03, BOOL-04, CMP-02, PAT-10). No later work starts, including later operands, selectors, supply slots, callback invocations, loop iterations or output rows (SEQ-05, SUP-01, CALL-02, HO-02, COLL-04, LOOP-03, VAL-07). The run discards completed output rows. It cannot undo earlier host effects.
 - **(c) No place defers a failure.** A computation can stay undemanded only where [RUN-08](#law-run-08) permits. Once it fails, (b) applies immediately. For resource-limit refusals see [RUN-03](#law-run-03).
   - [SUP-02](#law-sup-02) governs failure during spread formation, including the distinction between the operand's own missing output and a nested one. A demanded `reduce` initializer has the specific zero-argument rejection report in [CALL-05](#law-call-05). Context frames wrap an error without changing its kind.
   - Lookups that fail inside resolution (an argument with no algorithm channel, a receiver that is not a structural provider, the implicit-parameter promotion test) are resolution decisions, not failures of evaluated source.
@@ -7945,13 +7941,13 @@ A / 3, A
   - Demanding an output-less algorithm as a value gives `MissingOutput` (VAL-05). A spread operand's own missing output gives `SpreadMissingOutput` ([SUP-02](#law-sup-02)).
   - A cyclic active dependency is `DemandCycle` (NEED-09). Fresh recursion is not a cycle and obeys ordinary limits.
   - NEED-04's repeated-name categories are that binder rule's own.
-- **(g) A run hands out only concrete values.** A list evaluated on demand exists only inside its run (SEQ-02). The run assembles its output row by row (VAL-07) and then reads it whole, left to right and depth first, while the run is still active. The run then rejects any call reference or argument view in that output (`TypeMismatch`, CR-6, CR-12). Only after this check does the engine automatically read the source settings, each whole, before checking either for escaping references or views (RUN-06). A host wrapper checks each argument after reading it whole and before demanding the next (RUN-05). A failure, a resource limit or a cancellation reached in such a read is the run's outcome: `[1, 1 / 0]` is `DivisionByZero`, and `L = [tick()]` / `L, tick()` is `S[L[2], 1]`. Formatting receives the finished result (RUN-06).
+- **(g) Run output.** Each reached ordinary row completes before the next row begins (VAL-07). There is no later evaluation of list items during export. Check the combined output for escaping call references or views (`TypeMismatch`, CR-6, CR-12), then read both automatic settings before checking either for export (RUN-06). Host wrappers check each complete argument before demanding the next (RUN-05). `L = [tick()]` / `L, tick()` yields `S[L[1], 2]`. With `[1 / 0]` / `x + 1` the first row raises `DivisionByZero` before the second row's input gate. In reverse order `UnresolvedImplicitParams` comes first. This leaves Q-42 unchanged.
 
 **Qualifications**
 - For direct calls follow [NEED-05](#law-need-05), with written-order inspection under [PAT-10](#law-pat-10).
 - Host exceptions and host cancellation are not KatLang errors. They propagate to the host (RUN-05, RUN-03).
 - The host-stack backstop can change which resource-limit error fires or whether one fires at all (RUN-01 exception 2).
-- A cell or list position retains its completed failure (NEED-02, SEQ-02). A failed property evaluation publishes nothing and leaves other bindings' entries intact (NEED-10, PROP-09). No later source read can observe this state because the failure ends the run.
+- A need cell retains its completed failure (NEED-02). A failed property evaluation publishes nothing and leaves other bindings' entries intact (NEED-10, PROP-09). No later source read can observe this state because the failure ends the run.
 - The category rule does not settle every assignment by itself. With `A = x + 1`, the bare root row `A` gives `ArityMismatch` on a zero-argument demand (CALL-05), while the root formula `A + 0` gives `UnresolvedImplicitParams` for the missing root input (PAR-03, Q-42).
 
 **Examples**
@@ -7977,17 +7973,17 @@ The taxonomy, one witness each: `map([1, 2], 1 / 0)` is `NotAnAlgorithm`, with t
 
 ### RUN-08 — Evaluation is strict except at a closed set of demand points, and "exactly once" has enumerated exceptions
 
-- A demanded expression evaluates its subexpressions eagerly, in the orders fixed by OP-03, BOOL-04, CMP-02, SEQ-05 and the consuming construct, except at the demand points below. A supplied call argument is not such a subexpression: it is a computation of the caller that runs only when demanded (CALL-02). Neither is an ordinary list element: it is a position that runs only when read (SEQ-02).
+- A demanded expression evaluates its subexpressions eagerly, in the orders fixed by OP-03, BOOL-04, CMP-02, SEQ-05 and the consuming construct, except at the demand points below. A supplied call argument is not such a subexpression: it is a computation of the caller that runs only when demanded (CALL-02).
 - Written code may go unevaluated only at these points, and nowhere else:
   - a supplied argument computation of any call (a user callee, a clause family, a builtin, a Math function, random function or host operation, a dot-call receiver), until its VALUE is first demanded; one never demanded is never evaluated ([NEED-01](#law-need-01), [NEED-03](#law-need-03), [PAR-01](#law-par-01), [CALL-03](#law-call-03)). Binding it to a plain parameter, transporting or forwarding it, collecting it, re-supplying it under [NEED-07](#law-need-07) or [CR-11](#law-cr-11), capturing it as a `meta` parameter's call reference and projecting its callable identity do not demand that argument's VALUE. A runtime projection (a reference's `.Algorithm` link, or navigation through a parameter whose cell is a runtime projection) may demand the VALUE of other cells on its callee route, never the projected cell's own (NEED-01, NEED-06, NEED-07, NEED-08);
   - a property body, until it is demanded; a cache hit re-runs nothing (PROP-02, PROP-04);
   - a deconstruction right-hand side, until one of its targets is demanded (VAR-06);
   - the unselected branch of builtin `if` (BOOL-05);
   - the right operand of an `and` whose left operand is `false`, and of an `or` whose left operand is `true` (BOOL-04);
-  - a list position that no consumer reads: an ordinary element of a list literal, a `map` position, a `filter` candidate beyond the scan's frontier, and a position outside a `take` prefix (SEQ-02, COLL-04);
+  - the original argument cells behind a view, except as requested (CR-10). Each fixed target requests only its own VALUE. A collecting target can wait as a whole (VAR-05).
   - a `reduce` step that no later step demands, together with the `initial` behind it ([HO-02](#law-ho-02));
   - builtin slots after an earlier failure in that builtin's required order of demands and validations (CALL-03, COLL-02);
-  - invoking slots, which are never value-demanded: a callback is invoked only for the positions, candidates and fold steps a consumer demands (HO-02, HO-04), and a loop step once per iteration (LOOP-05, LOOP-06, LOOP-08); supplying one evaluates nothing, so an unused callback has no effect;
+  - invoking slots receive callable identity without an ordinary value demand. Empty map and filter inputs require no callback. A loop step runs once per iteration (HO-02, HO-04, LOOP-05, LOOP-06, LOOP-08).
   - the step of a zero-count `repeat` (LOOP-05);
   - the earlier transition rows of a condition-first `while` round whose discovered flag is false (LOOP-06). Discovery still reads rows right to left to find the last effective item, so trailing empty rows and dependencies needed by the flag may run;
   - the ordinary selectors of a postfix selection after its first failure: once the receiver is in hand, each ordinary selector is a supplied computation demanded only when the selection reaches it, left to right, so the selection stops at its first failure (SEQ-05);
@@ -8000,18 +7996,18 @@ The taxonomy, one witness each: `map([1, 2], 1 / 0)` is `NotAnAlgorithm`, with t
 - Everything else is strict:
   - both operands of every binary arithmetic operator and of `xor`, the operand of unary minus, and the left operand of `and` and `or` (OP-03, BOOL-04);
   - every comparison operand, eagerly past a `false` link (CMP-02);
-  - capture and row slots (SUP-01, SUP-06, VAL-07), and the spread slots of a list literal, formed when it is built (SEQ-02);
+  - capture, list and reached output slots in written order, including explicit spreads (SUP-01, SUP-06, VAL-07, SEQ-02),
   - ordinary explicit spreads in calls and selector lists, including `.string`'s written arguments ([DOT-08](#law-dot-08), [SEQ-05](#law-seq-05)), at formation under [SUP-02](#law-sup-02) and [NEED-05](#law-need-05).
   - inspecting patterns: a literal and a structural pattern demand their argument when visited (PAT-07), a list pattern reading its kind and cardinality and a field only when it inspects one (NEED-04), and the occurrences of a repeated name are inspected as NEED-04 states (PAT-09);
   - a collector's VALUE, which demands every collected computation, left to right (VAR-03, NEED-07);
-  - the collection positions required at binding under [COLL-04](#law-coll-04), with `reduce`'s collection read governed by [HO-02](#law-ho-02).
+  - complete ordinary collection stages (COLL-04), including the input to a fold (HO-02),
   - the whole-value reads: equality, `contains`, `distinct`, a repeated name's counted VALUE comparison and `atoms` (CMP-03, COLL-07, COLL-10, NEED-04), the run's output, the engine's named top-level reads, and a host-operation argument (RUN-07, RUN-05).
 - No optimizer, route or future builtin may add a deferral point or evaluate a computation that was not demanded: either would be a language change, not an optimization (RUN-01, NEED-03).
 - Reads of a property within one owning invocation reuse its published value. When no actual call owns the declaring chain, an eligible exported binding has a separate run-scoped entry ([PROP-08](#law-prop-08)). The same body can therefore run for both entries.
 - A re-entrant read can evaluate the same property again while the owner runs (PROP-09). Separate invocations can also run the same body repeatedly within a run, including through
   - an explicit call: `A()`, `f()` on a parameter, `R.Invoke()`, which executes the captured call afresh over the same memoized argument cells, and `R.Algorithm(args)`, a fresh ordinary call of the captured callee with exactly `args`. Each of these is fresh (PROP-06, NEED-06). The one call that is not is a zero-supply call through a runtime alias whose target has no callable identity: it answers with the alias's binding-cell VALUE and never reruns the row (FWD-04);
-  - one callback invocation per newly computed mapped position, newly inspected filter candidate or demanded fold step, and one loop-step invocation per iteration.
-- Repeated parameter reads follow [PAR-01](#law-par-01) and [NEED-02](#law-need-02). A list position is evaluated at most once per list instance (SEQ-02).
+  - one callback invocation per reached map or filter input or demanded fold step, and one loop-step invocation per iteration.
+- Repeated parameter reads follow [PAR-01](#law-par-01) and [NEED-02](#law-need-02). Reusing an ordinary value runs none of its construction again.
 - A failed property and a failed deconstruction right-hand side are never cached (PROP-09, VAR-06). Under [RUN-07](#law-run-07) neither is read again in that run.
 
 **Qualifications**
@@ -8032,7 +8028,7 @@ F(3, trace(4)), if(true, 5, trace(6)), repeat(S(7), 0)
 ```
 ⇒ `S[3, 5, 7]`, with an empty host log. `Bad` and `Unused` never run, nor do the unread argument, the unselected branch and the zero-count step.
 
-The later demand points, each pinned on its own: `false and tick() == 1, true or tick() == 1, tick()` is `S[false, true, 1]` (BOOL-04); `[trace(1), trace(2)].first` is `1` after `[trace(1)]`, and `[1, 2, 3].map{trace(x)}.last` is `3` after `[trace(3)]` (SEQ-02, COLL-04); `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `2` (HO-02).
+The later demand points, each pinned on its own: `false and tick() == 1, true or tick() == 1, tick()` is `S[false, true, 1]` (BOOL-04); `[trace(1), trace(2)].first` is `1` after `[trace(1), trace(2)]`, and `[1, 2, 3].map{trace(x)}.last` is `3` after `[trace(1), trace(2), trace(3)]` (SEQ-02, COLL-04); `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `2` (HO-02).
 
 ```katlang
 Bad = trace(1) / 0
@@ -8088,9 +8084,9 @@ Forms: `tick` is `IllegalInEval`; `T = tick` / `T(), T()` is `S[1, 2]`; `tick(1 
 - `random`/`Math.Random` and `randomInt`/`Math.RandomInt`, in every spelling, draw from one mutable stream owned by the run (RUN-02). It belongs to no other run and to no configuration, and it is never duplicated or reset by nested calls, callbacks, loops, suspension, or the engine's `MinDecimalPlaces` and `MaxDecimalPlaces` reads.
 - Which random calls execute, and in what order, is decided entirely by the ordinary evaluation rules:
   - supply formation ([SUP-02](#law-sup-02), [NEED-07](#law-need-07), [CR-11](#law-cr-11)), then the first demands in the order the callee makes them. An argument nothing demands never draws ([NEED-03](#law-need-03)).
-  - the strictness law and its demand points (RUN-08), including lazy `if` branches (BOOL-05), the skipped right operand of `and` and `or` (BOOL-04), unread list positions (SEQ-02) and undemanded `reduce` steps (HO-02);
+  - the strictness law and its demand points (RUN-08), including lazy `if` branches (BOOL-05), the skipped right operand of `and` and `or` (BOOL-04), undemanded arguments (NEED-02) and undemanded `reduce` steps (HO-02);
   - the zero-argument property cache: a cache hit draws nothing, while `R()` draws afresh (PROP-04, PROP-06);
-  - the order in which list positions, `filter` candidates and `reduce` accumulators are demanded (COLL-04, HO-02), and loop iteration order;
+  - list slots and ordinary stage calls in order, followed by any downstream stage, along with fold demand and loop iteration order (COLL-04, HO-02),
   - whole output and its export check before the automatic read of `MinDecimalPlaces`, and that read before the automatic read of `MaxDecimalPlaces` (RUN-06).
 - Every execution route that completes without a resource-limit failure (RUN-01) must therefore consume the same draws in the same order. A route stopped by a limit may have executed only an initial part of that draw sequence. Optimizers are never disabled because a seed is present.
 - Under [RUN-03](#law-run-03) a resource refusal can prevent later draws but cannot change the draws of a successful run. Where a limit fires may still depend on the route (RUN-01 exception 2).
@@ -8207,7 +8203,7 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
   - four algorithm kinds: user, conditional (clause family), builtin, and alias, a transparent reference or a structural forwarding carrier (FWD-03);
   - the 22 prelude builtins;
   - parameter and branch patterns, and the semantic error kinds;
-  - run state: need cells with their invocation plans, routes and canonical callee and receiver cells, the zero-argument property cache and its active owners, runtime-alias binding cells, binding-context and lexical-activation identities, and declaration identities. A list position evaluated on demand is a need cell (`Result.deferred`), and a `filter` result is a list whose positions are discovered through verdict cells (`Result.pendingList`); neither is a seventh value kind.
+  - run state: need cells with their invocation plans, routes and canonical callee and receiver cells, the zero-argument property cache and its active owners, runtime-alias binding cells, binding-context and lexical-activation identities, and declaration identities. View projections delay the demand of original addresses. Ordinary lists contain only completed values (E-24).
 - Strings are modeled: exact equality only, no ordering or arithmetic, string literal patterns, and `.string` on canonical integer atoms. The string spelling and the rejection of a double quote are C#-only surface syntax (SYN-15): Lean has no lexer.
 - C#-only: lexing, parsing, layout, redundant-grouping erasure, recovery, and the front-end passes (implicit-parameter inference and its order, signature selection, Grace, forwarding and lifting, exposure classification, clause grouping, deconstruction lowering, load elaboration, every static diagnostic). Lean evaluates their output. C#-only means that only C# performs them: Lean has no front end. The C# front end issues exactly two warnings, `DeconstructionCountMismatch` (VAR-06) and `UnreachableClauseAfterCatchAll` (PAT-02). They are diagnostics of the parse, and no run result carries them. Some front-end decisions nonetheless have a normative Lean specification, which C# must implement. The next bullet names each one with its domain.
 - **How much Lean's front-end helpers govern** *(Q-35)*. *Normative* names the result C# must implement on the same admissible inputs. The evidence for that agreement may still be a finite comparison, and the formal correspondence ledger states each claim at the strength its evidence supports.
@@ -8394,10 +8390,10 @@ Add((1, 2))
 - Every law in the other families is a law over such trees. The behavior of the low-level evaluator and of the Lean model on host-built shapes outside this core is evaluator or model totality. Lean guards and defensive-branch tests pin it, but it is not constitutional. Examples: a single-row or empty `capture`; a capture or number callee; a zero-link comparison chain; a surviving Grace, which is `IllegalInEval`; a hand-built single-branch conditional with an ordinary binder head; an unpacking receiver written by a host outside a deconstruction helper.
 - A host-built tree that violates (l) or (n), or that nests a `meta` capture in a structural pattern or repeats its name, is refused before evaluation as `IllegalInEval`, never given a meaning. In C# only, so is a `meta` clause-family binder.
 - **Admission covers compiled and host-built trees alike.** Successful elaboration preserves declaration identity, giving a changed elaboration its own identity linked to the written one (FWD-03), and rejects duplicate names (PROP-01). Refusal of the submitted tree precedes every row, `tick()`, host call and publication (RUN-07 (e)).
-  - *Both engines* compare every occurrence of a declaration identity with the first as a whole written declaration. A conflict gives `IllegalInEval`. After declaration checks and any Lean-only checks, the first repeated name at the first offending level gives `DuplicateProperty`, even in unread bodies or host-supplied parents. These checks precede the validation walk.
-  - *Lean only.* Before identification, the public entry refuses a scope with both a host token and a runtime activation. Either alone passes this incoming check. On the identified tree Lean checks token placement and consistency first. A held internal pipeline operation, even unused, comes after conflicts in alias fields or a declaration’s own declarations and before the remaining declaration conflicts. Both host-token and internal-operation violations give `illegalInEval`.
+  - *Both engines* compare every occurrence of a declaration identity with the first as a whole written declaration. A conflict gives `IllegalInEval`. After the applicable host token and declaration checks, the first repeated name at the first offending level gives `DuplicateProperty`, even in unread bodies or host-supplied parents. These checks precede the validation walk.
+  - *Lean only.* Before identification, the public entry refuses a scope with both a host token and a runtime activation. Either alone passes this incoming check. On the identified tree Lean checks token placement and consistency first. A host-token violation gives `illegalInEval` before declaration conflicts.
   - *C# only.* [Structural preflight](../design/language-rules/evaluator-and-hosting.md#structural-depth-and-parser-budgets) checks depth and cycles first. The consuming run checks a materialized deferred body when it joins that run, before it executes (MOD-10).
-- [Zero-argument property cache](../design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache) gives the fields, wiring, traversal, defensive checks and diagnostic precedence under THE ONE DECLARATION RULE (ORDER), THE INTERNAL OPERATION RULE and THE DUPLICATE NAME RULE. [SEMANTIC-ALIGNMENT](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md) distinguishes the two engines.
+- [Zero-argument property cache](../design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache) gives the fields, wiring, traversal, defensive checks and diagnostic precedence under THE ONE DECLARATION RULE (ORDER) and THE DUPLICATE NAME RULE. [SEMANTIC-ALIGNMENT](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md) distinguishes the two engines.
 
 **Qualifications**
 - The rule concerns successful elaborations. A result with errors may retain recovery shapes or a refused `load` as written. [RUN-04](#law-run-04) distinguishes source entry from a host's use of the low-level evaluator.

@@ -88,8 +88,8 @@ Lean CoreTests use `#guard` for semantic assertions, so a failing assertion fail
 
 The Lean phase checks the names the ledger cites in E-6, in E-27 through E-33 and in § Frozen proof layers. It does not
 read § Retired frozen claims, which names declarations that no longer exist. It also checks pins: the types of the
-E-32 and E-33 statements about a collection binding and its stage controls, the former heap shift table with the two
-theorems that separate it from the current one, and the values of those that are definitions. Every definition of
+E-32 and E-33 statements about a collection binding and its stage controls,
+and the values of those that are definitions. Every definition of
 `StageControlCheck.lean` that a pinned type or value names must have a pin too. A declaration Lean generates while
 elaborating another one, such as a matcher, is hashed by its content, so renumbering it changes no pin.
 For a focused run, invoke `pwsh -NoProfile -File ./scripts/check-frozen-layer-citations.ps1` from the repository root.

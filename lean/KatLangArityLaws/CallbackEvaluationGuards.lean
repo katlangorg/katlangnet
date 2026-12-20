@@ -73,6 +73,7 @@ def written (c : Algorithm) (args : List Expr) (s : EvalState := .empty) : Run :
 def cellTrace (cell : NeedCell) : String :=
   let kind := match cell.suspension with
     | .ready _ => "ready"
+    | .viewTarget _ => "view target"
     | .expression .. => "written"
     | .collector _ => "collector"
     | .applied _ _ _ _ name => name
@@ -205,16 +206,16 @@ def at1 (e : Expr) : Expr := .index e [.num 1]
 #guard gives (callF "Rows" [.sequenceSpread (nums [4])]) (pair 4 0)
 #guard gives (callF "Add" [.sequenceSpread (nums [1, 2])]) (.atom 3)
 
--- A failing transform fails where it is demanded, and only there.
+-- Failure precedes all downstream consumption.
 #guard isDivByZero (run (at0 (map (nums [1, 2]) "Boom")))
-#guard gives (callF "count" [map (nums [1, 2]) "Boom"]) (.atom 2)
-#guard gives (at1 (map (lst [boom, .num 2]) "Rows")) (pair 2 0)
+#guard isDivByZero (run (callF "count" [map (nums [1, 2]) "Boom"]))
+#guard isDivByZero (run (at1 (map (lst [boom, .num 2]) "Rows")))
 -- `Skip(1 / 0)` is 9, and `map([1 / 0], Skip)[0]` fails: a demanded position reads its item first.
 #guard gives (callF "Skip" [boom]) (.atom 9) && isDivByZero (run (at0 (map (lst [boom]) "Skip")))
--- A demanded position's effect is seen by the next demand; a skipped position has none; a position runs once.
-#guard valueIs ((evalRows [lst [at1 (map (nums [10, 20]) "Tick"), tick]]).map Prod.fst) (list [.atom 21, .atom 2])
+-- All items run before selection. A second read shares the same completed stage.
+#guard valueIs ((evalRows [lst [at1 (map (nums [10, 20]) "Tick"), tick]]).map Prod.fst) (list [.atom 22, .atom 3])
 #guard valueIs (runResult (program (callees ++ [("M", alg [] [] [] [map (nums [10, 20]) "Tick"])])
-  [lst [at1 (.resolve "M"), at1 (.resolve "M"), tick]])) (list [.atom 21, .atom 21, .atom 2])
+  [lst [at1 (.resolve "M"), at1 (.resolve "M"), tick]])) (list [.atom 22, .atom 22, .atom 3])
 
 -- `filter`: the ordinary call, its whole result checked; the search stops at the position it needs.
 #guard gives (filter (nums [1, 2, 3]) "Big") (list [.atom 2, .atom 3])
@@ -222,9 +223,9 @@ def at1 (e : Expr) : Expr := .index e [.num 1]
 #guard isDivByZero (run (filter (nums [1]) "Boom"))
 -- The outer verdict is demanded, but the source rejected the item. Calling Boom would fail.
 #guard gives (filter (filter (nums [1]) "Big") "Boom") (list [])
-#guard gives (callF "first" [filter (lst [.num 1, .num 2, boom]) "Big"]) (.atom 2)
+#guard isDivByZero (run (callF "first" [filter (lst [.num 1, .num 2, boom]) "Big"]))
 #guard valueIs ((evalRows [lst [callF "first" [filter (nums [7, 8]) "Seen"], tick]]).map Prod.fst)
-  (list [.atom 7, .atom 2])
+  (list [.atom 7, .atom 3])
 
 -- `reduce`: the reducer's ordinary call on the element and the DEFERRED accumulator.
 #guard gives (reduce (nums [1, 2]) "Pick" boom) (.atom 2)
@@ -296,29 +297,9 @@ def ticked : EvalState := (evalSupplySpread (.sequenceSpread tick) ctx []).runSt
   | _ => false
 #guard sameRun (written (callee "Rows") [.sequenceSpread tick]) (callback (callee "Rows") [n 1] ticked)
 
-/-- The state after `map` allocated its position over the Ready item 4 and the written mapper `f`. -/
-def mapped (f : Ident) : EvalState :=
-  ((LazyList.mappedCell (1, some (.resolve f)) ctx [] 0).runState
-    { EvalState.empty with needs := #[readyCell (n 4), { suspension := .expression (.resolve f) ctx [] }] }).2
-
-/-- The demanded `map` position, every premise discharged by the stage's own allocation. -/
-example (f : Ident) : (demandNeedRecursive 2).runState (mapped f) =
-    demanded 2 (mappedPosition 0 1 ctx []) (mapped f) :=
-  demand_map_position (mapper := (1, some (.resolve f))) (a := 2) (s := mapped f) rfl rfl rfl
-#guard ok (pair 4 0) ((demandNeedRecursive 2).runState (mapped "Rows")).1 &&
-  trace ((demandNeedRecursive 2).runState (mapped "Rows")).2 ==
-    ["ready: 4", "written", "map transform: (4, 0)", "ready: 4"]
-
-/-- The state after `filter` allocated its verdict over the list `[4]` and the written predicate `f`. -/
-def filtered (f : Ident) : EvalState :=
-  ((LazyList.filterItems (0, some (.resolve f)) ctx [] [.atom 4]).runState
-    { EvalState.empty with needs := #[{ suspension := .expression (.resolve f) ctx [] }] }).2
-
-/-- The demanded `filter` verdict, likewise. -/
-example (f : Ident) : (demandNeedRecursive 4).runState (filtered f) =
-    demanded 4 (filteredVerdict 0 2 3 1 3 ctx []) (filtered f) :=
-  demand_filter_verdict (predicate := (0, some (.resolve f))) (a := 4) (s := filtered f) rfl rfl rfl
-#guard ok (.bool true) ((demandNeedRecursive 4).runState (filtered "Big")).1
+-- A multi-row result stays one item. The predicate consumes the original item.
+#guard ok (list [pair 4 0]) ((evalMapCounted [n 4] (callee "Rows") ctx []).runState {}).1
+#guard ok (list [.atom 4]) ((evalFilterCounted 0 [n 4] (callee "Big") ctx []).runState {}).1
 
 /-- `reduce([1, 2], R, start)`, for every reducer, start and entry state. -/
 example (reducer : Algorithm) (start : NeedSupply.Sourced) (s : EvalState) :

@@ -247,8 +247,7 @@ public class SupplyTimeClassificationTests
         """;
 
     /// <summary>
-    /// MapUnused (an Option S site, 2026-12-08): <c>A</c> passed to <c>map</c> over an empty list, and to a <c>map</c>
-    /// whose <c>count</c> never applies it.
+    /// Returning the empty map and counting an empty map both leave the callback unused.
     /// </summary>
     private const string MapUnused = """
         Cap(meta r) = r
@@ -257,7 +256,7 @@ public class SupplyTimeClassificationTests
         F(y) = {
           R = y
           A = R.Algorithm
-          map([], A), map([1, 2], A).count, tick()
+          map([], A), map([], A).count, tick()
         }
         F(Mark(tick(), Cap(Box(0))).Algorithm)
         """;
@@ -292,7 +291,7 @@ public class SupplyTimeClassificationTests
 
     /// <summary>
     /// MapApplied (the conformance case <c>runtime-alias-map-callback-projects-when-applied</c>): the empty <c>map</c>
-    /// never applies <c>A</c>; the second applies it to the element it evaluated first (1), which projects <c>y</c> (2).
+    /// never applies <c>A</c>; the second finishes its input (1, 2) and then projects <c>y</c> (3).
     /// </summary>
     private const string MapApplied = """
         Cap(meta r) = r
@@ -442,6 +441,7 @@ public class SupplyTimeClassificationTests
         "D1i" => D1i,
         "S1" => S1,
         "MapUnused" => MapUnused,
+        "MapCounted" => MapUnused.Replace("map([], A).count", "map([1, 2], A).count", StringComparison.Ordinal),
         "ForwardUnused" => ForwardUnused,
         "ExtensionUnused" => ExtensionUnused,
         "MapApplied" => MapApplied,
@@ -580,7 +580,7 @@ public class SupplyTimeClassificationTests
 
     /// <summary>
     /// The same alias at the other sites that supply it without demanding it (2026-12-08): passed to <c>map</c> over an
-    /// empty list and to a <c>map</c> whose <c>count</c> never applies it, forwarded to parameters that are never called,
+    /// empty list (returned or counted), forwarded to parameters that are never called,
     /// and the callee of an unused extension step <c>5.A()</c>. Nothing projects <c>y</c>, so the row's <c>tick()</c> is the
     /// first on every route, and through the public <see cref="KatLangEngine.RunAsync"/> with that <c>tick()</c> passed
     /// through a genuinely asynchronous host operation. Before Option S (61e70712^) the synchronous routes projected
@@ -588,7 +588,7 @@ public class SupplyTimeClassificationTests
     /// <see cref="System.Diagnostics.UnreachableException"/>.
     /// </summary>
     [Theory]
-    [InlineData("MapUnused", "S[L[], 2, 1]")]
+    [InlineData("MapUnused", "S[L[], 0, 1]")]
     [InlineData("ForwardUnused", "S[0, 0, 1]")]
     [InlineData("ExtensionUnused", "S[5, 1]")]
     public async Task UnusedSite_SuppliesTheAlias_WithoutProjectingIt(string id, string expected)
@@ -604,7 +604,7 @@ public class SupplyTimeClassificationTests
     }
 
     /// <summary>
-    /// The sites when the alias IS used, after an earlier effect: <c>map</c> applies it after evaluating the element,
+    /// The sites when the alias IS used, after an earlier effect: <c>map</c> applies it after completing the input,
     /// <c>Use</c> calls it after reading its <c>t</c>, and the extension step's first iteration resolves it after
     /// <c>repeat</c> demanded its count. The receiver's effect runs exactly once, at that demand, on every route, and with
     /// the receiver's <c>tick()</c> passed through a genuinely asynchronous host operation on the public
@@ -613,7 +613,7 @@ public class SupplyTimeClassificationTests
     /// asynchronous ones threw.
     /// </summary>
     [Theory]
-    [InlineData("MapApplied", "S[L[], 2, 3]", 3)]
+    [InlineData("MapApplied", "S[L[], 3, 4]", 4)]
     [InlineData("Forwarded", "S[0, 2, 3]", 3)]
     [InlineData("ExtensionStep", "S[5, 6, 3]", 3)]
     public async Task UsedSite_ProjectsTheAlias_WhenItsCallableIsDemanded(string id, string expected, int ticks)
@@ -1076,7 +1076,7 @@ public class SupplyTimeClassificationTests
     [InlineData("L1i", "S[1, 1]")]
     [InlineData("L1m", "S[1, 1]")]
     [InlineData("L1p", "S[1, 1]")]
-    [InlineData("MapUnused", "S[L[], 2, 1]")]
+    [InlineData("MapUnused", "S[L[], 0, 1]")]
     [InlineData("ForwardUnused", "S[0, 0, 1]")]
     [InlineData("ExtensionUnused", "S[5, 1]")]
     [InlineData("InlineStep", "S[1, 1]")]
@@ -1105,6 +1105,7 @@ public class SupplyTimeClassificationTests
     [InlineData("RS")]
     [InlineData("RSSettled")]
     [InlineData("MapApplied")]
+    [InlineData("MapCounted")]
     [InlineData("Forwarded")]
     [InlineData("ExtensionStep")]
     [InlineData("InlineRun")]

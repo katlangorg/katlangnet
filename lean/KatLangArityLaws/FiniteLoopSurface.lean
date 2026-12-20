@@ -5,9 +5,7 @@ open KatLang KatLang.EvaluatorCore KatLang.WhileRoundProduction KatLang.FiniteLo
 /-!
 # E-15 widening: the surface domain of the finite-loop comparison (November 2026)
 
-`FiniteLoopCorrespondence.lean` (FG-L1) compared one loop step with the ordinary call under four
-run premises — `UserRowsBounded`, `FamilyRowsBounded`, canonical slots and, since issue #204,
-`PlainRows` — and gave dispatch equations for builtin and alias steps.
+FiniteLoopCorrespondence compares a step and the corresponding ordinary call under row-count and canonicality premises.
 This module discharges those premises for whole syntactic classes of steps, and proves value
 theorems for builtin and alias steps. It changes no definition of `KatLang.lean` and no theorem
 of `FiniteLoopCorrespondence.lean`.
@@ -22,9 +20,7 @@ in every context, for every supply: the evaluator arm of such a row fixes the co
   `F(x) * 2`, `xs[0] + y`. Such a row completes with one scalar — a number, a Boolean, a string or
   `()` — at a value-boundary count (`scalarRow_scalar`), so with a canonical value
   (`scalarRow_canonical`) that is no list position.
-* `plainRow` — a scalar row or a list literal `[…]`. Such a row completes with a value that is no
-  bare list position (`plainRows_give`): a list literal is a LIST however many of its positions
-  are deferred.
+* A plainRow is a scalar row or list literal. Each is a valueRow.
 * `valueRow` — a scalar row, a capture `(b, a)`, a name `K`, an inline block, a selection
   `xs[i]`, a list `[x, x]`, or an explicit spread `v*`. A non-spread value row
   completes at a value-boundary count (`valueRow_bounded`); a spread is admitted by `RowBoundary`
@@ -38,18 +34,13 @@ Discharges:
 | `UserRowsBounded` | every user step whose rows are value rows (`RowsBy valueRow`) | `userRowsBounded_of_valueRows` |
 | `FamilyRowsBounded` | every family whose clause bodies are user bodies with value rows (`ClauseBy valueRow`) | `familyRowsBounded_of_clauses` (via `select_ok`: every dispatched body is a clause body wired under the family) |
 | canonical slots | every user step / family whose rows are scalar rows | `user_slots_canonical`, `family_slots_canonical` |
-| `PlainRows` | every user step / family whose rows are plain rows, every state | `user_plainRows`, `family_plainRows` (both slot classes through ONE argument, `RowsGive` → `user_slots_by`, `family_slots_by`) |
-| `PlainRows` of a builtin step | REDUCED to the ordinary application: its result is no bare position | `plainRows_builtin`, `builtin_plainRows` |
 
-With both run premises discharged, `count_one_user_plain` and `count_one_family_plain` state FG-L1's
-one-round agreement and equation for plain-row steps from the step projection alone. That
-`PlainRows` is not a theorem of every state, and that FG-L1's one-round equation is false
-without it, is `FiniteLoopPlainRowsGuards.lean`.
+The one-round equations count_one_user_plain and count_one_family_plain only require the step projection and shape.
 
 Examples IN the domain: `Inc(x) = x + 1`; `Next(x) = x + 1, x < 3`; `Twice(x) = x + 1, x * 2`;
 `Use(x) = Inc(x) * 2`; `Fam(0) = 100; Fam(n) = n * 2`; `Flip(a, b) = (b, a)` (rows bounded,
 value equality NOT claimed: a capture is not a scalar row); `Sel(xs) = xs[0]`; `Lst(x) = [x, x]` (a
-plain row: `PlainRows` too).
+plain row).
 
 Examples OUTSIDE it: `Swap(a, b) = b, a` and `Echo(x) = x` (a bare parameter row reads the
 supplied cell's count: a host-built Ready cell of count two splits, guard `hostTwoCell` of
@@ -61,17 +52,15 @@ count is not proved bounded here); `Dot(x) = x.F` (dot member).
 * `count_one_user_value`, `count_one_family_value`: for scalar-row steps, `repeat` of count one
   completes with `v` IFF the ordinary call over the same cells completes with the SAME `v`; the
   loop's final state is the call's plus one completed slot cell per slot. Premise: the step
-  projection only (`PlainRows` is discharged: scalar rows are plain rows).
+  projection only.
 * `builtin_step_value`, `count_one_builtin`, `count_one_builtin_ok`: a builtin step round IS its
   ordinary application's completed outcome (its one result as one slot, an error under the
   step frame), and `repeat(1)` is determined by the ordinary call `F(args)`; on a canonical
   result it IS `reCountValueBoundary` of the call's result (`scalar_canonical` discharges this
-  for numbers, Booleans and strings). FG-L1's `PlainRows` is replaced by its exact content: the
-  call's result is no bare list position (`count_one_if_value` assumes it of the chosen branch's
-  value; `count_one_count_value` needs no such premise). No Lean `Builtin` is excluded from this
+  for numbers, Booleans and strings). Every builtin is included in this
   application-relative statement. Additionally `count_application_value` / `count_one_count_value`
   prove the top-level length formula for the ordinary alternative of a binding (excluding views,
-  retained collectors and pending lists; ledger E-33), and `if_application_value` /
+  and retained collectors, ledger E-33), and if_application_value /
   `count_one_if_value` prove the chosen-branch formula for both Boolean conditions, without
   evaluating the other branch. These use
   argument-operation premises rather than assuming the builtin application's result. Other builtins
@@ -79,7 +68,7 @@ count is not proved bounded here); `Dot(x) = x.F` (dot member).
   outside Lean's `Builtin` type.
 * `alias_loop_forwards`, `alias_call_forwards`, `StepAgreement.forward`: once an alias resolves
   to `target`, both receivers ARE the target's from the resolved state.
-  `alias_user_step_agreement`, `count_one_alias_value` (no `PlainRows` premise),
+  `alias_user_step_agreement`, `count_one_alias_value`,
   `count_one_alias_builtin` (the premise on the call's result) follow.
 
 ## Not claimed
@@ -89,10 +78,7 @@ rows (that a capture, list, name or selection value is canonical is a separate t
 `CanonicalValues.production_canonical`, ledger E-25, from a `CInv` state and a canonical
 environment; this module does not use it); canonicity of a
 builtin list result beyond the premise; the alias resolution premise (resolution is not shown to
-succeed); `PlainRows` for steps with bare parameter, call, dot-member, capture, name, block,
-selection or spread rows — their values come from cells and callees. Extending the proof to these
-rows in closed runs from `EvalState.empty` requires reasoning about reachable slot values; C#, which
-stays finite evidence (E-16).
+succeed). C# supplies finite evidence (E-16).
 -/
 
 namespace KatLang.FiniteLoopSurface
@@ -205,11 +191,6 @@ def Scalar (out : CountedResult) : Prop := out.snd ≤ 1 ∧ ScalarValue out.fst
 theorem ScalarValue.normalize {r : Result} (h : ScalarValue r) : r.normalize = r := by
   rcases h with ⟨n, rfl⟩ | ⟨b, rfl⟩ | ⟨x, rfl⟩ | rfl <;> simp [Result.normalize]
 
-/-- A scalar value is no list position (`PlainSlot`). -/
-theorem ScalarValue.plain {r : Result} (h : ScalarValue r) : PlainSlot r := by
-  intro cell hr
-  rcases h with ⟨n, rfl⟩ | ⟨b, rfl⟩ | ⟨x, rfl⟩ | rfl <;> cases hr
-
 theorem Scalar.canonical {out : CountedResult} (h : Scalar out) : Canonical out := ⟨h.1, h.2.normalize⟩
 
 theorem scal_atom (n : Int) : Scalar (.atom n, 1) := ⟨Nat.le_refl _, .inl ⟨n, rfl⟩⟩
@@ -294,14 +275,7 @@ theorem links_scalar (pe : Expr) (prev : Result) (holds : Bool) (links : List Co
     show OkSat _ (EvalBody.evalComparisonLinksCounted evalUnbounded pe prev holds (l :: rest) ctx env)
     unfold EvalBody.evalComparisonLinksCounted
     refine okSat_bind fun next => ?_
-    -- An equality link materializes its two operands first (issue #204); every link then compares
-    -- and continues with the chain.
-    split <;>
-      first
-        | exact okSat_bind fun _ => okSat_bind fun _ => (by
-            simp only [EvalM.pure_bind]
-            exact okSat_bind fun _ => ih _ _ _)
-        | (simp only [EvalM.pure_bind]; exact okSat_bind fun _ => ih _ _ _)
+    exact okSat_bind fun _ => ih _ _ _
 
 theorem comparison_scalar (first : Expr) (links : List ComparisonLink) (ctx : EvalCtx) (env : ValEnv) :
     OkSat Scalar (evalUnbounded (.evalComparisonCounted first links ctx env)) := by
@@ -515,15 +489,11 @@ theorem familyRowsBounded_of_clauses (a : Algorithm) (h : ∀ br ∈ a.branches,
   rw [← hq] at hc
   exact ⟨hc.notBuiltin, hc.passes, boundedRows_of_valueRows _ _ _ _ hc.rows⟩
 
-/-! ## 5. Slot classes: canonical slots and plain slots
+/-! ## 5. Slot classes and canonical slots
 
 One argument serves every slot predicate: a ROW CLASS whose rows are not spreads and complete, from
 every state, at a value-boundary count with a value satisfying `P` (`RowsGive`) supplies slots that
-all satisfy `P`, for a user step and for a clause family. Two instances:
-
-* scalar rows give CANONICAL slots (the value equality of § 6);
-* PLAIN ROWS — scalar rows and list literals — give PLAIN slots, slots that are no bare list position
-  (`PlainSlot`): this discharges FG-L1's premise `PlainRows` for those steps, from every state. -/
+all satisfy the same predicate for a user step and for a clause family. In particular, scalar rows give canonical slots. -/
 
 /-- Rows of class `row` are not spreads and complete, from every state and in every context, at a
     value-boundary count with a value satisfying `P`. -/
@@ -666,22 +636,7 @@ theorem family_slots_canonical (p : Option ScopeCtx) (o : List Expr) (br : List 
     OkSat CanonSlots (runNeedStepSlots (.conditional p o br d) ctx env cells name) :=
   family_slots_by scalarRows_canonical p o br d h ctx env cells name
 
-/-! ### Plain slots: FG-L1's `PlainRows`, discharged
-
-A loop's state cell is a Ready cell holding an emitted slot. When the slot is a bare deferred list
-item, that cell is an ALIAS of the item's position (`FiniteLoop.demand_ready_alias`): its final read
-is the position's value, not the slot, so FG-L1's one-round equation assumes the emitted slots are
-plain (`PlainRows`). That premise is NOT a property of every step round over every state: a
-host-built heap holding a completed bare deferred item makes an `if` step emit one, and the
-one-round equation is then false (`FiniteLoopPlainRowsGuards.one_round_needs_plainRows`).
-It IS a property of every round of a step whose rows are PLAIN ROWS: a scalar row completes with a
-scalar, and a list literal with a list value, whatever its positions hold (a list is never a bare
-position, even when every position is deferred). For a builtin step the round's one row is the
-ordinary application's result, so the premise is exactly a premise about that result
-(`plainRows_builtin`). -/
-
-/-- PLAIN ROWS: a scalar row, or a list literal. Their values are never a bare list position,
-    from every state. -/
+/-- A scalar row or list literal supplies one value row. -/
 def plainRow : Expr → Bool
   | .listLiteral _ => true
   | e => scalarRow e
@@ -698,87 +653,7 @@ theorem RowsBy.plain_of_scalar {a : Algorithm} (h : RowsBy scalarRow a) : RowsBy
 theorem RowsBy.value_of_plain {a : Algorithm} (h : RowsBy plainRow a) : RowsBy valueRow a :=
   fun e he => valueRow_of_plainRow (h e he)
 
-/-- A list literal completes with a LIST at count one: never a bare position, whatever its
-    positions hold. -/
-theorem listLiteral_plain (elements : List Expr) (ctx : EvalCtx) (env : ValEnv) :
-    OkSat (fun out : CountedResult => out.snd ≤ 1 ∧ PlainSlot out.fst)
-      (evalUnbounded (.evalListLiteralCounted elements ctx env)) := by
-  refine okSat_call (.evalListLiteralCounted elements ctx env) _ ?_
-  show OkSat _ (EvalBody.evalListLiteralCounted evalUnbounded elements ctx env)
-  unfold EvalBody.evalListLiteralCounted
-  exact okSat_bind fun _ => okSat_pure ⟨Nat.le_refl _, fun _ h => by cases h⟩
-
-/-- **Plain rows give plain values**, from every state, in every context. -/
-theorem plainRows_give : RowsGive plainRow PlainSlot := by
-  intro e h
-  by_cases hs : scalarRow e = true
-  · exact ⟨scalarRow_not_spread hs,
-      fun ctx env => okSat_mono (fun _ hc => ⟨hc.1, hc.2.plain⟩) (scalarRow_scalar e hs ctx env)⟩
-  · have hl : ∃ es, e = .listLiteral es := by
-      cases e <;> simp_all [plainRow, scalarRow]
-    obtain ⟨es, rfl⟩ := hl
-    refine ⟨?_, fun ctx env => ?_⟩
-    · rintro ⟨x, hx⟩
-      cases hx
-    · refine okSat_call (.evalCounted (.listLiteral es) ctx env) _ ?_
-      show OkSat _ (EvalBody.evalCounted evalUnbounded (.listLiteral es) ctx env)
-      dsimp only [EvalBody.evalCounted]
-      exact okSat_nested (listLiteral_plain _ _ _)
-
-/-- An `OkSat` statement of plain slots IS `PlainRows` of every run. -/
-theorem plainRows_of_okSat {m : EvalM (List Result)} (h : OkSat (SlotsBy PlainSlot) m) (s : EvalState) :
-    PlainRows (m.runState s) :=
-  fun ys t hl => h s ys t hl
-
-/-- **`PlainRows` IS DISCHARGED for every user step whose rows are plain rows**, from every state, in
-    every context, for every supply. -/
-theorem user_plainRows (a : Algorithm) (h : UserStep a) (hr : RowsBy plainRow a) (ctx : EvalCtx)
-    (env : ValEnv) (cells : List NeedSupply.Sourced) (name : String) (s : EvalState) :
-    PlainRows ((runNeedStepSlots a ctx env cells name).runState s) :=
-  plainRows_of_okSat (user_slots_by plainRows_give a h hr ctx env cells name) s
-
-/-- **`PlainRows` IS DISCHARGED for every clause family whose clause bodies have plain rows.** -/
-theorem family_plainRows (p : Option ScopeCtx) (o : List Expr) (br : List CondBranch)
-    (d : Option PropertyIdentity) (h : ∀ b ∈ br, ClauseBy plainRow b.body) (ctx : EvalCtx) (env : ValEnv)
-    (cells : List NeedSupply.Sourced) (name : String) (s : EvalState) :
-    PlainRows ((runNeedStepSlots (.conditional p o br d) ctx env cells name).runState s) :=
-  plainRows_of_okSat (family_slots_by plainRows_give p o br d h ctx env cells name) s
-
-/-- **A builtin step's `PlainRows` IS a premise about its ordinary application**: the round's one
-    row is the application's result, so the rows are plain exactly when that result is not a bare
-    list position. -/
-theorem plainRows_builtin (c : String) (x : EvalOutcome CountedResult) (t : EvalState) :
-    PlainRows (builtinStepOutcome c (x, t)) ↔ ∀ out, x = .ok out → PlainSlot out.fst := by
-  constructor
-  · intro h out hx
-    subst hx
-    exact h [out.fst] t rfl out.fst (List.mem_singleton_self _)
-  · intro h ys u hl y hy
-    rcases x with e | out | _
-    · simp [builtinStepOutcome] at hl
-    · simp only [builtinStepOutcome, loopStepBuiltinRows, Prod.mk.injEq, EvalOutcome.ok.injEq] at hl
-      obtain ⟨rfl, -⟩ := hl
-      rw [List.mem_singleton.mp hy]
-      exact h out rfl
-    · simp [builtinStepOutcome] at hl
-
-/-- The rows of a builtin step round, once its application completes, are plain exactly when the
-    application's result is. -/
-theorem builtin_plainRows (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells : List NeedSupply.Sourced)
-    (name : String) (s : EvalState) (x : EvalOutcome CountedResult) (t : EvalState)
-    (hx : x ≠ .incomplete)
-    (h : (applyBuiltinCountedResolved b (stepArguments cells) ctx env).runState s = (x, t))
-    (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
-    PlainRows ((runNeedStepSlots (.builtin b) ctx env cells name).runState s) := by
-  have hc : ProductionCompletes (applyBuiltinCountedResolved b (stepArguments cells) ctx env) s := by
-    unfold ProductionCompletes; rw [h]; exact hx
-  rw [(builtin_step_run b ctx env cells name s).2 hc, h]
-  exact (plainRows_builtin _ x t).2 hplain
-
-/-- **COUNT ONE FOR A PLAIN-ROW USER STEP, WITH EVERY RUN PREMISE DISCHARGED.** For every user step
-    whose rows are scalar rows or list literals (`Lst(x) = [x, x]` included: its slot is a list whose
-    positions are deferred), from the projected step: the step agreement with the ordinary call and
-    the one-round equation hold with no `UserRowsBounded` and no `PlainRows` premise. -/
+/-- Count one with bounded rows discharged syntactically. -/
 theorem count_one_user_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (a : Algorithm)
     (hi : (invokeNeed step).runState s = (.ok (some a), s₁)) (h : UserStep a) (hr : RowsBy plainRow a) :
@@ -788,7 +663,6 @@ theorem count_one_user_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) 
       oneRoundOutcome ((runNeedStepSlots a ctx env cells name).runState s₁) :=
   count_one_user step ctx env name cells s s₁ a hi h
     (userRowsBounded_of_valueRows a hr.value_of_plain ctx env (cells.map Prod.fst) s₁)
-    (user_plainRows a h hr ctx env cells name s₁)
 
 /-- **COUNT ONE FOR A PLAIN-ROW CLAUSE FAMILY, WITH EVERY RUN PREMISE DISCHARGED.** -/
 theorem count_one_family_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
@@ -805,7 +679,6 @@ theorem count_one_family_plain (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
     ⟨(h b hb).user, (h b hb).rows.value_of_plain⟩
   exact count_one_family step ctx env name cells s s₁ p o br d hi
     (familyRowsBounded_of_clauses (.conditional p o br d) hv ctx env (cells.map Prod.fst) name s₁)
-    (family_plainRows p o br d h ctx env cells name s₁)
 
 /-! ## 6. `Step(args).repeat(1) = Step(args)` on the widened domain -/
 
@@ -862,7 +735,6 @@ theorem count_one_user_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) 
       (∃ t, (evalNeedUserSupply a (cells.map Prod.fst) ctx env).runState s₁ = (.ok v, t)) := by
   obtain ⟨hag, heq⟩ := count_one_user step ctx env name cells s s₁ a hi h
     (userRowsBounded_of_valueRows a hr.value_of_scalar ctx env (cells.map Prod.fst) s₁)
-    (user_plainRows a h hr.plain_of_scalar ctx env cells name s₁)
   rw [heq]
   exact value_iff_of_agreement hag (fun ys t hL => user_slots_canonical a h hr ctx env cells name s₁ ys t hL) v
 
@@ -878,8 +750,6 @@ theorem count_one_family_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx
     ⟨(h b hb).user, (h b hb).rows.value_of_scalar⟩
   obtain ⟨hag, heq⟩ := count_one_family step ctx env name cells s s₁ p o br d hi
     (familyRowsBounded_of_clauses (.conditional p o br d) hv ctx env (cells.map Prod.fst) name s₁)
-    (family_plainRows p o br d (fun b hb => ⟨(h b hb).user, (h b hb).rows.plain_of_scalar⟩)
-      ctx env cells name s₁)
   rw [heq]
   exact value_iff_of_agreement hag
     (fun ys t hL => family_slots_canonical p o br d h ctx env cells name s₁ ys t hL) v
@@ -913,19 +783,16 @@ theorem builtin_step_value (b : Builtin) (ctx : EvalCtx) (env : ValEnv) (cells :
     `loopResultCounted [out.fst]` over the call state plus one completed slot cell; an ordinary
     error is the same error under the step call frame, in the same state — so a failing VALUE
     demand of a written argument is reported as the direct call reports it. No builtin is
-    excluded. FG-L1's `PlainRows` is replaced by its exact content here (`plainRows_builtin`): the
-    call's result, when it has one, is not a bare list position. -/
+    excluded. -/
 theorem count_one_builtin (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) (name : String)
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (b : Builtin) (origin : CalleeOrigin)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin b)), s₁))
     (x : EvalOutcome CountedResult) (t : EvalState) (hx : x ≠ .incomplete)
-    (hcall : (evalSuppliedCallCounted origin (.builtin b) cells ctx env name).runState s₁ = (x, t))
-    (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
+    (hcall : (evalSuppliedCallCounted origin (.builtin b) cells ctx env name).runState s₁ = (x, t)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome (builtinStepOutcome s!"while evaluating call to {name}" (x, t)) := by
   rw [ordinary_builtin_is_step_application] at hcall
-  rw [repeat_one_round step ctx env name cells s s₁ _ hi
-      (builtin_plainRows b ctx env cells name s₁ x t hx hcall hplain),
+  rw [repeat_one_round step ctx env name cells s s₁ _ hi,
     builtin_step_value b ctx env cells name s₁ x t hx hcall]
 
 /-- The success case of `count_one_builtin`: on a canonical result that is no bare list position,
@@ -934,12 +801,10 @@ theorem count_one_builtin_ok (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) 
     (cells : List NeedSupply.Sourced) (s s₁ : EvalState) (b : Builtin) (origin : CalleeOrigin)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin b)), s₁))
     (out : CountedResult) (t : EvalState) (hcan : out.fst.normalize = out.fst)
-    (hcall : (evalSuppliedCallCounted origin (.builtin b) cells ctx env name).runState s₁ = (.ok out, t))
-    (hplain : PlainSlot out.fst) :
+    (hcall : (evalSuppliedCallCounted origin (.builtin b) cells ctx env name).runState s₁ = (.ok out, t)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       (.ok (reCountValueBoundary out), pushCompleted t [out.fst]) := by
-  rw [count_one_builtin step ctx env name cells s s₁ b origin hi (.ok out) t nofun hcall
-    (fun _ h => by cases h; exact hplain)]
+  rw [count_one_builtin step ctx env name cells s s₁ b origin hi (.ok out) t nofun hcall]
   show (EvalOutcome.ok (loopResultCounted [out.fst]), _) = _
   rw [loop_value_one_slot out hcan]
   rfl
@@ -970,10 +835,8 @@ theorem resolved_builtin_eq (b : Builtin) (args : List ResolvedArgumentAlgorithm
   rfl
 
 /-- `count` of a prepared ordinary collection is its top-level length, with no additional work
-    after argument binding. Views and retained collectors have separate selective routes, and a
-    pending list is never bound pending to `count` (`pendingStageCandidates?`, issue #204). The
-    binding premise is the ORDINARY alternative (ledger E-33): exactly the former premise of a
-    record whose `view?`, `slice?` and `pending?` are all `none`. -/
+    after argument binding. This is the ordinary alternative (E-33). Views and retained
+    collectors have separate selective routes. -/
 theorem count_application_value (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (s t : EvalState) (input : PreparedSequenceBuiltinInput) (controls : List PreparedSequenceBuiltinSuffixArg)
     (hb : (evalUnbounded (.bindSequenceBuiltinArguments .countBuiltin {} args ctx)).runState s =
@@ -1004,10 +867,7 @@ theorem count_one_count_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
       (.ok (.atom (Int.ofNat input.items.length), 1),
         pushCompleted t [.atom (Int.ofNat input.items.length)]) := by
   have hcall := count_application_value (stepArguments cells) ctx env s₁ t input controls hb
-  rw [repeat_one_round step ctx env name cells s s₁ _ hi
-      (builtin_plainRows .countBuiltin ctx env cells name s₁
-        (.ok (.atom (Int.ofNat input.items.length), 1)) t nofun hcall
-        (fun _ h => by cases h; intro _ hc; cases hc)),
+  rw [repeat_one_round step ctx env name cells s s₁ _ hi,
     builtin_step_value .countBuiltin ctx env cells name s₁ (.ok _) t nofun hcall]
   simp [oneRoundOutcome, builtinStepOutcome, loopStepBuiltinRows, Result.normalize,
     loopResultCounted, loopStateResult, reCountValueBoundary, Result.valueCount]
@@ -1051,14 +911,13 @@ def stepCellArgument (c : NeedSupply.Sourced) : ResolvedArgumentAlgorithm :=
   { need := c.1, source? := c.2 }
 
 /-- The lazy `if` step has the selected branch's value. Canonical selected values include all
-    scalar results; the unselected branch may fail or diverge. The selected value must be no bare
-    list position (`hplain`: FG-L1's `PlainRows` for this step, `builtin_plainRows`). -/
+    scalar results. The unselected branch may fail or diverge. -/
 theorem count_one_if_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv)
     (name : String) (c y n : NeedSupply.Sourced) (s s₁ s₂ t : EvalState) (flag : Bool) (out : CountedResult)
     (hi : (invokeNeed step).runState s = (.ok (some (.builtin .ifBuiltin)), s₁))
     (hc : (evalArgumentValue (stepCellArgument c)).runState s₁ = (.ok (.bool flag), s₂))
     (hb : (evalUnbounded (.evalArgumentValueCounted (stepCellArgument (if flag then y else n)))).runState s₂ = (.ok out, t))
-    (hcan : out.fst.normalize = out.fst) (hplain : PlainSlot out.fst) :
+    (hcan : out.fst.normalize = out.fst) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 [c, y, n]).runState s =
       (.ok (reCountValueBoundary out), pushCompleted t [out.fst]) := by
   have hcall := if_application_value (stepCellArgument c) (stepCellArgument y)
@@ -1066,9 +925,7 @@ theorem count_one_if_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (e
   have hargs : [stepCellArgument c, stepCellArgument y, stepCellArgument n] =
       stepArguments [c, y, n] := rfl
   rw [hargs] at hcall
-  rw [repeat_one_round step ctx env name [c, y, n] s s₁ _ hi
-      (builtin_plainRows .ifBuiltin ctx env [c, y, n] name s₁ (.ok (reCountValueBoundary out)) t nofun hcall
-        (fun _ h => by cases h; exact hplain)),
+  rw [repeat_one_round step ctx env name [c, y, n] s s₁ _ hi,
     builtin_step_value .ifBuiltin ctx env [c, y, n] name s₁ (.ok _) t nofun hcall]
   show (EvalOutcome.ok (loopResultCounted [out.fst]), _) = _
   rw [loop_value_one_slot out hcan]
@@ -1175,12 +1032,7 @@ theorem count_one_alias_value (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
   have hag := alias_user_step_agreement p o pr tg d rf origin c cs ctx env name s₁ target s' hres h
     (userRowsBounded_of_valueRows target hr.value_of_scalar ctx env _ s')
   have hL := alias_loop_forwards p o pr tg d rf ctx env (c :: cs) name s₁ target s' hres
-  have hrows : PlainRows ((runNeedStepSlots (.alias p o pr tg d rf) ctx env (c :: cs) name).runState s₁) := by
-    intro ys t hl
-    have hc' := hL.completes.1 (by rw [hl]; nofun)
-    rw [hL.eq hc'] at hl
-    exact user_plainRows target h hr.plain_of_scalar ctx env _ name s' ys t hl
-  rw [repeat_one_round step ctx env name _ s s₁ _ hi hrows]
+  rw [repeat_one_round step ctx env name _ s s₁ _ hi]
   refine value_iff_of_agreement hag (fun ys t hl => ?_) v
   have hc' := hL.completes.1 (by rw [hl]; nofun)
   rw [hL.eq hc'] at hl
@@ -1196,8 +1048,7 @@ theorem count_one_alias_builtin (step : ResolvedArgumentAlgorithm) (ctx : EvalCt
     (hi : (invokeNeed step).runState s = (.ok (some (.alias p o pr tg d rf)), s₁))
     (hres : (resolveAliasTarget (.alias p o pr tg d rf) ctx).runState s₁ = (.ok (.builtin b), s'))
     (x : EvalOutcome CountedResult) (t : EvalState) (hx : x ≠ .incomplete)
-    (hcall : (evalSuppliedCallCounted origin (.alias p o pr tg d rf) cells ctx env name).runState s₁ = (x, t))
-    (hplain : ∀ out, x = .ok out → PlainSlot out.fst) :
+    (hcall : (evalSuppliedCallCounted origin (.alias p o pr tg d rf) cells ctx env name).runState s₁ = (x, t)) :
     (repeatAfterSetup evalUnbounded step ctx env name 1 cells).runState s =
       oneRoundOutcome (builtinStepOutcome s!"while evaluating call to {name}" (x, t)) := by
   have hO := alias_call_forwards origin p o pr tg d rf cells ctx env name s₁ _ s' hres
@@ -1213,8 +1064,6 @@ theorem count_one_alias_builtin (step : ResolvedArgumentAlgorithm) (ctx : EvalCt
     · exact nofun
     · exact nofun
     · exact absurd rfl hx
-  have hrows : PlainRows ((runNeedStepSlots (.alias p o pr tg d rf) ctx env cells name).runState s₁) := by
-    rw [hL.eq hLc, hstep]; exact (plainRows_builtin _ x t).2 hplain
-  rw [repeat_one_round step ctx env name cells s s₁ _ hi hrows, hL.eq hLc, hstep]
+  rw [repeat_one_round step ctx env name cells s s₁ _ hi, hL.eq hLc, hstep]
 
 end KatLang.FiniteLoopSurface

@@ -2,18 +2,21 @@
   "format": "kl-sem2b-case",
   "formatVersion": 1,
   "generator": "sem2b-grammar",
-  "recipeVersion": 2,
-  "caseId": "sem2b/v2/sys/pair/meta+select-fail",
+  "recipeVersion": 3,
+  "caseId": "sem2b/v3/sys/pair/meta+select-fail",
   "tier": "systematic",
   "seed": null,
   "index": 1,
   "kind": "valid-runtime-failure",
   "families": [
+    "meta",
     "select"
   ],
   "features": [
     "compose:meta+select",
     "failure",
+    "forwarding",
+    "meta",
     "select",
     "spread"
   ],
@@ -95,17 +98,19 @@
     "errorCategory": "DivByZero",
     "diagnostic": null,
     "diagnosticPhase": null,
-    "events": [],
+    "events": [
+      "trace:1"
+    ],
     "cancelledEventsPrefix": [],
-    "paths": "FirstFailureStops",
+    "paths": "None",
     "minimumCacheHits": 0
   },
-  "provenance": "KatLang 0.9.0+e9cfcf01bead8210c5e0608dcae3ae50f55054be; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
+  "provenance": "KatLang 0.9.5+c2efc80fec3336ab628cfe803fa97f299c2b7663; harness KatLang.ParserFuzz; host KatLang.ParserFuzz",
   "result": {
-    "caseId": "sem2b/v2/sys/pair/meta+select-fail",
+    "caseId": "sem2b/v3/sys/pair/meta+select-fail",
     "verdict": "Passed",
     "findings": [],
-    "pathsExercised": "FirstFailureStops",
+    "pathsExercised": "None",
     "pathRejections": [],
     "relations": [
       "parity:sync-generic~sync-optimized",
@@ -125,12 +130,14 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
-        "cacheEvidence": "requests=1 hits=0 misses=1 stores=1 keys=1",
+        "cacheEvidence": "requests=6 hits=4 misses=2 stores=2 keys=2",
         "harness": null
       },
       {
@@ -141,12 +148,14 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
-        "cacheEvidence": "requests=1 hits=0 misses=1 stores=1 keys=1",
+        "cacheEvidence": "requests=6 hits=4 misses=2 stores=2 keys=2",
         "harness": null
       },
       {
@@ -157,7 +166,9 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
@@ -173,7 +184,9 @@
         "emittedCount": null,
         "errorCategory": null,
         "failureStage": "evaluation",
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
@@ -189,7 +202,9 @@
         "emittedCount": null,
         "errorCategory": null,
         "failureStage": "evaluation",
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
@@ -205,12 +220,14 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
-        "cacheEvidence": "requests=1 hits=0 misses=1 stores=1 keys=1",
+        "cacheEvidence": "requests=6 hits=4 misses=2 stores=2 keys=2",
         "harness": null
       },
       {
@@ -221,12 +238,14 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
-        "cacheEvidence": "requests=1 hits=0 misses=1 stores=1 keys=1",
+        "cacheEvidence": "requests=6 hits=4 misses=2 stores=2 keys=2",
         "harness": null
       },
       {
@@ -237,12 +256,14 @@
         "emittedCount": null,
         "errorCategory": "DivByZero",
         "failureStage": null,
-        "events": [],
+        "events": [
+          "trace:1"
+        ],
         "waitCalls": 0,
         "suspensions": 0,
         "cancelled": false,
         "optimizerEvidence": "none loopHits=0 loopFallbacks=0 loops=0 plannedExpr=0 fusion=0/0",
-        "cacheEvidence": "requests=1 hits=0 misses=1 stores=1 keys=1",
+        "cacheEvidence": "requests=6 hits=4 misses=2 stores=2 keys=2",
         "harness": null
       }
     ]

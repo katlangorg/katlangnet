@@ -83,29 +83,10 @@ macro "checks_dialogue" : tactic =>
       | dialogue_hyp
       | dialogue_unfold))
 
-macro "checks_dialogue_capabilities" : tactic =>
-  `(tactic| without_info_trees
-    repeat' (first
-      | dialogue_step
-      | dialogue_hyp
-      | dsimp only [At.NeedChannels.capabilities]
-      | dialogue_unfold))
-
 noncomputable section
 
 def _root_.KatLang.EvaluatorDialogue.Proofs.KatLang.BooleanOperands.asked (v : Result) :
     Sequential (fun q => asked q v) := seq_map _ _ (seq_ask _)
-
-def _root_.KatLang.EvaluatorDialogue.Proofs.KatLang.BooleanOperands.At.LazyList.discover
-    (demand : Nat → EvalM CountedResult) (visit : Nat → EvalM Result) (limit : Option Nat)
-    (candidates : List (Nat × Nat)) :
-    Sequential (fun q => At.LazyList.discover (asked q) demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => exact seq_const _
-  | cons c rest ih =>
-    obtain ⟨cell, verdictCell⟩ := c
-    simp only [discover_cons]
-    checks_dialogue
 
 def _root_.KatLang.EvaluatorDialogue.Proofs.KatLang.BooleanOperands.At.EvalBody.evalFilterCounted.filterLoop
     (rec : EvalRec) (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) (index : Nat)
@@ -127,40 +108,14 @@ def _root_.KatLang.EvaluatorDialogue.Proofs.KatLang.BooleanOperands.At.EvalBody.
         | none => .error (Error.typeMismatch (booleanRequiredMessage "filter predicate result" pr))))
     checks_dialogue
 
-private def bindSourcesChecks (channels : NeedChannels) (ps : List NeedPattern) (sources : List (NeedSource Nat))
-    (repeated : List Ident) (current : NeedBindState) (family : Bool) :
-    Sequential (fun q => NeedBinder.bindSources (At.NeedChannels.capabilities (asked q) channels) ps sources
-      repeated current family) := by
-  revert sources current
-  refine NeedPattern.rec_1
-    (motive_1 := fun p => ∀ address bound, Sequential (fun q =>
-      NeedBinder.bindOne (At.NeedChannels.capabilities (asked q) channels) p address repeated bound family))
-    (motive_2 := fun ps => ∀ sources current, Sequential (fun q =>
-      NeedBinder.bindSources (At.NeedChannels.capabilities (asked q) channels) ps sources repeated current family))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ps <;> intros <;> simp only [NeedBinder.bindOne, NeedBinder.bindSources] <;>
-    (try dsimp only [At.NeedChannels.capabilities] at *) <;> checks_dialogue_capabilities <;> solve_by_elim
-
-private def chooseBranchChecks {β : Type} (channels : NeedChannels)
-    (hb : ∀ ps sources repeated current family, Sequential (fun q =>
-      NeedBinder.bindSources (At.NeedChannels.capabilities (asked q) channels) ps sources repeated current family))
-    (cells : List Nat) (name : String) (activate : CondBranch → NeedEnv → EvalM β) (branches : List CondBranch) :
-    Sequential (fun q =>
-      NeedBinder.chooseBranch (At.NeedChannels.capabilities (asked q) channels) cells name activate branches) := by
-  induction branches <;> unfold NeedBinder.chooseBranch <;> checks_dialogue
-
 set_option maxHeartbeats 4000000 in
 private def stepChecksOf (rec : EvalRec)
-    (hb : ∀ channels ps sources repeated current family, Sequential (fun q =>
-      NeedBinder.bindSources (At.NeedChannels.capabilities (asked q) channels) ps sources repeated current family))
-    (hc : ∀ {β : Type} (channels : NeedChannels) (cells : List Nat) (name : String)
-      (activate : CondBranch → NeedEnv → EvalM β) (branches : List CondBranch), Sequential (fun q =>
-        NeedBinder.chooseBranch (At.NeedChannels.capabilities (asked q) channels) cells name activate branches))
     (c : EvalCall) : Sequential (fun q => At.evalStep (asked q) rec c) := by
   cases c <;> dsimp only [At.evalStep] <;> checks_dialogue
 
 /-- The checks of the body of `c`, as one ordered dialogue. -/
 def stepChecks (rec : EvalRec) (c : EvalCall) : Sequential (fun q => At.evalStep (asked q) rec c) :=
-  stepChecksOf rec bindSourcesChecks (fun ch => chooseBranchChecks ch (bindSourcesChecks ch)) c
+  stepChecksOf rec c
 
 /-- The operand a question carries. -/
 def operandOf : EvalCall → List Result

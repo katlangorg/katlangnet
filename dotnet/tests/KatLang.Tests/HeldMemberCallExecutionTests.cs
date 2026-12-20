@@ -12,28 +12,24 @@ namespace KatLang.Tests;
 /// call ran in a detached evaluation of <c>F(1)</c>, and its selection of the local-only <c>Mk</c> was refused. An
 /// exported calculation now inherits nothing from its reader and runs inside <c>F(1)</c>'s activation (owner decision
 /// 2026-12-12, option B), so every execution's selection is admitted and every variant returns the values of its
-/// attached control. The programs are the tracked replay's witness W
-/// (<c>docs/design/experiments/receiver-head/witness.kat</c>) and its one-edit variants.
+/// attached control. The programs use a view to preserve the late demand in the tracked replay's witness W
+/// (<c>docs/design/experiments/receiver-head/witness.kat</c>) and its variants.
 /// </summary>
 public class HeldMemberCallExecutionTests
 {
     // `Box.Mk(5)` in line 10 of every variant below.
     private static readonly SourceSpan HeldCall = new(10, 28, 10, 37);
 
-    private static string W => HostParentDifferentialCorpus.HeldMemberCallWitness;
+    private static string W => HostParentDifferentialCorpus.HeldMemberSchedule;
 
-    private static string WC1 => W.Replace("B(1), A(1)", "B(1), A(0)", StringComparison.Ordinal);
-
-    private static string AttachedLast(string source) => source.Replace(", B(2)\n", ", B(1)[0]\n", StringComparison.Ordinal);
-
-    // The same held call executed by Invoke() at A(1), attached, and again by Q's demand of P's position.
-    private static string Repeated(string source) => source.Replace("[v]", "[Cap(v).Invoke()]", StringComparison.Ordinal)
-        .Replace("Cap(v).Arguments.count", "Cap(v).Invoke()", StringComparison.Ordinal);
+    private static string WC1 => HostParentDifferentialCorpus.NoEarlyRoute(W);
+    private static string AttachedLast(string source) => HostParentDifferentialCorpus.AttachedLast(source);
+    private static string Repeated(string source) => HostParentDifferentialCorpus.Repeated(source);
 
     [Fact]
-    public void Variants_AreOneEditOfTheTrackedWitness()
+    public void Variants_KeepAnArgumentViewOverTheOriginalCells()
     {
-        Assert.Equal(File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs/design/experiments/receiver-head/witness.kat")).ReplaceLineEndings("\n"), W);
+        Assert.Contains("Cap(Hold(v)).Arguments", W);
         Assert.NotEqual(W, WC1);
         Assert.NotEqual(W, AttachedLast(W));
         Assert.NotEqual(W, Repeated(W));
@@ -51,10 +47,10 @@ public class HeldMemberCallExecutionTests
     public async Task Witness_TheExecutionsSelectionIsAdmitted_AndReturnsTheAttachedValues()
     {
         foreach (var run in new[] { KatLangEngine.Run(W), await KatLangEngine.RunAsync(W) })
-            Assert.Equal("S[7, L[6], L[6], 1, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
+            Assert.Equal("S[7, 1, 1, 1, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
 
         var suspended = await RunSuspending(new Expr.AlgorithmExpr(SourceProvenance.ParseValid(W).Root));
-        Assert.Equal("ok raw=S[7, L[6], L[6], 1, 6] n=5", AsyncEvaluationHarness.NeutralOf(suspended));
+        Assert.Equal("ok raw=S[7, 1, 1, 1, 6] n=5", AsyncEvaluationHarness.NeutralOf(suspended));
     }
 
     [Theory]
@@ -117,7 +113,7 @@ public class HeldMemberCallExecutionTests
     public async Task WC1_TheFirstSelectionUnderTheExportedReader_IsAdmitted()
     {
         foreach (var run in new[] { KatLangEngine.Run(WC1), await KatLangEngine.RunAsync(WC1) })
-            Assert.Equal("S[7, L[6], L[6], L[6], 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
+            Assert.Equal("S[7, 1, 1, 1, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
     }
 
     /// <summary>
@@ -129,7 +125,7 @@ public class HeldMemberCallExecutionTests
     {
         var source = AttachedLast(W);
         foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
-            Assert.Equal("S[7, L[6], L[6], 1, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
+            Assert.Equal("S[7, 1, 1, 1, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
     }
 
     /// <summary>
@@ -137,7 +133,7 @@ public class HeldMemberCallExecutionTests
     /// <c>Invoke()</c>, as its attached control does (HP-25s): at <c>A(1)</c>, under <c>Q</c>, and once more after <c>Q</c>
     /// has published. Each runs inside <c>F(1)</c>'s activation, selects <c>Mk</c> and is admitted
     /// (<see cref="DirectMemberReads_FollowTheHeldCallsRoute"/> counts the selections), and the run returns
-    /// <c>S[7, L[6], L[6], 6, 6]</c>, as it does when every execution is attached. (Until 2026-12-12 the execution under
+    /// <c>S[7, 1, 1, 6, 6, 6]</c>, as it does when every execution is attached. (Until 2026-12-12 the execution under
     /// <c>Q</c> was refused, and the run ended there.)
     /// </summary>
     [Fact]
@@ -145,11 +141,11 @@ public class HeldMemberCallExecutionTests
     {
         var source = Repeated(W);
         foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
-            Assert.Equal("S[7, L[6], L[6], 6, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
+            Assert.Equal("S[7, 1, 1, 6, 6, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
 
         var attached = AttachedLast(source);
         foreach (var run in new[] { KatLangEngine.Run(attached), await KatLangEngine.RunAsync(attached) })
-            Assert.Equal("S[7, L[6], L[6], 6, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
+            Assert.Equal("S[7, 1, 1, 6, 6, 6]", SemanticExplorerHarness.Neutral(Assert.IsType<RunResult.Success>(run).Value));
     }
 
     /// <summary>
@@ -172,12 +168,12 @@ public class HeldMemberCallExecutionTests
 
         var served = Run(ticking);
         Assert.True(served.Result.IsOk);
-        Assert.Equal("S[7, L[7], L[7], 1, 7]", SemanticExplorerHarness.Neutral(served.Result.Value.Value));
+        Assert.Equal("S[7, 1, 1, 1, 7]", SemanticExplorerHarness.Neutral(served.Result.Value.Value));
         Assert.Equal(1, served.Ticks);
 
         var attached = Run(AttachedLast(ticking));
         Assert.True(attached.Result.IsOk);
-        Assert.Equal("S[7, L[7], L[7], 1, 7]", SemanticExplorerHarness.Neutral(attached.Result.Value.Value));
+        Assert.Equal("S[7, 1, 1, 1, 7]", SemanticExplorerHarness.Neutral(attached.Result.Value.Value));
         Assert.Equal(1, attached.Ticks);
     }
 
@@ -211,7 +207,7 @@ public class HeldMemberCallExecutionTests
             var result = route == "async"
                 ? await RunSuspending(program, observations)
                 : Evaluator.RunCountedObserved(program, enableOptimizations: route == "optimized", observations: observations).Result;
-            Assert.Equal("ok raw=S[7, L[6], L[6], 6, 6] n=5", AsyncEvaluationHarness.NeutralOf(result));
+            Assert.Equal("ok raw=S[7, 1, 1, 6, 6, 6] n=6", AsyncEvaluationHarness.NeutralOf(result));
             Assert.Equal([false, true, true, true], selections.Select(selection => selection.Execution));
             Assert.All(selections, selection => Assert.Same(selections[0].Plan, selection.Plan));
             Assert.All(selections, selection => Assert.Null(selection.Error));

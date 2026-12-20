@@ -51,8 +51,7 @@ def family : Algorithm := .conditional none [] [⟨.litInt 0, alg [] [] [] [.num
 #guard refusedAtEntry (.builtin .countBuiltin) (.withContext "expected 1 arguments" (.arityMismatch 1 0))
 #guard refusedAtEntry (.builtin .ifBuiltin) (builtinArityError .ifBuiltin 0)
 #guard refusedAtEntry (.builtin .mapBuiltin) (builtinArityError .mapBuiltin 0)
--- An internal pipeline builtin, reachable only in a host-built tree.
-#guard refusedAtEntry (.builtin .mappedBuiltin) (builtinArityError .mappedBuiltin 0)
+#guard refusedAtEntry (.builtin .filterBuiltin) (builtinArityError .filterBuiltin 0)
 -- The whole builtin universe (`allBuiltins_complete`): the refusal, from the entry state.
 #guard allBuiltins.all fun b => refusedAtEntry (.builtin b) (bareBuiltinError b)
 

@@ -594,10 +594,8 @@ public class ArgumentValueOutcomeTests
             "L[1, 2]", "trace(1)", "trace(2)");
         AssertFails(await OnEveryRouteAsync(definitions + "Use(f) = map([1, 2], f).sum, f\nUse(Step)"),
             KatLangErrorCode.DivisionByZero, "trace(1)", "trace(2)", "trace(0)");
-        // A mapped list that is only returned runs no callback before the captured failure ends
-        // the run (lazy collections, issue #204).
         AssertFails(await OnEveryRouteAsync(definitions + "Use(f) = map([1, 2], f), f\nUse(Step)"),
-            KatLangErrorCode.DivisionByZero, "trace(0)");
+            KatLangErrorCode.DivisionByZero, "trace(1)", "trace(2)", "trace(0)");
     }
 
     [Fact]

@@ -1,45 +1,13 @@
 import KatLangArityLaws.CallbackEvaluation
 import KatLangArityLaws.SupplyCorrespondenceProduction
-import KatLangArityLaws.LazyStepVerdicts
-import KatLangArityLaws.HeapInsertionPendingCandidates
+import KatLangArityLaws.CollectionOrder
+import KatLangArityLaws.HeapInsertionControls
 
 open KatLang KatLang.EvaluatorCore KatLang.EvaluatorInstallation
 open KatLang.RepeatedSpread (settled settled_run settled_settled production_is_settled)
 
-/-!
-# Demanded `map`, `filter` and `reduce` calls are ordinary calls (Q-66 item 3, December 2026)
-
-A collection callback runs only when a consumer demands its result. Every `map` position, `filter` verdict and `reduce`
-step is a cell holding a deferred application, so each statement here is about ONE demanded cell in the state in which
-the demand reaches it. A position, candidate or step that no one demands is never run, and nothing is said of it.
-Ledger row E-42.
-
-* § 1, THE DEMAND. `demand_applied`: demanding such a cell runs one ordinary dispatch of the supply it holds, with
-  the cell marked as being computed. The value is recounted, or a missing output nested, and that outcome is
-  published in the cell (`demanded`). `demand_applied_reused`: every later demand returns it without running the call.
-* § 2, `map`. `map_item_is_ordinary`, `map_step_is_ordinary` and `demand_map_position`: the source item's VALUE, the
-  mapper's CALLABLE, then `ordinaryInvocation` of the transform on that one item, under the transform frame. The whole
-  result is the position.
-* § 3, `filter`. `filter_item_is_ordinary`, `filter_step_is_ordinary` and `demand_filter_verdict`: a candidate
-  rejected by its source skips the predicate. Otherwise the item read and projection precede the ordinary
-  call, whose whole result must be a Boolean. The frame covers the call alone.
-* § 4, `reduce`. A step is NOT `map`'s case: its second argument is the accumulator's own SUSPENDED cell. `chain_run` and
-  `reduce_production` give the exact cells a fold allocates, evaluating nothing. `demand_reduce_step`: a demanded step is
-  the ordinary dispatch of the reducer over the element's Ready cell and that accumulator cell. `reduce_is_last_step`:
-  a nonempty fold is its last step, with the result recounted or the error put under the one reduce step frame. An
-  accumulator is never demanded to make the comparison. `fold_accumulator` proves that every accumulator in
-  the newly built chain is suspended and has no callable identity, invocation plan or retained slice.
-  `reduce_empty_calls_no_reducer`: the empty fold is its start, whatever the reducer. `forwarded_call_is_step_call`: a
-  written call that forwards two parameters holding those cells runs as the step does.
-
-`item_call_is_written_call` joins § 2 and § 3 to a WRITTEN call where its supply forms the item Ready, and
-`constant_item_call_is_written_call` is the instance `F([c]*)` with no premise.
-
-Not claimed: the binding of a builtin's collection and controls, and the projection of `reduce`'s reducer, which come
-before these calls (E-19, E-32); which positions a consumer demands (E-24); a callee's NAME, which is an argument of
-every statement here. A consumer passes its own ("map transform"), and the failure of a family without a matching
-clause reports it, so that payload differs from the written call's. Nothing here concerns C#.
--/
+/-! Callbacks use ordinary invocations. Map and filter visit the items of completed
+inputs (CollectionOrder). Only the fold creates deferred applications. -/
 
 namespace KatLang.CallbackEvaluation
 
@@ -238,82 +206,11 @@ theorem map_item_is_ordinary (transform : Algorithm) (item : CountedResult) (ctx
   rw [hbody]
   exact (mapped_invocation_same transform item ctx env).bind_left _
 
-/-- What a demanded `map` position computes, in production operations and the ORDINARY invocation: the source
-    item's VALUE, then the mapper's CALLABLE, then the transform on that value; the whole result is the
-    position's value, counted as one value. -/
-def mappedPosition (item mapper : Nat) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
-  let value ← demandNeedRecursive item
-  let transform ← projectInvokingSlot (invokingSlotRole .mapBuiltin) (← projectNeedCallable mapper)
-  let out ← mappedInvocation transform value ctx env
-  pure (out.fst, Result.valueCount out.fst)
-
-theorem value_slot (arg : ResolvedArgumentAlgorithm) : evalArgumentValueCounted arg = demandNeedRecursive arg.need :=
-  (same_body (.evalArgumentValueCounted arg)).eq (production_keeps _) (production_keeps (.demandNeedRecursive arg.need))
-
-theorem callback_slot (b : Builtin) (descriptor : SequenceBuiltinSuffixArgDescriptor)
-    (hkind : descriptor.kind = .algorithm) (slot : ResolvedArgumentAlgorithm) :
-    Same (expectPreparedSequenceBuiltinAlgorithmSuffixArg b [descriptor] [LazyList.callbackSlot slot] 0)
-      (projectNeedCallable slot.need >>= projectInvokingSlot (invokingSlotRole b)) := by
-  refine .trans (same_body (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b [descriptor]
-    [LazyList.callbackSlot slot] 0)) (.of_eq ?_)
-  show EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg evalUnbounded b [descriptor]
-    [LazyList.callbackSlot slot] 0 = _
-  unfold EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg expectPreparedSequenceBuiltinSuffixArgAt
-  simp [hkind, LazyList.callbackSlot]
-  rfl
-
-/-- The internal `map` step IS that computation (its own missing output nested, as every builtin's). -/
-theorem map_step_is_ordinary (item mapper : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
-    applyBuiltinCounted .mappedBuiltin [item, mapper] ctx env =
-      settled (withNestedMissingOutput (mappedPosition item.need mapper.need ctx env)) := by
-  refine production_is (c := .applyBuiltinCounted .mappedBuiltin [item, mapper] ctx env) ?_
-  refine Same.nested ?_
-  show Same (evalArgumentValueCounted item >>= fun value =>
-    expectPreparedSequenceBuiltinAlgorithmSuffixArg .mapBuiltin [{ name := "mapper" }]
-      [LazyList.callbackSlot mapper] 0 >>= fun transform =>
-    evalMapCounted [value] transform ctx env >>= fun out =>
-      match out.fst with
-      | .listValue [mapped] => pure (mapped, Result.valueCount mapped)
-      | _ => .error (Error.illegalInEval "a map step produces exactly one element")) _
-  rw [value_slot]
-  unfold mappedPosition
-  refine Same.bind (.refl _) fun _ value _ _ => ?_
-  refine .trans (Same.bind_left (callback_slot .mapBuiltin { name := "mapper" } rfl mapper) _) ?_
-  rw [EvalM.bind_assoc]
-  refine Same.bind (.refl _) fun _ callable _ _ => Same.bind (.refl _) fun _ transform _ _ => ?_
-  rw [map_item_is_ordinary]
-  refine .trans (Same.bind_left (.settled _) _) (.of_eq ?_)
-  simp only [EvalM.bind_assoc, EvalM.pure_bind]
-  rfl
-
 theorem supplied_builtin_same (b : Builtin) (cells : List NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv)
     (name : String) : evalSuppliedCallCounted .none (.builtin b) cells ctx env name =
       applyBuiltinCounted b (cells.map fun cell => { need := cell.1, source? := cell.2 }) ctx env := by
   rw [DotFunnel.supplied_builtin_production]; rfl
 
-/-- **A DEMANDED `map` POSITION.** Demanding the position cell a `map` stage allocated (`LazyList.mappedCell`) reads
-    the item, projects the mapper, runs the ordinary call of the transform on it, and publishes the whole result.
-    Nothing is said of a position that is never demanded: it stays suspended. -/
-theorem demand_map_position {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    (hs : cell.state = .suspended) {item : Nat} {mapper : NeedSupply.Sourced} {ctx : EvalCtx} {env : ValEnv}
-    {name : String}
-    (happ : cell.suspension = .applied (.builtin .mappedBuiltin) [(item, none), mapper] ctx env name) :
-    (demandNeedRecursive a).runState s = demanded a (mappedPosition item mapper.1 ctx env) s := by
-  rw [demand_applied hc hs happ, supplied_builtin_same]
-  show demanded a (applyBuiltinCounted .mappedBuiltin [{ need := item }, { need := mapper.1, source? := mapper.2 }]
-    ctx env) s = _
-  rw [map_step_is_ordinary, demanded_same (.settled _), demanded_nested]
-
-/-- The stage's own cell: allocated by `LazyList.mappedCell` it is suspended, holds exactly that application, and
-    the stage evaluated nothing. -/
-theorem mapped_cell_allocated (mapper : NeedSupply.Sourced) (ctx : EvalCtx) (env : ValEnv) (item : Nat)
-    (s : EvalState) : (LazyList.mappedCell mapper ctx env item).runState s =
-      let suspension := .applied (.builtin .mappedBuiltin) [(item, none), mapper] ctx env "map transform"
-      (.ok s.needs.size, { s with needs := s.needs.push { suspension } }) := rfl
-
-/-! ## 3. `filter` -/
-
-/-- The frame around one predicate invocation. -/
 def filterFrame (index : Nat) (item : Result) : String :=
   s!"while evaluating filter predicate for item {index}: {resultDiagnosticString item} (filter passes each iterated collection item as collected; a collecting parameter collects supplied values as one exact list and nested sequence and list values stay intact)"
 
@@ -323,7 +220,9 @@ def filteredInvocation (index : Nat) (predicate : Algorithm) (item : CountedResu
     EvalM Bool := do
   let out ← withCtx (filterFrame index item.fst)
     (ordinaryInvocation predicate [countedSequenceCallbackItem item] ctx env "filter predicate")
-  LazyList.verdict out.fst
+  match out.fst.asBool? with
+  | some b => pure b
+  | none => .error (Error.typeMismatch (booleanRequiredMessage "filter predicate result" out.fst))
 
 /-- **`filter` ON ONE CANDIDATE IS THE ORDINARY CALL** and the Boolean check: the item is kept, itself, exactly when
     the ordinary invocation's value is `true`. -/
@@ -348,7 +247,7 @@ theorem filter_item_is_ordinary (index : Nat) (item : CountedResult) (predicate 
         | none => .error (Error.typeMismatch (booleanRequiredMessage "filter predicate result" pr)))
     ((hcall.withCtx _).attempt.bind_left _)) (.of_eq ?_)
   apply EvalM.ext; intro s
-  unfold filteredInvocation KatLang.withCtx LazyList.verdict
+  unfold filteredInvocation KatLang.withCtx
   simp only [EvalM.bind_runState, evalAttempt]
   rcases (ordinaryInvocation predicate [countedSequenceCallbackItem item] ctx env "filter predicate").runState s with
     ⟨e | r | _, t⟩
@@ -359,98 +258,6 @@ theorem filter_item_is_ordinary (index : Nat) (item : CountedResult) (predicate 
     | none => simp [hb]; rfl
     | some b => cases b <;> simp [hb] <;> rfl
   · rfl
-
-/-- Which source index a `filter` verdict tests, if any: the marker's number, or the count of the source candidates
-    accepted before an admitted one. A source verdict can run its own predicate here. -/
-def verdictIndex (marker source offset : Nat) : EvalM (Option Nat) := do
-  match (← demandNeedRecursive marker).fst with
-  | .atom index => pure (some index.toNat)
-  | admitted =>
-    if ← LazyList.verdict admitted then
-      let before ← LazyList.earlierPositions demandNeedRecursive none (← demandNeedRecursive source).fst
-        (← expectInt (← demandNeedRecursive offset).fst)
-      pure (some before.length)
-    else pure none
-
-/-- What a demanded `filter` verdict computes: the index; then, for a candidate of the source, its VALUE, the
-    predicate's CALLABLE, the ORDINARY call of the predicate on that value and the Boolean check. -/
-def filteredVerdict (predicate item marker source offset : Nat) (ctx : EvalCtx) (env : ValEnv) :
-    EvalM CountedResult := do
-  match ← verdictIndex marker source offset with
-  | none => pure (Result.bool false, 1)
-  | some index =>
-    let value ← demandNeedRecursive item
-    let predicateAlg ← projectInvokingSlot (invokingSlotRole .filterBuiltin) (← projectNeedCallable predicate)
-    let kept ← filteredInvocation index predicateAlg value ctx env
-    pure (Result.bool kept, 1)
-
-/-- The internal `filter` step IS that computation. -/
-theorem filter_step_is_ordinary (predicate item marker source offset : ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (env : ValEnv) : applyBuiltinCounted .keptBuiltin [predicate, item, marker, source, offset] ctx env =
-      settled (withNestedMissingOutput
-        (filteredVerdict predicate.need item.need marker.need source.need offset.need ctx env)) := by
-  refine production_is (c := .applyBuiltinCounted .keptBuiltin [predicate, item, marker, source, offset] ctx env) ?_
-  rw [LazyStepVerdicts.kept_arm]
-  refine Same.nested ?_
-  have hv : ∀ arg : ResolvedArgumentAlgorithm, EvalRec.evalArgumentValue evalUnbounded arg =
-      (demandNeedRecursive arg.need >>= fun out => pure out.fst) := fun arg => by
-    show (evalArgumentValueCounted arg >>= fun out => pure out.fst) = _
-    rw [value_slot]
-  refine .trans (.of_eq (m' := verdictIndex marker.need source.need offset.need >>= fun index? =>
-    match index? with
-    | none => pure (Result.bool false, 1)
-    | some index =>
-      evalArgumentValueCounted item >>= fun value =>
-      expectPreparedSequenceBuiltinAlgorithmSuffixArg .filterBuiltin [{ name := "predicate" }]
-        [LazyList.callbackSlot predicate] 0 >>= fun predicateAlg =>
-      evalFilterCounted index [value] predicateAlg ctx env >>= fun out =>
-        match out.fst with
-        | .listValue [] => pure (Result.bool false, 1)
-        | _ => pure (Result.bool true, 1)) ?_) ?_
-  · unfold verdictIndex
-    simp only [hv, EvalM.bind_assoc, EvalM.pure_bind]
-    congr 1; funext m
-    cases m.fst
-    case atom => rfl
-    all_goals
-      dsimp only
-      rw [EvalM.bind_assoc]
-      congr 1; funext accepted
-      cases accepted
-      · rfl
-      · simp only [ite_true, EvalM.bind_assoc, EvalM.pure_bind]
-        rfl
-  · unfold filteredVerdict
-    refine Same.bind (.refl _) fun _ index? _ _ => ?_
-    cases index? with
-    | none => exact .refl _
-    | some index =>
-      dsimp only
-      rw [value_slot]
-      refine Same.bind (.refl _) fun _ value _ _ => ?_
-      refine .trans (Same.bind_left (callback_slot .filterBuiltin { name := "predicate" } rfl predicate) _) ?_
-      rw [EvalM.bind_assoc]
-      refine Same.bind (.refl _) fun _ callable _ _ => Same.bind (.refl _) fun _ predicateAlg _ _ => ?_
-      rw [filter_item_is_ordinary]
-      refine .trans (Same.bind_left (.settled _) _) ?_
-      rw [EvalM.bind_assoc]
-      refine Same.bind (.refl _) fun _ kept _ _ => ?_
-      cases kept <;> exact .refl _
-
-/-- **A DEMANDED `filter` VERDICT.** A rejected source candidate gives false without invoking this predicate.
-    For an admitted candidate, successful item and predicate reads lead to the ordinary call and Boolean check.
-    The demand publishes the verdict or failure on completion. -/
-theorem demand_filter_verdict {a : Nat} {s : EvalState} {cell : NeedCell} (hc : s.needs[a]? = some cell)
-    (hs : cell.state = .suspended) {predicate : NeedSupply.Sourced} {item marker source offset : Nat}
-    {ctx : EvalCtx} {env : ValEnv} {name : String}
-    (happ : cell.suspension = .applied (.builtin .keptBuiltin)
-      [predicate, (item, none), (marker, none), (source, none), (offset, none)] ctx env name) :
-    (demandNeedRecursive a).runState s =
-      demanded a (filteredVerdict predicate.1 item marker source offset ctx env) s := by
-  rw [demand_applied hc hs happ, supplied_builtin_same]
-  show demanded a (applyBuiltinCounted .keptBuiltin [{ need := predicate.1, source? := predicate.2 }, { need := item },
-    { need := marker }, { need := source }, { need := offset }] ctx env) s = _
-  rw [filter_step_is_ordinary, demanded_same (.settled _), demanded_nested]
 
 /-! ## 4. `reduce` -/
 
@@ -579,7 +386,7 @@ theorem fold_accumulator (items : List CountedResult) (reducer : Algorithm) (sta
   refine ⟨allocated, ?_⟩
   obtain ⟨callee, cells, name, hc⟩ := allocated
   refine ⟨value_only_cell hc (.inr ⟨_, _, _, _, _, rfl⟩) rfl, CallReferenceLaws.capture_refuses a t ?_,
-    HeapInsertionPendingCandidates.retainedSliceAt_inert evalUnbounded a t ?_⟩
+    HeapInsertionControls.retainedSliceAt_inert evalUnbounded a t ?_⟩
   · unfold NeedPlan.shapeAt?
     rw [hc]
     exact deferred_application_is_no_plan callee cells ctx env name

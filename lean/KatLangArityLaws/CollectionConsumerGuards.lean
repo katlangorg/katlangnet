@@ -15,13 +15,12 @@ production run (`runResult`) and pins that outcome, a value or an error.
 The programs cover every alternative of a binding (`BoundSequenceBuiltinArguments`) and its failures:
 * ORDINARY: `count`; `reduce` over an empty collection (its deferred start demanded once, its failure the
   call's) and a non-empty one (a start the reducer never reads stays undemanded); `map` and `filter` stages
-  and their empty collections; strict `sum`, selective `first` and `count`.
+  and their empty collections. Each ordinary input completes before its consumer.
 * ARGUMENT VIEW: `count` and `last` read the view's cells; `take` refuses the view before its control is
   demanded.
 * RETAINED SLICE: `count`, `first` and `take` read only the cells they select; `take` validates its control
   before any cell.
-* PENDING CANDIDATES: `take` stops after its quota, `count` discovers a filter stage's matches, `map`,
-  `filter` and `reduce` read another stage's pending list, and `take` validates its control before discovery.
+* COMPOSITION: each stage runs to completion before its consumer obtains a value.
 * FAILURES: the ordered arity gate (an extra or a missing argument is the arity error, before any argument
   is demanded) and a failing callback demand.
 -/
@@ -74,7 +73,7 @@ def invalidTakeCount : Error → Bool :=
 #guard failsWith divZero (br [c "reduce" [list [], resolve "Add", resolve "Bad"]])
 -- a reducer that never reads its accumulator leaves the deferred start undemanded
 #guard valueIs (br [c "reduce" [list two, resolve "Pick", resolve "Bad"]]) (.atom 2)
--- a failing element reaches the reducer only through its position
+-- A failing element aborts input construction before any reducer invocation.
 #guard failsWith divZero (br [c "reduce" [list [num 1, resolve "Bad"], resolve "Add", num 0]])
 #guard valueIs (br [c "map" [list two, resolve "Inc"]]) (.listValue [.atom 2, .atom 3])
 #guard valueIs (br [c "filter" [list three, gtAlg 1]]) (.listValue [.atom 2, .atom 3])
@@ -83,8 +82,8 @@ def invalidTakeCount : Error → Bool :=
 #guard valueIs (br [c "filter" [list [], resolve "Bad"]]) (.listValue [])
 #guard valueIs (br [c "sum" [list three]]) (.atom 6)
 #guard failsWith divZero (br [c "sum" [list [num 1, resolve "Bad"]]])
-#guard valueIs (br [c "first" [list [num 1, resolve "Bad"]]]) (.atom 1)
-#guard valueIs (br [c "count" [list [resolve "Bad", resolve "Bad"]]]) (.atom 2)
+#guard failsWith divZero (br [c "first" [list [num 1, resolve "Bad"]]])
+#guard failsWith divZero (br [c "count" [list [resolve "Bad", resolve "Bad"]]])
 
 /-! ## The argument-view alternative -/
 
@@ -118,25 +117,24 @@ def xs : Expr := KatLangTests.SelectiveCollectorReads.xs
 -- the control is validated before any cell (the failing cell is never read)
 #guard failsWith invalidTakeCount (collector [c "take" [xs, .boolLiteral true]])
 
-/-! ## The pending-candidates alternative -/
+/-! ## Composition over ordinary inputs -/
 
--- The first verdict rejects 1, the next accepts 2, and the quota leaves Bad unread.
 def filteredTail : Expr := c "filter" [list [num 1, num 2, resolve "Bad"], gtAlg 1]
 
-#guard valueIs (br [c "take" [filteredTail, num 1]]) (.listValue [.atom 2])
+#guard failsWith divZero (br [c "take" [filteredTail, num 1]])
 #guard valueIs (br [c "take" [c "map" [list three, resolve "Inc"], num 2]]) (.listValue [.atom 2, .atom 3])
 #guard valueIs (br [c "count" [c "filter" [list three, gtAlg 1]]]) (.atom 2)
--- a second filter keeps the first one's candidates pending; its matches are discovered when read
+-- Each filter traverses the completed result of its predecessor.
 #guard valueIs (br [c "filter" [c "filter" [list three, gtAlg 1], gtAlg 2]]) (.listValue [.atom 3])
 #guard valueIs (br [c "count" [c "filter" [c "filter" [list three, gtAlg 1], gtAlg 2]]]) (.atom 1)
--- Counting mapped candidates discovers the filter verdicts without invoking the invalid mapper.
+-- Counting still requires every mapper call.
 def filteredThree : Expr := c "filter" [list three, gtAlg 1]
-#guard valueIs (br [c "count" [c "map" [filteredThree, resolve "A"]]]) (.atom 2)
+#guard failsWith (KatLangTests.innermostIsArityMismatch 0 1) (br [c "count" [c "map" [filteredThree, resolve "A"]]])
 #guard valueIs (br [c "map" [filteredThree, resolve "Inc"]]) (.listValue [.atom 3, .atom 4])
 #guard valueIs (br [c "map" [c "map" [list two, resolve "Inc"], resolve "Inc"]]) (.listValue [.atom 3, .atom 4])
 #guard valueIs (br [c "reduce" [c "map" [list two, resolve "Inc"], resolve "Add", num 0]]) (.atom 5)
--- `take` validates its control before any candidate (the failing element is never read)
-#guard failsWith invalidTakeCount
+-- An ordinary input fails before the outer count is validated.
+#guard failsWith divZero
   (br [c "take" [c "filter" [list [resolve "Bad"], gtAlg 1], .boolLiteral true]])
 
 /-! ## Failures -/
@@ -145,7 +143,7 @@ def filteredThree : Expr := c "filter" [list three, gtAlg 1]
 #guard failsWith (KatLangTests.innermostIsArityMismatch 1 2) (br [c "count" [resolve "Bad", resolve "Bad"]])
 -- a missing control
 #guard failsWith (KatLangTests.innermostIsArityMismatch 2 1) (br [c "take" [list two]])
--- a failing callback demand: the mapper's arity, reached when the mapped position is read
+-- The mapper's arity is checked at its first invocation.
 #guard failsWith (KatLangTests.innermostIsArityMismatch 0 1) (br [c "map" [list [num 1], resolve "A"]])
 
 end KatLang.CollectionConsumerGuards

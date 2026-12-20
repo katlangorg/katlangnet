@@ -41,12 +41,10 @@ evaluator's fuel rule is unchanged: nothing here edits `lean/KatLang.lean`.
   retained receiver from every reached state (`receiverCell_bsound`), a plan's callee link under the evaluator's
   own route classifier (`calleeCell_rec`), and a runtime-target alias's binding cell, whose first use can record an
   activation before it suspends the row (`aliasBindingCell_allowed`, unrestricted `aliasBindingCell_bsound`).
-  A stage's callback cell is the one the
-  binder's controls supply: reading it allocates nothing (`stageCallback_bsound`).
-* **§11. A list literal's deferred elements** (`evalListLiteralCounted_keeps`).
-* **§12. The two public root requests.** `evalRunValue_keeps` covers the root and the cells it allocates to
-  materialize a lazy result. `evalAlgOutputCountedCore_keeps` covers the counted projection used by the root-row
-  gate. `public_binders_probeFuel_of_rest` requires the per-body obligation only outside `Proven`.
+* **§11. A list literal's ordered rows** (evalListLiteralCounted_keeps).
+* **§12. The two public root requests.** evalRunValue_keeps covers the root.
+  evalAlgOutputCountedCore_keeps covers the counted projection used by the root-row
+  gate. public_binders_probeFuel_of_rest requires the per-body obligation only outside Proven.
 
 A suspended expression is allocated by `supplyNeed` and by two direct `allocateNeedAs` calls (link, receiver);
 `supplyNeed` is called by the supply former, the alias binding cell, the list literal, the plan callee and the link
@@ -309,18 +307,18 @@ instance instBndExcept {α : Type} [Bnd α] : Bnd (Except Error α) :=
   ⟨fun n o => ∀ x, o = .ok x → bnd n x, fun h _ hx x he => Bnd.mono h x (hx x he)⟩
 
 /-- A stored suspension: an expression with the caller context it captured, a deferred application's
-    callee, written cells and caller. A collector and a Ready payload hold values only. -/
+    callee, written cells and caller. A collector or view target holds addresses. -/
 def bndSusp (n : Nat) : NeedSuspension → Prop
   | .expression source caller _ => bnd n source ∧ bnd n caller
   | .collector _ => True
-  | .ready _ => True
+  | .ready _ | .viewTarget _ => True
   | .applied callee cells caller _ _ => bnd n callee ∧ bnd n cells ∧ bnd n caller
 instance instBndSusp : Bnd NeedSuspension :=
   ⟨bndSusp, fun h x hx => by
     cases x with
     | expression source caller _ => exact ⟨Bnd.mono h source hx.1, Bnd.mono h caller hx.2⟩
     | collector => trivial
-    | ready => trivial
+    | ready | viewTarget => trivial
     | applied callee cells caller _ _ =>
       exact ⟨Bnd.mono h callee hx.1, Bnd.mono h cells hx.2.1, Bnd.mono h caller hx.2.2⟩⟩
 
@@ -370,14 +368,12 @@ def bndBound (n : Nat) : BoundSequenceBuiltinArguments → Prop
   | .ordinary _ controls => bnd n controls
   | .argumentView _ => True
   | .retainedSlice _ controls => bnd n controls
-  | .pendingCandidates _ controls => bnd n controls
 instance instBndBound : Bnd BoundSequenceBuiltinArguments :=
   ⟨bndBound, fun h x hx => by
     cases x with
     | ordinary _ c => exact Bnd.mono h c hx
     | argumentView => trivial
-    | retainedSlice _ c => exact Bnd.mono h c hx
-    | pendingCandidates _ c => exact Bnd.mono h c hx⟩
+    | retainedSlice _ c => exact Bnd.mono h c hx⟩
 
 def bndSpread (n : Nat) : SpreadSupply → Prop
   | .items _ => True
@@ -662,7 +658,7 @@ theorem bornSusp_of_valid {s : EvalState} (vs : Inv s) {susp : NeedSuspension}
   | expression source caller values =>
     exact bornSusp_fresh hv.1 (fun i act h => (vs.activations i act h).1) hb.1 hb.2
   | collector _ => trivial
-  | ready _ => trivial
+  | ready _ | viewTarget _ => trivial
   | applied _ _ _ _ _ => trivial
 
 /-- A push of such a cell keeps the state reached, given E-5's invariant of the pushed state. -/
@@ -1429,8 +1425,7 @@ variable [AliasDomain]
 
 Besides `supplyNeed`, a suspended expression is allocated directly for a link's retained receiver
 (`NeedLink.supplyReceiver`) and a plan's callee link (`NeedPlan.supplyCallee`). Each enclosing operation reads what
-it suspends from data that is already valid and bounded: a stored cell's own suspension. A stage reads its callback
-cell from a control of the binder's answer (`LazyList.callbackCell`) and allocates none. -/
+it suspends from a stored cell's own valid and bounded suspension. -/
 
 /-- The triple at one entry state. -/
 def BSoundAt {α : Type} (st : EvalState) (m : EvalM α) (Q : α → EvalState → Prop) : Prop :=
@@ -1776,35 +1771,6 @@ theorem expectSuffixArgAt_bsound {α : Type} {P : EvalState → Prop} {Q : α �
       · exact BSound.error _
     · exact BSound.error _
 
-/-- **A STAGE'S CALLBACK CELL** (`LazyList.callbackCell`): the supplied callback's original cell. From controls valid
-    in the heap and bounded by the recorded activations: what the binder's answer satisfies (`CallPost`,
-    `CallPostB`). -/
-theorem callbackCell_bsound {P : EvalState → Prop} (b : Builtin)
-    (descriptors : List SequenceBuiltinSuffixArgDescriptor) (controls : List PreparedSequenceBuiltinSuffixArg)
-    (index : Nat)
-    (hreq : ∀ s, P s → AddressInvariant.SuffixLV s.needs controls ∧ bnd s.lexicalActivations.size controls) :
-    BSound P (LazyList.callbackCell b descriptors controls index) (fun a s => a < s.needs.size) := by
-  unfold LazyList.callbackCell
-  refine expectSuffixArgAt_bsound _ _ _ _ _ _ (fun d x hx => ?_)
-  cases x with
-  | needAlgorithm address => exact BSound.pure _ (fun s ps => (hreq s ps).1 _ hx)
-  | value _ => exact BSound.error _
-  | wholeNumber _ => exact BSound.error _
-  | deferred _ => exact BSound.error _
-
-/-- The stage adapter: every control list reads its callback cell through the metadata check. -/
-theorem stageCallback_bsound {P : EvalState → Prop} (b : Builtin) (metadata : SequenceBuiltinMetadata)
-    (controls : List PreparedSequenceBuiltinSuffixArg)
-    (hreq : ∀ s, P s → AddressInvariant.SuffixLV s.needs controls ∧ bnd s.lexicalActivations.size controls) :
-    BSound P (LazyList.stageCallback b metadata controls) (fun a s => a < s.needs.size) := by
-  intro s hs hp
-  obtain ⟨o, ho⟩ := StageControlCheck.check_stateless b metadata controls
-  rw [LazyList.stageCallback, EvalM.bind_runState, ho]
-  cases o with
-  | error _ => exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
-  | ok _ => exact callbackCell_bsound b _ _ 0 hreq s hs hp
-  | incomplete => exact ⟨hs, Grows.refl s, fun _ h => by cases h⟩
-
 /-! ### The binding cell of a runtime-target alias -/
 
 /-- **BODY ENTRY KEEPS THE BOUND**: the head it pushes is the entered algorithm, and the level it installs names
@@ -1928,88 +1894,21 @@ theorem aliasBindingCell_bsound {P : EvalState → Prop} {wired : Algorithm} {ta
 section WithAliases
 variable [AliasDomain]
 
-/-! ## 11. A list literal's deferred elements -/
-
-/-- The elements of a list literal: a spread or a constant is formed by the evaluator, and every other element
-    is ONE deferred position supplied by `supplyNeed` in the literal's own context. -/
-theorem listCollect_bsound {rec : EvalRec} (hrec : bornContract.Rec rec) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (elements : List Expr) (acc : List Result) {P : EvalState → Prop}, GMono P →
-      (∀ s, P s → (ValidCtx s.needs ctx ∧ AddressInvariant.VEV s.needs env) ∧
-        (∀ e ∈ elements, BExpr s.lexicalActivations.size e) ∧ BCtx s.lexicalActivations.size ctx ∧
-        AddressInvariant.RLV s.needs acc) →
-      BSound P (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc)
-        (fun items s => AddressInvariant.RLV s.needs items)
-  | [], acc, P, _, hreq => by
-    unfold EvalBody.evalListLiteralCounted.collect
-    exact BSound.pure _ (fun s ps => AddressInvariant.RLV.reverse (hreq s ps).2.2.2)
-  | e :: rest, acc, P, hp, hreq => by
-    have hformed : BSound P (rec.evalExplicitSequenceValueExprSlots e ctx env >>= fun values =>
-        EvalBody.evalListLiteralCounted.collect rec ctx env rest (values.reverse ++ acc))
-        (fun items s => AddressInvariant.RLV s.needs items) := by
-      refine BSound.bind (BSound.call hrec (.evalExplicitSequenceValueExprSlots e ctx env)
-        (fun s ps => ⟨(hreq s ps).1, (hreq s ps).2.1 e List.mem_cons_self, (hreq s ps).2.2.1⟩)) hp (fun values => ?_)
-      exact listCollect_bsound hrec ctx env rest _
-        (hp.and (fun _ _ g v => ⟨AddressInvariant.RLV.mono g.1 v.1, v.2⟩))
-        (fun s ps => ⟨(hreq s ps.1).1, fun e' he' => (hreq s ps.1).2.1 e' (List.mem_cons_of_mem _ he'),
-          (hreq s ps.1).2.2.1, AddressInvariant.RLV.append (AddressInvariant.RLV.reverse ps.2.1)
-            (hreq s ps.1).2.2.2⟩)
-    have hdeferred : BSound P (supplyNeed e ctx env >>= fun cell =>
-        EvalBody.evalListLiteralCounted.collect rec ctx env rest (Result.deferred cell :: acc))
-        (fun items s => AddressInvariant.RLV s.needs items) := by
-      refine BSound.bind (supply_bsound (fun s ps => ⟨(hreq s ps).1, (hreq s ps).2.1 e List.mem_cons_self,
-        (hreq s ps).2.2.1⟩)) hp (fun cell => ?_)
-      exact listCollect_bsound hrec ctx env rest _
-        (hp.and (fun _ _ g v => Nat.lt_of_lt_of_le v g.1))
-        (fun s ps => ⟨(hreq s ps.1).1, fun e' he' => (hreq s ps.1).2.1 e' (List.mem_cons_of_mem _ he'),
-          (hreq s ps.1).2.2.1, AddressInvariant.RLV.cons (AddressInvariant.RV.deferred ps.2)
-            (hreq s ps.1).2.2.2⟩)
-    unfold EvalBody.evalListLiteralCounted.collect
-    split <;> first | exact hformed | exact hdeferred
-
-/-- **A LIST LITERAL KEEPS THE COMBINED CONTRACT**: every deferred element's cell is born at its push. -/
+/-- List construction consumes the ordered row evaluator. -/
 theorem evalListLiteralCounted_keeps : bornContract.BodyAt (fun c =>
     ∃ elements ctx env, c = .evalListLiteralCounted elements ctx env) := by
   rintro rec hrec c s ⟨elements, ctx, env, rfl⟩ hpre
   refine bornContract_of_bsound ?_ s hpre
   have hP := gmono_pre (.evalListLiteralCounted elements ctx env)
-  show BSound _ (EvalBody.evalListLiteralCounted.collect rec ctx env elements [] >>= fun items =>
-    pure (Result.listValue items, 1)) _
-  refine BSound.bind (listCollect_bsound hrec ctx env elements [] hP
-    (fun s ps => ⟨ps.1, ps.2.1, ps.2.2, AddressInvariant.RLV.nil⟩)) hP (fun items => ?_)
-  exact BSound.pure _ (fun s ps => ⟨AddressInvariant.RV.list ps.2, trivial, trivial⟩)
+  show BSound _ (rec.evalExplicitSequenceValueRowSlots elements ctx env >>= fun items =>
+    pure (makeCollectionListResult items)) _
+  refine BSound.bind (BSound.call hrec (.evalExplicitSequenceValueRowSlots elements ctx env)
+    (fun s ps => ps)) hP (fun items => ?_)
+  exact BSound.pure _ (fun s ps => ⟨AddressInvariant.RV.list ps.2.1, trivial, trivial⟩)
 
 /-! ## 12. The two requests the public wrapper can issue -/
 
-/-- Root materialization allocates two Ready cells and an application with no written source.
-    All three cells are born before the demand, including when that demand returns an ordinary error. -/
-private theorem rootMaterialize_bsound {rec : EvalRec} (hrec : bornContract.Rec rec) (v : Result) :
-    BSound (fun s => AddressInvariant.RV s.needs v) (materializeVia rec.demandNeedRecursive v)
-      (fun r s => AddressInvariant.RV s.needs r) := by
-  have mono : GMono (fun s => AddressInvariant.RV s.needs v) := fun _ _ g => AddressInvariant.RV.mono g.1
-  unfold materializeVia
-  split
-  · refine BSound.bind (ready_bsound (fun _ hv => hv)) mono (fun source => ?_)
-    have hs : GMono (fun s => AddressInvariant.RV s.needs v ∧ source < s.needs.size) :=
-      mono.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)
-    refine BSound.bind (ready_bsound (fun _ _ => AddressInvariant.RV.list (fun _ h => nomatch h))) hs (fun path => ?_)
-    have hp := hs.and (fun _ _ (g : Grows _ _) (h : path < _) => Nat.lt_of_lt_of_le h g.1)
-    refine BSound.bind (allocateAs_bsound (role := .supplied) (susp := .applied (.builtin .materializedBuiltin)
-      [(source, none), (path, none)] EvalCtx.empty [] "materialized value") (fun s ps => ?_)) hp (fun cell => ?_)
-    · refine ⟨⟨AddressInvariant.ValidSourced.pair ps.1.2 (AddressInvariant.ValidSourced.pair ps.2 (fun _ h => nomatch h)),
-        (fun _ h => nomatch h), AddressInvariant.VEV.nil⟩, trivial, ?_, ?_⟩
-      · intro p h
-        rcases List.mem_cons.mp h with rfl | h
-        · exact ⟨trivial, fun _ e => nomatch e⟩
-        · cases List.mem_singleton.mp h
-          exact ⟨trivial, fun _ e => nomatch e⟩
-      · exact ⟨(fun _ h => nomatch h), trivial⟩
-    · refine BSound.bind (BSound.call hrec (.demandNeedRecursive cell) (fun _ _ => ⟨trivial, trivial⟩))
-        (hp.and (fun _ _ g h => Nat.lt_of_lt_of_le h g.1)) (fun pair => ?_)
-      exact BSound.pure pair.1 (fun _ ps => ps.2.1)
-  · exact BSound.pure v (fun _ h => h)
-
-/-- The ungated root reads its output and materializes it. Both the first recursive request and
-    the later demand of a lazy result receive the combined contract. -/
+/-- The root returns the completed value of its reached rows. -/
 theorem evalRunValue_keeps : bornContract.BodyAt (fun c => ∃ e ctx env, c = .evalRunValue e ctx env) := by
   rintro rec hrec c s ⟨e, ctx, env, rfl⟩ hpre
   refine bornContract_of_bsound ?_ s hpre
@@ -2028,10 +1927,7 @@ theorem evalRunValue_keeps : bornContract.BodyAt (fun c => ∃ e ctx env, c = .e
       (fun _ ps => ⟨ps.1, wireToCaller_bnd ps.2.2 ps.2.1, ps.2.2⟩))
       hp (fun pair => BSound.pure pair.1 (fun _ ps => ps.2.1))
   simp only [evalStep, EvalBody.evalRunValue]
-  have tail (v : Result) : BSound (fun st => P st ∧ AddressInvariant.RV st.needs v)
-      (materializeVia rec.demandNeedRecursive v) (fun x st => AddressInvariant.RV st.needs x ∧ True) :=
-    ((rootMaterialize_bsound hrec v).weaken (fun _ ps => ps.2)).post (fun _ _ hv => ⟨hv, trivial⟩)
-  cases e <;> exact BSound.bind head hp tail
+  cases e <;> exact head.post (fun _ _ hv => ⟨hv, trivial⟩)
 
 /-- The other public root request projects the counted result of its prepared-output request. -/
 theorem evalAlgOutputCountedCore_keeps : bornContract.BodyAt (fun c => ∃ a ctx env, c = .evalAlgOutputCountedCore a ctx env) := by

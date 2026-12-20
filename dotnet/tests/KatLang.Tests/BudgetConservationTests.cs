@@ -1330,8 +1330,8 @@ public class BudgetConservationTests
         };
     }
 
-    /// <summary>One site of <see cref="LazyBranchSites"/>; <c>LoopRounds</c> is 0 when no loop built the receiver.</summary>
-    private sealed record LazyBranchSite(
+    /// <summary>One site of <see cref="StageSites"/>; <c>LoopRounds</c> is 0 when no loop built the receiver.</summary>
+    private sealed record StageSite(
         string Source,
         int Count,
         int Accesses,
@@ -1341,62 +1341,38 @@ public class BudgetConservationTests
         int LoopRounds = 0);
 
     /// <summary>
-    /// A written <c>R.filter(P).count</c> — or <c>count(R.filter(P))</c>, the same pipeline in the
-    /// plain count form — whose receiver is a list evaluated on demand (lazy collections, issue
-    /// #204), so fusion runs <c>SequencePipelineOptimizer.ExecuteLazyFilterCount</c>: each position
-    /// is discovered, read and judged in turn. Every zero-argument property access of the program is
-    /// the read of <c>K</c>, made by the one step named in the key, so the n-th access is inside the
-    /// n-th such step: the counted predicate judging a position, the mapper or the deferred literal
-    /// cell computing the position's value, or the verdict of a scan below discovering it — below a
-    /// <c>take</c> prefix, which asks its source for no position past its limit, or in a stack of
-    /// scans a loop built, one per round. The range (and a <c>map</c> stage of it, and a prefix of
-    /// that) or the literal reserves its items before the scan starts; an inner scan reserves its
-    /// matches when it is asked past its last candidate, which a prefix that stops at its limit
-    /// never does, and the counted filter reserves what it kept after its last verdict.
+    /// One site reads K during each item of one stage. A fault during construction leaves
+    /// the outer pipeline unentered. A fault in its own predicate leaves it unfinished.
+    /// Each completed inner filter charges its matches before the next stage begins.
     /// </summary>
-    private static readonly Dictionary<string, LazyBranchSite> LazyBranchSites = new()
+    private static readonly Dictionary<string, StageSite> StageSites = new()
     {
         ["predicate"] = new("K = 3\nP(x) = x > K\nrange(1, 6).map({ x + 1 }).filter(P).count", 4, 6, 12, 18, 16),
         ["mapper"] = new("K = 1\nrange(1, 6).map({ x + K }).filter({ x > 3 }).count", 4, 6, 12, 18, 16),
         ["inner scan"] = new("K = 1\nrange(1, 6).filter({ x > K }).filter({ x mod 2 == 0 }).count", 3, 6, 6, 17, 14),
-        ["deferred cell"] = new("K = 1\nS(k) = k + K\n[S(1), S(2), S(3)].filter({ x > 2 }).count", 2, 3, 3, 9, 5),
-        // Nine range items, nine mapped and the prefix's four before the scan; the mapper runs for the
-        // prefix's four positions only.
-        ["take prefix of a map"] = new("K = 1\nrange(1, 9).map({ x + K }).take(4).filter({ x > 3 }).count", 2, 4, 22, 12, 24),
-        // Nine range items before the scan, and nothing more until the counted filter's two: the scan
-        // below the prefix judges no candidate past its third match.
-        ["take prefix of a scan"] = new("K = 1\nrange(1, 9).filter({ x > K }).take(3).filter({ x mod 2 == 0 }).count", 2, 4, 9, 11, 11),
-        // The loop's three rounds stack three scans over the literal; building a stage reads nothing,
-        // so the loop has ended before the first verdict. Three literal items before the scan; each
-        // scan's three matches and the counted filter's two after it.
+        ["literal item"] = new("K = 1\nS(k) = k + K\n[S(1), S(2), S(3)].filter({ x > 2 }).count", 2, 3, 3, 9, 5),
+        ["take prefix of a map"] = new("K = 1\nrange(1, 9).map({ x + K }).take(4).filter({ x > 3 }).count", 2, 9, 18, 22, 24),
+        ["take prefix of a scan"] = new("K = 1\nrange(1, 9).filter({ x > K }).take(3).filter({ x mod 2 == 0 }).count", 2, 9, 9, 21, 22),
+        // Each round finishes and charges its own filter before the next round starts.
         ["stacked scans"] = new("K = 0\nStep(xs) = xs.filter{x >= K}\nrepeat(Step([0, 1, 2]), 3).filter({ x > 0 }).count", 2, 9, 3, 24, 14, LoopRounds: 3),
     };
 
-    public static TheoryData<string, string, int, long, bool> LazyBranchFaults()
+    public static TheoryData<string, string, int, long, bool> StageFaults()
     {
         // (site, the faulting access, the steps charged when it is consulted). A step is one admitted
         // invocation — a callback call or a property access — or one loop round.
         (string Site, int FaultAtAccess, long Steps)[] faults =
         [
-            // n mapper calls, n predicate calls and n reads of K.
-            ("predicate", 1, 3), ("predicate", 4, 12), ("predicate", 6, 18),
-            // n mapper calls and n reads of K; the predicate has judged the n - 1 earlier positions.
-            ("mapper", 1, 2), ("mapper", 4, 11), ("mapper", 6, 17),
-            // n verdicts of the scan below and n reads of K; that scan rejects only its first candidate,
-            // so the counted predicate has judged none of the candidates at the first access and the
-            // n - 2 earlier matches from the second access on.
-            ("inner scan", 1, 2), ("inner scan", 4, 10), ("inner scan", 6, 16),
-            // n calls of S and n reads of K; the predicate has judged the n - 1 earlier positions.
-            ("deferred cell", 1, 2), ("deferred cell", 2, 5), ("deferred cell", 3, 8),
-            // As for the mapper, below the prefix: its last position is the fourth access.
-            ("take prefix of a map", 1, 2), ("take prefix of a map", 3, 8), ("take prefix of a map", 4, 11),
-            // As for the inner scan, below the prefix: the fourth candidate is its third match, the last.
-            ("take prefix of a scan", 1, 2), ("take prefix of a scan", 2, 4), ("take prefix of a scan", 4, 10),
-            // The three rounds, then a verdict and a read of K per scan per candidate, innermost scan
-            // first, and the counted predicate's call on each earlier candidate: the innermost scan's
-            // first verdict, the middle scan's verdict on the second candidate and the outermost scan's
-            // on the last.
-            ("stacked scans", 1, 5), ("stacked scans", 5, 14), ("stacked scans", 9, 23),
+            // The six mapper calls precede all outer predicate calls and their reads of K.
+            ("predicate", 1, 8), ("predicate", 4, 14), ("predicate", 6, 18),
+            // Each receiver callback (or call of S) and its read of K. No outer predicate yet.
+            ("mapper", 1, 2), ("mapper", 4, 8), ("mapper", 6, 12),
+            ("inner scan", 1, 2), ("inner scan", 4, 8), ("inner scan", 6, 12),
+            ("literal item", 1, 2), ("literal item", 2, 4), ("literal item", 3, 6),
+            ("take prefix of a map", 1, 2), ("take prefix of a map", 3, 6), ("take prefix of a map", 4, 8), ("take prefix of a map", 9, 18),
+            ("take prefix of a scan", 1, 2), ("take prefix of a scan", 2, 4), ("take prefix of a scan", 4, 8), ("take prefix of a scan", 9, 18),
+            // Each round adds one loop step and three predicate/read pairs.
+            ("stacked scans", 1, 3), ("stacked scans", 5, 12), ("stacked scans", 9, 21),
         ];
 
         var data = new TheoryData<string, string, int, long, bool>();
@@ -1529,23 +1505,16 @@ public class BudgetConservationTests
             : new InvalidOperationException("fault-injection");
 
     /// <summary>
-    /// An exception or a cancellation thrown through the cache seam INSIDE the fused branch that
-    /// reads a receiver position by position. The unfaulted fused run is the control: it completes
-    /// that branch, and its cache records the depth held and the work charged at every access. The
-    /// faulted fused run must have entered the same branch and left it unfinished, with the injected
-    /// exception itself, every scoped level released and exactly the work the control had charged at
-    /// that access: nothing refunded, nothing charged by the unwind, and the kept items never
-    /// reserved. The generic composition, faulted at the same access, is the second control: it
-    /// builds the stage instead and leaves the same counters. A later run through the cache the
-    /// faulted run used agrees with the control. Both forms that fuse a lazy receiver run every
-    /// site: <c>R.filter(P).count</c> and <c>count(R.filter(P))</c>.
+    /// At each recorded access throw the same exception or cancellation through both
+    /// routes. The access must have the same location in the schedule as in the control.
+    /// The unwind releases every active level without refunding charges or doing more work.
     /// </summary>
     [Theory]
-    [MemberData(nameof(LazyBranchFaults))]
-    public void FaultInsideTheFusedLazyReceiverBranch_ReleasesEveryScopedLevel_AndKeepsTheWorkChargedSoFar(
+    [MemberData(nameof(StageFaults))]
+    public void FaultInReceiverOrFusedPredicate_ReleasesEveryScopedLevel_AndKeepsTheWorkChargedSoFar(
         string site, string form, int faultAtAccess, long stepsAtTheFault, bool cancellation)
     {
-        var (source, count, accesses, itemsDuringTheScan, stepsAtCompletion, itemsAtCompletion, loopRounds) = LazyBranchSites[site];
+        var (source, count, accesses, itemsDuringTheScan, stepsAtCompletion, itemsAtCompletion, loopRounds) = StageSites[site];
         var program = Ast(Spelled(source, form));
         var limits = MatrixLimits;
         var what = $"{site} ({form})";
@@ -1561,7 +1530,7 @@ public class BudgetConservationTests
             sequenceDiagnostics: completeRoute);
         Assert.False(complete.IsError);
         Assert.Equal(new Result.Atom(count), complete.Value.Value);
-        AssertFusedBranch(completeRoute.GetSnapshot(), form, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: true);
+        AssertFusedBranch(completeRoute.GetSnapshot(), form, EagerSourceExecution, completed: true);
         AssertPlannedRounds(completeLoops.GetSnapshot(), loopRounds);
         Assert.Equal(accesses, recording.Accesses.Count);
         var completeWork = ChargedWork.Of(completeBudget);
@@ -1569,31 +1538,38 @@ public class BudgetConservationTests
         Assert.Equal(itemsAtCompletion, completeWork.MaterializedItems);
         AssertConserved(completeBudget, $"{what}: unfaulted fused run");
 
-        // Two scoped levels are live at every access: the callback (or S) and the read of K. A loop
-        // that built the receiver has ended before the scan reads any position.
+        // A loop's inner predicate runs within its own round.
         var access = recording.Accesses[faultAtAccess - 1];
         Assert.Equal("K", access.Property);
         Assert.Equal(faultAtAccess == 1 ? FaultSite.InsideCachedEvaluation : FaultSite.BeforeCacheLookup, access.Site);
         Assert.Equal(2, access.Depth);
-        Assert.Equal(0, access.Loops);
+        Assert.Equal(loopRounds == 0 ? 0 : 1, access.Loops);
         Assert.Equal(loopRounds == 0 ? 0 : 1, access.Work.PeakLoopNesting);
 
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var injected = InjectedFault(cancellation, cts.Token);
         var fused = RunThrowing(program, faultAtAccess, access, injected, limits, fusion: true);
-        AssertFusedBranch(fused.Route, form, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: false);
-        AssertPlannedRounds(fused.Loops, loopRounds);
+        if (site == "predicate")
+            AssertFusedBranch(fused.Route, form, EagerSourceExecution, completed: false);
+        else
+        {
+            Assert.Equal(0, fused.Route.FilterCountFusionHits);
+            Assert.Equal(0, fused.Route.FilterCountFusionFallbacks);
+            Assert.Empty(fused.Route.Pipelines);
+        }
+        var startedRounds = loopRounds == 0 ? 0 : 1 + (faultAtAccess - 1) / 3;
+        AssertPlannedRounds(fused.Loops, startedRounds);
         var fusedWork = ChargedWork.Of(fused.Budget);
         Assert.Equal(stepsAtTheFault, fusedWork.Steps);
         Assert.Equal(access.Depth, fusedWork.PeakDepth);
-        Assert.Equal(itemsDuringTheScan, fusedWork.MaterializedItems);
+        Assert.Equal(itemsDuringTheScan + 3 * Math.Max(0, startedRounds - 1), fusedWork.MaterializedItems);
         Assert.True(fusedWork.MaterializedItems < completeWork.MaterializedItems);
-        AssertRemainingBudget(fused.Budget, access.Work, $"{what}: fault at access {faultAtAccess} inside the fused lazy branch");
+        AssertRemainingBudget(fused.Budget, access.Work, $"{what}: fault at access {faultAtAccess} inside the fused branch");
 
         var generic = RunThrowing(program, faultAtAccess, access, injected, limits, fusion: false);
         AssertGenericComposition(generic.Route, form);
-        AssertPlannedRounds(generic.Loops, loopRounds);
+        AssertPlannedRounds(generic.Loops, startedRounds);
         AssertRemainingBudget(generic.Budget, fusedWork, $"{what}: fault at access {faultAtAccess} inside the generic stage");
 
         var (rerun, rerunBudget) = Evaluator.RunCountedObserved(
@@ -1606,16 +1582,16 @@ public class BudgetConservationTests
 
     /// <summary>
     /// Control for the route assertion above: the same record tells apart a fault BEFORE the branch.
-    /// Here the receiver is a property holding the lazy list, so the committed pipeline reads it
+    /// Here the receiver is a property holding the completed list, so the committed pipeline reads it
     /// through the seam (access 1) before any position is read, and the predicate's first read of
     /// <c>K</c> is access 2. A fault at access 1 leaves no fused pipeline on record; a fault at
-    /// access 2 leaves the unfinished lazy branch. Both release every level and leave the counters
+    /// access 2 leaves the unfinished branch. Both release every level and leave the counters
     /// the generic composition leaves.
     /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void FaultWhileTheLazyReceiverItselfIsRead_PrecedesTheBranch_AndReleasesEveryScopedLevel(bool cancellation)
+    public void FaultWhileTheReceiverItselfIsRead_PrecedesTheBranch_AndReleasesEveryScopedLevel(bool cancellation)
     {
         var program = Ast("K = 3\nP(x) = x > K\nR = range(1, 6).map({ x + 1 })\nR.filter(P).count");
         var limits = new EvaluationLimits { MaxDepth = 12 };
@@ -1626,7 +1602,7 @@ public class BudgetConservationTests
             program, limits, zeroArgPropertyResultCache: recording, sequenceDiagnostics: completeRoute);
         Assert.False(complete.IsError);
         Assert.Equal(new Result.Atom(4), complete.Value.Value);
-        AssertFusedBranch(completeRoute.GetSnapshot(), DotFilterDotCount, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: true);
+        AssertFusedBranch(completeRoute.GetSnapshot(), DotFilterDotCount, EagerSourceExecution, completed: true);
 
         // R once, then K once per position.
         Assert.Equal(7, recording.Accesses.Count);
@@ -1649,25 +1625,22 @@ public class BudgetConservationTests
             }
             else
             {
-                AssertFusedBranch(fused.Route, DotFilterDotCount, LazyReceiverFilterCountFusionTests.LazySourceExecution, completed: false);
+                AssertFusedBranch(fused.Route, DotFilterDotCount, EagerSourceExecution, completed: false);
             }
 
             var fusedWork = ChargedWork.Of(fused.Budget);
             Assert.Equal(recording.Accesses[faultAtAccess - 1].Work, fusedWork);
-            AssertConserved(fused.Budget, $"fault at access {faultAtAccess} of a fused pipeline over a named lazy receiver");
+            AssertConserved(fused.Budget, $"fault at access {faultAtAccess} of a fused pipeline over a named mapped receiver");
 
             var generic = RunThrowing(program, faultAtAccess, access, injected, limits, fusion: false);
             AssertGenericComposition(generic.Route, DotFilterDotCount);
             Assert.Equal(fusedWork, ChargedWork.Of(generic.Budget));
-            AssertConserved(generic.Budget, $"fault at access {faultAtAccess} of the generic stage over a named lazy receiver");
+            AssertConserved(generic.Budget, $"fault at access {faultAtAccess} of the generic stage over a named mapped receiver");
         }
     }
 
     /// <summary>
-    /// Control for the route assertion above: the lazy branch is the receiver's doing, not the
-    /// written form's. The predicate site's program over a concrete list of the same six values
-    /// fuses as well, reads the list as a collection, and a fault at the same access is recorded
-    /// on that branch. (E4 below runs the eager branch through the whole matrix.)
+    /// A concrete list of the same six values fuses and records a fault at the same predicate access.
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -1786,7 +1759,7 @@ public class BudgetConservationTests
     }
 
     /// <summary>
-    /// The E3 matrix on the fused routes that read no lazy receiver: the injected exception itself
+    /// The E3 matrix on the fused routes that read no mapped receiver: the injected exception itself
     /// escapes, no property is read after the faulting access, every level is released, the budget
     /// keeps its full depth capacity and is not ended, and the counters are the control's at that
     /// access and the generic composition's at the same access. On the direct range and the list the

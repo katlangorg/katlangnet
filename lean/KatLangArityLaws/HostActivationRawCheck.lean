@@ -23,7 +23,7 @@ activation. Its documentation says that this is the violation the raw admission 
   algorithm-level check (`checkAlgorithmAdmission_of_holds`). Every refusal of the incoming check is
   the raw check's refusal of the same tree (`checkProgramAdmission_of_incoming`).
 * **Precedence** (§ 4). One tree has four defects, each reported by a different rule of the raw
-  check: an activated host level, an incoherent host token, the internal materializer and a
+  check: an activated host level, an incoherent host token, a duplicate name and a
   property with an explicit parameter and no output. The raw check reports `hostMisplaced`, and
   removing the defects one at a time exposes each later violation in the order of
   `checkProgramAdmission`. The identified tree has lost the activation and is refused for its
@@ -383,13 +383,13 @@ def tokenZeroWith : ScopeCtx := .mk none [] [] [privateProp "P" (alg [] [] [] [n
 def tokenZeroBare : ScopeCtx := .mk none [] [] [] [] [] none (some (.host 0))
 
 /-- A program root that opens the blocks under the activated level (`activated`) and under the two
-    levels of token `0` (`incoherent`), holds the internal materializer (`materializer`) and a
+    levels of token `0` (`incoherent`), holds a duplicate name (`duplicate`) and a
     property with an explicit parameter and no output (`walk`), and returns `7`. -/
-def competing (activated incoherent materializer walk : Bool) : Expr :=
+def competing (activated incoherent duplicate walk : Bool) : Expr :=
   .algorithmExpr (alg []
     ((if activated then [blockUnder activatedLevel] else [])
       ++ (if incoherent then [blockUnder tokenZeroWith, blockUnder tokenZeroBare] else []))
-    ((if materializer then [privateProp "M" (.builtin .materializedBuiltin)] else [])
+    ((if duplicate then [privateProp "M" (alg [] [] [] [num 1]), privateProp "M" (alg [] [] [] [num 2])] else [])
       ++ (if walk then [privateProp "Bad" (alg ["x"] [] [] [])] else []))
     [num 7])
 
@@ -415,7 +415,7 @@ theorem competing_refused : checkProgramAdmission (competing true true true true
 #guard rawRefuses (competing true true true true) .hostMisplaced
 #guard !(competing false true true true).holdsActivatedHostLevel
 #guard rawRefuses (competing false true true true) (.hostIncoherent 0)
-#guard rawRefuses (competing false false true true) (.internalOperation .materializer)
+#guard rawRefuses (competing false false true true) (.duplicateProperty "M")
 #guard rawRefuses (competing false false false true) .explicitParamsRequireOutput
 #guard rawAccepts (competing false false false false)
 #guard rawRefuses (competing true false false false) .hostMisplaced

@@ -158,8 +158,8 @@ def allocationEvent (suspension : NeedSuspension) (address : Nat) : NeedEvent :=
   | .collector slice => .collector address slice
   | .ready _ => .ready address
   | .expression _ _ _ => .expression address
-  -- A deferred application is a suspended computation; no binder allocates one.
-  | .applied .. => .expression address
+  -- Applications and view projections are computations allocated outside the binder.
+  | .applied .. | .viewTarget _ => .expression address
 
 /-- THE PROTECTED TRACING of production capabilities: each VALUE / CALLABLE invocation records
     its event and then runs the production operation; each allocation runs the production
@@ -176,11 +176,6 @@ def traced (k : NeedCapabilities EvalM) : NeedCapabilities TraceM where
     let adapter <- liftEval (k.reference address)
     emit (.reference address adapter)
     pure adapter
-  -- The two lazy-collection reads (issue #204) are VALUE demands of the cell at the binder
-  -- boundary: the same `VALUE(a)` event. What they do after the demand — a pending list's
-  -- discovery, a value's materialization — is work inside the capability, which is not observed.
-  positions address := do emit (.value address); liftEval (k.positions address)
-  whole address := do emit (.value address); liftEval (k.whole address)
 
 /-! ### Run equations -/
 
@@ -223,16 +218,6 @@ def traced (k : NeedCapabilities EvalM) : NeedCapabilities TraceM where
 @[simp] theorem runTrace_value (k : NeedCapabilities EvalM) (address : Nat) (s : EvalState) (tr : List NeedEvent) :
     runTrace ((traced k).value address) ⟨s, tr⟩
       = ((runEval (k.value address) s).1, ⟨(runEval (k.value address) s).2, tr ++ [.value address]⟩) := by
-  simp [traced]
-
-@[simp] theorem runTrace_positions (k : NeedCapabilities EvalM) (address : Nat) (s : EvalState) (tr : List NeedEvent) :
-    runTrace ((traced k).positions address) ⟨s, tr⟩
-      = ((runEval (k.positions address) s).1, ⟨(runEval (k.positions address) s).2, tr ++ [.value address]⟩) := by
-  simp [traced]
-
-@[simp] theorem runTrace_whole (k : NeedCapabilities EvalM) (address : Nat) (s : EvalState) (tr : List NeedEvent) :
-    runTrace ((traced k).whole address) ⟨s, tr⟩
-      = ((runEval (k.whole address) s).1, ⟨(runEval (k.whole address) s).2, tr ++ [.value address]⟩) := by
   simp [traced]
 
 @[simp] theorem runTrace_callable (k : NeedCapabilities EvalM) (address : Nat) (s : EvalState) (tr : List NeedEvent) :
@@ -387,7 +372,7 @@ mutual
                 else []
     | .list ps, address, repeated, bound, family, s =>
       .value address ::
-        match runEval (k.positions address) s with
+        match runEval (k.value address) s with
         | (.error _, _) => []
         | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
@@ -404,7 +389,7 @@ mutual
                 else []
     | .unpack ps, address, repeated, bound, family, s =>
       .value address ::
-        match runEval (k.positions address) s with
+        match runEval (k.value address) s with
         | (.error _, _) => []
         | (.incomplete, _) => []
         | (.ok (value, _), s1) =>
@@ -486,11 +471,11 @@ theorem traced_name (k : NeedCapabilities EvalM) (name : Ident) (address : Nat) 
     · simp
     · simp only [thenRun_ok]
       rcases hg : bound.groupOf name with _ | (earlier | anchor)
-      · simp only [runTrace_bind, runEval_bind, runTrace_whole]
-        rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩ <;> simp
+      · simp only [runTrace_bind, runEval_bind, runTrace_value]
+        rcases h2 : runEval (k.value address) s1 with ⟨_ | own, s2⟩ <;> simp
       · cases family <;> simp [NeedBinder.repeatedMismatch]
-      · simp only [runTrace_bind, runEval_bind, runTrace_whole]
-        rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
+      · simp only [runTrace_bind, runEval_bind, runTrace_value]
+        rcases h2 : runEval (k.value address) s1 with ⟨_ | own, s2⟩
         · simp
         · simp only [thenRun_ok]
           by_cases hagree : (own == anchor) = true
@@ -551,7 +536,7 @@ mutual
         simp
       · simp
     | sequence ps =>
-      simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
+      simp only [NeedBinder.bindOne, oneEvents]
       rcases h1 : runEval (k.value address) s with ⟨_ | ⟨value, count⟩, s1⟩
       · simp [h1]
       · cases hi : Result.sequencePatternItems? value with
@@ -574,14 +559,14 @@ mutual
             simp [h2]
       · simp [h1]
     | list ps =>
-      simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
-      rcases h1 : runEval (k.positions address) s with ⟨_ | ⟨value, count⟩, s1⟩
+      simp only [NeedBinder.bindOne, oneEvents]
+      rcases h1 : runEval (k.value address) s with ⟨_ | ⟨value, count⟩, s1⟩
       · simp [h1]
       · cases hi : Result.listPatternItems? value with
         | none => cases family <;> simp [h1, hi]
         | some items =>
           simp only [readyCells] at *
-          simp only [h1, hi, runTrace_bind, runEval_bind, runTrace_positions, thenRun_ok]
+          simp only [h1, hi, runTrace_bind, runEval_bind, runTrace_value, thenRun_ok]
           rw [traced_ready k items s1 (tr ++ [NeedEvent.value address])]
           rcases h2 : runEval (readyCells k items) s1 with ⟨_ | cells, s2⟩
           · simp only [readyCells] at h2
@@ -597,11 +582,11 @@ mutual
             simp [h2]
       · simp [h1]
     | unpack ps =>
-      simp only [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents]
-      rcases h1 : runEval (k.positions address) s with ⟨_ | ⟨value, count⟩, s1⟩
+      simp only [NeedBinder.bindOne, oneEvents]
+      rcases h1 : runEval (k.value address) s with ⟨_ | ⟨value, count⟩, s1⟩
       · simp [h1]
       · simp only [readyCells] at *
-        simp only [h1, runTrace_bind, runEval_bind, runTrace_positions, thenRun_ok]
+        simp only [h1, runTrace_bind, runEval_bind, runTrace_value, thenRun_ok]
         rw [traced_ready k (Result.spreadItems value) s1 (tr ++ [NeedEvent.value address])]
         rcases h2 : runEval (readyCells k (Result.spreadItems value)) s1 with ⟨_ | cells, s2⟩
         · simp only [readyCells] at h2
@@ -904,14 +889,8 @@ def inspectsAt (_repeated : List Ident) : NeedPattern → Bool
   | .metaRef _ => false
   | _ => true
 
-/-- THE READ OF AN INSPECTING OCCURRENCE (issue #204): a list pattern and the unpacking receiver read
-    their cell's VALUE with its list positions known (`positions`); a literal and a sequence
-    pattern read the VALUE as it is. Either is ONE `VALUE(a)` event at the binder boundary. On a
-    structural pattern it is the binder's own `NeedBinder.structuralRead`. -/
-def inspectionRead (k : NeedCapabilities EvalM) : NeedPattern → Nat → EvalM CountedResult
-  | .list _ => k.positions
-  | .unpack _ => k.positions
-  | _ => k.value
+/-- Every inspecting pattern demands the cell through VALUE. -/
+def inspectionRead (k : NeedCapabilities EvalM) (_ : NeedPattern) := k.value
 
 /-- (5, 6) A FAILED DEMAND OF AN INSPECTING OCCURRENCE'S OWN CELL IS FINAL: the binder raises
     exactly that error, in exactly the state the demand left, and the trace ends with that one
@@ -926,9 +905,9 @@ theorem traced_inspection_failure (k : NeedCapabilities EvalM) (p : NeedPattern)
   cases p with
   | bind name collecting => simp [inspectsAt] at hi
   | literal literal => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, oneEvents, h]
-  | sequence ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, h]
-  | list ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, h]
-  | unpack ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, h]
+  | sequence ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, oneEvents, h]
+  | list ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, oneEvents, h]
+  | unpack ps => simp only [inspectionRead] at h; simp [NeedBinder.bindOne, oneEvents, h]
   | metaRef name => simp [inspectsAt] at hi
 
 /-- The production face of `traced_inspection_failure`: the occurrence's schedule is exactly its one
@@ -975,7 +954,7 @@ theorem traced_failure_at_any_position (k : NeedCapabilities EvalM) (before afte
 theorem traced_wrong_kind (k : NeedCapabilities EvalM) (ps : List NeedPattern) (asList : Bool)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s t : EvalState)
     (tr : List NeedEvent) (value : Result) (count : Nat)
-    (hv : runEval ((if asList then k.positions else k.value) address) s = (.ok (value, count), t))
+    (hv : runEval (k.value address) s = (.ok (value, count), t))
     (hk : (if asList then Result.listPatternItems? value else Result.sequencePatternItems? value) = none) :
     runTrace (NeedBinder.bindOne (traced k) (if asList then .list ps else .sequence ps) address
         repeated bound family) ⟨s, tr⟩
@@ -985,7 +964,7 @@ theorem traced_wrong_kind (k : NeedCapabilities EvalM) (ps : List NeedPattern) (
         ⟨t, tr ++ [.value address]⟩) := by
   rw [traced_one k _ address repeated bound family s tr]
   cases asList <;> simp only [Bool.false_eq_true, ↓reduceIte] at hk hv ⊢ <;>
-    cases family <;> simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, hv, hk]
+    cases family <;> simp [NeedBinder.bindOne, oneEvents, hv, hk]
 
 /-- The items a structural pattern opens from its demanded value: the binder's own kind view
     (a sequence pattern opens sequence values only, a list pattern list values only, the
@@ -1016,7 +995,7 @@ theorem traced_nested_count_rejected_after_ready_allocation (k : NeedCapabilitie
     (p : NeedPattern) (ps : List NeedPattern) (hp : p = .sequence ps ∨ p = .list ps ∨ p = .unpack ps)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool)
     (s t t' : EvalState) (tr : List NeedEvent) (value : Result) (count : Nat) (items : List Result)
-    (cells : List Nat) (hv : runEval (NeedBinder.structuralRead k p address) s = (.ok (value, count), t))
+    (cells : List Nat) (hv : runEval (k.value address) s = (.ok (value, count), t))
     (hk : structuralItems p value = some items)
     (ha : runEval (readyCells k items) t = (.ok cells, t'))
     (hrej : needAcceptsCardinality ps cells.length = false) :
@@ -1026,13 +1005,12 @@ theorem traced_nested_count_rejected_after_ready_allocation (k : NeedCapabilitie
         ⟨t', tr ++ .value address :: readyEvents k items t⟩) := by
   rw [traced_one k _ address repeated bound family s tr]
   simp only [readyCells] at ha
-  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk <;>
-    simp only [NeedBinder.structuralRead] at hv
+  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk
   all_goals first
     | (cases family <;>
-        simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, hk, ha, NeedBinder.cardinalityGate, hrej])
+        simp [NeedBinder.bindOne, oneEvents, readyCells, hv, hk, ha, NeedBinder.cardinalityGate, hrej])
     | (subst hk; cases family <;>
-        simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, ha, NeedBinder.cardinalityGate, hrej])
+        simp [NeedBinder.bindOne, oneEvents, readyCells, hv, ha, NeedBinder.cardinalityGate, hrej])
 
 /-! ### Repeated names: the order, the representative, the verdict (NEED-04, Option C) -/
 
@@ -1118,7 +1096,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
             (if family then .ok none
               else .error (Error.typeMismatch "Repeated bind equality cannot mix a callable identity with a value"), s1)
           | some (.value anchor) =>
-            match runEval (k.whole address) s1 with
+            match runEval (k.value address) s1 with
             | (.error e, t) => (.error e, t)
             | (.incomplete, t) => (.incomplete, t)
             | (.ok own, s2) =>
@@ -1126,7 +1104,7 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
               else (if family then .ok none
                 else .error (Error.withContext (repeatedParameterContext name) Error.badArity), s2)
           | none =>
-            match runEval (k.whole address) s1 with
+            match runEval (k.value address) s1 with
             | (.error e, t) => (.error e, t)
             | (.incomplete, t) => (.incomplete, t)
             | (.ok own, s2) => (.ok (some (bound.withFirst name address (.value own))), s2) := by
@@ -1136,10 +1114,10 @@ theorem repeated_name_binding (k : NeedCapabilities EvalM) (name : Ident) (addre
   · simp only [thenRun_ok]
     rcases hg : bound.groupOf name with _ | (earlier | anchor)
     · simp only [runEval_bind]
-      rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩ <;> simp
+      rcases h2 : runEval (k.value address) s1 with ⟨_ | own, s2⟩ <;> simp
     · cases family <;> simp [NeedBinder.repeatedMismatch]
     · simp only [runEval_bind]
-      rcases h2 : runEval (k.whole address) s1 with ⟨_ | own, s2⟩
+      rcases h2 : runEval (k.value address) s1 with ⟨_ | own, s2⟩
       · simp
       · simp only [thenRun_ok]
         by_cases hagree : (own == anchor) = true
@@ -1189,7 +1167,7 @@ theorem traced_repeated_failure_points (k : NeedCapabilities EvalM) (name : Iden
           ⟨s1, tr ++ [.callable address]⟩))
     ∧ (∀ s1 e t, runEval (k.callable address) s = (.ok none, s1) →
       (∀ earlier, bound.groupOf name ≠ some (.callable earlier)) →
-      runEval (k.whole address) s1 = (.error e, t) →
+      runEval (k.value address) s1 = (.error e, t) →
       runTrace (NeedBinder.bindName (traced k) name address repeated bound family) ⟨s, tr⟩
         = (.error e, ⟨t, tr ++ [.callable address, .value address]⟩)) := by
   have base := traced_name k name address repeated bound family s tr
@@ -1234,7 +1212,7 @@ theorem traced_nested_level_is_the_parents_run (k : NeedCapabilities EvalM) (p :
     (ps : List NeedPattern) (hp : p = .sequence ps ∨ p = .list ps ∨ p = .unpack ps)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s t t' : EvalState)
     (tr : List NeedEvent) (value : Result) (count : Nat) (items : List Result) (cells : List Nat)
-    (hv : runEval (NeedBinder.structuralRead k p address) s = (.ok (value, count), t))
+    (hv : runEval (k.value address) s = (.ok (value, count), t))
     (hk : structuralItems p value = some items)
     (ha : runEval (readyCells k items) t = (.ok cells, t'))
     (hacc : needAcceptsCardinality ps cells.length = true) :
@@ -1244,11 +1222,10 @@ theorem traced_nested_level_is_the_parents_run (k : NeedCapabilities EvalM) (p :
   rw [traced_one k _ address repeated bound family s tr,
     traced_sources k ps _ repeated bound family t' _]
   simp only [readyCells] at ha
-  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk <;>
-    simp only [NeedBinder.structuralRead] at hv
+  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk
   all_goals first
-    | simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, hk, ha, NeedBinder.cardinalityGate, hacc]
-    | (subst hk; simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, ha, NeedBinder.cardinalityGate, hacc])
+    | simp [NeedBinder.bindOne, oneEvents, readyCells, hv, hk, ha, NeedBinder.cardinalityGate, hacc]
+    | (subst hk; simp [NeedBinder.bindOne, oneEvents, readyCells, hv, ha, NeedBinder.cardinalityGate, hacc])
 
 /-- A READY ALLOCATION FAILING PARTWAY is final (any allocator; `allocateNeed` never fails): after
     the parent's VALUE event, the trace holds the ready events of the items allocated BEFORE the
@@ -1258,18 +1235,17 @@ theorem traced_ready_allocation_failure (k : NeedCapabilities EvalM) (p : NeedPa
     (ps : List NeedPattern) (hp : p = .sequence ps ∨ p = .list ps ∨ p = .unpack ps)
     (address : Nat) (repeated : List Ident) (bound : NeedBindState) (family : Bool) (s t t' : EvalState)
     (tr : List NeedEvent) (value : Result) (count : Nat) (items : List Result) (e : Error)
-    (hv : runEval (NeedBinder.structuralRead k p address) s = (.ok (value, count), t))
+    (hv : runEval (k.value address) s = (.ok (value, count), t))
     (hk : structuralItems p value = some items)
     (ha : runEval (readyCells k items) t = (.error e, t')) :
     runTrace (NeedBinder.bindOne (traced k) p address repeated bound family) ⟨s, tr⟩
       = (.error e, ⟨t', tr ++ .value address :: readyEvents k items t⟩) := by
   rw [traced_one k _ address repeated bound family s tr]
   simp only [readyCells] at ha
-  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk <;>
-    simp only [NeedBinder.structuralRead] at hv
+  rcases hp with rfl | rfl | rfl <;> simp only [structuralItems, Option.some.injEq] at hk
   all_goals first
-    | simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, hk, ha]
-    | (subst hk; simp [NeedBinder.bindOne, NeedBinder.structuralRead, oneEvents, readyCells, hv, ha])
+    | simp [NeedBinder.bindOne, oneEvents, readyCells, hv, hk, ha]
+    | (subst hk; simp [NeedBinder.bindOne, oneEvents, readyCells, hv, ha])
 
 /-- A FAILED COLLECTOR ALLOCATION is final with no event (allocation events follow success
     only), in the state the allocator left; the pattern is never bound. (The production
@@ -1493,7 +1469,7 @@ theorem production_nested_rejection_keeps_its_ready_cells (k : NeedCapabilities 
     (hk : k.allocate = allocateNeed) (p : NeedPattern) (ps : List NeedPattern)
     (hp : p = .sequence ps ∨ p = .list ps ∨ p = .unpack ps) (address : Nat) (repeated : List Ident)
     (bound : NeedBindState) (family : Bool) (s t : EvalState) (tr : List NeedEvent) (value : Result)
-    (count : Nat) (items : List Result) (hv : runEval (NeedBinder.structuralRead k p address) s = (.ok (value, count), t))
+    (count : Nat) (items : List Result) (hv : runEval (k.value address) s = (.ok (value, count), t))
     (hk' : structuralItems p value = some items)
     (hrej : needAcceptsCardinality ps items.length = false) :
     runTrace (NeedBinder.bindOne (traced k) p address repeated bound family) ⟨s, tr⟩
@@ -1612,8 +1588,7 @@ def traceReadingValue (k : NeedCapabilities EvalM) (forged : CountedResult) : Ne
 
 /-- A production-shaped record whose every cell holds `()`. -/
 def emptyValues : NeedCapabilities EvalM :=
-  ⟨fun _ => pure (.sequenceValue [], 0), fun _ => pure none, allocateNeed, NeedPlan.reference,
-   fun _ => pure (.sequenceValue [], 0), fun _ => pure (.sequenceValue [], 0)⟩
+  ⟨fun _ => pure (.sequenceValue [], 0), fun _ => pure none, allocateNeed, NeedPlan.reference⟩
 
 /-- Over the trace-reading operation ERASURE FAILS: from a nonempty prefix the empty sequence
     pattern sees the forged one-item value, allocates a ready cell and is rejected by its

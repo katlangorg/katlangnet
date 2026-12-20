@@ -564,7 +564,7 @@ theorem pubDisc_receiverCell (a : Nat) : PubDisc (NeedLink.receiverCell a) := by
           · exact k
           · exact PubHeapKept.modify_anchor k a _ (fun c1 _ => pubKept_of_callable _ _ rfl)
           · exact k
-      | ready v =>
+      | ready _ | viewTarget _ =>
         apply hother (.illegalInEval "not a link")
         simp only [NeedLink.receiverCell, bind_run, get_run, hc, hrec, hsusp]; rfl
       | collector sl =>
@@ -668,12 +668,15 @@ theorem pubDisc_suspendedValue (ev : Expr → EvalCtx → ValEnv → EvalM Count
     (hdemand : ∀ b, PubDisc (demand b)) (a : Nat) (suspension : NeedSuspension) :
     PubDisc (NeedDemand.suspendedValue ev route demand a suspension) := by
   cases suspension with
-  | ready value =>
-    -- A Ready cell holding a deferred list item is that position's demand (issue #204).
-    simp only [NeedDemand.suspendedValue]
-    split
-    · exact hdemand _
-    · exact pubDisc_pure _
+  | ready value => exact pubDisc_pure _
+  | viewTarget source =>
+    cases source with
+    | cell b => exact hdemand b
+    | missing => exact pubDisc_of_needs _ (fun _ => rfl)
+    | collector slice =>
+      exact PubDisc.withNestedMissingOutput
+        (PubDisc.bind (pubDisc_mapM _ (fun b => PubDisc.map _ (hdemand b)) slice)
+          (fun _ => pubDisc_pure _))
   | expression e c v =>
     simp only [NeedDemand.suspendedValue]
     split
@@ -954,8 +957,7 @@ theorem pub_discover (form : Expr → EvalM (List Result)) (h : ∀ e, PubDisc (
   | nil => unfold WhileRound.discover; pub_tac_base
   | cons e rest ih => unfold WhileRound.discover; pub_tac_base
 
-/-- The ONE ordered selection loop; the readers `selectWith`, `selectViewWith` and
-    `selectPositionsWith` are its specializations. -/
+/-- The ONE ordered selection loop; the readers `selectWith` and `selectViewWith` are its specializations. -/
 theorem pub_selectMany {α : Type} (demand : α → EvalM Result) (hd : ∀ a, PubDisc (demand a))
     (atIndex : Nat → EvalM Result) (ha : ∀ n, PubDisc (atIndex n)) (selectors : List α) :
     PubDisc (selectMany demand atIndex selectors) := by
@@ -973,68 +975,17 @@ theorem pub_selectViewWith {α : Type} (demand : α → EvalM Result) (hd : ∀ 
     PubDisc (selectViewWith demand cellsOf demandCell selectors) :=
   pub_selectMany demand hd _ (fun _ => by pub_tac_base) selectors
 
-/-! ### Lazy collections (issue #204): the recursive positional helpers -/
-
-theorem pub_lazyDiscover (demand : Nat → EvalM CountedResult) (hd : ∀ a, PubDisc (demand a))
-    (visit : Nat → EvalM Result) (hv : ∀ a, PubDisc (visit a))
-    (limit : Option Nat) (candidates : List (Nat × Nat)) :
-    PubDisc (LazyList.discover demand visit limit candidates) := by
-  induction candidates generalizing limit with
-  | nil => unfold LazyList.discover; pub_tac_base
-  | cons c rest ih => unfold LazyList.discover; pub_tac_base
-
-theorem pub_selectPositionsWith {α : Type} (demand : α → EvalM Result) (hd : ∀ a, PubDisc (demand a))
-    (positionAt : Nat → EvalM (Option Result)) (hp : ∀ n, PubDisc (positionAt n))
-    (read : Result → EvalM Result) (hr : ∀ item, PubDisc (read item)) (selectors : List α) :
-    PubDisc (selectPositionsWith demand positionAt read selectors) :=
-  pub_selectMany demand hd _ (fun _ => by pub_tac_base) selectors
-
-theorem pub_peelSpreadLayers (force : Result → EvalM Result) (hf : ∀ value, PubDisc (force value))
-    (layers : Nat) (value : Result) : PubDisc (peelSpreadLayers force layers value) := by
-  induction layers generalizing value with
-  | zero => unfold peelSpreadLayers; pub_tac_base
-  | succ n ih => unfold peelSpreadLayers; pub_tac_base
-
-/-- Capabilities whose every field is link-disciplined. -/
 structure CapsPub (caps : NeedCapabilities EvalM) : Prop where
   value : ∀ a, PubDisc (caps.value a)
   callable : ∀ a, PubDisc (caps.callable a)
   allocate : ∀ s, PubDisc (caps.allocate s)
   reference : ∀ a, PubDisc (caps.reference a)
-  positions : ∀ a, PubDisc (caps.positions a)
-  whole : ∀ a, PubDisc (caps.whole a)
 
-/-- The read a structural pattern opens its cell through (issue #204) is one of two disciplined
-    capabilities. -/
-theorem pub_structuralRead (caps : NeedCapabilities EvalM) (hc : CapsPub caps)
-    (pattern : NeedPattern) (address : Nat) :
-    PubDisc (NeedBinder.structuralRead caps pattern address) := by
-  cases pattern <;> first | exact hc.value address | exact hc.positions address
-
-/-- THE PRODUCTION CAPABILITIES over disciplined channels are disciplined: the allocator and the
-    META capability as before, and the two lazy-collection reads (issue #204), each the VALUE channel
-    followed by a positional helper over that same channel. Stated once, so that a binder call
-    site proves its two channels only. -/
 theorem pub_capabilities (channels : NeedChannels) (hv : ∀ a, PubDisc (channels.value a))
     (hc : ∀ a, PubDisc (channels.callable a)) : CapsPub channels.capabilities := by
-  refine ⟨hv, hc, ?_, ?_, ?_, ?_⟩
+  refine ⟨hv, hc, ?_, ?_⟩
   · intro s; show PubDisc (allocateNeed s); pub_tac_base
   · intro a; show PubDisc (NeedPlan.reference a); pub_tac_base
-  · intro a
-    have hpos : ∀ candidates, PubDisc (LazyList.positions channels.value none candidates) :=
-      fun candidates => pub_lazyDiscover channels.value hv _ (fun _ => by pub_tac_base) none candidates
-    show PubDisc (do
-      let (value, count) <- channels.value a
-      match value with
-      | .pendingList candidates =>
-          pure (Result.listValue (<- LazyList.positions channels.value none candidates), count)
-      | _ => pure (value, count))
-    pub_tac_base
-  · intro a
-    show PubDisc (do
-      let (value, count) <- channels.value a
-      pure (<- materializeVia channels.value value, count))
-    pub_tac_base
 
 theorem pub_binder (caps : NeedCapabilities EvalM) (hc : CapsPub caps) (repeated : List Ident)
     (family : Bool) :
@@ -1043,7 +994,6 @@ theorem pub_binder (caps : NeedCapabilities EvalM) (hc : CapsPub caps) (repeated
     (∀ patterns sources current,
       PubDisc (NeedBinder.bindSources caps patterns sources repeated current family)) := by
   have hv := hc.value; have hcl := hc.callable; have hal := hc.allocate; have hre := hc.reference
-  have hwh := hc.whole; have hread := pub_structuralRead caps hc
   refine NeedBinder.bindOne.mutual_induct
     (motive_1 := fun pattern address bound =>
       PubDisc (NeedBinder.bindOne caps pattern address repeated bound family))
@@ -1183,12 +1133,6 @@ theorem pub_explicitRowsCollect (rowCtx : EvalCtx) (env : ValEnv) (rows : List E
   | nil => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; pub_tac_base
   | cons e rest ih => unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; pub_tac_base
 
-theorem pub_listLiteralCollect (ctx : EvalCtx) (env : ValEnv) (elements : List Expr) (acc : List Result) :
-    PubDisc (EvalBody.evalListLiteralCounted.collect rec ctx env elements acc) := by
-  induction elements generalizing acc with
-  | nil => unfold EvalBody.evalListLiteralCounted.collect; pub_tac_base
-  | cons e rest ih => unfold EvalBody.evalListLiteralCounted.collect; pub_tac_base
-
 theorem pub_prepareControls (b : Builtin) (ctx : EvalCtx)
     (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem) :
     PubDisc (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items) := by
@@ -1279,9 +1223,6 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply pub_discover)
   | (with_reducible apply pub_selectWith)
   | (with_reducible apply pub_selectViewWith)
-  | (with_reducible apply pub_lazyDiscover)
-  | (with_reducible apply pub_selectPositionsWith)
-  | (with_reducible apply pub_peelSpreadLayers)
   | (with_reducible apply pub_bindPatterns)
   | (with_reducible apply pub_selectFamily)
   | (with_reducible apply pub_collectSingleAtomicNumbers)
@@ -1305,7 +1246,6 @@ macro "pub_tac" : tactic => `(tactic| without_info_trees ((try pub_unfold_rec) <
   | (with_reducible apply retainedCollectorBuiltin_pubDisc rec hrec hres)
   | (with_reducible apply pub_outputRowsCollect rec hrec hres)
   | (with_reducible apply pub_explicitRowsCollect rec hrec hres)
-  | (with_reducible apply pub_listLiteralCollect rec hrec hres)
   | (with_reducible apply pub_prepareControls rec hrec hres)
   | (with_reducible apply pub_reduceChain)
   | (with_reducible apply pub_filterLoop rec hrec hres)
@@ -1602,7 +1542,6 @@ theorem EvalBody.evalMapCounted_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (
     PubDisc (EvalBody.evalMapCounted rec collection transformAlg ctx env) := by
   unfold EvalBody.evalMapCounted; pub_tac
 
--- Lazy collections (issue #204) enlarged this body (the pending-list stages); the same tactic needs more time.
 set_option maxHeartbeats 2000000 in
 theorem EvalBody.applyBuiltinCountedSequence_pubDisc (rec : EvalRec) (hrec : ∀ c, PubDisc (rec c)) (hres : ResSusp rec) (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env : ValEnv) :
     PubDisc (EvalBody.applyBuiltinCountedSequence rec b metadata args ctx env) := by

@@ -380,7 +380,7 @@
       },
       {
         "source": "Tail([]) = []\nTail([head, *rest]) = rest\nTail([1 / 0, 'b'])",
-        "expectedNeutral": "ok raw=L['b'] n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "Tail([]) = []\nTail([head, *rest]) = rest\nTail(('a', 'b'))",
@@ -400,7 +400,7 @@
       }
     ],
     "includeInGeneratorPrompt": true,
-    "explanation": "A clause family has one fixed call arity, and inside any argument a list or sequence pattern may collect under the ordinary structural-pattern rules. Both `Tail` clauses consume exactly one argument: `[]` matches the empty list, and `[head, *rest]` a list of at least one element, with `rest` the exact list of the others (nested values stay elements). Adding the empty-list clause to the single-clause definition leaves the meaning of its nonempty-list pattern unchanged. `Tail(['a'])` collects an empty slice; binding the unused `head` leaves that list position undemanded, so `Tail([1 / 0, 'b'])` is `['b']`. `Tail(('a', 'b'))` supplies one argument that no list pattern matches (`NoMatchingBranch`), while `Tail('a', 'b')` supplies two and is the family call's `ArityMismatch` before any clause is tried. A caller that wants to gather separate arguments uses an ordinary entry point with a top-level collecting parameter."
+    "explanation": "A clause family has one fixed call arity, and inside any argument a list or sequence pattern may collect under the ordinary structural-pattern rules. Both `Tail` clauses consume exactly one argument: `[]` matches the empty list, and `[head, *rest]` a list of at least one element, with `rest` the exact list of the others (nested values stay elements). Adding the empty-list clause to the single-clause definition leaves the meaning of its nonempty-list pattern unchanged. `Tail(['a'])` collects an empty slice. The division in `Tail([1 / 0, 'b'])` fails before the pattern can bind any name. `Tail(('a', 'b'))` supplies one argument that no list pattern matches (`NoMatchingBranch`), while `Tail('a', 'b')` supplies two and is the family call's `ArityMismatch` before any clause is tried. A caller that wants to gather separate arguments uses an ordinary entry point with a top-level collecting parameter."
   },
   {
     "id": "literal-clause-sequence-pattern-collects-between-fixed-positions",
@@ -552,16 +552,10 @@
   },
   {
     "id": "family-nested-collector-fallback-and-demand",
-    "category": "conditionals",
+    "category": "errors",
     "source": "Deep(('pair', [x, (first, *others)])) = others\nDeep((tag, [x, *more])) = more\nDeep(other) = 'fallback'\n\nDeep(('pair', [1, (2, 3, 4)]))\nDeep(('other', [1, (2, 3)]))\nDeep(('pair', [1, 2, 3]))\nDeep(('pair', 7))\nDeep(('none', [1 / 0, 9]))",
-    "outcome": "Evaluates",
-    "displayChecks": [
-      {
-        "text": "[3, 4]\n[(2, 3)]\n[2, 3]\nfallback\n[9]"
-      }
-    ],
-    "expectedRaw": "S[L[3, 4], L[S[2, 3]], L[2, 3], 'fallback', L[9]]",
-    "expectedEmittedCount": 5,
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
     "probes": [
       {
         "source": "Lit([0, *rest]) = rest\nLit(other) = 'other'\nLit([0, 2, 3]), Lit([1, 2])",
@@ -573,14 +567,18 @@
       },
       {
         "source": "Size([0, *rest]) = rest.count\nSize(other) = -1\nSize([0, 1 / 0, 1 / 0])",
-        "expectedNeutral": "ok raw=2 n=1"
+        "expectedNeutral": "err div0"
       },
       {
         "source": "Deep(('pair', [x, (first, *others)])) = others\nDeep((tag, [x, *more])) = more\nDeep(other) = 'fallback'\nDeep((1 / 0, [1, 2]))",
         "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Deep(('pair', [x, (first, *others)])) = others\nDeep((tag, [x, *more])) = more\nDeep(other) = 'fallback'\n\nDeep(('pair', [1, (2, 3, 4)]))\nDeep(('other', [1, (2, 3)]))\nDeep(('pair', [1, 2, 3]))\nDeep(('pair', 7))\nDeep(('none', [8, 9]))",
+        "expectedNeutral": "ok raw=S[L[3, 4], L[S[2, 3]], L[2, 3], 'fallback', L[9]] n=5"
       }
     ],
-    "explanation": "A collector may stand below a second structural level, and the clauses are tried in written order over the same argument. A clause whose literal, kind or length does not match is skipped and the next one is tried; the catch-all takes what no structural clause matches. Matching demands only what a pattern inspects: a list position that a plain name or the collector takes stays unread (`Deep(('none', [1 / 0, 9]))`, and `rest.count` in `Size`), while a position a literal inspects is demanded, and its failure aborts dispatch instead of falling through to a later clause."
+    "explanation": "A kind or length mismatch can fall through to a later clause. The final call fails during construction of its nested list, before dispatch can inspect the tag. A total input exercises the same nested collectors and fallback."
   },
   {
     "id": "family-nested-collector-forwards-the-whole-slot",

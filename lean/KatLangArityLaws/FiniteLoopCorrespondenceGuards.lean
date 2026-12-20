@@ -76,14 +76,13 @@ theorem two_rows_then_one
     (h₁ : (runNeedStepSlots alg₀ ctx env cells name).runState s₁ = (.ok [x, y], s₂))
     (hi₁ : (invokeNeed step).runState (pushReady s₂ [x, y]) = (.ok (some alg₀), s₃))
     (h₂ : (runNeedStepSlots alg₀ ctx env [(s₂.needs.size, none), (s₂.needs.size + 1, none)] name).runState s₃ =
-      (.ok [z], s₄)) (hz : PlainSlot z) :
+      (.ok [z], s₄)) :
     (repeatAfterSetup evalUnbounded step ctx env name 2 cells).runState s =
       (.ok (loopResultCounted [z]), pushCompleted s₄ [z]) := by
   have ht : RepeatTrace step ctx env name 2 cells s (.ok (readyState s₄.needs.size [z])) (pushReady s₄ [z]) :=
     .next hi₀ h₁ (.next hi₁ h₂ (.done _ _))
   have hm : (materialize (readyAddrs s₄.needs.size [z])).runState (pushReady s₄ [z]) =
       (.ok [z], pushCompleted s₄ [z]) := materialize_ready [z] s₄.needs (pushReady s₄ [z]) rfl
-        (fun w hw => by rw [List.mem_singleton.mp hw]; exact hz)
   exact (repeat_after_setup_iff step ctx env name 2 cells s _ (.ok _)).2 ⟨_, _, ht, .materialized hm⟩
 
 /-- One grouped row and two rows are ONE public value but different next states. -/
@@ -134,14 +133,13 @@ theorem two_rows_then_one_of_dispatch
     (h₂ : (EvalBody.runNeedStepWith evalUnbounded evalAlgOutputSlots (fun out => pure (loopStepBuiltinRows out))
       (fun target => runNeedStepSlots target ctx env [(s₂.needs.size, none), (s₂.needs.size + 1, none)] name)
         alg₀ ctx env [(s₂.needs.size, none), (s₂.needs.size + 1, none)] name).runState s₃ = (.ok [z], s₄))
-    (hz : PlainSlot z) :
+    :
     (repeatAfterSetup evalUnbounded step ctx env name 2 cells).runState s =
       (.ok (loopResultCounted [z]), pushCompleted s₄ [z]) := by
   have ht : RepeatTrace step ctx env name 2 cells s (.ok (readyState s₄.needs.size [z])) (pushReady s₄ [z]) :=
     .next_of_dispatch hi₀ h₁ (.next_of_dispatch hi₁ h₂ (.done _ _))
   have hm : (materialize (readyAddrs s₄.needs.size [z])).runState (pushReady s₄ [z]) =
       (.ok [z], pushCompleted s₄ [z]) := materialize_ready [z] s₄.needs (pushReady s₄ [z]) rfl
-        (fun w hw => by rw [List.mem_singleton.mp hw]; exact hz)
   exact (repeat_after_setup_iff step ctx env name 2 cells s _ (.ok _)).2 ⟨_, _, ht, .materialized hm⟩
 
 /-- A user step's dispatch is its one binder, its fresh binding context and ONE supply reading
