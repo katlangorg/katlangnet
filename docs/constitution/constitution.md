@@ -1951,14 +1951,11 @@ In [SEQ-05](#law-seq-05), spreading the second selector raises `DivisionByZero` 
 
 ### NEED-08 — Forwarding transfers supplies
 
-- NEED-FWD, the short statement of this law: forwarding transfers demandable supplies; it does not force them. Pattern matching or supply formation may demand values before forwarding, but the forwarding edge itself performs no VALUE demand.
-- Bare forwarding applies [PAR-07](#law-par-07)'s name rule with [FWD-02](#law-fwd-02)'s compatibility and source-kind requirements.
-- A forwarded parameter follows [NEED-01](#law-need-01) and a re-supplied slice follows [NEED-07](#law-need-07).
-- A fixed source stays one item. Where the contract permits a collecting source for a fixed destination, its collector cell passes as one collection-valued computation, not as expanded slots.
-- Incompatible structure is still refused statically. A structural reconstruction uses the demand rule of the corresponding written construct. Sequence captures and list literals complete their slots in order (FWD-02, SEQ-02).
-- Alias indirection introduces neither a force nor a wrapper memo domain.
-- Unnameable families stay callable and aliasable with call-by-need, but have neither a by-name forwarding contract nor a formula-lifting signature.
-- Explicit `F(x)` uses ordinary parameter transport ([NEED-01](#law-need-01)). Bare forwarding can differ in static requirements and property access ([FWD-02](#law-fwd-02)).
+- **NEED-FWD**, the short statement of this law: forwarding transfers demandable supplies. Transport itself performs no VALUE demand.
+- [PAR-07](#law-par-07) selects suppliers by name and decides whether a formula lifts. [FWD-02](#law-fwd-02) checks compatibility in a closed lone row and rebuilds the arguments of a synthesized call. An unnameable family stays callable and aliasable but has neither a forwarding contract nor a lifting signature.
+- As in written `F(x)`, a forwarded parameter keeps its cell, caller, channels and any completed outcome ([NEED-01](#law-need-01)). Re-supplying a retained slice as arguments transfers its original cells ([NEED-07](#law-need-07)). An alias hop adds no demand or separate cache.
+- Preparing an ordinary spread ([SUP-02](#law-sup-02)) or inspecting a pattern ([NEED-04](#law-need-04)) can demand values. A demanded list or capture rebuilt from a pattern completes its slots in order ([SEQ-02](#law-seq-02), [SUP-06](#law-sup-06)).
+- If a compatible closed row has no argument to forward, the reference stays a bare read ([PROP-04](#law-prop-04)). A synthesized call is fresh even if its spread supplies zero items ([PROP-06](#law-prop-06)).
 
 **Examples**
 
@@ -2009,10 +2006,10 @@ Open(1, 2, 3), Whole(1, 2, 3), ToFixed(1, 2, 3), Bare(1 / 0)
 ### NEED-10 — Retained ownership and separate property cache
 
 - A cell retains the caller's resolved lexical bindings, owning activation, run context, hosts, random stream and cancellation token for as long as it is reachable. Delayed evaluation does not re-resolve names in a receiver's later stack. Ownership, accessibility and open-provider identity are unchanged.
-- Cell memoization and the per-run resolved property-binding cache are distinct domains. For a written argument ([NEED-01](#law-need-01)), a bare property uses that cache. A demanded explicit `Z()` remains a fresh call, once inside its supplied cell. Two independent supplied `Z()` computations remain independent executions. An unused property expression performs no access.
-- A demanded explicit `Z()` is a qualifying zero-supply invocation of `Z`'s binding. When that entry is empty and the call owns publication, its success establishes the entry a later bare `Z` reuses (PROP-06, PROP-09). An established entry is never replaced. A completed cell is never re-executed, so it never publishes twice.
-- An invocation through a CALLABLE projection names the binding of the cell's written source in its own caller context. No cell is completed, demanded or projected to find the binding.
-- Sticky cell failure does not make property failures globally cached.
+- **Two kinds of sharing.** Each cell retains its own completed VALUE or ordinary failure ([NEED-02](#law-need-02)). Separate cells for bare `Z` can read the same property entry ([PROP-04](#law-prop-04)). An unused cell makes no such read.
+  - Each independently supplied `Z()` calls the property afresh on first demand. A qualifying call can establish the empty entry a later bare `Z` reuses, but never reads or replaces an established entry ([PROP-06](#law-prop-06)). Rereading the cell repeats neither call nor publication.
+  - For publication, follow the cell's written source in its original caller context, even after forwarding. A supplied transparent reference keeps the target binding found there. An inline carrier forwards to the target selected when invoked. For a runtime alias use its binding cell and any recorded callee links ([FWD-04](#law-fwd-04)). No cell is completed, demanded or projected to find the binding.
+- **Re-entry.** Re-entering an active cell computation on the same demand chain gives `DemandCycle` ([NEED-09](#law-need-09)). A re-entrant property read evaluates independently and cannot publish. Only the owner's success enters the property cache for that key ([PROP-09](#law-prop-09)). [RUN-07](#law-run-07) ends the run at the first failure without partial output.
 - No cell can be used by another run. A `meta` parameter binds a call reference, a value holding an invocation plan ([ALG-02](#law-alg-02)). It has no CALLABLE identity, executes only through `R.Invoke()` and shares its run boundary with its argument view ([CR-4](#law-cr-4), [CR-6](#law-cr-6)).
 - `R.Algorithm` adds no result kind. It is a CALLABLE channel of a written expression, the captured callee cell, reached through a supplied `.Algorithm` link or a callee position, and read bare it is that callee's ordinary VALUE. The callee cell keeps the captured call's lexical owner, activation and run.
 - Under [ALG-02](#law-alg-02) a list, sequence, selection, `if`, call result or formula containing or computed from `R.Algorithm` yields only data. For the lone alias row `A = R.Algorithm` see [FWD-04](#law-fwd-04).
@@ -2536,11 +2533,10 @@ R.Algorithm(1)
 
 ### CR-17 — A builtin may declare META parameters
 
-- A builtin's one signature may declare `meta` parameters. Such a builtin is an ordinary fixed-arity callable: after ordinary supply formation and its arity gate it binds its supplied cells through the one inspecting binder over that signature, exactly as a user algorithm does, and its native arm runs over the bound environment. CR-2's written-order inert capture and refusal and the run-continuation check are inherited.
+- A builtin's one fixed-arity signature may declare `meta` parameters. After supply formation and the arity check, the same binder as for a user algorithm binds the cells in written order. [CR-2](#law-cr-2) governs inert capture and refusal. The native arm runs over the bound environment with the usual run-continuation check.
 - Every route to a builtin reaches it through the one builtin dispatch, with supplied cells: a direct or dot-fallback call, an alias, a higher-order parameter, a loop step, `Invoke()`. A callback's element cells are ready data, which `meta` refuses.
 - A `meta` position has the CALLABLE lifting role: it transports its cell.
-- `while(meta step)` and `repeat(meta step, count)` are the two META builtins. The step is the captured plan's canonical callee cell ([CR-13](#law-cr-13)) and the initial state its one sticky supply. [CR-9](#law-cr-9) governs setup, including preparation before `repeat` demands its count. The captured call itself is never dispatched. An empty supply is the ordinary zero-slot state. See [LOOP-01](#law-loop-01).
-- The captured step may be any written invocation: a member or module call, a grouped member callee, an extension call, a rebuilt projection. Its callee is the route's callee cell and its initial state the route's effective supply.
+- `while(meta step)` and `repeat(meta step, count)` are the two META builtins. Neither dispatches the captured call itself. They use its canonical callee cell ([CR-13](#law-cr-13)) as the step and its one sticky supply as the initial state ([LOOP-01](#law-loop-01)). [CR-9](#law-cr-9) governs their setup and distinguishes it from an ordinary argument-view supply read.
 - `W(step) = while(step)` forwards the supplied call. `W(meta step) = while(step)` hands on a reference, which the inner capture refuses (CR-4).
 
 **Examples**
@@ -2812,14 +2808,13 @@ F(2)
 
 ### FWD-01 — The collector round trip `spread(collect(S)) = S`
 
-- Apply [NEED-07](#law-need-07) to `Forward(*items) = Target(items*)`, equivalently `items*.Target`. For every supply `S`, `Target` receives exactly `S`, including zero items, `()`, `[]` and nested structures. A collecting `Target` re-collects an equal list.
-- At the value level, reading the collector materializes one exact list (VAR-01) whose spread supplies the values of `S`: spread(collect(S)) = S.
-- Without the star, [NEED-01](#law-need-01) passes the collector as one argument. A collector collects it as `[items]`. A fixed parameter `v` binds that one collection-valued cell and retains the known slice ([VAR-03](#law-var-03)) for a later `v*` ([NEED-07](#law-need-07)).
-- Conversely, `collect(spread L) = L` for a list value `L`.
-- A whole read stops at the first failing cell ([VAR-03](#law-var-03)). Forwarding carries no runtime supply provenance beyond the cells themselves ([VAR-04](#law-var-04)).
+- **The round trip.** In `Forward(*items) = Target(items*)`, equivalently `items*.Target`, `Target` receives the original supply `S` in order, including zero items, `()`, `[]` and nested structures. A collecting `Target` re-collects an equal list.
+- **With the star.** A single star on a retained slice ([VAR-03](#law-var-03)) transfers the original cells into arguments or selectors, preserving CALLABLE identity without VALUE demand. [NEED-07](#law-need-07) governs this transfer and the five selective observers. For an argument view use [CR-11](#law-cr-11).
+- **Without the star.** `Target(items)` supplies one argument ([NEED-01](#law-need-01)). A collector collects it as `[items]`. A fixed parameter `v` keeps the slice for a later `v*`.
+- **Values.** A whole read builds one exact list and stops at the first failing cell ([VAR-01](#law-var-01), [VAR-03](#law-var-03)). At this level `spread(collect(S)) = S`, and conversely `collect(spread L) = L` for a list value `L`. Building `[items*]` demands the elements in order up to the first failure. Spreading the completed list supplies ready values without callable identity ([SUP-02](#law-sup-02)). The round trip adds no supply provenance ([VAR-04](#law-var-04)).
 
 **Qualifications**
-- A collected list is passed to a collection builtin whole (`values.sum`, [SEQ-03](#law-seq-03)). `sum(values*)` instead supplies the collector's cells individually ([NEED-07](#law-need-07)), so its count is accepted exactly when there is one cell, and zero or more than one is `ArityMismatch` before ordinary VALUE demand (CALL-04, NEED-05). The accepted cell is then demanded as the builtin's collection argument: `F(*values) = sum(values*)` / `F(3)` gives `3`.
+- `values.sum` takes the whole list ([SEQ-03](#law-seq-03)). `sum(values*)` requires exactly one cell. Zero or several give `ArityMismatch` before ordinary VALUE demand ([NEED-05](#law-need-05)). `sum` then demands the accepted cell as its collection argument. `F(*values) = sum(values*)` / `F(3)` gives `3`.
 - Lists collected by a nested pattern forward the same way: `CountItems(*xs) = xs.count` / `Use((*history), last) = CountItems(history*, last)` / `Use((1, 2, 3), 4)` is `4`.
 
 **Examples**
@@ -2866,8 +2861,8 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
   - A structural parameter requires one of the body's own top-level patterns matching its kind, shape, names and collectors exactly. Neither matching leaves nor an enclosing binding can supply it.
   - The closed body keeps its written signature and evaluation frame. It adds or renames no binding. Unused inputs stay unused. Both forwarding errors in the table are front-end errors at the bare reference, with the row left as written.
 - **Written arguments** supply their positions regardless of parameter names. Inference follows the argument expressions (PAR-03, PAR-07).
-- **Reconstruction.** When bare forwarding or formula lifting synthesizes a call, it passes the selected bindings unchanged in an ordinary invocation ([NEED-05](#law-need-05)). An alias synthesizes none.
-  - Use [NEED-08](#law-need-08) for transport, including enclosing bindings. Only a collecting source for a collecting destination is re-spread ([NEED-07](#law-need-07)). Every other pairing passes one whole cell.
+- **Reconstruction.** When bare forwarding or formula lifting synthesizes a call, it uses the selected bindings in an ordinary invocation ([NEED-05](#law-need-05)). An alias synthesizes none.
+  - For both own and enclosing bindings, re-spread only a collecting source for a collecting destination. A fixed source passes one whole cell to either destination. Where a collecting source may supply a fixed destination, it passes its collector cell whole. Transport demands nothing ([NEED-08](#law-need-08)), and a re-spread transfers the original cells ([NEED-07](#law-need-07)).
   - Rebuild the callee's full groups at every depth, including groups that added no caller parameter ([PAR-05](#law-par-05)). A sequence uses `()` for no items, the item itself for one non-spread item (`C((xs))` is `C(xs)`), and a capture otherwise, including for a lone spread. A capture yielding one item becomes that item (VAL-03, PAT-06). A list literal keeps its boundary at every length, including `[]`.
 - **Assembly after selection.** Apply [PAR-07](#law-par-07) to the name requested by a grouped collector. Compare formula lifting with the stricter whole-pattern requirement above.
   - For `H((*xs))` and `H([*xs])`, assemble the selected `xs` as follows. A collecting `xs` supplies `H((xs*))` or `H([xs*])` respectively, and a fixed `xs` supplies `H(xs)` or `H([xs])`.
@@ -2932,12 +2927,12 @@ Alias(5), Forward(5), Explicit(5), Formula(5)
 | `open` | A static reference opens the target's public namespace under its provider identity. A runtime reference has only its own namespace. | Its own public declarations, without evaluating its output. |
 | Passed on | Its target, including the target's publication origin (HO-01, FWD-04). | Its own structure. |
 
-- **Runtime targets.** [FWD-04](#law-fwd-04) covers `A = R.Algorithm` on an intrinsic link, `A = p` for an enclosing parameter and `A = b.C` for a path from one. These transparent references and their braced carriers have no static lifting signature or forwarding contract. If the binding cell has no callable, `A()` demands its VALUE and reuses the outcome. A nonempty supply then fails. A projection failure propagates as a failure.
+- **Runtime targets.** Neither form supplies a static lifting signature or forwarding contract for a runtime target. [FWD-04](#law-fwd-04) identifies the rows and determines what a call does when projection finds an identity, finds none or fails.
 - **Both kinds** resolve the target once in the alias's declaring activation. A nearer name, parameter or `open` at the use site cannot change it.
   - An alias hop creates no wrapper, inherited signature, call or activation and adds no step or depth.
   - A callable receives the exact supply in direct calls, dot fallback, callbacks, loop steps and calls through parameters ([NEED-05](#law-need-05)). It retains its laziness, value, effects and their order, random draws, failures, suspension and cancellation points.
   - The normalized static target supplies the lifting signature and forwarding contract. Passing or navigating an algorithm preserves its structure and lexical ownership. Invoking it still checks the target's arity and patterns. If it requires arguments, an explicit empty call gives its arity rejection and never returns the target.
-  - **No alias owns a zero-argument property entry.** This applies to transparent references and structural forwarding carriers alike. The runtime binding cell of [FWD-04](#law-fwd-04) is separate. A bare read uses the target's bare view in its owning context ([PROP-07](#law-prop-07)). An explicit call to a callable runs freshly without reading or replacing its entry. An eligible zero-supply call can establish the target's empty entry under its publication origin ([PROP-06](#law-prop-06), [PROP-09](#law-prop-09)), through a named alias and through an inline carrier `{ P }` alike. Builtin, native and host operations publish nothing. A fresh invocation can reuse computations beneath it (ALG-10).
+  - **No alias owns a zero-argument property entry.** A bare read follows the target in its owning context ([PROP-07](#law-prop-07)). A runtime alias's binding cell is separate ([FWD-04](#law-fwd-04)). For a fresh call through either kind, including inline `{ P }`, apply [PROP-06](#law-prop-06) to the target binding and [PROP-09](#law-prop-09) to publication.
 - **Static `open`.** Apply the target's provider rule to a transparent reference ([MOD-04](#law-mod-04)). A parameterized target remains ineligible. With `Alias = Lib`, `open Alias, Lib` counts one provider. Distinct providers of the same name give `AmbiguousOpen` (RES-03). Private members are never opened.
   - Resolve an open target's reference head and member chain by direct lookup and member steps only. Depending on an `open` to resolve that chain gives `UnresolvedOpenTarget` (MOD-03).
 
@@ -4689,21 +4684,17 @@ B = trace(2)
 
 ### PROP-04 — A property accepting zero arguments can publish one result per binding in each owning invocation, or once per run where no call owns it
 
-- A property-style read of a callable that an ordinary call supplying zero arguments can bind (CALL-05), a collecting-only `Only(*xs)` and a zero-argument host operation included, uses the entry of its resolved binding in its owning invocation. Each actual call of the owner has its own entry. Where no call owns the declaring chain, a root or module property or an exported member uses its run-scoped entry (PROP-08).
-- This holds in every value position, because the front end never lifts a bare name of such a callable into a call (PAR-07).
-- Every value read of that binding that begins after its owning evaluation completed successfully reuses that evaluation's result for as long as that owning invocation's bindings are read: for the rest of the run when the binding is run-scoped. The owner is the binding's outermost qualifying evaluation: a property-style read, or an explicit zero-supply invocation that finds the entry empty (PROP-06, PROP-09).
-- A re-entrant read, one that begins while the owner is still running, evaluates the body and returns its own, possibly different, intermediate result, publishing nothing (PROP-09).
-- The rule is independent of purity. It holds identically for constant, random-backed and host-backed bodies.
-- No other expression result, call result, or callable with a required argument is memoized by this cache. A supplied cell keeps its own completion separately from this cache. Slots that transport the same cell share that completion (CALL-06, NEED-02, NEED-08, NEED-10).
-- What counts as the same binding is PROP-07 and PROP-08, what creates the entry is [PROP-09](#law-prop-09), and explicit calls are PROP-06.
+- A property-style read uses the resolved binding's entry if the callable accepts zero supplied arguments ([CALL-05](#law-call-05)). This includes a collecting-only `Only(*xs)` and a zero-argument host operation. The rule applies equally to constant, random-backed and host-backed bodies.
+- [PAR-07](#law-par-07) preserves this read in every value position. [PROP-07](#law-prop-07) identifies the binding. Under [PROP-08](#law-prop-08), each owning invocation has its own entry. Where no call owns the declaring chain, the entry lasts for the run. Separate runs never share entries.
+- Once published, the result serves every later read of that binding. [PROP-09](#law-prop-09) governs publication and reads while the key is active. [PROP-06](#law-prop-06) specifies which fresh calls can establish an empty entry.
+- This cache stores only property results. A supplied cell shares its own completion separately ([NEED-10](#law-need-10)).
 
 **Qualifications**
-- FWD-02 and FWD-03, not this rule's value position, decide the one written row of a non-root body (a root row is a value read):
-  - Under [FWD-03](#law-fwd-03), `A = Only` makes bare `A` and `Only` share `Only`'s value.
+- [FWD-02](#law-fwd-02) and [FWD-03](#law-fwd-03) decide how to interpret a lone reference in a non-root body. A bare root row is a value read.
+  - With `A = Only`, bare `A` and `Only` share `Only`'s value.
   - Under a written list, `A(xs) = Only` is bare forwarding, the explicit call `Only(xs)`, fresh on every call of `A` (PROP-06).
   - A lone row that forwards nothing (`B(p) = Only`) is this cached read of `Only`.
 - A callable that requires supplied arguments has no cached zero-argument value. [CALL-05](#law-call-05) gives the rejection for each form, including the separate case of a source clause family. Builtins have their own rules.
-- "Once" never crosses runs: separate runs never share entries. Within a run it is once per owning invocation (PROP-08).
 - Reusing a deterministic result preserves its value. Fresh capture can create a distinct call reference even without host effects (CR-3).
 
 **Examples**
@@ -4720,17 +4711,12 @@ Eligibility follows actual call arity: `Only(*xs) = xs.count + tick() * 10` / `O
 
 ### PROP-05 — How a property's value is consumed never causes its body to run again
 
-- The decision to reuse or evaluate belongs to the property access, never to the consumer. Every value consumer receives the value that the one access produced.
-- This covers operator and comparison operands, list and capture elements, selection `A[i]`, spread `A*`, and a callback body that reads the property.
-- In either spelling (`F(A)`, `A.F`), [NEED-01](#law-need-01) leads the bound parameter's VALUE demand to the same property. Forwarding preserves the cell and outcome ([NEED-08](#law-need-08)).
-- It covers every builtin value slot in written, dotted or grouped spelling (`sum(A)`, `A.sum`, `sum((A))`, `(A).count`, `take`, `first`, `range` and `atoms` arguments), the selected `if` branch and the condition, `repeat`'s count and `reduce`'s initial accumulator. A loop's initial state is the captured call's own arguments, which take that call's roles.
-- It covers the `.string` receiver (`A.string`, `Obj.A.string`, and a parameter's `v.string`).
-- No builtin has property-evaluation semantics different from a user algorithm's.
-- The lifting positions among these consumers are every value role of PAR-07, Math, host-operation and clause-family arguments included. They receive the one access for every callable that accepts zero supplied arguments, a collecting-only one included, because the front end never lifts it into a fresh call.
+- [PROP-04](#law-prop-04) decides reuse at the property access. Every value consumer gets the result of that access. This includes operator and comparison operands, list and capture elements, selection `A[i]`, spread `A*`, a callback body reading the property and the `.string` receiver (`A.string`, `Obj.A.string`, a parameter's `v.string`).
+- In `F(A)` and the extension call `A.F`, the parameter's VALUE demand reaches the same property ([NEED-01](#law-need-01)). Forwarding preserves the cell ([NEED-08](#law-need-08)), including any failure it retains ([NEED-02](#law-need-02)).
+- Builtin value slots follow the same rule in every spelling (`sum(A)`, `A.sum`, `sum((A))`, `(A).count`). It covers `take`, `first`, `range` and `atoms` arguments, the condition and selected branch of `if`, `repeat`'s count and `reduce`'s initial accumulator. A loop's initial state is the captured call's own arguments, which keep that call's roles ([LOOP-01](#law-loop-01)). [PAR-07](#law-par-07) preserves eligible reads even in lifting positions, including arguments to Math functions, host operations and clause families.
 
 **Qualifications**
-- Slots that invoke their argument (`map`, `filter` and `reduce` callbacks, loop steps, `f()` on a forwarded callable) perform an explicit call, fresh by PROP-06. They are not value consumers, and passing the property to them is no access: `f()` projects the callable without a value demand (NEED-06).
-- The mechanism lives in argument supply and callable projection, never in individual builtins (HO-04).
+- Slots that invoke the property (callbacks, loop steps, `f()` through a parameter) are not value consumers. Each invocation calls it afresh, and passing it to such a slot makes no demand on its VALUE ([NEED-06](#law-need-06)). [HO-04](#law-ho-04) describes invoking slots. [PROP-06](#law-prop-06) distinguishes an explicit `f()` through a parameter from callbacks and loop steps when deciding publication.
 
 **Examples**
 
@@ -4741,7 +4727,9 @@ A, sum(A), A.sum, if(true, A, 0), A.string, Two(A), A.Two, A[0], [A, A]
 ```
 ⇒ `S[10, 10, 10, 10, '10', 20, 20, 10, L[10, 10]]`
 
-One draw describes every consumer: `Data = randomInt(1, 10), randomInt(1, 10), randomInt(1, 10)` / `Stats(xs) = xs.sum, xs.max` / `Data, Data.sum, Data.max, Stats(Data)` is `S[S[9, 1, 2], 12, 9, S[12, 9]]`. An invoking use is fresh, and its first call establishes the entry ([PROP-06](#law-prop-06)): `A = tick()` / `Call0(f) = f()` / `Apply(f) = f + 1` / `Call0(A), Call0(A), Apply(A), A` is `S[1, 2, 2, 1]`. A parameter never re-runs a failed body ([CALL-06](#law-call-06)).
+All four uses share one evaluation of `Data`. `Data = randomInt(1, 10), randomInt(1, 10), randomInt(1, 10)` / `Stats(xs) = xs.sum, xs.max` / `Data, Data.sum, Data.max, Stats(Data)` is `S[S[9, 1, 2], 12, 9, S[12, 9]]`.
+
+`A = tick()` / `Call0(f) = f()` / `Apply(f) = f + 1` / `Call0(A), Call0(A), Apply(A), A` is `S[1, 2, 2, 1]`. Each `f()` is fresh. The first call establishes `A`'s empty entry ([PROP-06](#law-prop-06)).
 
 <a id="law-prop-06"></a>
 
@@ -5886,12 +5874,10 @@ A(), B(), C(), F
 ### HO-01 — A callable passed by name is the same callable at the receiver
 
 - The callable forms of [ALG-02](#law-alg-02) can supply a user parameter `f`, including prelude `if`, Math functions under canonical or lowercase names, host operations and callable aliases.
-- The callee may invoke it by call syntax `f(args)`, by dot fallback `a.f`, through a builtin invoking slot, or after transport to another parameter. Forwarding itself preserves the supplied cell and invokes nothing (NEED-08); the eventual invoking consumer projects and calls its CALLABLE identity.
-- A call through a parameter uses its CALLABLE channel alone. The projected callable binds the invoking consumer's supply ([NEED-05](#law-need-05)).
-- **Whole-algorithm transport.** A written reference passes the whole algorithm it denotes, not just its value. The receiver can navigate its members (`p.X`), read its output structure (`p` in a value position) and invoke it (`p(args)`), all under its original lexical ownership (RES-07).
-- **Aliases.** Passing a transparent reference passes its target: the receiver sees the target's identity and members, and `p(args)` is the target's call. Passing a carrier passes the carrier: the receiver sees the carrier's identity and only its own declarations as members, and `p(args)` forwards the exact supply freshly to the target (FWD-03).
-- A plain binding of a callable demands nothing: the parameter receives the supplied computation with its independent CALLABLE channel (NEED-01, NEED-06, NEED-08). An inspecting pattern observes its cell as NEED-04 and CALL-06 specify: a literal or structural pattern demands VALUE, and a repeated name follows NEED-04's order.
-- On a parameter read ([PAR-01](#law-par-01)), follow the written argument under [NEED-01](#law-need-01). For a callable this gives its zero-argument verdict ([CALL-05](#law-call-05)), including a named property's cached read where eligible ([NEED-10](#law-need-10)). [NEED-02](#law-need-02) governs reuse.
+- **Binding.** A plain, unrepeated parameter receives the cell without demanding it ([NEED-01](#law-need-01)). [NEED-04](#law-need-04) covers inspecting patterns and repeated names. Passing `f` on preserves that cell ([NEED-08](#law-need-08)).
+- **Members.** The receiver can navigate `f.X` under the original lexical ownership ([RES-07](#law-res-07)). A transparent reference passes the target's identity and members. A carrier passes its own identity and only its own members ([FWD-03](#law-fwd-03)).
+- **Value.** Reading `f` asks for the written argument's VALUE ([PAR-01](#law-par-01), [CALL-06](#law-call-06)). A bare callable gives its zero-argument verdict ([CALL-05](#law-call-05)), with a property read where eligible ([PROP-04](#law-prop-04)).
+- **Invocation.** `f(args)`, dot fallback `a.f` and a builtin invoking slot use CALLABLE alone ([NEED-06](#law-need-06)). Each invocation is fresh and uses the consumer's exact supply, even through a carrier ([NEED-05](#law-need-05)). [FWD-04](#law-fwd-04) covers a runtime target's binding cell.
 
 **Qualifications**
 - A value-bound parameter is not callable, and the same holds in a builtin invoking slot (HO-04): `Apply(f) = f(4)` / `Apply(7)` is `NotAnAlgorithm`.
@@ -6019,20 +6005,16 @@ reduce([1, 2], R, 0)
 
 ### HO-04 — Forwarding preserves the algorithm channel: invoking slots call the named callable, value slots read its value
 
-- **Invoking slots.** An invoking slot calls the argument's callable, including when the argument is a parameter that forwards a callable. A transparent reference there is its target, and a carrier forwards each invocation to its target (FWD-03).
-- The slot invokes that callable ([NEED-05](#law-need-05)) without a separate VALUE demand. The invocation itself neither reads nor establishes the callee's property entry (PROP-06).
-- Supplying a callable to an invoking slot evaluates nothing: an unused callback has no effect, draws nothing, cannot fail and cannot recurse. `Apply(f, xs) = map(xs, f)` therefore selects exactly the callable `map(xs, F)` selects, even when `F` also accepts zero arguments.
-- **Loop steps.** A loop's step slot is a `meta` parameter. Its argument is a written invocation, captured inertly, and the callable each iteration invokes is that call's callee (CR-13). An argument that is no written invocation is the META refusal at binding (`NotAnAlgorithm`, LOOP-01).
-- **Value slots.** A VALUE slot demands its supplied computation. If it names a property, [PROP-05](#law-prop-05) governs its cached read. A stage first obtains its collection. `repeat` demands its count after preparing the captured supply (LOOP-01). `reduce` demands `initial` once after the input completes, before projecting its reducer ([HO-02](#law-ho-02)). Each outcome is final.
-- A loop's initial state is the captured step call's own argument cells, which take that call's roles. Loop setup does not demand their VALUE (LOOP-01, NEED-01). The step's patterns and rows, or the completed loop when it forms its value, demand a cell only if they read it, at most once and with a final outcome (CALL-06).
-- A forwarded parameter in a value slot follows [PAR-01](#law-par-01). Its cell reports any failure without a retry ([NEED-02](#law-need-02)).
-- **Value-only parameters.** A cell with no callable identity has no callable to invoke. An invoking slot that receives one reports `NotAnAlgorithm` when it is invoked, exactly as a user higher-order parameter does. Projection never demands that slot's own VALUE. It can demand a receiver on the callee route, whose failure propagates (NEED-06, CR-16). An empty collection never projects its callback.
+- **Invoking slots.** An invoking slot uses the forwarded callable ([HO-01](#law-ho-01)). With `Apply(f, xs) = map(xs, f)`, `Apply(F, xs)` and `map(xs, F)` select the same callable when needed, even if `F` accepts zero arguments. Forwarding the cell invokes nothing ([NEED-08](#law-need-08)).
+- **Callbacks.** `map` and `filter` complete the collection and check controls even on empty input ([COLL-04](#law-coll-04)). Project CALLABLE only for the first invocation. Empty input skips projection, so an unused callback performs no work and cannot fail.
+  - A missing identity at invocation gives `NotAnAlgorithm`. Projection never demands the projected cell's own VALUE but may demand a runtime receiver. A failed projection keeps its error kind ([NEED-06](#law-need-06), [CR-16](#law-cr-16)).
+  - `map([trace(1), 2], 5)` is `NotAnAlgorithm` after `trace(1)`. `map([1], 7).count` is also `NotAnAlgorithm`.
+- **Value slots.** A value slot reads the forwarded parameter's VALUE when needed ([PAR-01](#law-par-01), [CALL-06](#law-call-06)), including an eligible property read ([PROP-04](#law-prop-04)). In `reduce`, [HO-02](#law-ho-02) places the one demand for `initial` after the collection completes and before any reducer projection. [CALL-05](#law-call-05) governs rejection of the initial accumulator.
+- **Loop steps.** The `meta` slot captures a written invocation ([CR-2](#law-cr-2)). The loop prepares its initial cells without demanding ordinary argument VALUE ([LOOP-01](#law-loop-01)) before `repeat` demands its count ([CR-9](#law-cr-9)). Only an iteration needs the captured callee's CALLABLE ([CR-13](#law-cr-13), [LOOP-08](#law-loop-08)). Completion can still demand initial values after zero rounds ([LOOP-07](#law-loop-07)).
 
 **Qualifications**
-- Plain binding and forwarding demand nothing (NEED-01, NEED-08), so an invoking slot never causes an earlier VALUE read of its callable.
-- An explicit `f()` through a forwarded parameter is fresh. If it qualifies and owns an empty entry, success establishes that entry (PROP-06, PROP-09). An invoking slot's own invocation never establishes an entry.
-- Project the callback at the first invocation (COLL-04). `map([trace(1), 2], 5)` is `NotAnAlgorithm` after `trace(1)`. `map([1], 7).count` is also `NotAnAlgorithm`. An empty map needs no projection.
-- A forwarded clause family returns its ordinary call result as a callback, exactly as when it is passed directly (HO-03, PAT-11).
+- Each callback or step invocation is fresh and neither reads nor establishes the callee's entry. An explicit `f()` through a forwarded parameter can qualify for publication ([PROP-06](#law-prop-06)).
+- A forwarded clause family returns its ordinary call result as a callback, exactly as when it is passed directly ([HO-03](#law-ho-03), [PAT-11](#law-pat-11)).
 
 **Examples**
 
@@ -6051,7 +6033,7 @@ R(Step, [1, 2], Init), Init, reduce([1, 2], Step, Init)
 ```
 ⇒ `S[13, 10, 13]`: the value slot shares the cache, with one tick.
 
-`OccurrenceCount = filter(values, predicate).count` / `OccurrenceCount((1, 2), {n mod 2 == 0})` is `1`. `A = tick()` / `map([], A), A` is `S[L[], 1]`, and an unused step never ticks either: `A = tick()` / `A(5).repeat(0)` is `5`. A callback slot's invocations are fresh and never read the callee's entry ([HO-02](#law-ho-02)). `F(0) = 10` / `F(n) = n` / `Fwd(f, xs) = map(xs, f)` / `Fwd(F, [0, 5])` is `L[10, 5]`.
+`OccurrenceCount = filter(values, predicate).count` / `OccurrenceCount((1, 2), {n mod 2 == 0})` is `1`. `A = tick()` / `map([], A), A` is `S[L[], 1]`, and an unused step never ticks either: `A = tick()` / `A(5).repeat(0)` is `5`. A callback slot's invocations are fresh and never read the callee's entry ([PROP-06](#law-prop-06)). `F(0) = 10` / `F(n) = n` / `Fwd(f, xs) = map(xs, f)` / `Fwd(F, [0, 5])` is `L[10, 5]`.
 
 `N = randomInt(1, 50)` / `S(x) = x + 1` / `S(0).repeat(N) == N` is `true`. `Step(x) = 5` / `Step(1 / 0).repeat(1)` is `5`, while `Step(x) = 5` / `Step(1 / 0).repeat(0)` is `DivisionByZero`. `Run(f) = repeat(f(0), 1)` / `Run(5)` is `NotAnAlgorithm`, at the first iteration. `Bad = trace(1) / 0` / `Add(x, y) = x + y` / `G(v) = reduce([1], Add, v)` / `G(Bad)` is `DivisionByZero` with host log `[trace(1)]`.
 
@@ -6818,12 +6800,12 @@ Results and steps:
 
 ### LOOP-01 — The initial state is one state slot per supplied argument of the captured step call
 
-- The forms are `while(meta step)` and `repeat(meta step, count)`: exactly one and two supplied arguments. The count is checked against the argument count after spread expansion of the outer call and before any demand; a mismatch is `ArityMismatch` against the registry signature. The pre-META spellings `while(step, s1, …)` and `repeat(step, count, s1, …)` are therefore arity failures.
-- The `meta step` argument must be a written invocation with an argument list: a call through a name, parameter, member, module, grouped path or extension, or a rebuilt projection (`Box.Step(0).while`, `Math.Abs(-3).repeat(2)`, `op.Algorithm(op.Arguments*).while`). The binder captures it inertly: the step is the call's callee, and the initial state is the call's own supply (REF CR-9). Anything else is refused when the loop binds it, with nothing evaluated, before the count and whatever the count: a value, a bare callable or member path (`while(S)`, `S.repeat(2)`, `Box.Step.while`), a property read, an existing reference, a block. The refusal is `NotAnAlgorithm` (REF CR-2).
-- Each effective supplied cell of the step call is one slot. Zero cells are the ordinary empty state: `Z = false` / `Z().while` is `()`, and `C(*xs) = xs*` / `C().repeat(3)` is `()`.
-- Each non-spread argument occupies one initial slot under [SUP-01](#law-sup-01) and [SEQ-03](#law-seq-03) (a number, string, Boolean, sequence, list, `()`, a block, a property or call result). For a spread argument `v*` see [SUP-02](#law-sup-02), including the transfers in [NEED-07](#law-need-07) and [CR-11](#law-cr-11). [CR-9](#law-cr-9) places preparation between capture and the `repeat` count.
-- Slots are supplied, not demanded (NEED-01). Setup does not demand ordinary initial slots. The step demands what its patterns inspect and its rows read (NEED-03, NEED-04). Completion follows [LOOP-07](#law-loop-07). A slot nothing reads is never evaluated, a failing one included. A demanded slot reads its value through the zero-argument value-demand law (CALL-05).
-- A slot written as a callable keeps its CALLABLE identity ([ALG-02](#law-alg-02), [NEED-06](#law-need-06)), so the first iteration's step may invoke it. Every later state is the step's rows, which carry values only.
+- **Outer call.** After spread expansion, `while(meta step)` takes one argument and `repeat(meta step, count)` takes two. A mismatch gives `ArityMismatch` against the registry signature before binding ([CR-17](#law-cr-17)). This rules out `while(step, s1, …)` and `repeat(step, count, s1, …)`.
+- **Capture.** [CR-2](#law-cr-2) requires a written invocation with an argument list. Calls through a name, parameter, member, module, grouped path or extension and rebuilt projections qualify (`Box.Step(0).while`, `Math.Abs(-3).repeat(2)`, `op.Algorithm(op.Arguments*).while`). Capture evaluates nothing. A value, bare callable or member path (`while(S)`, `S.repeat(2)`, `Box.Step.while`), property read, existing reference or block gives `NotAnAlgorithm` at binding, before the count and whatever the count.
+- **Initial state.** Each cell of the captured call's effective supply occupies one slot. Setup makes the selections needed to determine that supply and prepares its spreads before `repeat` demands the count ([CR-9](#law-cr-9)). Zero cells give the empty state. `Z = false` / `Z().while` is `()`, and `C(*xs) = xs*` / `C().repeat(3)` is `()`.
+  - A non-spread argument occupies one slot whatever its value ([SUP-01](#law-sup-01)). For `v*` use [SUP-02](#law-sup-02), including the cell transfers of [NEED-07](#law-need-07) and [CR-11](#law-cr-11).
+  - Setup demands no ordinary argument VALUE. The arguments keep the captured call's roles. The step demands what its patterns inspect and its rows read ([CALL-06](#law-call-06)). Final demand follows [LOOP-07](#law-loop-07). An unread slot never runs.
+  - An initial cell can carry CALLABLE identity for the first iteration ([NEED-06](#law-need-06)). Reading that callable as a value follows [CALL-05](#law-call-05). Later states contain only the values supplied by the step's rows ([LOOP-03](#law-loop-03)).
 
 **Qualifications**
 - A property read recovers no call: `Start = Step(0)` / `Start.while` is the META refusal.
@@ -6900,11 +6882,11 @@ The step binds its own `n = 4`; reading the callback's `n = 3` would give 9.
 
 ### LOOP-03 — The step's emitted row supply becomes the next state; patterns bind, they never produce
 
-- One iteration forms each required output row at most once, all under the bindings of the state that entered the iteration. The new state replaces the old only after every row is formed. A `repeat` iteration forms the rows left to right; a `while` round forms them in the order of LOOP-06.
-- The step's rows — a user step's or block's own, or the selected clause's of a family step (LOOP-08) — form the next state as an item supply (VAL-07), not as the call's one value:
-  - each non-spread row supplies exactly one slot, its value: `()` and every call, property, selection and loop result included (a completed loop is one value, LOOP-07);
-  - each spread row supplies its spread items (SUP-02), possibly none;
-  - a builtin step has no written rows: its one result value is one non-spread row, `()` and lists included, exactly the row of its wrapper `W(p…) = builtin(p…)`.
+- Form each required row at most once in the activation that bound the incoming state ([LOOP-02](#law-loop-02)). `repeat` forms all rows left to right and replaces the state with their complete supply. For `while`, [LOOP-06](#law-loop-06) decides which rows run, in what order and which items, if any, become the next state.
+- The step contributes items under [VAL-07](#law-val-07). For a user algorithm or block use its own rows, and for a family use the selected clause's rows.
+  - A non-spread row contributes one slot holding its value, including `()` and every call, property, selection or completed loop result ([LOOP-07](#law-loop-07)).
+  - A spread row contributes its spread items, possibly none ([SUP-02](#law-sup-02)).
+  - A builtin step has no written rows. Its one result counts as one non-spread row, including `()` and lists, just as in `W(p…) = builtin(p…)`.
 - Patterns constrain only the incoming state ([LOOP-02](#law-loop-02), NEED-04). The category or identity of the expression that produced a row never adds or removes slots. A structured value stays one slot only when the step writes it as one value: a capture `(h*, next)` or a list `[h*, next]`.
 - Slot count and value kinds may change, and the next round binds whatever results, even zero slots. In `repeat`, replacing several step rows with one non-spread call returning their combined value gives the next round just one slot and can change whether it binds.
 
@@ -6944,14 +6926,15 @@ Patterns bind, rows produce:
 
 *C#-only by design: the rejection of a non-integral count (Decimal128 tier; Lean's count is an `Int`).*
 
-- The count is a value slot. It is demanded once, through the zero-argument value-demand law (CALL-05), before any non-spread initial slot is demanded. A spread written in the step call was already opened when `repeat` prepared the captured supply, after the inert capture and before the count is demanded: `Inc([1][5]*).repeat(1 / 0)` is `BadIndex`, and `Inc(1 / 0).repeat(-1)` is the count's `IllegalInEval` with the non-spread cell unevaluated.
+- Demand the count once as a value ([CALL-05](#law-call-05)) after preparing the captured supply and before demanding ordinary initial slots ([CR-9](#law-cr-9)). Thus `Inc([1][5]*).repeat(1 / 0)` is `BadIndex`, and `Inc(1 / 0).repeat(-1)` is the count's `IllegalInEval` with the non-spread cell unevaluated.
 - Its value must be a whole number:
   - a string, Boolean, sequence, list or `()` gives `TypeMismatch`.
   - a non-integral number gives `IllegalInEval`.
   - a negative whole number also gives `IllegalInEval`.
   - a whole number written with a fractional quantum, such as `2.0`, is accepted.
-- `repeat(Step(s…), n)` invokes the step exactly n times, each time on the state the previous invocation produced (LOOP-02, LOOP-03), and returns the final state (LOOP-07).
-- `n = 0` returns the initial state unchanged. The step is never projected, bound or invoked ([LOOP-08](#law-loop-08)). Apply [CR-9](#law-cr-9)'s setup checks even here, including selection failures and an intrinsic-shaped step's `NotAnAlgorithm`. With `o` supplied a `G2` whose `F` is local-only, `o.F(1).repeat(0)` gives `1`. The static reads `G2.F(1).repeat(0)` and `G.Algorithm(1).repeat(0)` outside the owner are refused before execution ([RES-08](#law-res-08)). The `meta step` argument itself is still bound first, so a non-invocation is refused whatever the count.
+- `repeat(Step(s…), n)` invokes the step exactly n times. Each round binds the current state ([LOOP-02](#law-loop-02)) and produces the next ([LOOP-03](#law-loop-03)). [LOOP-07](#law-loop-07) forms the result from the final state.
+- **Zero rounds.** Setup still runs. Binding `meta step` refuses a non-invocation whatever the count ([LOOP-01](#law-loop-01)). [CR-9](#law-cr-9)'s setup checks still apply: supply preparation, any selection made at setup and the refusal of an intrinsic-shaped step (`NotAnAlgorithm`). The loop skips step projection, any selection deferred to it and the selected member's access check. It never binds the state to the step or invokes it. The initial state is final, so [LOOP-07](#law-loop-07) still demands its values.
+  - With `o` supplied a `G2` whose `F` is local-only, `o.F(1).repeat(0)` gives `1`. The static reads `G2.F(1).repeat(0)` and `G.Algorithm(1).repeat(0)` outside the owner are refused before execution ([RES-08](#law-res-08)).
 
 **Qualifications**
 - C# uses its largest supported iteration count for any larger valid count. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for the bound and diagnostics.
@@ -6982,8 +6965,8 @@ With `S(x) = x + 1`: `repeat(S(0), -1)` and `repeat(S(0), 2.5)` are `IllegalInEv
 
 ### LOOP-06 — `while` reads its continuation flag first: the last effective output item is a Boolean flag, and `false` returns the state that entered the round
 
-- Every round charges one loop step, binds the current state to the step through its ordinary invocation (LOOP-02, LOOP-08) and enters the step body once: every row formed in the round shares that one activation, its parameter cells and its local-property caches.
-- Flag discovery runs right to left. The round forms the step's output rows from the last row backwards, each a complete ordinary formation (LOOP-03's row rule), until a row supplies at least one item. That row's last item is the continuation flag: the last effective output item, not necessarily the last written row. A trailing spread row that supplies nothing is formed (effects included) and passed over: `Tail(n) = ()` / `Step(n) = n + 1, n < 2, Tail(n)*` reads its flag from `n < 2`.
+- Each round charges one loop step ([LOOP-08](#law-loop-08)). Every row formed in the round shares its one activation, parameter cells and local-property entries ([LOOP-02](#law-loop-02)).
+- **Flag discovery runs right to left.** Form one complete row at a time ([LOOP-03](#law-loop-03)) until a row supplies at least one item. Its last item is the continuation flag. A trailing spread row that supplies nothing is formed (effects included) and passed over. `Tail(n) = ()` / `Step(n) = n + 1, n < 2, Tail(n)*` reads its flag from `n < 2`.
 - Only a Boolean flag is valid (BOOL-02). A number, string, sequence (including a parenthesized pair), list or `()` gives `TypeMismatch`. If the written rows supply no items, the step gives `ArityMismatch`. A step with no written output gives `MissingOutput`. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for the reports.
 - `false` stops. The loop returns the state that entered the round, without forming the remaining earlier rows: they are never evaluated, so their effects do not happen and their errors are not reported. On the first round this is the initial state, still lazy until the loop's final materialization (LOOP-07).
 - `true` continues. The remaining earlier rows are formed left to right, each at most once, and the next state is the complete supply in written order without its last item. A supply of exactly one item is both the flag and the next state. The next round's binding checks the new state's arity.
@@ -7026,17 +7009,15 @@ The state may change kind: `S(x) = if(x == true, 0, true), x != 0` / `S(true).wh
 ### LOOP-07 — The loop result is ONE value: the canonical capture of the final state's slots, one item at every receiver
 
 - At completion, demand the VALUE of the remaining final-state slots from left to right, reusing completed cells and stopping at the first failure. This includes the initial state after zero rounds of `repeat` or a first `false` flag in `while` ([LOOP-01](#law-loop-01), [LOOP-06](#law-loop-06)).
-- `while` and `repeat` return one value: the canonical capture of the final state's slots (VAL-03) — `()` for zero slots, the slot itself for one, a sequence for several — with emitted count `Result.valueCount`, like every other builtin and call result (VAL-06).
+- Capture the final values under [VAL-03](#law-val-03). Zero slots give `()`, one gives that value and several give one sequence. The emitted count at this value boundary is `Result.valueCount`, zero for `()` and one otherwise ([VAL-06](#law-val-06)).
 - With no slots there is nothing to demand. `Z = false` / `Z().while` returns `()`. With `T = true` / `T().while`, the sole item is both flag and next state, so the next round supplies one item to a zero-parameter step and fails with `ArityMismatch`.
-- The count of `()` is 0, including a completed zero-slot loop. A non-spread row receiver contributes that value as one visible item; an explicit `*` opens it into zero items. The loop has no special count exception (VAL-06 with VAL-07).
-- A loop result written as a row — at the root, in a body, a capture or a list, in a loop step, or as a callback body — is one item like any other non-spread row (VAL-07, SUP-01, LOOP-03). A `map`/`reduce` callback returns its ordinary call result (HO-03), so `N(x) = ()` / `E(x) = repeat(N(x), 1)` / `map([1], E)` is `L[S[]]`. The slot count is not observable outside the loop.
-- Only an explicit spread `repeat(…)*` supplies the final value's items (SUP-02).
+- An unspread loop result contributes **one item at every receiver**, even when the value is `()`. This holds for root and body rows ([VAL-07](#law-val-07), [Root output-row counts](../design/language-rules/evaluator-and-hosting.md#root-output-row-counts-2026-11-20)), captures, lists and arguments ([SUP-01](#law-sup-01)) and step rows ([LOOP-03](#law-loop-03)). Only an explicit spread such as `repeat(…)*` supplies the value's immediate items, zero for `()` ([SUP-02](#law-sup-02)).
+- A callback returns its ordinary call result to `map` or `reduce` ([HO-03](#law-ho-03)). Thus `N(x) = ()` / `E(x) = repeat(N(x), 1)` / `map([1], E)` is `L[S[]]`.
 - For the same callable and supply, `Step(a…).repeat(1)` and `Step(a…)` give the same value and emitted count, whatever the step's head.
-- In `S(s…).repeat(2)` the second round receives the first round's slots (LOOP-03). For one slot, `S(S(s…))` supplies the same number of items, whether the row is a pair (`Pair(x) = (x, x)`), a list (`W(x) = [x, x]`) or `()`. For zero or several slots the corresponding spelling is `S(S(s…)*)` (`Fib(a, b) = b, a + b`). Both spellings supply one item for a scalar. Matching the count alone cannot justify a rewrite. A nested call can stay unevaluated or be captured by `meta` (NEED-05, CR-2).
+- In `S(s…).repeat(2)` the second round receives the first round's slots ([LOOP-03](#law-loop-03)). For one slot, `S(S(s…))` supplies the same number of items, whether the row is a pair (`Pair(x) = (x, x)`), a list (`W(x) = [x, x]`) or `()`. For zero or several slots the corresponding spelling is `S(S(s…)*)` (`Fib(a, b) = b, a + b`). Both spellings supply one item for a scalar. Matching the count alone cannot justify a rewrite. A nested call can stay unevaluated or be captured by `meta` ([NEED-05](#law-need-05), [CR-2](#law-cr-2)).
 
 **Qualifications**
-- `count(repeat(…))` counts the elements of the one bound value through the post-binding collection view (COLL); it need not equal the slot count. One slot holding a pair and two slots holding its elements both give a count of two.
-- An unspread loop result contributes one value to its output row (VAL-07, [Root output-row counts](../design/language-rules/evaluator-and-hosting.md#root-output-row-counts-2026-11-20)).
+- The slot count stays inside the loop. `count(repeat(…))` counts the elements of the resulting value ([COLL-03](#law-coll-03)). One slot holding a pair and two slots holding its elements both give a count of two.
 
 **Examples**
 
@@ -7067,10 +7048,10 @@ The mismatched nestings `Pair(Pair(1)*)` and `Fib(Fib(0, 1))` are `ArityMismatch
 
 ### LOOP-08 — A loop step is an ordinary callable invoked over the current state supply
 
-- The step is the canonical callee cell of the step call ([CR-13](#law-cr-13)): its route's callee, which is the written callee (a parameter callee is that parameter's own cell), an argumentless member path, an `.Algorithm` link or an extension's lexical fallback. It is projected, never value-demanded, and never read through the zero-argument law or the property cache (HO-04, PROP-05). For projection, member selection and access at zero or more iterations see [CR-9](#law-cr-9) and [LOOP-05](#law-loop-05). Projection follows the ordinary resolution of the written slot: owner walk, prelude, opens, structural dot paths (DOT-09), aliases normalized to their target (FWD-03), and parameters that forward a callable (HO-04).
-- The projected callable binds the current state under [LOOP-02](#law-loop-02) and [NEED-05](#law-need-05). The loop decides which rows it reads and when (LOOP-03). In particular, `while` reads the flag first and can skip earlier rows (LOOP-06). Effects, random draws, cancellation and failures follow the work actually performed (NEED-03, RUN-03).
+- **Projection.** The first iteration projects CALLABLE from the canonical callee cell ([CR-13](#law-cr-13)). [CR-9](#law-cr-9) determines when the loop selects a member and checks access. Projection follows ordinary lookup through owners, the prelude and opens, structural paths ([DOT-09](#law-dot-09)), aliases ([FWD-03](#law-fwd-03)) and forwarded parameters ([HO-01](#law-ho-01)). It demands no VALUE of that cell ([NEED-06](#law-need-06)). A step invocation neither reads nor establishes the callee's property entry ([PROP-06](#law-prop-06)).
+- [LOOP-02](#law-loop-02) binds the current state afresh. [LOOP-03](#law-loop-03) determines each row's contribution and [LOOP-06](#law-loop-06) governs the flag and stopping rule for `while`. Effects, random draws, cancellation and failures follow the work actually performed ([NEED-03](#law-need-03), [RUN-03](#law-run-03)).
 - Every callable is a valid step: user algorithms and blocks, clause families, prelude builtins (`if`, `map`, `while` and `repeat` included), Math functions, host operations, aliases of any of these, opened, qualified and dotted members, and forwarded callables. Validity never depends on the callable's category or representation, its number of clauses or the spelling that reached it.
-- A captured call whose callee has no CALLABLE identity is `NotAnAlgorithm`, raised by CALLABLE projection alone when an iteration needs it, never by demanding VALUE. A genuinely zero-parameter callable supplied a non-empty state is callable but cannot bind the supply: the loop-state `ArityMismatch`.
+- An absent CALLABLE identity gives `NotAnAlgorithm` only when an iteration needs the step. A projection failure keeps its kind ([NEED-06](#law-need-06)). A genuinely zero-parameter callable can be projected but rejects a nonempty state with the loop-state `ArityMismatch`.
 - A failing step keeps its ordinary failure. Neither `ArityMismatch` nor `NoMatchingBranch` ends a loop successfully. Only a `false` flag stops `while`.
 
 **Qualifications**
