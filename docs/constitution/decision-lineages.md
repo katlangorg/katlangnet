@@ -17056,3 +17056,9 @@ The owner extended Option E to the fold itself, superseding #203. [HO-02](consti
 ## Numeric item diagnostics — 2026-12-20 (Option C)
 
 The owner settled the unnumbered [Audit C](constitution-review-log.md#audit-c--2026-12-19) finding C66. [COLL-05](constitution.md#law-coll-05) owns the required structured information. This lets a host identify the first invalid item without relying on wording or localization. The existing `TypeMismatch` code, construction order and neutral observation remain unchanged. The [Lean guards](../../lean/CoreTests/ErrorTaxonomy.lean) and [public consumer](../../dotnet/tests/KatLang.Formatting.PublicApi.Tests/NumericItemPublicContractTests.cs) pin the distinction between an item failure and an ordinary mismatch.
+
+## Decimal128 domain results — 2026-12-20 (Option C)
+
+The owner resolved unnumbered [Audit C](constitution-review-log.md#audit-c--2026-12-19) finding C73. [OP-07](constitution.md#law-op-07) specifies domain results on evaluated inputs for every Decimal128 implementation. Libraries may choose how to approximate valid results within the existing accuracy and representation contracts. [FORMAL-04](constitution.md#law-formal-04) keeps native Math and specials outside Lean's integer model.
+
+The [member audit](../design/math-domain-audit-c73.md) identified one compatibility change. When the value is one and the base is either zero, `log` and `Math.Log` now give `NaN` in place of `-0`. The [implementation](../../dotnet/src/KatLang/Evaluator.Expressions.cs) applies the full invalid-base rule after argument checks. The [regressions](../../dotnet/tests/KatLang.Tests/Decimal128NearOneLogarithmTests.cs) preserve the valid negative zero in `log(1, 0.5)`.

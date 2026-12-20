@@ -95,6 +95,8 @@ Every case is in exactly one of three partitions (identity enforced by
   source is not automatically Lean-comparable: Decimal128 precision/range can
   diverge from unbounded `Int` before the result is observed.
 
+The [Decimal128 domain cases](../../conformance/features/decimal-arithmetic.json) apply to every implementation of that tier. Compare the [OP-07](../constitution/constitution.md#law-op-07) result class, infinity sign, signed zero, exact controls and emitted count. A library's own answer on an invalid input cannot serve as the expectation. Test approximation accuracy separately. See the [Math audit](math-domain-audit-c73.md).
+
 Surface runners execute every probe as a standalone program. Independently of the parent case's partition, the writer cleanly parses each comparable probe, passes its elaborated root through `LeanAstEncoder`, includes the row-input facts and guards its hand-written `expectedNeutral` (value and emitted count or error category). A probe outside the model carries its own nonblank `leanExclusionReason`. Examples include Decimal128 quantum and signed-zero distinctions in written declarations and unmodeled native Math members. The inline probes have a separate `specProbeIds` count. The other corpora that import named case definitions continue to use the main programs.
 
 Counts are never maintained by hand. The generated Lean artifacts embed an id

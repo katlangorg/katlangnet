@@ -58,7 +58,7 @@ This document covers language semantics. The areas below are deliberately outsid
 3. **Mechanisms whose only law is transparency.** Planned loops and their eligibility gates, pipeline fusion, async twins and routing, operational counters, planning memos, cache-key representation, front-end sharing structures, binder duplication, lookup twins, and the front end's pass staging. *Residue:* RUN-01, RES-09, FORMAL-05.
 4. **Host-built shapes outside the source-reachable core.** Single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. The truth view's clause for a redundant singleton sequence around a Boolean also belongs here: no public run of the Lean evaluator hands it such an operand ([BOOL-02](#law-bool-02)).
 5. **API, packaging, CLI and process.** The public API layering and baseline, closed hierarchies, `RunResult` projections, host-level immutability, host-atom projections, host-operation API details, the downloader contract, CLI flags, release and CI workflows, validation levels and regeneration flags.
-6. **Library surface details.** The complete inventory of builtin and Math signatures and parameter names, transcendental accuracy, the accuracy of delegated powers (OP-09), the quantum of arithmetic results beyond OP-05, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which of several same-signed equal inputs `min`/`max` returns, the PRNG algorithm and cross-version stream stability. *Residue:* parameter names are observable in by-name forwarding and lifting ([FWD-02](#law-fwd-02), [PAR-07](#law-par-07)). `C(collection) = count` / `C([1, 2, 3])` gives `3` because `count` takes `collection` (COLL-01, COLL-02). Also OP-05, OP-07, OP-11, OP-13, COLL-09 and RAND-01 to RAND-03.
+6. **Library surface details.** The complete inventory of builtin and Math signatures and parameter names, transcendental accuracy, the accuracy of delegated powers (OP-09), the quantum of arithmetic results beyond OP-05, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which of several same-signed equal inputs `min`/`max` returns, the PRNG algorithm and cross-version stream stability. *Residue:* parameter names are observable in by-name forwarding and lifting ([FWD-02](#law-fwd-02), [PAR-07](#law-par-07)). `C(collection) = count` / `C([1, 2, 3])` gives `3` because `count` takes `collection` (COLL-01, COLL-02). The domain results in [OP-07](#law-op-07) bind every Decimal128 implementation. See also OP-05, OP-11, OP-13, COLL-09 and RAND-01 to RAND-03.
 7. **Editor and tooling.** Hover, references, completion ranking, classification, module provenance collection, recovery binders, and the representation of scope-visibility views. *Residue:* RES-09.
 8. **Recovery.** Delimiter ownership, reported-character stand-ins, clause-head confinement, recovery of semicolons and collectors, refused loads kept as written, withheld provisional diagnostics. *Residue:* SYN-14, RUN-04, MOD-11.
 9. **Evidence artefacts.** `CoreArityAlgebra` definitions, Lean law names, tutorial result claims, spec-link and generator-prompt checks, harness encoding conventions, Lean's own message strings. *Residue:* FORMAL-01, FORMAL-06, FORMAL-07.
@@ -5324,7 +5324,7 @@ The two NaNs are computed independently, so the result does not come from refere
 
 ## OP — Operators and numerics
 
-This section covers how operator expressions group, the order in which their operands are evaluated, the operand kinds they accept, what a number is, and the text a number converts to. In the runtime a number is an IEEE 754 Decimal128 value (34 significant decimal digits); the Lean model uses unbounded `Int`, and which numeric laws the two share is FORMAL-04's two-tier rule. A **quantum** is the trailing-zero scale a number carries. The Math library appears here only for two laws: every spelling of a Math member is the same function (OP-11), and a numeric-domain violation is a value (OP-07). Its inventory, accuracy and rounding modes are library surface and not constitutional.
+This section covers how operator expressions group, the order in which their operands are evaluated, the operand kinds they accept, what a number is, and the text a number converts to. In the runtime a number is an IEEE 754 Decimal128 value (34 significant decimal digits); the Lean model uses unbounded `Int`, and which numeric laws the two share is FORMAL-04's two-tier rule. A **quantum** is the trailing-zero scale a number carries. OP-07 specifies mathematical domain results, OP-09 governs powers and OP-11 covers every spelling of a Math member. Scope 6 covers the library inventory and approximation accuracy.
 
 Owned elsewhere and not restated here: the two-tier correspondence (FORMAL-04); comparison chains, total `==`/`!=` and IEEE ordering (BOOLCMP); the Boolean-only logical operators (BOOL-04); prelude shadowing (RES); random members (RAND); numeric collection-builtin elements and `order` (COLL, COLL-06); the error-kind taxonomy (FORMAL-06); literal spelling and line continuation (SYN-02, SYN-08); a spread as an operand (SUP-05); value and representation identity (VAL-11).
 
@@ -5491,22 +5491,23 @@ A + 1
 
 <a id="law-op-07"></a>
 
-### OP-07 — IEEE special values are ordinary numbers. KatLang specifies exceptions to IEEE domain results
+### OP-07 — Special values are numbers and KatLang specifies Decimal128 domain results
 
 *C#-only by design.*
 
-*Open: whether the named outcomes for degenerate Math inputs, such as `NaN` for `asin(2)`, bind every implementation or illustrate platform results.*
+Every implementation of the Decimal128 tier guarantees these results for every spelling (OP-11). Apply them to the evaluated numbers, including computed zeros and values rounded onto a boundary.
 
-- Arithmetic operators, and Math functions on their numeric (value) arguments, follow IEEE Decimal128: overflow produces a signed infinity (never an error, never saturation); an invalid operation produces NaN (`Infinity - Infinity`, `sqrt(-1)`, a fractional power of a negative base, `asin(2)`, a logarithm of a negative number, a logarithm to a degenerate base such as 0, 1 or a negative number); `ln(0)` is `-Infinity`; a computed or negated zero may be `-0`.
-- Math domain violations normally produce numeric values. The exceptions and other errors include the zero divisor (OP-06) and a zero base raised to a negative exponent (OP-09); an invalid control argument (`round`'s digits must be a whole number `>= 0`, else `IllegalInEval`; `random`/`randomInt` validate their bounds, RAND-03); the integral-power certification cap (OP-09); a non-numeric argument or operand (OP-04).
-- NaN, `Infinity`, `-Infinity` and `-0` are ordinary numeric values. They propagate through later arithmetic and can be stored, passed and returned.
+- Arithmetic overflow gives infinity of the appropriate sign. Invalid arithmetic such as `Infinity - Infinity` gives `NaN`. Zero may carry either sign.
+- For negative inputs, `sqrt`, `ln` and `lg` give `NaN`. At either zero, `ln` and `lg` give `-Infinity`. Outside `[-1, 1]`, `asin` and `acos` give `NaN`.
+- In `log(x, b)`, if `b <= 0` or `b == 1`, the result is `NaN` for **every** numeric `x`, including one. This covers both zeros and every representation of one.
+- For finite `b > 0` other than one, negative `x` gives `NaN`. With a finite `b > 1`, either zero gives `-Infinity` and one gives `0`. With `0 < b < 1`, either zero gives `Infinity` and one gives `-0`.
+- A finite negative base raised to a finite non-integral exponent gives `NaN` (OP-09). `sign` applied to NaN gives `NaN`. With two positive zeros, `atan2(0, 0)` gives positive zero by convention.
+- Apart from the errors under **Qualifications**, every other arithmetic or Math operation on numbers also gives a number. Where this law names no result, as for `sin` of an infinity or a logarithm to the base `Infinity`, it does not fix which number.
 
 **Qualifications**
-- Specials are numbers with no truth value: `if(sqrt(-1), 1, 2)` is `TypeMismatch` (BOOL-02).
-- `NaN == NaN` is `true` while every ordering comparison with NaN is `false`, and `-0 == 0` (CMP-05).
-- The two zeros are one value for `==` but differ in `.string` (OP-14), in `min`/`max` (OP-13), in IEEE-sign-sensitive Math results (`atan2(0 * -1, -1)` is `-3.141592653589793238462643383279503`, `atan2(0, -1)` is `3.141592653589793238462643383279503`), and in which representative an `==`-collapsing operation keeps (VAL-11).
-- Outside those exceptions, WHICH value a degenerate Math input returns (NaN, an infinity or a finite number; `atan2(0, 0)` is `0`) is the platform `Decimal128` function's verdict and is not constitutional. The rule is only that it is a value.
-- Lean `Int` has none of these values.
+- Argument demand, arity and type checks still apply. OP-06 governs zero divisors, OP-09 power identities, zero-base errors and certification limits, and RAND-03 random bounds. Invalid `round` digits (anything other than a nonnegative whole number) give `IllegalInEval`.
+- NaN, infinities and signed zeros are numbers with no truth value (BOOL-02). Each subsequent operation applies its own rule. CMP-05 governs equality and ordering, VAL-11 representation, OP-13 extrema and OP-14 text.
+- Implementations may choose numerical algorithms within the accuracy and representation contracts. Approximate final digits in examples are illustrative (Scope 6). Lean has no model of these specials (FORMAL-04). See the [portable cases](../../conformance/features/decimal-arithmetic.json) and [domain tests](../../dotnet/tests/KatLang.Tests/MathDomainTests.cs).
 
 **Examples**
 
@@ -5516,7 +5517,7 @@ Big, -Big, Big - Big, sqrt(-1), ln(0), -0, 0 * -1, 1 / Big == 0
 ```
 ⇒ `S[Infinity, -Infinity, NaN, NaN, -Infinity, -0, -0, true]`
 
-`-7 div 8` is `-0`. `log(8, 1), log(8, 0), log(8, -2), Math.Log(1, 1), asin(2), lg(-1), sign(sqrt(-1)), exp(1e10), atan2(0, 0)` is `S[NaN, NaN, NaN, NaN, NaN, NaN, NaN, Infinity, 0]`. Control arguments stay errors: `round(1.5, 0.5)` and `round(1.5, -1)` are `IllegalInEval`, as are `random(2, 1)` and `randomInt(1.5, 3)`.
+`log(1, 0), Math.Log(1.00, 1 - 1), log(1, 0.5), sign(sqrt(-1))` gives `S[NaN, NaN, -0, NaN]`. As an illustration of sign sensitivity, `atan2(-0, -1)` and `atan2(0, -1)` approximate −π and π respectively.
 
 <a id="law-op-08"></a>
 
@@ -5549,7 +5550,7 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 - Operand demand order is not shared. The operator evaluates both operands before validating either (OP-03), while the `pow`/`Math.Pow` function demands and validates its arguments one at a time (COLL-09): `'a' ^ (1 / 0)` is `DivisionByZero`, while `pow('a', 1 / 0)` is `TypeMismatch`.
 - An integral exponent gives the exact power when it is representable (`2 ^ 10` is `1024`), otherwise the exact power rounded once. A negative integral exponent gives the reciprocal (`2 ^ -2` is `0.25`).
 - A zero-valued base (either sign) raised to ANY exponent below zero, integral or not, is `IllegalInEval`. `0 ^ 0.5` is `0`, and `x ^ 0` is `1` for every base, NaN and the infinities included.
-- Apart from that zero-base rule, fractional and non-finite exponents follow IEEE Decimal128. A fractional power of a negative base is NaN.
+- Apart from that zero-base rule, fractional and non-finite exponents follow IEEE Decimal128. For a finite negative base and a finite non-integral exponent the result is NaN ([OP-07](#law-op-07)).
 
 **Qualifications**
 - Lean models only the integer instance: `0 ^ negative` is the same error, bases ±1 are exact, and every other negative exponent is an explicit Lean-only "fractional result" error, a documented limitation; the runtime returns the decimal.
@@ -7936,7 +7937,7 @@ A / 3, A
   - Supply or output cardinality is `ArityMismatch`: a call or builtin given the wrong number of arguments, an ordinary parameter's right-kind structural pattern of the wrong length, a `while` step that emits no slot, or a zero-parameter callable given an item. A bare VALUE demand follows [CALL-05](#law-call-05), including through an alias. An ordinary named algorithm requiring arguments gives `ArityMismatch`, and a written block with its own unsupplied inferred inputs gives `UnresolvedImplicitParams` except for CALL-05's `reduce` initializer rejection. For a source family distinguish that demand from the wrong-count call `Fam()`. A `map` transform or `reduce` step returning `()` or several rows is no cardinality failure (HO-03).
   - A selection naming no position is `BadIndex`, `first` and `last` of an empty collection included.
   - A zero divisor is `DivisionByZero`.
-  - Any other domain failure of a valid-kind value is `IllegalInEval`: a non-whole count or bound, a negative `repeat` count, an invalid random interval (RAND-03), `0 ^ -1`, an empty `min`, `max` or `avg`.
+  - The numeric results of [OP-07](#law-op-07) are successful evaluations. Other domain failures of valid-kind values give `IllegalInEval`, including a non-whole count or bound, a negative `repeat` count, an invalid random interval (RAND-03), `0 ^ -1` and an empty `min`, `max` or `avg`.
   - Refused forms include a bare VALUE demand of `tick` ([RUN-09](#law-run-09)) and the bare `R.Invoke` intrinsic ([CR-5](#law-cr-5)). Both give `IllegalInEval` without executing the operation.
   - A failed member accessibility check gives `LocalOnlyProperty` (RES-08). A captured parameter with no available lexical activation gives `UnknownName` ([PROP-08](#law-prop-08)). An undeclared name in a closed source body is the front end's `UndeclaredIdentifier` (PAR-04).
   - For a family apply [PAT-07](#law-pat-07) to incompatibility (including structural kind or length) and to failed demands or projections. Exhaustion gives `NoMatchingBranch` ([PAT-02](#law-pat-02)).
@@ -8276,7 +8277,7 @@ abs(-3), Math.Abs(-3)
   - NaN, ±Infinity, signed zero, overflow, gradual underflow, and the IEEE ordering of these specials as opposed to structural equality;
   - transcendental Math;
   - the `.string` and display text of every number that is not a canonical integer.
-- **Routing.** Shared-tier changes require Lean and C# together, with Lean-comparable coverage. The Decimal128 tier is C#-normative. Its canonical cases are C# evidence only ([executable specification](../design/executable-language-spec.md#0-the-rules-in-brief)).
+- **Routing.** Shared-tier changes require Lean and C# together, with Lean-comparable coverage. C# is the reference implementation for the Decimal128 tier. Its [canonical cases](../design/executable-language-spec.md#0-the-rules-in-brief) are surface evidence with no Lean witness. Every implementation of this tier must satisfy [OP-07](#law-op-07).
 - Where Lean's `Int` core answers differently inside that tier, the Lean answer is a documented model limitation, never the runtime contract: for example the truncating `7 / 2 = 3` and the `illegalInEval` "cannot represent" error for `2 ^ -1`. This is the explicit numeric scoping of FORMAL-01's "Lean decides".
 - **Tier membership** is decided by the values' exact integrality AND their canonical integer representation, never by how the source is spelled:
   - Integer literals do not keep a program in the shared tier once an operation rounds, overflows or produces a fraction.

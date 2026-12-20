@@ -16,7 +16,7 @@ namespace KatLang.Tests;
 /// path — <c>Math.Ln(1 + 1e-33)</c> kept five correct digits and
 /// <c>(1 + 1e-33) ^ 9223372036854775808</c> was smaller than the same base to the power
 /// <c>9223372036854775807</c>. KatLang then evaluated the logarithm family through a log1p
-/// reformulation. Since DEC-RC2-1 (October 2026) <c>Ln</c>, <c>Lg</c> and <c>Log</c> are the
+/// reformulation. Since DEC-RC2-1 (October 2026) the approximations for <c>Ln</c>, <c>Lg</c> and <c>Log</c> use the
 /// platform <see cref="Decimal128.Log(Decimal128)"/>, <see cref="Decimal128.Log10"/> and
 /// <see cref="Decimal128.Log(Decimal128, Decimal128)"/> again: the .NET 11 RC2 accuracy
 /// correction removed the cancellation, so the reformulation and its [0.5, 1.5] window are
@@ -321,9 +321,7 @@ public class Decimal128NearOneLogarithmTests
         => AssertSameBits(Decimal128.Parse(expected, CultureInfo.InvariantCulture), EvalSingle(source), source);
 
     /// <summary>
-    /// Zero results, signed zeros, infinities, NaN and degenerate bases: the platform's IEEE
-    /// verdicts through the shared canonicalization (a zero becomes the exponent-0 zero of its
-    /// sign). Pinned as the representation contract; no value here is an accuracy claim.
+    /// OP-07 domain results and the shared canonicalization of signed zeros.
     /// </summary>
     [Theory]
     [InlineData("Math.Ln(1)", "0")]
@@ -334,7 +332,20 @@ public class Decimal128NearOneLogarithmTests
     [InlineData("Math.Log(1.00, 2)", "0")]
     [InlineData("Math.Log(1, 0.5)", "-0")]       // +0 over a negative logarithm
     [InlineData("Math.Log(1, 1e-6176)", "-0")]
-    [InlineData("Math.Log(1, 0)", "-0")]
+    [InlineData("Math.Log(1, 0)", "NaN")]
+    [InlineData("log(1, 0)", "NaN")]
+    [InlineData("Math.Log(1, -0)", "NaN")]
+    [InlineData("log(1.00, 1 - 1)", "NaN")]
+    [InlineData("log(1 + 1e-34, 1e-6176 / 10)", "NaN")]
+    [InlineData("log(1, 1 + 1e-34)", "NaN")]
+    [InlineData("log(1, 1.00)", "NaN")]
+    [InlineData("log(1, -2)", "NaN")]
+    [InlineData("log(8, 0)", "NaN")]
+    [InlineData("log(0, 1)", "NaN")]
+    [InlineData("log(1, 1 - 1e-34)", "-0")]
+    [InlineData("log(1, 1 + 1e-33)", "0")]
+    [InlineData("log(-0, 1 - 1e-34)", "Infinity")]
+    [InlineData("log(0, 1 + 1e-33)", "-Infinity")]
     [InlineData("Math.Ln(0)", "-Infinity")]
     [InlineData("Math.Ln(-0)", "-Infinity")]
     [InlineData("Math.Lg(0.00)", "-Infinity")]
@@ -357,7 +368,7 @@ public class Decimal128NearOneLogarithmTests
     [InlineData("Math.Log(2, -2)", "NaN")]
     [InlineData("Math.Log(exp(20000), exp(20000))", "NaN")]
     [InlineData("log(sqrt(-1), 2)", "NaN")]
-    public void SpecialAndDegenerateArguments_KeepTheirIeeeVerdicts(string source, string expected)
+    public void SpecialAndDegenerateArguments_RespectDomainAndZeroSign(string source, string expected)
     {
         var actual = EvalSingle(source);
         var reference = expected switch
@@ -374,7 +385,7 @@ public class Decimal128NearOneLogarithmTests
             AssertSameBits(reference, actual, source);
     }
 
-    // ── Delegation: the members ARE the platform calls ─────────────────────
+    // ── Domain and delegation ──────────────────────────────────────────────
 
     private static readonly RandomSource UnusedRandomness = RandomSourceFactory.Create(0, () => 0);
 
@@ -386,13 +397,11 @@ public class Decimal128NearOneLogarithmTests
     }
 
     /// <summary>
-    /// Delegation/parity, not accuracy: over the former window's edges and neighbors, ordinary,
-    /// subnormal and extreme arguments, alternate quanta, signed zeros, negative values,
-    /// infinities and NaN, <c>Ln</c>/<c>Lg</c>/<c>Log</c> return exactly the platform function's
-    /// result after the ONE Math-result canonicalization.
+    /// Invalid bases have a KatLang verdict for the entire input column. Elsewhere
+    /// check delegation through the shared canonicalization, separately from accuracy.
     /// </summary>
     [Fact]
-    public void Logarithms_AreThePlatformFunctionsOverEveryInputClass()
+    public void Logarithms_RejectInvalidBasesAndOtherwiseKeepPlatformResults()
     {
         static Decimal128 D(string text) => Decimal128.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
         var arguments = new[]
@@ -402,14 +411,21 @@ public class Decimal128NearOneLogarithmTests
             D("1.500000000000000000000000000000001"), Decimal128.BitDecrement(Decimal128.One),
             Decimal128.BitIncrement(Decimal128.One), D("0.99"), D("1.01"), D("0.99999999999265614061247"),
             D("2"), D("10"), D("1000.00"), D("1e100"), D("1e-100"), Decimal128.Epsilon, Decimal128.MaxValue,
-            D("0"), D("-0"), D("0e-50"), D("-1"), Decimal128.PositiveInfinity, Decimal128.NegativeInfinity, Decimal128.NaN,
+            D("0"), D("-0"), D("0e-50"), D("-0e-6176"), D("-1"), -Decimal128.Epsilon,
+            Decimal128.MinValue, Decimal128.PositiveInfinity, Decimal128.NegativeInfinity, Decimal128.NaN, -Decimal128.NaN,
         };
         foreach (var x in arguments)
         {
             AssertSameBits(Evaluator.CanonicalizeMathResult(Decimal128.Log(x)), ApplyMath("Ln", x), $"Ln({x})");
             AssertSameBits(Evaluator.CanonicalizeMathResult(Decimal128.Log10(x)), ApplyMath("Lg", x), $"Lg({x})");
             foreach (var b in arguments)
-                AssertSameBits(Evaluator.CanonicalizeMathResult(Decimal128.Log(x, b)), ApplyMath("Log", x, b), $"Log({x}, {b})");
+            {
+                var actual = ApplyMath("Log", x, b);
+                if (b <= 0 || b == 1)
+                    Assert.True(Decimal128.IsNaN(actual), $"Log({x}, {b}) gave {actual}");
+                else
+                    AssertSameBits(Evaluator.CanonicalizeMathResult(Decimal128.Log(x, b)), actual, $"Log({x}, {b})");
+            }
         }
     }
 
@@ -436,6 +452,18 @@ public class Decimal128NearOneLogarithmTests
     }
 
     [Fact]
+    public void InvalidBases_AlsoCoverHostSuppliedNaNs()
+    {
+        // A signaling NaN with a payload cannot be spelled in source. OP-07
+        // requires the result class independently of the host's encoding.
+        var signaling = System.Runtime.CompilerServices.Unsafe.BitCast<UInt128, Decimal128>(
+            new UInt128(0x7E00_0000_0000_0000, 1));
+        Assert.True(Decimal128.IsNaN(signaling));
+        foreach (var b in new[] { Decimal128.Zero, Decimal128.NegativeZero, Decimal128.One, -Decimal128.Epsilon })
+            Assert.True(Decimal128.IsNaN(ApplyMath("Log", signaling, b)));
+    }
+
+    [Fact]
     public async Task NearOneLogarithms_AgreeAcrossFlatCountedPlannedAndAsyncRoutes()
     {
         // The receiver properties read the input lists in VALUE position, so the async
@@ -446,13 +474,14 @@ public class Decimal128NearOneLogarithmTests
             + "A = LnInputs\nB = LgInputs\n"
             + "L(x) = log(x, 1 - 1e-33)\n"
             + "A.map(ln)\nB.map(Math.Lg)\nB.map(L)\n"
-            + "Step(x, a, b, c) = x + 0, ln(x), Math.Lg(x), log(x, 1 - 1e-33)\n"
-            + "Step(0.99999, 0, 0, 0).repeat(2)";
+            + "Step(x, a, b, c, d) = x + 0, ln(x), Math.Lg(x), log(x, 1 - 1e-33), log(1, x - x)\n"
+            + "Step(0.99999, 0, 0, 0, 0).repeat(2)";
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 
         var flat = Evaluator.RunFlat(program);
         Assert.True(flat.IsOk, flat.IsError ? flat.Error.ToString() : null);
-        Assert.Equal(19, flat.Value.Count);
+        Assert.Equal(20, flat.Value.Count);
+        Assert.True(Decimal128.IsNaN(flat.Value[^1]));
 
         var counted = Evaluator.RunCounted(program);
         Assert.True(counted.IsOk);

@@ -79,6 +79,82 @@
     "leanExclusionReason": "Non-exact `/` quotients are correctly rounded 34-digit Decimal128 values; the Lean Int core truncates the quotient (`1 / 3 = 0` there) — the documented Int-core limitation in the lean/KatLang.lean numeric-model header, not the runtime contract."
   },
   {
+    "id": "log-invalid-base-is-nan",
+    "category": "arithmetic",
+    "source": "log(1, 0), Math.Log(1, -0), log(1.00, 1 - 1), log(1, 1.00), log(1, -2), log(8, 0), log(0, 1)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[NaN, NaN, NaN, NaN, NaN, NaN, NaN]",
+    "expectedEmittedCount": 7,
+    "probes": [
+      {
+        "source": "log(1, 0) == 0, log(1, 0) == sqrt(-1)",
+        "expectedNeutral": "ok raw=S[false, true] n=2",
+        "leanExclusionReason": "The Int core has no native logarithm or NaN equality."
+      },
+      {
+        "source": "open Math\nLog(1, 1e-6176 / 10), 1.log(1 + 1e-34), reduce([1], Math.Log, 0)",
+        "expectedNeutral": "ok raw=S[NaN, NaN, NaN] n=3",
+        "leanExclusionReason": "Decimal128 underflow and rounding to one precede native Log, outside the Int core."
+      },
+      {
+        "source": "log(-1, 1 / 0)",
+        "expectedNeutral": "err div0",
+        "leanExclusionReason": "Lean has no native Log wrapper to demand the second operand."
+      },
+      {
+        "source": "log('bad', 1 / 0)",
+        "expectedNeutral": "err type",
+        "leanExclusionReason": "Lean has no native Log wrapper to check the first operand."
+      }
+    ],
+    "explanation": "After numeric argument checks, a nonpositive base or a base equal to one gives NaN for every value, including one.",
+    "leanExclusionReason": "Native Log and its Decimal128 NaN result are outside the Lean Int model."
+  },
+  {
+    "id": "logarithm-domain-and-zero-signs",
+    "category": "arithmetic",
+    "source": "log(1, 0.5), log(1, 2), log(8, 2), log(0, 0.5), log(-0, 2), log(-1, 2)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[-0, 0, 3, Infinity, -Infinity, NaN]",
+    "expectedEmittedCount": 6,
+    "probes": [
+      {
+        "source": "ln(0), Math.Ln(-0), lg(-0), Math.Lg(0), ln(-1), lg(-1)",
+        "expectedNeutral": "ok raw=S[-Infinity, -Infinity, -Infinity, -Infinity, NaN, NaN] n=6",
+        "leanExclusionReason": "Native logarithms and their non-finite results have no Int counterpart."
+      },
+      {
+        "source": "log(-0, 1 - 1e-34), log(0, 1 + 1e-33), log(-1, 0.5)",
+        "expectedNeutral": "ok raw=S[Infinity, -Infinity, NaN] n=3",
+        "leanExclusionReason": "Adjacent Decimal128 bases and special results of native Log require the runtime tier."
+      }
+    ],
+    "explanation": "For a finite valid base, a negative input gives NaN. The side of one determines the signs of the logarithms of one and zero.",
+    "leanExclusionReason": "Lean models neither native logarithms nor Decimal128 signed zeros and infinities."
+  },
+  {
+    "id": "math-domain-results",
+    "category": "arithmetic",
+    "source": "sqrt(-1), asin(2), Math.Acos(-2), sign(sqrt(-1)), atan2(0, 0), (-2) ^ 0.5, pow(-2, 0.5), Math.Pow(-2, 0.5)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[NaN, NaN, NaN, NaN, 0, NaN, NaN, NaN]",
+    "expectedEmittedCount": 8,
+    "probes": [
+      {
+        "source": "map([-4, -1, 0, 1, 4], sqrt)",
+        "expectedNeutral": "ok raw=L[NaN, NaN, 0, 1, 2] n=1",
+        "leanExclusionReason": "Lean has no native Sqrt callback or Decimal128 NaN."
+      },
+      {
+        "source": "sqrt(-exp(20000)), asin(1 + 1e-33), acos(-1 - 1e-33), exp(20000)",
+        "expectedNeutral": "ok raw=S[NaN, NaN, NaN, Infinity] n=4",
+        "leanExclusionReason": "Native Math, adjacent Decimal128 values and overflow are outside the Int model."
+      }
+    ],
+    "explanation": "Domain results are numbers. Negative finite bases with finite non-integral exponents give NaN through every spelling. Two positive zeros give positive zero in atan2.",
+    "leanExclusionReason": "The Lean Int core has no native Math functions, fractional exponents or NaN."
+  },
+  {
     "id": "nan-equality-vs-ordering",
     "category": "arithmetic",
     "source": "N = (-2) ^ 0.5\nN == (-3) ^ 0.5\nN < 1\nN <= 1\nN > 1\nN >= 1",

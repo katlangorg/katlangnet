@@ -589,6 +589,9 @@ public class LanguageSpecRunnerTests
             "avg-decimal-mean",
             "decimal-fraction-arithmetic",
             "division-decimal-quotient",
+            "log-invalid-base-is-nan",
+            "logarithm-domain-and-zero-signs",
+            "math-domain-results",
             "nan-equality-vs-ordering",
             "negative-zero-display",
             "overflow-produces-infinity",
@@ -653,7 +656,7 @@ public class LanguageSpecRunnerTests
     {
         const int MinimumEncoderDerivedCases = 833;
         const int MaximumHandAuthoredOverrides = 0;
-        const int MaximumCSharpOnlyCases = 24;
+        const int MaximumCSharpOnlyCases = 27;
 
         var derived = Cases.Count(c => c.DerivedLeanProgram is not null);
         var overrides = Cases.Count(c => c.LeanProgramOverride is not null);
@@ -695,7 +698,10 @@ public class LanguageSpecRunnerTests
         var probes = Cases.SelectMany(c => c.Probes).ToArray();
         var excluded = probes.Where(p => p.LeanExclusionReason is not null).ToArray();
         Assert.All(excluded, p => Assert.False(string.IsNullOrWhiteSpace(p.LeanExclusionReason)));
-        Assert.True(excluded.Length <= 109 && probes.Length - excluded.Length >= 1853);
+        // OP-07 adds eight native Math probes outside Lean's Int model.
+        var comparable = probes.Length - excluded.Length;
+        Assert.True(excluded.Length <= 117 && comparable >= 1854,
+            $"LanguageSpec probes: {excluded.Length} excluded, {comparable} comparable.");
     }
 
     [Fact]

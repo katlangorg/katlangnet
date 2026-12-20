@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5262
+- corpus programs: 5265
 - guarded: 5019 (874 may capture calls, 4145 cannot)
-- excluded: 243
-  language-spec: 1069 programs, 856 guarded (176 may capture calls), 197 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 24 excluded: C#-only by the corpus's reviewed reason
+- excluded: 246
+  language-spec: 1072 programs, 856 guarded (176 may capture calls), 197 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 27 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -10179,5 +10179,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5019 gate guards over 5262 corpus programs.
+-- 5019 gate guards over 5265 corpus programs.
 end KatLang.MayCaptureCallsCorpus

@@ -1031,9 +1031,10 @@ Do not `open Math` merely to shorten spellings (the aliases already do that). Us
 `Pi`, `Exp`, `Abs`, `Ceil`, `Floor`, `Round`, `Sign`, `Sqrt`, `Ln`, `Lg`, `Sin`, `Asin`, `Cos`, `Acos`, `Tan`, `Atan`, `Atan2`, `Pow`, `Log`, `Random`, `RandomInt`.
 
 Multi-argument Math members (always supply every argument):
-- `log(value, base)` / `Math.Log(value, base)` is the logarithm of `value` in the given `base`; it is not a one-argument natural log.
-- `pow(x, y)` / `Math.Pow(x, y)` raises `x` to the power `y` and is identical to `^` (they share one implementation): for finite nonzero bases and integer exponents with magnitude at most 9223372036854775807, the certified path rounds the exact power once to Decimal128, ties to even (`2 ^ 10` is exactly `1024`; `0.9999999 ^ 10000000` is correct in every digit). Failure to certify within 4096 working digits reports a structured evaluation error. Fractional and larger finite exponents, and negative integer exponents whose positive power overflows, use the near-one fixed-point approximation when the base's magnitude is within [0.99, 1.01] (a negative base with an integer exponent keeps the exponent's sign parity, so `(-b) ^ n` is exactly `(-1) ^ n · b ^ n`). Outside that band, and for non-finite exponents, the existing Decimal128.Pow delegation is retained without a correct-rounding guarantee. Prefer `^` for ordinary powers; use `pow`/`Math.Pow` when a Math-member style is specifically wanted or the formula naturally calls for it.
-- `atan2(y, x)` / `Math.Atan2(y, x)` is the two-argument arctangent in standard `atan2(y, x)` order (`y` first, then `x`).
+- `log(value, base)` / `Math.Log(value, base)` takes the value first. Use a finite positive base other than one. An evaluated base of either zero, any negative number or one gives `NaN` even for `log(1, 0)`. For bases in `(0, 1)`, zero gives `Infinity` and one gives `-0`. For finite bases above one these results are `-Infinity` and `0`.
+- `pow(x, y)` / `Math.Pow(x, y)` raises `x` to the power `y` and is identical to `^` (they share one implementation): for finite nonzero bases and integer exponents with magnitude at most 9223372036854775807, the certified path rounds the exact power once to Decimal128, ties to even (`2 ^ 10` is exactly `1024`; `0.9999999 ^ 10000000` is correct in every digit). Failure to certify within 4096 working digits reports a structured evaluation error. Fractional and larger finite exponents, and negative integer exponents whose positive power overflows, use the near-one fixed-point approximation when the base's magnitude is within [0.99, 1.01] and the base is positive or the exponent integral (a negative base with an integer exponent keeps the exponent's sign parity, so `(-b) ^ n` is exactly `(-1) ^ n · b ^ n`). Other such powers, and non-finite exponents, use the existing Decimal128.Pow delegation. Neither path has a correct-rounding guarantee. Prefer `^` for ordinary powers; use `pow`/`Math.Pow` when a Math-member style is specifically wanted or the formula naturally calls for it.
+- `atan2(y, x)` / `Math.Atan2(y, x)` takes `y` first. Two positive zeros give positive zero.
+- Use the evaluated Decimal128 inputs for domain checks. Negative inputs to `sqrt`, `ln`, `lg` or a finite valid-base logarithm give `NaN`, as do `asin` and `acos` outside `[-1, 1]`, a negative finite base with a finite non-integral exponent, and `sign(sqrt(-1))`. Both `ln` and `lg` give `-Infinity` for either zero. These results hold across spellings even when approximations differ in the last digits.
 
 Single-argument logarithms:
 - `ln(x)` / `Math.Ln(x)` is the natural logarithm (base e).
@@ -1252,7 +1253,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (196 of the 1069-case canonical language specification,
+Verified reference examples (196 of the 1072-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the

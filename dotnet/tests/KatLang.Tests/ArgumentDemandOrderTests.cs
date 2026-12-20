@@ -49,6 +49,10 @@ public class ArgumentDemandOrderTests
     [InlineData("pow(trace(2), trace('a'))", "err TypeMismatch", "trace(2) | trace('a')")]
     [InlineData("pow(trace(2), trace(3))", "ok 8", "trace(2) | trace(3)")]
     [InlineData("Math.Pow(trace('a'), trace(1))", "err TypeMismatch", "trace('a')")]
+    [InlineData("log(trace(1), trace(0))", "ok NaN", "trace(1) | trace(0)")]
+    [InlineData("Math.Log(trace(-1), trace('bad'))", "err TypeMismatch", "trace(-1) | trace('bad')")]
+    [InlineData("log(trace('bad'), trace(0))", "err TypeMismatch", "trace('bad')")]
+    [InlineData("log(trace(1), trace(0), trace(2))", "err ArityMismatch", "")]
     [InlineData("randomInt(trace('a'), trace(1))", "err TypeMismatch", "trace('a')")]
     public async Task MathAndRandomWrappers_DemandAndCheckOneArgumentAtATime(string source, string outcome, string hostCalls)
         => AssertOutcome(await OnEveryRouteAsync(source), outcome, hostCalls);

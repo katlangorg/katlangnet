@@ -237,20 +237,24 @@ exp(1)
 
 | Function | Meaning |
 |---|---|
-| `abs(x)`, `sign(x)` | Absolute value; the sign as `-1`, `0`, or `1` |
+| `abs(x)`, `sign(x)` | Absolute value and sign (`-1`, `0`, `1`, or `NaN` for `NaN`) |
 | `floor(x)`, `ceil(x)` | Round down; round up |
 | `round(value, digits)` | Round to `digits` decimal places (halves round away from zero) |
 | `sqrt(x)` | Square root |
-| `exp(x)`, `ln(x)`, `lg(x)`, `log(value, base)` | Exponential; natural, base-10, and any-base logarithm |
+| `exp(x)`, `ln(x)`, `lg(x)`, `log(value, base)` | Exponential and logarithms (natural, base 10, or a base you supply) |
 | `pow(x, y)` | `x` raised to the power `y`, the same as `x ^ y` |
 | `sin(radians)`, `cos(radians)`, `tan(radians)` | Trigonometric functions of an angle in radians |
 | `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` | Inverse trigonometric functions |
 | `pi` | The constant π |
 | `random(start, end)`, `randomInt(start, end)` | Random numbers (see below) |
 
-There is no separate constant for Euler's number: write `exp(1)`. An undefined operation such as `sqrt(-1)` gives `NaN`.
+Write `exp(1)` for Euler's number. There is no separate constant for it.
 
-Math functions are computed to the full 34 digits and never rounded to "nice" values. `pi` is π rounded to 34 digits, so `sin(pi)` is a tiny number of about `-1.16e-34` rather than `0`. Compare such results with a tolerance, or `round` them.
+KatLang checks the numbers you actually pass, after arithmetic and rounding. A logarithm base of zero, one or any negative number gives `NaN`, even in `log(1, 0)` and `log(1, 1 - 1)`. With a finite positive base other than one, `log(1, 2)` gives `0` and `log(1, 0.5)` gives `-0`. At either sign of zero, `ln`, `lg` and logarithms with a finite base above one give `-Infinity`. A base between zero and one gives `Infinity` there.
+
+Negative inputs to these logarithms or `sqrt`, inputs outside `[-1, 1]` to `asin` or `acos`, and a negative finite base raised to a finite non-integer power give `NaN`. You can pass that number on, so `sign(sqrt(-1))` also gives `NaN`. With two positive zeros, `atan2(0, 0)` gives `0`. Division by zero and raising zero to a negative power are errors.
+
+Math uses 34-digit decimals. Transcendental results can be approximate. For example, `pi` is π rounded to 34 digits, so `sin(pi)` is a tiny number of about `-1.16e-34`. Compare such results with a tolerance, or `round` them.
 
 ### Random Numbers
 

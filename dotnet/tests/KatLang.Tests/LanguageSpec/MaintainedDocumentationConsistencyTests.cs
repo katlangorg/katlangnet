@@ -57,6 +57,10 @@ public class MaintainedDocumentationConsistencyTests
     public static TheoryData<string, string> StaleShapes() => new()
     {
         {
+            @"\blog\(1,\s*-?0\)`?\s+(?:is|gives|returns|=|→)\s+`?-0\b",
+            "accepting a zero logarithm base when the value is one (OP-07)"
+        },
+        {
             @"\bliteral whose magnitude exceeds the\s+Decimal128 range\b",
             "testing the written magnitude for overflow before rounding the literal (OP-10)"
         },

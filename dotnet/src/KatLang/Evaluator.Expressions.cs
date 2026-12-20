@@ -1297,9 +1297,8 @@ public static partial class Evaluator
         // correct-rounding guarantee. The transcendental members call the
         // platform Decimal128 functions directly (DEC-RC2-1: the .NET 11 RC2
         // accuracy correction superseded KatLang's endpoint and near-1
-        // reformulations, K6-R3). Domain violations
-        // follow IEEE: Sqrt(-1) and Ln(-1) are NaN, Ln(0) is -Infinity, and
-        // non-finite inputs propagate. Transcendental results are
+        // reformulations, K6-R3). OP-07 fixes domain results independently
+        // of approximation accuracy. Transcendental results are
         // quantum-canonicalized (see CanonicalizeMathResult); the
         // quantum-transparent members (Abs/Ceil/Floor/Round/Sign) keep their
         // argument-derived quanta exactly as System.Decimal did.
@@ -1341,7 +1340,14 @@ public static partial class Evaluator
                 // Math.Pow and the `^` operator share one implementation, so the
                 // exact integer-exponent path and the zero-base rule cannot drift.
                 return EvalPow(span: null, args[0], args[1]);
-            case "Log": result = CanonicalizeMathResult(Decimal128.Log(args[0], args[1])); break;
+            case "Log":
+                // OP-07 applies even at value 1, where the platform can return -0
+                // for a zero base. Retain any NaN it already produced (VAL-11).
+                var invalidBase = args[1] <= 0 || args[1] == 1;
+                var logarithm = Decimal128.Log(args[0], args[1]);
+                result = CanonicalizeMathResult(invalidBase && !Decimal128.IsNaN(logarithm)
+                    ? Decimal128.NaN : logarithm);
+                break;
             case "Random":
             case "RandomInt":
                 // Direct callers also get the individual checks, then the interval
