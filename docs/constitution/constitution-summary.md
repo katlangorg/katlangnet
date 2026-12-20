@@ -2,6 +2,8 @@
 
 This index lists every law by family in the order of the [KatLang Semantic Constitution](constitution.md). Follow an identifier to the law's obligations, qualifications and examples in the Constitution, the one maintained edition.
 
+**[Start with the fourteen principles](reading-guide.md)** for a first prediction about a program.
+
 - **Markers.** An entry's suffixes repeat the notes of its law, as [How to read](constitution.md#how-to-read) in the Constitution explains. Scope and *Open* status are independent, so an entry can carry either suffix, both or neither. An entry with neither is Current. A retired identifier keeps its entry, linked to its stub.
   - *(C#-only)* means the law or the part named in its scope note has no Lean counterpart. Follow the link for the precise scope, even when the label is short. A retired stub can retain this label in the index alone. Absence of the label makes no claim about proof coverage.
   - *(Open)* limits uncertainty to the question named in the law. The stated current behavior still applies. Only a plain `Q-n` or `FD-Fn` identifier before a spaced em dash at the start of the question gives a numbered suffix such as *(Open Q-54)* or *(Open FD-F2)*. Other mentions are contextual.
@@ -16,6 +18,14 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **Upkeep.** Keep titles and both suffixes in sync with the Constitution in the same edit. Links use the stable identifier, so a change of title leaves the link intact.
 - **History.** The [review log](constitution-review-log.md) includes the [former opening notes](constitution-review-log.md#history-moved-2026-12-15). The companion records refer to this index as the summary.
+
+**Suggested reading order**
+
+[Values](constitution.md#law-val-01) and [collections](constitution.md#law-seq-01) → [supplies](constitution.md#law-sup-01) and [results](constitution.md#law-val-07) → [names](constitution.md#law-res-01) and [declarations](constitution.md#law-prop-01) → [callable identity](constitution.md#law-alg-07) and [uses](constitution.md#law-alg-10)
+
+[Argument cells](constitution.md#law-need-01) and [calls](constitution.md#law-call-04) → [failures](constitution.md#law-run-07) and [evaluation order](constitution.md#law-run-08) → [patterns](constitution.md#law-need-04) → [collectors](constitution.md#law-need-07) and [deconstruction](constitution.md#law-var-05) → [property entries](constitution.md#law-prop-08) and [fresh calls](constitution.md#law-prop-06)
+
+[Inference](constitution.md#law-par-07) and [forwarding](constitution.md#law-fwd-02) → [validation](constitution.md#law-run-04) and [loop steps](constitution.md#law-loop-01) → [syntax](constitution.md#law-syn-13), [library numerics and model coverage](constitution.md#law-formal-04)
 
 ## VAL — Value model: kinds, canonical forms, value boundaries and counts
 

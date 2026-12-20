@@ -4,6 +4,7 @@
 
 It states KatLang's accepted language design in one place, as a set of numbered laws.
 
+- The **[reading guide](reading-guide.md)** introduces fourteen principles and shows when to check a law's qualifications.
 - The **[law index](constitution-summary.md)** groups laws by family and links each identifier to its law.
 - The **[review log](constitution-review-log.md)** records changes by date, including the [former opening notes](constitution-review-log.md#history-moved-2026-12-15).
 
