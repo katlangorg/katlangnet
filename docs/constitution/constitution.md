@@ -950,7 +950,7 @@ Per-slot validation order:
 
 Slot roles:
 - `A = tock()` / `map([], A)` is `L[]` with no host event, and `L = L + 1` / `map([], L)` is `L[]`: a callback slot is never value-evaluated merely because it was supplied. `map([], 5)` is `L[]`, while `map([1], 5)` is `NotAnAlgorithm`.
-- `reduce([], {x + y}, trace(1) / 0)` is `DivisionByZero` after one trace: an empty fold demands `initial` once, while a nonempty fold whose steps never reach the start never demands it ([HO-02](#law-ho-02)).
+- After supply formation and the arity check, `reduce` completes the collection, then evaluates `initial` once. Empty input returns that value without projecting the reducer. Otherwise the reducer runs in input order ([HO-02](#law-ho-02)). `reduce([], {x + y}, trace(1) / 0)` raises `DivisionByZero` after one `trace(1)`. `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` raises `DivisionByZero` before any reducer call.
 - `Bad = 1 / 0` / `take(Bad*)` is `DivisionByZero`, and so is `Bad = 1 / 0` / `reduce([], Bad*, 0)` at formation ([SUP-02](#law-sup-02)).
 
 <a id="law-call-04"></a>
@@ -2792,7 +2792,7 @@ F(5), q, p, q
 
 Each `trace` runs once. An undemanded failing right-hand side never runs: `p, q = trace(1) / 0, 2` / `I(f) = 0` / `I(p), I(q), I(p)` is `S[0, 0, 0]` with an empty host log. Demanded, it fails once and ends the run: `p, q = trace(1) / 0, 2` / `I(f) = 0` / `I(p), q, p` is `DivisionByZero` after `trace(1)`. A count mismatch behaves the same way: `p, q = trace(1), 2, 3` / `I(f) = 0` / `I(p), I(q)` is `S[0, 0]` with an empty host log, while `p, q = trace(1), 2, 3` / `p` is `ArityMismatch` after one `trace(1)`, and `x, y = 1, 2, 3` / `7` is `7`. The front end warns about the last program, whose count is written, and not about the two before it, whose count depends on a call.
 
-`x, y = [1 / 0]` / `7` is `7` with the warning "Assignment pattern `x, y` requires 2 items, but the right-hand side provides exactly 1." With the final row `x` it is `ArityMismatch`, not `DivisionByZero`, and has the same warning. `Id(v) = v` / `x, y = Id(1)` / `7` is `7` without a warning, and with the final row `x` it is `ArityMismatch`.
+`x, y = [1 / 0]` / `7` returns `7` without building the list. With the final row `x`, list construction raises `DivisionByZero` before the count check ([VAR-05](#law-var-05)). Neither program triggers the C# `DeconstructionCountMismatch` warning. `Id(v) = v` / `x, y = Id(1)` / `7` is `7` without a warning, and with the final row `x` it is `ArityMismatch`.
 
 Explicit target calls keep the shared source: `a, b = tick(), 5` / `x = tick()` / `a, a(), a(), x, x(), x()` is `S[1, 1, 1, 2, 3, 4]`.
 
@@ -5969,7 +5969,9 @@ map([(1, 2), (3, 4)], AddPair), map([(10, 7), 20], Cnt), reduce([9], Acc, ((1, 2
 Only(*xs) = tick() + xs.count
 map([1, 2], Only), Only
 ```
-⇒ `S[L[3, 4], 1]`: building the list invokes nothing, so the bare `Only` takes the first tick, and reading the result then invokes the callback once per position, in order.
+⇒ `S[L[2, 3], 3]`
+
+The callbacks take ticks 1 and 2. Each adds 1 for its single argument. The bare `Only` then takes tick 3 and adds 0 for its empty collector.
 
 `filter([1, 2, 3], { x + tick() * 0 > 1 }).count, tick()` is `S[2, 4]`: the stage completes before counting, with one predicate call per candidate. With `Pick(item, acc) = item`, both `reduce([1, 2], Pick, 1 / 0)` and `reduce([1 / 0, 2], Pick, 0)` give `DivisionByZero` before any reducer call. With `R(item, acc) = if(item == 1, 1 / 0, item)`, `reduce([1, 2], R, 0)` fails on the first step. `reduce([], 1 / 0, 7)` gives `7`. With `Zero() = 0` and `Call(item, acc) = acc()`, `reduce([1], Call, Zero)` gives `NotAnAlgorithm` because the accumulator is the value `0`.
 
@@ -6655,8 +6657,8 @@ R(0)
 Written at the inferring root the same call lifts `Inc`: `Inc(x) = x + 1` / `App(f, 0) = 0` / `App(f, n) = f(n)` / `App(Inc, 5)` is `UnresolvedImplicitParams`, and `Inc(x) = x + 1` / `App(f, 0) = 0` / `App(f, n) = f(n)` / `R = App(Inc, 5)` / `R(7)` is `NotAnAlgorithm`.
 
 - Unused failing argument: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(0, 1 / 0)` gives `'zero'`. A failure an inspecting pattern demands aborts dispatch: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(1 / 0, 2)` is `DivisionByZero`.
-- A list argument is read by kind and cardinality first: `P([a]) = 1` / `P(x) = 2` / `P([1 / 0, 2])` gives `2`, and so does `P(0) = 1` / `P(x) = 2` / `P([1 / 0])`, whose literal rejects the list by kind without reading it.
-- A failure while building a list aborts dispatch. For `Tail([]) = []` / `Tail([head, *rest]) = rest`, the call `Tail([1 / 0, 'b'])` raises `DivisionByZero`. A later catch-all cannot handle a failed construction.
+- Both `P([a]) = 1` / `P(x) = 2` / `P([1 / 0, 2])` and `P(0) = 1` / `P(x) = 2` / `P([1 / 0])` raise `DivisionByZero`. The first pattern demands the list. Construction fails before the list pattern can reject its length or the literal can reject its kind ([NEED-04](#law-need-04)). Dispatch never reaches `P(x)`.
+- For `Tail([]) = []` / `Tail([head, *rest]) = rest`, the call `Tail([1 / 0, 'b'])` raises `DivisionByZero` for the same reason.
 - Output-less argument: `F(x, 0) = 1` / `F(x, y) = 2` / `F({ }, 0)` gives `1`, because the binder `x` never demands the block.
 - Binder shadowing: `f(x) = x + 1` / `F(f, 0) = f(2)` / `F(f, n) = n` / `F(7, 0)` is `NotAnAlgorithm`.
 - Demand order: `F(0, y) = 'zero'` / `F(x, y) = y` / `F(trace(0), trace(1))` gives `'zero'` after `[trace(0)]`, and `F(0, y) = 'zero'` / `F(x, y) = y` / `F(trace(5), trace(1))` gives `1` after `[trace(5), trace(1)]`. `F((a, b), 0) = a` / `F(x, y) = y` / `F(trace((1, 2)), 5)` gives `5` after `[trace(S[1, 2])]`. `F(0) = 1` / `F(1) = 2` / `F(trace(5))` is `NoMatchingBranch` after one `trace(5)`. `F(0) = 1` / `F(1) = 2` / `F(trace(1), trace(2))` is `ArityMismatch` with no host event.
@@ -6676,7 +6678,8 @@ Written at the inferring root the same call lifts `Inc`: `Inc(x) = x + 1` / `App
 - **Only openers.** Structural patterns (and deconstruction, VAR-05) are the only binders that open an argument. Without one, a sequence or list argument stays one value.
 
 **Qualifications**
-- A structural pattern is strict: `Bad = 1 / 0` / `P((a, b)) = 1` / `P(Bad)` is `DivisionByZero`. An unused fixed binder would not demand it (CALL-06). A list pattern is strict in its argument's VALUE, not in its elements: `P([a, b]) = b` / `P([1 / 0, 2])` is `2`, while `P([a, b]) = a` / `P([1 / 0])` is `ArityMismatch`, because the cardinality is checked before any field.
+- A structural pattern demands its argument. `Bad = 1 / 0` / `P((a, b)) = 1` / `P(Bad)` is `DivisionByZero`. An unused plain binder would leave `Bad` undemanded (CALL-06).
+- Both `P([a, b]) = b` / `P([1 / 0, 2])` and `P([a, b]) = a` / `P([1 / 0])` raise `DivisionByZero`. The list must finish before the pattern can check its length or bind either field ([NEED-04](#law-need-04)).
 - Callbacks bind the same way (HO-01): `P((x, *rest)) = (x, rest)` / `map([(7, 8), (1, 2)], P)` gives `L[S[7, L[8]], S[1, L[2]]]`, and `P((x, *rest)) = (x, rest)` / `map([7], P)` is `TypeMismatch`.
 - In a family, keep the same kind checks ([PAT-06](#law-pat-06)) and nested collection ([PAT-04](#law-pat-04)). Apply [PAT-07](#law-pat-07) to the outcome.
 
@@ -7744,7 +7747,7 @@ A, A, R, R, randomInt(0, 1000)
 
 - Loop nesting: `Descend(0) = 0` / `Descend(n) = Descend(n - 1).repeat(1)` / `Descend(4)` is `0` with four loops running at once, and under a host limit of three it is `EvaluationLoopNestingExceeded` where the fourth loop would start. `Advance(x) = x + 1` / `Advance(0).repeat(1000)` needs a limit of one: a thousand rounds of one loop are one running loop.
 - With `MaxCollectionItems = 5`, `A = [1, 2, 3]` and `F(*xs) = 1`, the call `F(A*, A*, (1 / 0)*)` gives `DivisionByZero`. The first two spreads exceed the limit, but the third still runs. `F(A*, A*, trace(7)*)` performs one trace and is then refused with `CollectionSizeLimitExceeded`, and `F(A*, A*, trace(7))` is the same refusal with no trace, because an ordinary argument stays undemanded ([TransientSupplyBoundTests](../../dotnet/tests/KatLang.Tests/TransientSupplyBoundTests.cs)).
-- With enough stack and no earlier refusal, reading `F(x) = [x].map(F)` / `F(1)` whole gives `EvaluationDepthExceeded`, while `F(1).count` is `1`.
+- With `F(x) = [x].map(F)`, both `F(1)` and `F(1).count` reach `EvaluationDepthExceeded` in the [bounded C# test](../../dotnet/tests/KatLang.Tests/CompleteCollectionTests.cs) (`MaxDepth = 12`), given enough host stack and no earlier refusal. Counting requires the map to finish ([COLL-04](#law-coll-04)).
 
 The next examples use the default limits and enough stack to reach the deterministic verdict.
 
@@ -7974,12 +7977,12 @@ The taxonomy, one witness each: `map([1, 2], 1 / 0)` is `NotAnAlgorithm`, with t
 - Written code may go unevaluated only at these points, and nowhere else:
   - a supplied argument computation of any call (a user callee, a clause family, a builtin, a Math function, random function or host operation, a dot-call receiver), until its VALUE is first demanded; one never demanded is never evaluated ([NEED-01](#law-need-01), [NEED-03](#law-need-03), [PAR-01](#law-par-01), [CALL-03](#law-call-03)). Binding it to a plain parameter, transporting or forwarding it, collecting it, re-supplying it under [NEED-07](#law-need-07) or [CR-11](#law-cr-11), capturing it as a `meta` parameter's call reference and projecting its callable identity do not demand that argument's VALUE. A runtime projection (a reference's `.Algorithm` link, or navigation through a parameter whose cell is a runtime projection) may demand the VALUE of other cells on its callee route, never the projected cell's own (NEED-01, NEED-06, NEED-07, NEED-08);
   - a property body, until it is demanded; a cache hit re-runs nothing (PROP-02, PROP-04);
-  - a deconstruction right-hand side, until one of its targets is demanded (VAR-06);
+  - a deconstruction right-hand side, until one of its targets is demanded (VAR-06). An ordinary list or sequence then completes before the count check and allocation ([VAR-05](#law-var-05)).
   - the unselected branch of builtin `if` (BOOL-05);
   - the right operand of an `and` whose left operand is `false`, and of an `or` whose left operand is `true` (BOOL-04);
   - the original argument cells behind a view, except as requested (CR-10). Each fixed target requests only its own VALUE. A collecting target can wait as a whole (VAR-05).
   - builtin slots after an earlier failure in that builtin's required order of demands and validations (CALL-03, COLL-02);
-  - invoking slots receive callable identity without an ordinary value demand. Empty map and filter inputs require no callback. A loop step runs once per iteration (HO-02, HO-04, LOOP-05, LOOP-06, LOOP-08).
+  - invoking slots receive callable identity without an ordinary value demand. Empty inputs to `map`, `filter` and `reduce` require no callback. A loop step runs once per iteration (HO-02, HO-04, LOOP-05, LOOP-06, LOOP-08).
   - the step of a zero-count `repeat` (LOOP-05);
   - the earlier transition rows of a condition-first `while` round whose discovered flag is false (LOOP-06). Discovery still reads rows right to left to find the last effective item, so trailing empty rows and dependencies needed by the flag may run;
   - the ordinary selectors of a postfix selection after its first failure: once the receiver is in hand, each ordinary selector is a supplied computation demanded only when the selection reaches it, left to right, so the selection stops at its first failure (SEQ-05);
@@ -7994,15 +7997,15 @@ The taxonomy, one witness each: `map([1, 2], 1 / 0)` is `NotAnAlgorithm`, with t
   - every comparison operand, eagerly past a `false` link (CMP-02);
   - capture, list and reached output slots in written order, including explicit spreads (SUP-01, SUP-06, VAL-07, SEQ-02),
   - ordinary explicit spreads in calls and selector lists, including `.string`'s written arguments ([DOT-08](#law-dot-08), [SEQ-05](#law-seq-05)), at formation under [SUP-02](#law-sup-02) and [NEED-05](#law-need-05).
-  - inspecting patterns: a literal and a structural pattern demand their argument when visited (PAT-07), a list pattern reading its kind and cardinality and a field only when it inspects one (NEED-04), and the occurrences of a repeated name are inspected as NEED-04 states (PAT-09);
+  - literal and structural patterns demand their argument when visited (PAT-07). An ordinary list must finish first. A list pattern then checks kind and length before inspecting fields ([NEED-04](#law-need-04)). Occurrences of a repeated name are inspected as NEED-04 states (PAT-09).
   - a collector's VALUE, which demands every collected computation, left to right (VAR-03, NEED-07);
-  - complete ordinary collection stages (COLL-04), including the input to a fold (HO-02),
+  - ordinary collection stages finish before downstream use (COLL-04). A fold completes its input and evaluates `initial` once, even on empty input ([HO-02](#law-ho-02)).
   - the whole-value reads: equality, `contains`, `distinct`, a repeated name's counted VALUE comparison and `atoms` (CMP-03, COLL-07, COLL-10, NEED-04), the run's output, the engine's named top-level reads, and a host-operation argument (RUN-07, RUN-05).
 - No optimizer, route or future builtin may add a deferral point or evaluate a computation that was not demanded: either would be a language change, not an optimization (RUN-01, NEED-03).
 - Reads of a property within one owning invocation reuse its published value. When no actual call owns the declaring chain, an eligible exported binding has a separate run-scoped entry ([PROP-08](#law-prop-08)). The same body can therefore run for both entries.
 - A re-entrant read can evaluate the same property again while the owner runs (PROP-09). Separate invocations can also run the same body repeatedly within a run, including through
   - an explicit call: `A()`, `f()` on a parameter, `R.Invoke()`, which executes the captured call afresh over the same memoized argument cells, and `R.Algorithm(args)`, a fresh ordinary call of the captured callee with exactly `args`. Each of these is fresh (PROP-06, NEED-06). The one call that is not is a zero-supply call through a runtime alias whose target has no callable identity: it answers with the alias's binding-cell VALUE and never reruns the row (FWD-04);
-  - one callback invocation per reached map or filter input or demanded fold step, and one loop-step invocation per iteration.
+  - one mapper, predicate or reducer invocation per item reached, in input order until the first failure (HO-02), and one loop-step invocation per iteration.
 - Repeated parameter reads follow [PAR-01](#law-par-01) and [NEED-02](#law-need-02). Reusing an ordinary value runs none of its construction again.
 - A failed property and a failed deconstruction right-hand side are never cached (PROP-09, VAR-06). Under [RUN-07](#law-run-07) neither is read again in that run.
 
@@ -8036,7 +8039,8 @@ I(Bad), I(Bad), A, A, A()
 
 Further points, each with the host log shown:
 - `Bad = trace(1) / 0` / `F(v) = v` / `F(Bad)` is `DivisionByZero` with `[trace(1)]`: reading `v` demands the slot once.
-- `p, q = trace(1), trace(2)` / `p` is `1` with `[trace(1), trace(2)]`: demanding a target evaluates the whole right-hand side, while a list right-hand side keeps its positions: `a, b = [trace(1), 1 / 0]` / `a` is `1` with `[trace(1)]` (VAR-05).
+- `p, q = trace(1), trace(2)` / `p` is `1` with `[trace(1), trace(2)]`. Demanding a target evaluates the whole sequence ([VAR-05](#law-var-05)).
+- `a, b = [trace(1), 1 / 0]` / `a` logs exactly one `trace(1)`, then raises `DivisionByZero` during list construction. No value is returned.
 - `p, q = trace(1) / 0, 2` / `q` is `DivisionByZero` with `[trace(1)]`.
 - `F(x, y) = y, x` / `F(trace(randomInt(0, 1000)), randomInt(0, 1000))` is `S[699, 292]` with `[trace(292)]`: `y` is demanded first and draws first.
 - `open M` / `M = { public A = trace(1)` / `public B = 2 }` / `B` is `2` with an empty log.

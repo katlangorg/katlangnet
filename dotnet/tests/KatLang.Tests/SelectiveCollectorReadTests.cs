@@ -71,6 +71,7 @@ public sealed class SelectiveCollectorReadTests
     [InlineData("(xs, 1)")]
     [InlineData("xs + 0")]
     [InlineData("[xs*][0]")]
+    [InlineData("[xs].count")]
     [InlineData("[xs*].count")]
     [InlineData("[xs*][]")]
     [InlineData("[xs*].take(0)")]

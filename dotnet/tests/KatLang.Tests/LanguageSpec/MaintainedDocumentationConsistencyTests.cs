@@ -989,6 +989,86 @@ public class MaintainedDocumentationConsistencyTests
         Assert.Equal(stale, regex.IsMatch(sentence));
     }
 
+    // Keep each wrong outcome with its example. In VAR-06 the nearby Id(1) really does give
+    // ArityMismatch, and a plain binder can ignore the very list a pattern must construct.
+    private static readonly Dictionary<string, string> SupersededCollectionClaims = new()
+    {
+        ["CALL-03"] = @"nonempty fold whose steps never reach the start never demands\b|"
+            + @"reduce\(\[1, 2\], Pick, 1 / 0\) (?:is|gives|returns) 2\b",
+        ["VAR-06"] = @"x, y = \[1 / 0\] / 7 (?:is|returns) 7 with (?:the|a) (?:DeconstructionCountMismatch )?warning\b|"
+            + @"x, y = \[1 / 0\] / (?:x|7 [^=]{0,180}with the final row x it) (?:is|raises) ArityMismatch\b",
+        ["HO-02"] = @"map\(\[1, 2\], Only\), Only ⇒ S\[L\[3, 4\], 1\]|the bare Only takes the first tick\b",
+        ["PAT-07"] = @"P\((?:\[a\]|0)\) = 1 / P\(x\) = 2 / P\(\[1 / 0(?:, 2)?\]\) (?:is|gives?|returns?) 2\b|"
+            + @"literal rejects the list by kind without reading it\b",
+        ["PAT-08"] = @"P\(\[a, b\]\) = [ab] / P\(\[1 / 0(?:, 2)?\]\) (?:is|gives?|returns?|raises?) (?:2|ArityMismatch)\b|"
+            + @"list pattern is strict in its argument's VALUE, not in its elements\b",
+        ["RUN-03"] = @"F\(x\) = \[x\]\.map\(F\).{0,120}F\(1\)\.count (?:is|gives|returns) 1\b",
+        ["RUN-08"] = @"a, b = \[trace\(1\), 1 / 0\] / a (?:is|gives|returns) 1\b|a list right-hand side keeps its positions\b|"
+            + @"a list pattern reading its kind and cardinality and a field only when it inspects one\b|or demanded fold step\b",
+    };
+
+    // A wrapped sentence and the fence between a program and its outcome are both whitespace.
+    private static Match FindCollectionClaim(string text, string pattern)
+        => Regex.Match(Regex.Replace(text.Replace("`", ""), @"\s+", " "), pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Constitution_CollectionExamplesRespectConstructionAndCallbackOrder()
+    {
+        const string file = "docs/constitution/constitution.md";
+        var document = ConstitutionDocument.Read(file, File.ReadAllText(Path.Combine(RepoRoot.Find(), file)));
+        foreach (var (id, pattern) in SupersededCollectionClaims)
+        {
+            var law = document.LawsById[id];
+            Assert.False(law.IsRetired, $"Review the collection example check for retired law {id}.");
+            var body = string.Join("\n", Enumerable.Range(law.BodyStart, law.BodyEnd - law.BodyStart).Select(i => document.Text[i]));
+            var match = FindCollectionClaim(body, pattern);
+            Assert.False(match.Success, $"{file} {id} repeats a superseded claim: '{match.Value}'");
+        }
+    }
+
+    [Theory]
+    [InlineData("CALL-03", "A nonempty fold whose steps never reach the start\nnever demands it.", true)]
+    [InlineData("CALL-03", "`reduce([1, 2], Pick, 1 / 0)` returns `2`.", true)]
+    [InlineData("CALL-03", "`reduce([1, 2], Pick, 1 / 0)` raises `DivisionByZero` before any reducer call.", false)]
+    [InlineData("VAR-06", "`x, y = [1 / 0]` / `7` is `7` with the warning", true)]
+    [InlineData("VAR-06", "`x, y = [1 / 0]` / `x` raises `ArityMismatch`.", true)]
+    [InlineData("VAR-06", "`x, y = [1 / 0]` / `7` is `7`. With the final row `x` it is `ArityMismatch`.", true)]
+    [InlineData("VAR-06", "`x, y = [1 / 0]` / `7` is `7` without a warning. `x, y = Id(1)` / `7` is `7`. With the final row `x` it is `ArityMismatch`.", false)]
+    [InlineData("HO-02", "map([1, 2], Only), Only\n```\n⇒ `S[L[3, 4], 1]`", true)]
+    [InlineData("HO-02", "map([1, 2], Only), Only\n```\n⇒ `S[L[2, 3], 3]`", false)]
+    [InlineData("PAT-07", "`P([a]) = 1` / `P(x) = 2` /\n`P([1 / 0, 2])` gives `2`.", true)]
+    [InlineData("PAT-07", "`P(0) = 1` / `P(x) = 2` / `P([1 / 0])` gives `2`.", true)]
+    [InlineData("PAT-07", "`P(x) = 2` / `P([1 / 0])` gives `2`.", false)]
+    [InlineData("PAT-08", "`P([a, b]) = b` / `P([1 / 0, 2])` is `2`.", true)]
+    [InlineData("PAT-08", "`P([a, b]) = a` / `P([1 / 0])` is `ArityMismatch`.", true)]
+    [InlineData("PAT-08", "`P([a, b]) = a` / `P([1 / 0])` is `DivisionByZero`.", false)]
+    [InlineData("RUN-03", "With `F(x) = [x].map(F)`, `F(1).count` is `1`.", true)]
+    [InlineData("RUN-03", "With `F(x) = [x].map(F)`, `F(1).count` reaches `EvaluationDepthExceeded`.", false)]
+    [InlineData("RUN-08", "`a, b = [trace(1), 1 / 0]` / `a` is `1` with `[trace(1)]`.", true)]
+    [InlineData("RUN-08", "a list pattern reading its kind and cardinality and a field only when it inspects one", true)]
+    [InlineData("RUN-08", "one callback invocation per reached map or filter input or demanded fold step", true)]
+    [InlineData("RUN-08", "`a, b = [trace(1), 1 / 0]` / `a` raises `DivisionByZero` after one trace.", false)]
+    public void SupersededCollectionClaims_DistinguishOutcomes(string id, string text, bool stale)
+        => Assert.Equal(stale, FindCollectionClaim(text, SupersededCollectionClaims[id]).Success);
+
+    private const string WaitingListPosition = @"\ban ordinary position in \[xs\] waits until it is read\b";
+
+    [Theory]
+    [MemberData(nameof(LanguageSpecArtifactsGeneratorPromptTests.PromptFilePaths), MemberType = typeof(LanguageSpecArtifactsGeneratorPromptTests))]
+    public void GeneratorGuidance_DoesNotDeferOrdinaryListPositions(string relativePath)
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), relativePath));
+        var match = FindCollectionClaim(text, WaitingListPosition);
+        Assert.False(match.Success, $"{relativePath} repeats a superseded claim: '{match.Value}'");
+    }
+
+    [Theory]
+    [InlineData("An ordinary position in `[xs]` waits\nuntil it is read.", true)]
+    [InlineData("Evaluating either `[xs]` or `[xs*]` reads the whole collector.", false)]
+    [InlineData("An ordinary argument waits until it is read. `Ignore(x) = 7` / `Ignore([1 / 0])` returns `7`.", false)]
+    public void WaitingListPosition_DistinguishesArgumentsFromElements(string text, bool stale)
+        => Assert.Equal(stale, FindCollectionClaim(text, WaitingListPosition).Success);
+
     [Theory]
     [MemberData(nameof(StaleShapes))]
     public void CurrentRuleText_NeverUsesTheShapeOfASupersededRule(string pattern, string supersededRule)
