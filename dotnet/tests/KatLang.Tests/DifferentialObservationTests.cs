@@ -167,6 +167,7 @@ public class DifferentialObservationTests
     {
         var cases = LanguageSpecCorpus.AllCases().Where(c => c.ExpectedErrorPayload is not null).ToArray();
         Assert.Equal(new[] {
+            "argument-view-collected-middle-completes-for-take-zero", "argument-view-spread-count-precedes-position-demand",
             // HP-32a's controls HP-32f and HP-32g, promoted to portable conformance beside it (2026-12-07), were refused
             // with [A, exported] until the owner decision of 2026-12-12 (option B) and now return values, as does the
             // Option K case (recorded 2026-12-06); none of the three has an error payload.
@@ -186,14 +187,17 @@ public class DifferentialObservationTests
             "numeric-item-sum-scalar", "numeric-item-sum-sequence", "numeric-item-sum-spread",
             "numeric-item-sum-transformed", "numeric-item-sum-view-item", "order-rejects-non-numeric",
             "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
+            "reduce-completes-input-and-initial-before-projection",
             // Q-42 (owner decision of 2026-11-28): a missing inferred root input stops the run at the first output row
-            // that requires it. The twelve error-payload cases pin which failure a run ends in and which inputs it names.
+            // that requires it. R-A covers the whole-root report when no output row requires a missing input.
             "root-input-bare-callable-row-keeps-its-arity-error", "root-input-captured-by-a-declaration-is-required-by-its-reader",
             "root-input-deconstruction-target-requires-its-source-inputs", "root-input-earlier-failing-row-wins",
             "root-input-lifted-rows-report-their-own-inputs", "root-input-nested-parameter-is-not-a-root-input",
             "root-input-no-output-row-requires-is-reported-first", "root-input-row-is-refused-on-entry",
             "root-input-row-names-every-input-it-requires", "root-input-rows-report-their-own-inputs",
             "root-input-spread-rows-are-ordered-like-other-rows", "root-input-stops-at-the-requiring-row",
+            "root-input-unselected-reference-lets-earlier-list-fail", "root-input-unselected-reference-stops-on-row-entry",
+            "root-input-unused-target-preempts-list-failure",
             "root-row-block-head-is-elaborated", "tick-argument-is-an-arity-error" }, cases.Select(c => c.Id).Order());
         foreach (var c in cases)
         {
@@ -250,8 +254,10 @@ public class DifferentialObservationTests
         // Evaluation without detachment (owner decision of 2026-12-12, option B): 33 -> 30. Option K's case and the
         // two controls return values, so their error-payload guards left; their value and cache guards replace them.
         // COLL-05 adds 17 payloads. Every other canonical type mismatch explicitly guards absence.
+        // Option E adds three div0, one arity and two unresolvedImplicitParams payloads.
+        // The swapped reduce control is an ordinary type mismatch with no payload.
         var guards = canonical.Split('\n').Where(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(47, guards.Count(l => l.Contains(".matched (some ", StringComparison.Ordinal)));
+        Assert.Equal(53, guards.Count(l => l.Contains(".matched (some ", StringComparison.Ordinal)));
         Assert.Equal(LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable
             && c.ExpectedErrorCategory == "type" && c.ExpectedErrorPayload is null),
             guards.Count(l => l.EndsWith(".matched none", StringComparison.Ordinal)));

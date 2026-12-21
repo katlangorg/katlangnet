@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5265
-- guarded: 5019 (874 may capture calls, 4145 cannot)
+- corpus programs: 5275
+- guarded: 5029 (877 may capture calls, 4152 cannot)
 - excluded: 246
-  language-spec: 1072 programs, 856 guarded (176 may capture calls), 197 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 27 excluded: C#-only by the corpus's reviewed reason
+  language-spec: 1082 programs, 866 guarded (179 may capture calls), 202 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 27 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -102,6 +102,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_collector_member_path_demand_raises_the_element_failure == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_collector_member_nontransparent_spread_is_arbitrary == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_collected_callable_survives_explicit_respread == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_collector_static_alias_retains_selective_reads == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_collector_braced_member_completes_before_indexing == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_first_program == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_boolean_values_and_equality == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_boolean_predicates_and_patterns == false
@@ -441,6 +443,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_arity == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_domain == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_numeric_check_empty_sum == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_completes_input_and_initial_before_projection == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_reduce_swapped_order_check_fails_on_input == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_eq_structural_nested == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_index_selects_atom == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_index_selects_one_value == false
@@ -890,6 +894,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_decon_argument_view_stored_in_a_member == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_argument_view_spread_and_endpoints_share_preparation == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_argument_view_collected_middle_completes_for_take_zero == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_argument_view_spread_count_precedes_position_demand == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_earlier_failing_row_wins == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_stops_at_the_requiring_row == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_rows_report_their_own_inputs == false
@@ -903,6 +910,9 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_nested_parameter_is_not_a_root_input == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_unselected_reference_lets_earlier_list_fail == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_unused_target_preempts_list_failure == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_root_input_unselected_reference_stops_on_row_entry == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_capitalized_load_is_an_ordinary_name == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_control_member_without_parameter == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_never_passing_read_control_read_inside_owner == false
@@ -962,6 +972,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_collector_member_path_demand_raises_the_element_failure,
   LanguageSpecCases.case_collector_member_nontransparent_spread_is_arbitrary,
   LanguageSpecCases.case_collected_callable_survives_explicit_respread,
+  LanguageSpecCases.case_collector_static_alias_retains_selective_reads,
+  LanguageSpecCases.case_collector_braced_member_completes_before_indexing,
   LanguageSpecCases.case_first_program,
   LanguageSpecCases.case_boolean_values_and_equality,
   LanguageSpecCases.case_boolean_predicates_and_patterns,
@@ -1301,6 +1313,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_numeric_check_arity,
   LanguageSpecCases.case_numeric_check_domain,
   LanguageSpecCases.case_numeric_check_empty_sum,
+  LanguageSpecCases.case_reduce_completes_input_and_initial_before_projection,
+  LanguageSpecCases.case_reduce_swapped_order_check_fails_on_input,
   LanguageSpecCases.case_eq_structural_nested,
   LanguageSpecCases.case_index_selects_atom,
   LanguageSpecCases.case_index_selects_one_value,
@@ -1750,6 +1764,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_decon_argument_view_unused_leaves_the_supply_unprepared,
   LanguageSpecCases.case_decon_argument_view_leaves_spread_and_plain_uses_unchanged,
   LanguageSpecCases.case_decon_argument_view_stored_in_a_member,
+  LanguageSpecCases.case_argument_view_spread_and_endpoints_share_preparation,
+  LanguageSpecCases.case_argument_view_collected_middle_completes_for_take_zero,
+  LanguageSpecCases.case_argument_view_spread_count_precedes_position_demand,
   LanguageSpecCases.case_root_input_earlier_failing_row_wins,
   LanguageSpecCases.case_root_input_stops_at_the_requiring_row,
   LanguageSpecCases.case_root_input_rows_report_their_own_inputs,
@@ -1763,6 +1780,9 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_root_input_nested_parameter_is_not_a_root_input,
   LanguageSpecCases.case_root_input_spread_rows_are_ordered_like_other_rows,
   LanguageSpecCases.case_root_input_no_output_row_requires_is_reported_first,
+  LanguageSpecCases.case_root_input_unselected_reference_lets_earlier_list_fail,
+  LanguageSpecCases.case_root_input_unused_target_preempts_list_failure,
+  LanguageSpecCases.case_root_input_unselected_reference_stops_on_row_entry,
   LanguageSpecCases.case_capitalized_load_is_an_ordinary_name,
   LanguageSpecCases.case_never_passing_read_control_member_without_parameter,
   LanguageSpecCases.case_never_passing_read_control_read_inside_owner,
@@ -1772,11 +1792,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 856
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 176
+#guard languageSpecPrograms.length == 866
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 179
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 197
+def languageSpecProgramsWithLocalOnlyMember : Nat := 202
 
 /-! ## explorer -/
 
@@ -10179,5 +10199,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5019 gate guards over 5265 corpus programs.
+-- 5029 gate guards over 5275 corpus programs.
 end KatLang.MayCaptureCallsCorpus

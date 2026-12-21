@@ -654,7 +654,7 @@ public class LanguageSpecRunnerTests
     [Fact]
     public void FidelityRatchet_LeanGuardedCoverageCannotSilentlyShrink()
     {
-        const int MinimumEncoderDerivedCases = 833;
+        const int MinimumEncoderDerivedCases = 866;
         const int MaximumHandAuthoredOverrides = 0;
         const int MaximumCSharpOnlyCases = 27;
 

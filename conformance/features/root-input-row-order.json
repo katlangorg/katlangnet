@@ -317,5 +317,48 @@
     },
     "explanation": "No output row requires `x` here: the deconstruction that uses it is never read. The program still has an input that nothing supplies, and with no row to wait for, it is reported before any row runs. So the division by zero is not reached.",
     "notes": "PAR-03 (R-A) retains the whole-root report when no output row requires any missing input. With a final row reading `left`, Q-42 lets the division fail first (root-input-deconstruction-target-requires-its-source-inputs@probe0)."
+  },
+  {
+    "id": "root-input-unselected-reference-lets-earlier-list-fail",
+    "category": "deconstruction",
+    "source": "a, b = [lost, 9]\n[tick(), 1 / 0], if(false, a, 0)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "expectedErrorPayload": {
+      "kind": "div0",
+      "names": [],
+      "counts": []
+    },
+    "explanation": "The unselected arm still makes the second row require lost through a. The independent first row runs and fails while completing its list."
+  },
+  {
+    "id": "root-input-unused-target-preempts-list-failure",
+    "category": "deconstruction",
+    "source": "a, b = [lost, 9]\n[tick(), 1 / 0], if(false, 5, 0)",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "lost"
+      ],
+      "counts": []
+    },
+    "explanation": "The assignment introduces lost but neither output row requires it. The whole-root missing-input report precedes the first tick and division."
+  },
+  {
+    "id": "root-input-unselected-reference-stops-on-row-entry",
+    "category": "deconstruction",
+    "source": "a, b = [lost, 9]\n[tick(), 8], if(false, a, tick())",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "lost"
+      ],
+      "counts": []
+    },
+    "explanation": "The first list finishes. The second row statically needs lost through a, even in the unselected arm. Entry to that row fails before its other arm can tick."
   }
 ]

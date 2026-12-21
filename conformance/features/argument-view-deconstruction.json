@@ -434,5 +434,43 @@
     ],
     "explanation": "The rule follows the value, not the way it is written: a view read from a member, passed as an argument or computed inside a call is unpacked like one written in place.",
     "notes": "Issue #207, Q-84: the rule applies to the runtime value, including a view stored in a property."
+  },
+  {
+    "id": "argument-view-spread-and-endpoints-share-preparation",
+    "category": "deconstruction",
+    "source": "Capture(meta r) = r\nPack(*xs) = xs\nR = Capture(Pack(tick(), [tick()]*, 1 / 0, tick()))\na, *middle, z = R.Arguments\nz, R.Arguments[1], a, R.Arguments.last, tick()",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[2, 1, 3, 2, 4]",
+    "expectedEmittedCount": 5,
+    "explanation": "The list spread runs once during preparation. The last and first targets then demand their own cells. The view reuses both the prepared item and the last cell, leaving the division untouched."
+  },
+  {
+    "id": "argument-view-collected-middle-completes-for-take-zero",
+    "category": "deconstruction",
+    "source": "Capture(meta r) = r\nPack(*xs) = xs\nR = Capture(Pack(tick(), [tick()]*, 1 / 0, tick()))\na, *middle, z = R.Arguments\nz, R.Arguments[1], a, middle.take(0), tick()",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "div0",
+    "expectedErrorPayload": {
+      "kind": "div0",
+      "names": [],
+      "counts": []
+    },
+    "explanation": "The fixed targets can skip the division. Once take requests the collected middle as a list, its whole allocated slice must finish, even for a zero-length prefix."
+  },
+  {
+    "id": "argument-view-spread-count-precedes-position-demand",
+    "category": "deconstruction",
+    "source": "Capture(meta r) = r\nPack(*xs) = xs\nR = Capture(Pack(tick(), [tick()]*, 1 / 0, tick()))\na, z = R.Arguments\nz, tick()",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "arity",
+    "expectedErrorPayload": {
+      "kind": "arity",
+      "names": [],
+      "counts": [
+        2,
+        4
+      ]
+    },
+    "explanation": "The explicit spread contributes one position. Four effective arguments cannot bind two fixed targets. The count check precedes the division in an ordinary argument."
   }
 ]
