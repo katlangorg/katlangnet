@@ -5,6 +5,36 @@ failures are `err CATEGORY`. Raw structure, root emitted count and the
 innermost semantic category remain the neutral correspondence contract.
 Finite generated corpora are bounded evidence, not an evaluator refinement proof.
 
+## Current comparison coverage
+
+For a Rust runner, start with the [portable cases and probes](../../conformance/README.md#running-the-cases).
+Run each source independently. Lean receives the trees the C# front end elaborates,
+so a parse-level rejection has no Lean evaluator comparison. Other exclusions
+carry a reason. Check a probe's eligibility independently of its parent case.
+
+The generated headers give the totals. Each ID list has a length guard.
+Count programs by ID within each list, keeping extra observations on the same
+program separate from the program count.
+
+| Generated module | Programs and comparison |
+| --- | --- |
+| [Language specification](../../lean/LanguageSpecCases.lean) | `specCaseIds` lists the Lean-checked main programs. Lean and [C#](../../dotnet/tests/KatLang.Tests/LanguageSpec/LanguageSpecRunnerTests.cs) check the same hand-written neutral results and supported error payloads. `specProbeIds` lists separately checked probes with neutral expectations only. |
+| [Semantic explorer](../../lean/SemanticExplorerCases.lean) | `surfaceCaseIds` lists the surface programs left after parse-level exclusions. Lean checks the [C# observations](../../dotnet/tests/KatLang.Tests/SemanticExplorerLeanArtifactTests.cs), including supported error payloads. |
+| [Generated cases (SEM-2C)](../../lean/CoreTests/SemanticGeneratedCases.lean) | `includedCaseIds` lists valid base cases with identity definitions for `trace` and `wait`; [C#](../../dotnet/tests/KatLang.Tests/SemanticTesting/SemanticGeneratedLeanArtifactTests.cs) checks the constructed expectations and Lean checks each base case's C# neutral observation. The transformations in `guardedMemberIds` use the same prelude and must match the base neutral result. Payload checks use each member's own C# observation. |
+| [Host-parent graphs](../../lean/CoreTests/HostParentDifferential.lean) | `comparableCaseIds` includes every graph in this corpus. Both engines must agree on the neutral result and cache publications, with structural equality on success and shared payloads on supported failures. `divergentCaseIds` is empty. |
+
+For the three source corpora, `cachePilotCaseIds` identifies the selected
+main or base programs. Each corpus covers four classes. The language
+specification also includes reviewed additions. The [pilot tests](../../dotnet/tests/KatLang.Tests/CachePublicationPilotTests.cs)
+pin these selections and the total-only checks on their SEM-2C transformations.
+An absent cache observation tells you nothing about whether the cache was empty.
+See [Cache publications](#cache-publications-kl-06-and-its-pilots) for the selection rules.
+
+A Lean-only observation, such as the HP-30 runtime-declaration counter, adds
+no C# comparison for that field. The program still belongs to the comparable
+partition. A known disagreement would instead put the program in
+`divergentCaseIds` and pin each engine's outcome separately.
+
 ## Routes and observations
 
 | Route | Before Q-67 | Supplementary evidence |
@@ -23,7 +53,7 @@ Finite generated corpora are bounded evidence, not an evaluator refinement proof
 target, owns the C# category and supplementary field policy. `DifferentialErrors`
 maps it to the existing Q-67 records without changing their contract.
 Five generated observation artifacts use both `LeanObsTemplate.SharedDefinitions`
-and `AppendErrorGuard`: `lean/LanguageSpecCases.lean` (`LanguageSpecLeanArtifactTests`),
+and `AppendErrorGuard`: `lean/LanguageSpecCases.lean` (`LanguageSpecArtifactsTests`),
 `lean/SemanticExplorerCases.lean` (`SemanticExplorerLeanArtifactTests`),
 `lean/CoreTests/HostParentDifferential.lean` (`HostParentDifferentialTests`),
 `lean/CoreTests/SemanticGeneratedCases.lean` (`SemanticGeneratedLeanArtifactTests`) and
@@ -33,9 +63,7 @@ artifact also emits the KL-07 `structural` guards (§ Lean `kl-struct-v1`
 exporter). On supported failures, `errorObs` runs the plain and counted Lean
 evaluators again. Each `structural` guard on a host-parent success runs the plain
 evaluator once. The first four artifacts also emit the KL-06 cache observation
-(`CacheObservationDefinitions`): the host-parent artifact guards it on every
-case, the other three on a pilot each: four cases, one per class, and in the
-language specification further reviewed additions (§ Cache publications). The
+(`CacheObservationDefinitions`) for the [programs described above](#current-comparison-coverage). The
 hand-maintained `lean/CoreTests/PlannedLoopPublications.lean` embeds the same
 definitions for the F01 loop cases (`PlannedLoopPublicationTests` checks its text).
 A sixth generated artifact, `lean/CoreTests/PlannedLoopTempFamily.lean`
@@ -184,13 +212,15 @@ identity (`none`), just as the C# encoder refuses one.
 - *Cross-check against the C# encoder.* The generated
   `lean/CoreTests/HostParentDifferential.lean` writes each Lean-comparable
   example as a Lean literal and guards that the exporter's text equals the C#
-  encoder's text of the C# value. On each successful host-parent case (82 of 113),
-  a `structural` guard compares the exporter's text of the Lean plain run's value
-  with the C# encoder's text of the typed C# value. `HostParentDifferentialHarness.Observe`
+  encoder's text of the C# value. For every successful comparable host-parent case,
+  one `structural` equality guard compares the Lean plain run's exported value
+  with the encoding of the typed C# value. `HostParentDifferentialHarness.Observe`
   encodes `counted.Value.Value` directly: rebuilding the value from neutral text
   would lose the distinction under test. The `obs` (value and emitted count),
   `errorObs` and cache guards are unchanged, including KL-06's failed-run guards.
-  No C#/Lean disagreement was found.
+  The original pilot (2026-11-20, `71679fc5`) found agreement on all 82 successes
+  among its 113 cases. The two HP-17a/b inequality guards below are additional
+  collision checks on those same programs.
 
 **Where it is used.** Only in the host-parent corpus. Structural guards are not
 emitted for `LanguageSpecCases.lean`, `SemanticExplorerCases.lean` or
@@ -241,11 +271,11 @@ side. A supplementary run elaborated scratch copies of both files with
 The dependent `KatLangArityLaws/MayCaptureCallsCorpus.lean` gains two gate
 guards (HP-17a/b). It imports the host-parent module but evaluates no structural
 guard. The target rebuild and the exporter's first build together suggest an
-estimated 2 s of extra work on this machine. The Lean CI job has a 40-minute
-timeout.
+estimated 2 s of extra work on this machine. At `71679fc5` the Lean CI job had
+a 30-minute timeout.
 
-**Estimates for the other three corpora (not migrated).** These are estimates,
-not a migration. One structural guard was added after each successful `obs` guard
+**Estimates for the other three corpora (2026-11-20, scratch copies).**
+One structural guard was added after each successful `obs` guard
 in scratch copies outside the tree. The expected text was derived from the
 neutral raw text, which is unambiguous in these source-built corpora; the same
 derivation reproduced all 80 C# identities of the host-parent baseline exactly.
@@ -380,33 +410,54 @@ synthetic outcomes and states (no evaluator run): an incomplete outcome and an
 active owner give `none`; an empty state gives `some 0` after success and after
 failure; a failed outcome over a one-entry state gives `some 1`.
 
-**Host-parent corpus.** Every one of its 113 cases keeps its cache guards (196
-named, 8 of them on the 31 failing cases; HP-16a–c are the failed-run witnesses).
-Its three coverage floors had fallen behind the corpus (102 comparable, 96
-pre-wired, 181 named guards on successes) and are now the current counts: 113,
-103 and 188. (Since EXPORTED-DETACHED, November 2026, the corpus has the HP-18
-family, and since ledger R-1 the HP-19 family, the HP-20 `open`-route family with the open-target rule's HP-20h/i, the HP-21 escaped projection and the HP-22 witnesses of the open-target rule, and since the returned-callable repair of
-2026-11-27 the HP-23 family; with the admission-evidence witnesses HP-22t…z of 2026-11-30, the receiver-callee
-witnesses HP-24a…f and the planned-invocation receiver and dotted receiver-head witnesses HP-24g…r of
-2026-12-01, 228 cases, 344 named guards, 76 of them on the 90 failing cases, and floors 228, 125 and 268; with the
-early-route witnesses HP-25 and the further receiver shapes HP-26 of the same day, 254 cases — 246 comparable and the 8
-reviewed divergences HP-25a…h — 374 named guards on the comparable cases, 88 of them on the 97 failing ones, and floors
-246, 125 and 286; with the plain sites' demand-order witnesses HP-27 of the same day, 258 cases — 250 comparable — 382
-named guards on the comparable cases, 89 of them on the 98 failing ones, and floors 250, 125 and 293.)
+**Host-parent corpus.** Every case in the [measured comparable partition](../../lean/CoreTests/HostParentDifferential.lean)
+has one `cacheTotal` guard and one `cacheEntries` guard per distinct watched or
+published name, including watched names with zero publications. This holds on
+failure too (HP-16a–c). In [`HostParentDifferentialTests`](../../dotnet/tests/KatLang.Tests/HostParentDifferential/HostParentDifferentialTests.cs),
+`MeasureCoverage` supplies three counts for `CoverageShortfalls` to check.
+
+- `MinimumComparableCases` sets the floor for all comparable cases.
+- `MinimumComparableCasesWithPreWiredParents` sets the floor for comparable
+  cases with a pre-wired parent. A graph with several such parents counts once.
+- `MinimumSuccessCacheGuards` sets the floor for distinct watched or published
+  names per **successful** case, summed across successes. Totals and failures
+  contribute nothing to it.
+
+`ExpectedFailureCacheGuardNames` separately pins every failing case and its
+exact names, including cases with no watched or published names.
 `CoverageDropControl_LosingOneUnitOfAMetricFailsTheRatchet` takes
 one unit of exactly one metric away in memory — HP-16a removed; HP-02f run on a
 parent-free program; HP-10g no longer watching its unpublished `Large` — and
-requires the ratchet to report that metric alone. Against the old floors all
-three controls failed (each drop was absorbed), so a control also fails whenever
-a floor is stale. KL-04's absent-versus-empty exact-owner pair (HP-05j/k) reaches
+requires the ratchet to report that metric alone. A floor below the current count
+absorbs the drop, so a control fails whenever a floor goes stale. KL-04's absent-versus-empty exact-owner pair (HP-05j/k) reaches
 Lean through `LeanAstEncoder`; `lean/CoreTests/NameOwnership.lean` now pins the
 same pair on hand-written terms (`unownedCapturedMember`): absent depths are
 refused, an explicitly empty list is accepted, and a listed requirement that no
 owner satisfies is refused with or without a depth, both at `memberAccessible?`
 and through the structural read `Box.L`.
 
-**Pilots.** Four existing cases per corpus, one per class. No corpus case was
-added, so no program text and no other artifact changed. The explorer's control
+**Historical host-parent growth.** On 2026-11-20 (`4c46a0e8`) the floors rose
+from 102, 96 and 181 — against which all three drop controls had failed — to the
+first row below. HP-18…23 and the receiver
+witnesses HP-24 brought the corpus to the second row. The counts of named
+guards and failures cover only comparable cases. The floors follow the order above.
+
+| Date and revision | Cases | Comparable | Named guards | Of those, on failures | Floors |
+| --- | ---: | ---: | ---: | --- | --- |
+| 2026-11-20 `4c46a0e8` | 113 | 113 | 196 | 8 on 31 failures | 113, 103, 188 |
+| 2026-12-01 `19cc4085` (through HP-24) | 228 | 228 | 344 | 76 on 90 failures | 228, 125, 268 |
+| 2026-12-01 `2c8701d2` (HP-25/26) | 254 | 246 | 374 | 88 on 97 failures | 246, 125, 286 |
+| 2026-12-02 `6b9a6544` (HP-27) | 258 | 250 | 382 | 89 on 98 failures | 250, 125, 293 |
+
+HP-25a…h account for the eight exclusions in the last two rows. All eight
+joined the comparison on 2026-12-05. Both engines now admit the late
+execution and must agree on the value and on one publication each of `P` and
+`Q` (two in total). See the [subsequent history](executable-language-spec.md#4-what-is-generated-never-edit-by-hand).
+
+**Pilots.** On 2026-11-20 (`4c46a0e8`) each source corpus selected four
+existing cases, one per column below. The table shows the current witnesses
+for those four classes. The language specification also checks the reviewed
+additions listed below and in `Pilot.AdditionalCases`. The explorer's control
 was `special__repeatedNameFailedThenValue` until 2026-12-16: since NEED-04's
 Option C that program refuses the definition beside the value without evaluating
 `Bad`, so the control is a case that still demands it.
@@ -431,9 +482,10 @@ follows each corpus's own oracle:
   reorder member) guards its published TOTAL, which C# requires to equal the
   base member's.
 
-`CachePublicationPilotTests` pins the exact guard lines by hand, that each pilot
-covers the four classes, that no other program of an artifact has a cache
-guard, and that the C# observer rejects a wrong expectation.
+`CachePublicationPilotTests` checks the exact guard lines for the four classes,
+the reviewed additions and the selected transformation members. It also checks
+that no other program has a cache guard and that the C# observer rejects a
+wrong expectation.
 
 **A reviewed addition (2026-12-05).** The language-specification pilot also
 guards `algorithm-route-argument-count-permits-binding-reuse`: `P=1 Q=0`, a
@@ -466,8 +518,8 @@ and `algorithm-route-dot-form-refuses-binding-reuse` (the dot form
 of `A` is refused with `localOnlyProperty [A, exported, namedAliasReuse]` (the
 reason since the owner decision of 2026-12-07), so the run completes with an
 empty cache. `Pilot.AdditionalCases` admits both by id and class. Of
-the eight programs the language specification's pilot guards, three complete
-with entries and five complete with an empty cache.
+the eight programs the language specification's pilot guarded that day,
+three completed with entries and five with an empty cache.
 *(2026-12-13: since option B the three cases above answer and complete with
 entries: `exported-property-reads-through-callable-of-its-own-call` with `P=1`,
 `algorithm-route-value-use-reuses-the-binding` and
@@ -496,13 +548,13 @@ iteration, and the case is `loop-step-inline-algorithm-setup-projects-nothing`
 further success with entries: its first iteration publishes `Ref` once, as the
 alias form does. `Pilot.AdditionalCases` admits all five inline and Option S
 cases by id and class. Of the thirteen programs the language specification's
-pilot guards, seven complete with entries and six with an empty cache; five of
-the thirteen fail.
+pilot guarded that day, seven completed with entries and six with an empty
+cache. Five of the thirteen failed.
 
 **Collecting-only owners (2026-12-18).** The two read orders in `cache-collecting-read-member` and `cache-collecting-member-read` each require exactly one publication of `H` and one of `Coll`. Both complete with entries. The generated header gives the current totals.
 
-**Census (2026-11-20, scratch run, not part of the suite).** Every
-Lean-comparable program of the three corpora was observed on the C# routes and by
+**Census (2026-11-20, scratch run, pilot revision `4c46a0e8`).** Every
+then-comparable program of the three source corpora was observed on the C# routes and by
 a scratch Lean file importing the built corpus modules.
 
 | Corpus | Programs | Success with entries | Success, empty | Failure with entries | Failure, empty | Entries |
@@ -515,17 +567,18 @@ a scratch Lean file importing the built corpus modules.
 
 C# and Lean published the same entries under the same names on all 3,725
 programs, and each C# route gave the corpus's own neutral observation. The 19
-internal-node programs declare no property and publish nothing. Every member of
+internal-node programs declared no property and published nothing. Every member of
 the 264 SEM-2C cases published as many entries as its base member. The names
 include the front end's hoisted deconstruction source (`$deconstruct$0`), which
-both sides publish under that name. The census is evidence that a full
-migration would pass today; it is not a migration, and nothing in the suite
-re-runs it.
+both sides published under that name. This agreement covers only the programs
+and publication rules of that run. The suite does not repeat the census.
 
-**Coverage after the pilots.** Guarded programs: host-parent 113 of 113; semantic
-explorer 4 of 2,570; language specification 4 of 477; SEM-2C 4 of 264 base
-members by name plus 4 of 414 members by total. Every other program of the three
-source corpora has no cache observation.
+**Coverage after the pilots (2026-11-20 snapshot, `4c46a0e8`).** The checked-in
+cache guards covered 113 of 113 host-parent cases, 4 of 2,570 explorer programs
+(2,551 surface and 19 internal-node), 4 of 477 specification programs and 4 of
+264 SEM-2C base cases. They also checked totals alone for 4 of 414 SEM-2C
+transformation members. For [current coverage](#current-comparison-coverage)
+use the generated lists and per-program guards.
 
 **Mutation sensitivity (2026-11-20).** Lean side, on scratch copies outside the
 tree, elaborated with `lake env lean`. For each source corpus the copy holds the
@@ -561,7 +614,7 @@ unmutated copy elaborated with no failing guard. The cells count failing
   every cache guard of a failing case (host-parent: 31 totals and 8 named).
 
 C# side: `PilotCase_CacheObserverRejectsWrongReviewedExpectations` gives each
-pilot case (12 on 2026-11-20, 13 with the addition above) a wrong reviewed
+pilot case (12 on 2026-11-20, 13 after the first addition on 2026-12-05) a wrong reviewed
 expectation — an entry under a name the run
 never published, one entry too many, an empty cache for a run that published
 (with and without the watched names) — and another neutral observation. For
@@ -608,7 +661,7 @@ evidence is the reviewed expectations, the route agreement and the census.
 
 A separate review exercised the 16 selected source programs and HP-16a–c,
 using their generated definitions and guards together in a small Lean module.
-Every guard passed against the current model. The same successful-owner mutant
+Every guard passed against the November 2026 model. The same successful-owner mutant
 failed four specification guards in this module, the named and total guards
 on `Coordinates` and `x`. Across the 19 programs, suppressing a successful
 publication failed 19 cache guards, publishing on failure failed 12, and
@@ -653,7 +706,7 @@ the KL-07 table above).**
   clock for `CoreTests`, `SemanticExplorerCases`, `LanguageSpecCases` and
   `KatLangArityLaws` together.
 
-**Estimate for a full migration (not done).** Scratch copies outside the tree
+**Estimate for a full migration (2026-11-20, `4c46a0e8`).** Scratch copies outside the tree
 added, for each previously unguarded program, one `cacheEntries` guard per
 published name and one `cacheTotal` guard, with the numbers of the C# census.
 The existing pilots, including the four SEM-2C total-only member guards, were retained. The pilot
@@ -686,13 +739,13 @@ the tree. Its C# half was repeated on 2026-11-21 with the publication report in
 place (a scratch test, not kept): 2,551 explorer surface programs, 541
 specification programs, 264 SEM-2C base members and 414 transformation members.
 None of those 3,770 runs established a planned frame slot, and the C# routes
-agreed on their publication observations. The explorer and SEM-2C entry totals equal the
-table's (1,171, 194 and 363); the specification has grown to 541 programs with
+agreed on their publication observations. The explorer and SEM-2C entry totals matched the
+table's (1,171, 194 and 363). The specification had grown to 541 programs with
 392 entries. The Lean half was not repeated for unguarded programs. The five
 further language-specification cases proposed in the 2026-11-21 widening report
-are not added either.
-Extending the observation to all 3,725 programs is a separate owner decision, to
-be made on the census and the cost above. Logs, the census tables and the
+were outside the original pilots.
+The November estimate covered the 3,725 programs in that census. Extending
+the checked-in guards requires a separate owner decision. Logs, the census tables and the
 scratch tools are in `artifacts/validation/kl-cache-pilots/`.
 
 ## Open-target admission evidence (ledger R-1, 2026-11-30)
@@ -1052,18 +1105,23 @@ in each of two activations of `F` give four lookups, equal in pairs, and HP-24r'
 links over `Box.Mk(k)` give two equal head lookups. A set of lookups would keep half of
 them; the collapsed lists, and HP-24l's activations interleaved, are guarded as wrong.
 
-**The receiver head's repeat (owner decision of 2026-12-05: option (a)).** The owner chose
-option (a) below: C# now resolves the member path at every execution of a member-routed
-plan (`Evaluator.ResolvePlannedMember`, repeating the route's own selection; its async twin
-through `ResolveAsync`), so both engines consume the head twice on the member route and
-refuse the schedules of HP-25a…h, which became comparable cases. The repeat of a supplied
-link's dotted receiver is compared (`openReceiverHeadRepeats`, every guarded case;
-`ReceiverHeads_EachMemberRouteExecutionConsumesItsHeadAgain_InBothEngines`), a plain plan's
-repeats are recorded in C# at `PlainRouteRepeat` (`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`;
-each execution's decision compared since 2026-12-07, § The held plan events, and its evidence since 2026-12-08),
-and the source witnesses W, WC1, WC2 and a repeated invocation are corpus cases HP-25o…t
+**The receiver head's repeat (owner decision of 2026-12-05, option (a)).** C#
+began resolving the member path again at every execution of a member-routed
+plan (`Evaluator.ResolvePlannedMember`, with its async twin through `ResolveAsync`).
+That ended the disagreement on HP-25a…h. Both engines initially refused the
+late execution. Since the decision of 2026-12-12 (option B), both admit it.
+The [held member call test](../../dotnet/tests/KatLang.Tests/HostParentDifferential/HostParentDifferentialTests.cs)
+requires agreement on the value and cache publications for all eight.
+
+On 2026-12-05 the comparison covered the repeat of a supplied link's dotted
+receiver (`openReceiverHeadRepeats`, `ReceiverHeads_EachMemberRouteExecutionConsumesItsHeadAgain_InBothEngines`).
+C# recorded a plain plan's repeats at `PlainRouteRepeat`
+(`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`). The comparison added
+each execution's decision on 2026-12-07 (§ The held plan events) and its
+admission evidence on 2026-12-08. The source witnesses W, WC1, WC2 and a repeated invocation are corpus cases HP-25o…t
 (`evaluator-and-hosting.md` § Detached evaluation of exported properties, "THE HELD MEMBER
-CALL"). The rest of this subsection is the evidence as it stood before the decision.
+CALL"). The following account records the earlier behavior and the experiments
+that led to the decision.
 
 Before the decision, on the member route,
 Lean's `NeedPlan.executeAlong` resolves the member path again in its callee phase
@@ -1090,13 +1148,13 @@ host exposure overrides are in `HostParentDifferentialCorpus.cs` (`EarlyOpen`,
 exercise the C# witnesses from the repository root and the encoded programs in Lean.
 
 ```powershell
-dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~EarlyRoute_EachExecutionSelectsTheHeldMemberAgain"
+dotnet test ./dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter "FullyQualifiedName~HeldMemberCallWitnesses_BothEnginesAdmitTheExecution_WithLeansValueAndPublications"
 Push-Location ./lean
 lake build CoreTests.HostParentDifferential
 Pop-Location
 ```
 
-*The repeat changes an outcome (witnessed 2026-12-01).* At the repeated note,
+*How the engines differed on 2026-12-01 (`2c8701d2`).* At the repeated note,
 `CellRecords.lateRefused` checks the currently served owners and the readers admitted
 to the input record or a record it forwards to. In HP-24o/q/r the immediate second note
 is admitted with the same observations. In HP-24p the first refusal stops classification
@@ -1115,18 +1173,18 @@ captured) and publishes `P` only. HP-25g/h do the same through a local-only MEMB
 access instead of an `open` step (`Box.Mk`, `Mk` capturing `y`): Lean refuses at `Mk`.
 These eight cases were the corpus's only reviewed divergences until the owner decision
 of 2026-12-05. Their guards pinned Lean's neutral text, refusal payload and publications
-and that it was not C#'s observation, and `openPlanRouteStates` pins Lean's plan state:
+and that it was not C#'s observation, and `openPlanRouteStates` pinned Lean's plan state:
 route `call` recorded — the early classification consumed the head and was admitted —
 and the VALUE refused, or never run after `Invoke()`. C#'s own account then: the head was
 consumed once (`.Arguments`) or twice (`.Algorithm` and the loop also project the callee
-cell), always whole and admitted, and never at the execution; since the decision the
-execution consumes it again and is refused there
-(`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`). The controls keep one outcome
+cell), always whole and admitted, and never at the execution. On 2026-12-05 the
+execution began consuming it again and both engines refused it until option B
+(`EarlyRoute_EachExecutionSelectsTheHeldMemberAgain`). The controls then had one outcome
 in both engines: without an early route the late classification is itself refused
 (HP-25j at `Sub`, HP-25l at `Mk`; the plan's route stays unrecorded); a late execution
 the attached row demands succeeds (HP-25k); and a planned invocation over a NAME
 receiver, whose receiver both engines read at the execution, is refused there in both
-(HP-25m; HP-25n correctly classified). All eight divergent witnesses force the exposure
+(HP-25m; HP-25n correctly classified). All eight formerly divergent witnesses force the exposure
 of two properties in an otherwise elaborated tree. HP-25i uses the front end's original
 classification and both engines succeed.
 
@@ -1139,7 +1197,7 @@ law fails, as it must. A C# mutant whose member route re-resolves
 `dot.ArgumentlessEdge()` on every execution refuses all eight with Lean's payloads and
 keeps every control.
 
-*What the owner chooses between.* (a) C# resolves the member path at every execution,
+*Options considered before the 2026-12-05 decision.* (a) C# resolves the member path at every execution,
 as Lean does: C# then refuses these schedules; the cost is one noted path resolution
 per member-route execution. (b) Lean's route carries the selected member, as C# does:
 Lean then returns these values; the cost is in the laws that unfold `calleeAlong` and
@@ -1160,12 +1218,12 @@ account for which member it resolves and any other observable state it touches.
 These are proof obligations. HP-25a…h refute unconditional equivalence: `P` was
 admitted **before** classification, and serving `Q` makes the later note fail.
 Counting readers admitted between classification and execution misses that case.
-Choosing (c) leaves HP-25a…h divergent. Which behavior R-1 intends — refuse the served reader
-(Lean), or let the route's earlier admitted consumption stand (C#) — is the semantic
-question, and this evidence does not decide it.
+Option (c) would have left HP-25a…h divergent. The experiment alone could
+not decide whether R-1 should refuse the served reader (Lean) or accept the
+earlier consumption (C#). The owner chose (a).
 
-*From ordinary source (2026-12-02; W is an agreed refusal since the owner decision of
-2026-12-05. The owner settled static exposure on 2026-12-06, as recorded below).* HP-25a…h force two exposures; the tracked replay
+*From ordinary source (2026-12-02; W was an agreed refusal from the owner decision of
+2026-12-05 until option B on 2026-12-12, and answers since. The owner settled static exposure on 2026-12-06, as recorded below).* HP-25a…h force two exposures; the tracked replay
 [`experiments/receiver-head/`](experiments/receiver-head/README.md) (`409074d9`; CI
 builds it, `16ad4b03`, and does not run it) retains HP-25a as its forced calibration.
 All 29 source variants use the exposures produced by elaboration. Its witness W is parsed and
@@ -1410,8 +1468,8 @@ the route and both receiver lookups before evaluating `R = 1 div 0`; both engine
 report division by zero and publish zero entries.
 
 The table gives the complete order of the marked open selections before the owner
-decision of 2026-12-05, including the route's lookup for a name receiver. The
-current C# order matches the Lean column, as checked by
+decision of 2026-12-05, including the route's lookup for a name receiver. After
+that decision the C# order matched the Lean column, as checked at the time by
 `EarlyRoute_EachExecutionSelectsTheHeldMemberAgain` and
 `FurtherReceiverShapes_StartInTheReceiversOrder_AndKeepEveryLookup`.
 A trailing `!` marks the target step that refused. C# recorded each consumption in the run. An independent scratch
@@ -1466,8 +1524,8 @@ not walked through its argumentless prefix. A scratch copy of the regenerated ar
 seven mutated guards — HP-26i without its value read, HP-26c in written order, HP-26e and
 HP-26a's repeat empty, HP-25a with C#'s value, HP-25b's plan state run, HP-25m refused at the
 wrong member — fails `lake env lean` at exactly those seven lines (62 s). Against the Lean
-mutant of the owner section, exactly the 44 HP-25a…h divergence guards fail, with the
-callee-phase pin; no guard of a comparable case does.
+mutant of the owner section, exactly the 44 then-existing HP-25a…h divergence
+guards failed, with the callee-phase pin. No guard of a then-comparable case failed.
 
 **The plain sites' witnesses, cross-check and teeth (2026-12-01).** Plain calls: HP-24f
 demands `H` before `G` against their allocation order `G, H`; HP-27a's
@@ -1674,13 +1732,16 @@ monotone clock `needs.size + nextBindingContext`, whose firing values are found 
 one plan's events only, its route first, since its executions and its projection need the recorded route.
 Events of two plans at one clock, or an execution and a projection at one clock, are refused (`none`).
 
-On 2026-12-07 the two engines gave the same trace for every case. Twenty-three cases have events:
+On 2026-12-07 the two engines gave the same trace for every case. The following
+traces use that day's verdicts and attachment markers. Twenty-three cases had events:
 HP-19u/v/w, HP-25a…l, HP-25o…t, HP-26j and HP-32g (`CorpusCasesWithHeldPlanEvents_ArePinned`). Every other
 comparable case pins an empty trace. W (HP-25o) is `route attached ok [P=1]`, then `exec served refused Mk
 [P=1]`. WC1 (HP-25p) is one `route served refused Mk [P=1]`. WC2 (HP-25q) ends with `exec attached ok`. The
 repeated invocation (HP-25r) is the route, then `exec attached ok`, then `exec served refused Mk`. Its control
 (HP-25s) has three attached executions. Through `open Lib.Sub` (HP-25t) the second execution is refused at
-`Sub`. HP-25c…f put `callee attached ok` between the route and the refused execution. Where an `open` provides
+`Sub`. HP-25c…f then put `callee attached ok` between the route and the refused execution.
+Their [current traces](../../lean/CoreTests/HostParentDifferential.lean) end in
+`exec ok [P=1]`, before `Q` publishes. Where an `open` provides
 the head, the raw C# consumption record matches the decision trace in order across the route head, ten
 `PlainRouteRepeat` executions in nine cases and four callee projections at `Other`. Each refusal names the last
 target step that the consumption actually noted
@@ -3351,11 +3412,15 @@ Lean BINDER's boundary event schedule (`KatLangArityLaws/BinderTrace.lean`,
 `FamilyDispatch.lean`, `BinderCorrespondence.lean`): they are binder-level laws over the Lean model, not a
 shared universal operational trace of the evaluator, and say nothing about C#.
 
-The explorer's eleven exclusions remain exactly the existing parse/front-end
-cases; its nineteen internal-node cases stay same-AST comparable. Its
-collection invariants already use independent structural expectations. The
-canonical specification's twenty-two numeric/native exclusions already have
-handwritten intent expectations and exact-ID ratchets. No case is newly excluded.
+When Q-67 landed (`091ddca4`, 2026-10-15), no case was newly excluded: the
+explorer's eleven exclusions remained its parse/front-end cases and its
+nineteen internal-node cases stayed same-AST comparable (the internal-node
+cases were later removed by Q-53 in `9cb1eb2f`, 2026-12-17), while the
+canonical specification's twenty-two numeric/native exclusions kept their
+handwritten intent expectations and exact-ID ratchets. The explorer's
+collection invariants already used independent structural expectations. For
+current partitions and exclusions, see
+[Current comparison coverage](#current-comparison-coverage).
 
 Both generator prompts retain their generated canonical-example block (161
 examples of the then 448-case specification when Q-67 landed in `091ddca4`,

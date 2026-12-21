@@ -137,24 +137,23 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   decision of 2026-12-09, the running inline step
   (`loop-step-inline-algorithm-projects-when-the-step-runs`), a further success
   with entries. `cache-collecting-read-member` and `cache-collecting-member-read` each guard one publication of `H`, one of `Coll` and a total of two.
-  Every other case has no cache
-  observation, which is not an empty cache. In this
-  corpus the expectation is the hand-written `SpecCase.ExpectedCachePublications`
-  (never regenerated; `LanguageSpecRunnerTests` requires it of C#); in the
-  other two it is a reviewed pilot table in the artifact test, required of C#
-  when the artifact is generated. `CachePublicationPilotTests` pins the exact
-  guard lines; see `docs/design/differential-observations.md` § Cache
-  publications.
+  For each SEM-2C pilot case, the cache check on its alpha-rename member
+  compares only the total. Other programs in these three corpora have no cache
+  observation, which leaves open whether the cache was empty.
+  `LanguageSpecRunnerTests` checks C# against each hand-written
+  `SpecCase.ExpectedCachePublications`. The other two corpora use a reviewed
+  table that C# must match during generation. `CachePublicationPilotTests` pins the exact
+  guard lines. See [current comparison coverage](differential-observations.md#current-comparison-coverage).
 - `lean/CoreTests/HostParentDifferential.lean` (HOST-DIFF-1, imported by the
   canonical `CoreTests` target) — the HOST-BUILT AST differential corpus
-  `HostParentDifferentialCorpus`: programs constructed directly as C# ASTs
-  with pre-wired `ScopeCtx` parent chains (a shape no source program has),
-  evaluated by C# on every route (plain, counted, generic, optimized,
-  suspending async) and encoded by `LeanAstEncoder` from the SAME object
-  graph; guards pin the neutral observation and the published zero-argument
-  cache entries per property name and in total, on failing cases too: a
-  failed run keeps what its successful owners published, read from the run's
-  final state (KL-06, HP-16a–c). On every successful case a `structural`
+  `HostParentDifferentialCorpus` includes both directly constructed ASTs
+  and trees elaborated from source. Only a subset has pre-wired `ScopeCtx`
+  parent chains (a shape no source program has). C# evaluates each graph on
+  every route (plain, counted, generic, optimized, suspending async) and
+  `LeanAstEncoder` encodes that same graph. Guards pin the neutral observation
+  and the published zero-argument cache entries per watched or published name and in total,
+  on failing cases too. A failed run's final state keeps what its successful
+  owners published (KL-06, HP-16a–c). On every successful case a `structural`
   guard also pins the C# `kl-struct-v1` identity of the value against the
   test-side Lean exporter `lean/CoreTests/StructuralIdentity.lean` (KL-07
   pilot, HP-17a/b; `docs/design/differential-observations.md`). A case with a
@@ -192,9 +191,10 @@ summaries are written to `LanguageSpecReport.json` (and the explorer's
   planned-invocation receiver and dotted receiver-head witnesses HP-24g…r), all 228 cases were comparable and 125
   had pre-wired parents. There were 344 named cache guards, 268 on the 138 successful cases and 76 on the 90 failing
   cases. Later that day the early-route witnesses HP-25 and the further receiver shapes HP-26 brought the corpus to
-  254 cases: 246 comparable (125 with pre-wired parents) and 8 reviewed divergences, HP-25a…h, the receiver head's
-  Lean-only repeat (`docs/design/differential-observations.md`), which pin each engine's own observation. The plain
-  sites' demand-order witnesses HP-27 then brought it to 258 cases, 250 comparable (125 with pre-wired parents), and the
+  254 cases, 246 comparable (125 with pre-wired parents). In the eight remaining cases, HP-25a…h, only Lean
+  repeated the receiver lookup. The guards pinned each engine's own observation until the engines agreed on
+  2026-12-05. The plain sites' demand-order witnesses HP-27 brought the corpus to
+  258 cases, 250 comparable (125 with pre-wired parents), and the
   invoke-site witnesses HP-28 (2026-12-02) to 266 cases, 258 comparable (125 with pre-wired parents). The source
   witnesses of three alias studies, HP-29…31 (2026-12-04), brought it to 275 cases, 267 comparable (125 with pre-wired
   parents): the propertyless-alias reuse refusal and its reader-first `unknownName(y)` control (HP-29, an R-1 family),
