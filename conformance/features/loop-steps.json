@@ -1093,6 +1093,21 @@
     "explanation": "A captured call with no arguments starts the loop from the ordinary empty state: zero state slots, completed as `()`. A step that needs parameters reports its own arity failure."
   },
   {
+    "id": "loop-empty-state-step-does-not-publish-callee",
+    "category": "item-supply-vs-value",
+    "source": "T = tick()\nT().repeat(1), T",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[1, 2]",
+    "expectedEmittedCount": 2,
+    "probes": [
+      {
+        "source": "T = tick()\nT(), T",
+        "expectedNeutral": "ok raw=S[1, 1] n=2"
+      }
+    ],
+    "explanation": "One round and one ordinary call each return 1 as one item (LOOP-07). Only the ordinary call establishes T’s entry here (PROP-06, PROP-09). The later bare read therefore runs tick() again after the loop and reuses 1 after the call."
+  },
+  {
     "id": "loop-meta-spread-before-count",
     "category": "errors",
     "source": "Inc(x) = x + 1\nInc([1][5]*).repeat(1 / 0)",

@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1082
+- specification surface cases: 1083
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 27
-- Lean-guarded cases: 866
-- standalone probes: 1971, including 1854 Lean guards
+- Lean-guarded cases: 867
+- standalone probes: 1972, including 1855 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 851 programs have no cache observation, which is not an empty cache;
+  the other 852 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -995,6 +995,11 @@ def case_loop_meta_no_implicit_provenance : Expr :=
 def case_loop_meta_zero_state : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Z" (alg [] [] [] [.boolLiteral false])] [(.dotCall (.call (.resolve "Z") []) "while" none), (.dotCall (.call (.resolve "Z") []) "repeat" (some [.num 0]))])
 #guard obs case_loop_meta_zero_state == "ok raw=S[S[], S[]] n=2"
+
+-- loop-empty-state-step-does-not-publish-callee [item-supply-vs-value]: T = tick() \n T().repeat(1), T
+def case_loop_empty_state_step_does_not_publish_callee : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.dotCall (.call (.resolve "T") []) "repeat" (some [.num 1])), .resolve "T"])
+#guard obs case_loop_empty_state_step_does_not_publish_callee == "ok raw=S[1, 2] n=2"
 
 -- loop-meta-spread-before-count [errors]: Inc(x) = x + 1 \n Inc([1][5]*).repeat(1 / 0)
 def case_loop_meta_spread_before_count : Expr :=
@@ -4753,7 +4758,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 866 canonical Lean-guarded specification cases.
+-- 867 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4896,6 +4901,7 @@ def specCaseIds : List String := [
   "loop-meta-plain-and-dot",
   "loop-meta-no-implicit-provenance",
   "loop-meta-zero-state",
+  "loop-empty-state-step-does-not-publish-callee",
   "loop-meta-spread-before-count",
   "loop-meta-qualified-step",
   "loop-meta-exact-arity",
@@ -5628,7 +5634,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 866
+#guard specCaseIds.length == 867
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -6304,6 +6310,9 @@ def cachePilotCaseIds : List String := [
 
 -- loop-meta-zero-state@probe1
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") []) "repeat" (some [.num 1]))]) : Expr) == "err arity"
+
+-- loop-empty-state-step-does-not-publish-callee@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "T") []), .resolve "T"]) : Expr) == "ok raw=S[1, 1] n=2"
 
 -- loop-meta-spread-before-count@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 0]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.sequenceSpread (.resolve "P"))]) "repeat" (some [(.binary .div (.num 1) (.num 0))]))]) : Expr) == "err div0"
@@ -11437,6 +11446,7 @@ def specProbeIds : List String := [
   "loop-meta-no-implicit-provenance@probe3",
   "loop-meta-zero-state@probe0",
   "loop-meta-zero-state@probe1",
+  "loop-empty-state-step-does-not-publish-callee@probe0",
   "loop-meta-spread-before-count@probe0",
   "loop-meta-spread-before-count@probe1",
   "loop-meta-spread-before-count@probe2",
@@ -13075,6 +13085,6 @@ def specProbeIds : List String := [
   "capitalized-load-is-an-ordinary-name@probe1",
   "capitalized-load-is-an-ordinary-name@probe2"
 ]
-#guard specProbeIds.length == 1854
+#guard specProbeIds.length == 1855
 
 end LanguageSpecCases
