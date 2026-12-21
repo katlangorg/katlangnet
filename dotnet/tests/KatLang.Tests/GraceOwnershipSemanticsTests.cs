@@ -752,7 +752,8 @@ public class GraceOwnershipSemanticsTests
             new RunOptions { DownloadCode = (_, _) => ValueTask.FromResult("Rate = 3\npublic G = x + ~Rate"), AllowedHosts = ["mods.test"] });
         var diagnostic = Assert.Single(parsed.Diagnostics);
         Assert.Equal(DiagnosticCode.InvalidGraceMarker, diagnostic.Code);
-        Assert.StartsWith($"Grace cannot reorder 'Rate' because {Property}", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new RelatedModuleLocation(url, null, null), diagnostic.RelatedModule);
+        Assert.StartsWith($"[while loading {url}] Grace cannot reorder 'Rate' because {Property}", diagnostic.Message, StringComparison.Ordinal);
     }
 
     // ── 11. The editor agrees with the detector ──────────────────────────────────

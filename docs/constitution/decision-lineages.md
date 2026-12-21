@@ -17073,7 +17073,11 @@ An assignment can introduce a root input even when its targets go unread. The ri
 
 The owner chose [F-B](../design/malformed-source-loading-owner-decision-brief-2026-12.md#1-should-an-invalid-root-fetch-modules) for [RUN-04](constitution.md#law-run-04). Q-62 had left the acquisition question separate from reserving `load`. A root syntax error now prevents requests during both execution and analysis, including editor reparses and CLI `check`. The cost of the shared rule is temporary loss of imported symbols and secondary diagnostics. F-C would have retained editor downloads. F-D would have left the choice to each host.
 
-The [review log](constitution-review-log.md#run-04--module-requests-for-malformed-roots--2026-12-21) records the host observations. Q-63 still places acquisition outside the Lean model. The [message for an invalid imported module](../design/malformed-source-loading-owner-decision-brief-2026-12.md#2-what-should-the-module-diagnostic-contain) remains a separate decision.
+The [review log](constitution-review-log.md#run-04--module-requests-for-malformed-roots--2026-12-21) records the host observations. Q-63 still places acquisition outside the Lean model. The [message for an invalid imported module](../design/malformed-source-loading-owner-decision-brief-2026-12.md#2-what-should-the-module-diagnostic-contain) was decided separately on 2026-12-21.
+
+## Module diagnostic origin — 2026-12-21
+
+The owner chose structured origin, option (c), under [MOD-11](constitution.md#law-mod-11). The [assessment](../design/module-elaboration-origin-assessment-2026-12.md) showed why the caller site cannot identify a shared dependency. Both syntax and elaboration reports now identify the innermost module separately. Syntax combines D-B text and D-D structured data. Elaboration identifies the URL alone because the import view drops source positions.
 
 ## Decimal128 Math results — 2026-12-21
 

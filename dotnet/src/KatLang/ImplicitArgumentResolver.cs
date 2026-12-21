@@ -2046,6 +2046,7 @@ internal static partial class ImplicitArgumentResolver
     {
         if (!run.Modules.TryGet(ModuleUnitPass.Resolution, module, out var resolved))
         {
+            using var origin = run.Diagnostics?.EnterModule(module);
             using var owners = run.EnterLevel(DeclaringOwners.Root, level: null);
             using var identified = run.Elaborations?.EnterModule();
             resolved = ProcessUserAlgorithmRegion(

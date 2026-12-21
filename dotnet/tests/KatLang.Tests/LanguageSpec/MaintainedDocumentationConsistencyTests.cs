@@ -65,6 +65,11 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        {
+            @"every span belongs to its result's document|the `UndeclaredIdentifier` message gives neither the module URL"
+            + @"|the detail in a failed module's import-site summary remains open",
+            "losing the separately identified module location (MOD-11)"
+        },
         { OneRoundRewrite, "replacing a loop round with a written call (LOOP-07)" },
         { CallbackRewrite, "replacing ready callback arguments with written expressions (HO-03)" },
         {

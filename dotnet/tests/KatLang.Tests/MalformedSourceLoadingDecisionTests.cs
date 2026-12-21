@@ -11,7 +11,7 @@ namespace KatLang.Tests;
 /// <see cref="Parser.Parse(string, RunOptions?)"/> / <see cref="KatLangEngine.Run"/>) with a
 /// deterministic in-memory downloader that records each request in order and a host operation
 /// <c>Probe()</c> that records whether evaluation started. RUN-04 settles acquisition (F-B).
-/// The separate question of diagnostic detail for an invalid module remains open.
+/// RUN-04 also identifies the innermost faulty module and separates the two coordinate spaces.
 /// </summary>
 public sealed class MalformedSourceLoadingDecisionTests
 {
@@ -35,6 +35,9 @@ public sealed class MalformedSourceLoadingDecisionTests
     private const string BrokenLoaderUrl = Prefix + "brokenloader.kat";
     private const string BigUrl = Prefix + "big.kat";
     private const string AbsentUrl = Prefix + "absent.kat";
+    private const string TruncatedUrl = Prefix + "truncated.kat";
+    private const string LexerFirstUrl = Prefix + "lexerfirst.kat";
+    private static readonly string LongUrl = Prefix + new string('b', 211) + ".kat";
     private const string CancelUrl = Prefix + "cancel.kat";
 
     private const string LoadGood = "load('" + GoodUrl + "')";
@@ -65,6 +68,9 @@ public sealed class MalformedSourceLoadingDecisionTests
 
     private static readonly Dictionary<string, string> Texts = new(StringComparer.Ordinal)
     {
+        [TruncatedUrl] = "F(x) = 1\nF(0) = 2\nX = [1)",
+        [LexerFirstUrl] = "X = [1)\n@",
+        [LongUrl] = "@",
         [GoodUrl] = "public Value = 10\nValue",
         [ChainUrl] = "public Inner = " + LoadGood + "\nInner",
         // The group opened on line 3 is reported at the end of the text (line 4, column 2).
@@ -190,8 +196,8 @@ public sealed class MalformedSourceLoadingDecisionTests
         var run = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, runLibrary.Options(Limits(limit))));
         Assert.Equal(fetched.Split(' ', StringSplitOptions.RemoveEmptyEntries), runLibrary.Fetched);
         Assert.Equal(
-            parse.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error).Select(static d => (Show(d), d.Message)),
-            run.Errors.Select(static e => (Show(e), e.Message)));
+            parse.Diagnostics.Where(static d => d.Severity == DiagnosticSeverity.Error).Select(static d => (Show(d), d.Message, d.RelatedModule)),
+            run.Errors.Select(static e => (Show(e), e.Message, e.RelatedModule)));
         Assert.Equal(0, runLibrary.ProbeCalls);
         return (parse, run);
     }
@@ -341,12 +347,46 @@ public sealed class MalformedSourceLoadingDecisionTests
         }
     }
 
-    // ── The module-diagnostic decision: what D-B (message) and D-C (code and message) would change ──
-    //
-    // A module whose parse fails is ONE error at the import site: the load call, or the URL of `open`
-    // sugar, in the loading document. Its message says neither where the module is malformed nor how.
+    // A failed module parse produces one report at the directive, with the first error
+    // in the module's coordinates. Parse it directly to check the lexer/parser's own data.
+    private static string Detail(string url, RelatedModuleLocation? related)
+    {
+        var first = SourceProvenance.ExpectFrontEndError(Texts[url]).First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(new RelatedModuleLocation(url, first.Span, first.Message), related);
+        var position = Assert.IsType<SourceSpan>(first.Span).Start;
+        return $" First error at line {position.Line}, column {position.Column}: {first.Message}";
+    }
+
+    [Fact]
+    public async Task FirstErrorSurvivesAWarningThatExhaustsTheModuleList()
+    {
+        var direct = Parser.Parse(Texts[TruncatedUrl], new RunOptions
+        {
+            SourceProcessingLimits = Limits("diagnostics 1"),
+        });
+        Assert.Equal([DiagnosticCode.UnreachableClauseAfterCatchAll, DiagnosticCode.DiagnosticCountExceeded],
+            direct.Diagnostics.Select(d => d.Code));
+        var (parse, _) = await ExpectRefusal($"M = load('{TruncatedUrl}')\n1", "diagnostics 1", "truncated",
+            "InvalidLoadedSource @ 1:5-1:50");
+        var diagnostic = Assert.Single(parse.Diagnostics);
+        Assert.Equal(new SourceSpan(3, 7, 3, 8), diagnostic.RelatedModule?.Span);
+        Assert.EndsWith(Detail(TruncatedUrl, diagnostic.RelatedModule), diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LongUrlIsAbbreviatedOnlyInText()
+    {
+        var (parse, _) = await ExpectRefusal($"M = load('{LongUrl}')\n1", null, new string('b', 211),
+            $"InvalidLoadedSource @ 1:5-1:{LongUrl.Length + 13}");
+        var diagnostic = Assert.Single(parse.Diagnostics);
+        Assert.Equal($"load: cannot load '{LongUrl[..200]}...': {InvalidSourceAdvice} First error at line 1, column 1: Unexpected character: '@'.",
+            diagnostic.Message);
+        Assert.Equal(new RelatedModuleLocation(LongUrl, new SourceSpan(1, 1, 1, 2), "Unexpected character: '@'."), diagnostic.RelatedModule);
+    }
 
     [Theory]
+    // The lexer reports the second line before the parser finds the mismatched closer on line one.
+    [InlineData("M = load('" + LexerFirstUrl + "')\n1", "lexerfirst", LexerFirstUrl, "1:5-1:51")]
     [InlineData("M = " + LoadTypo + "\nProbe()", "typo", TypoUrl, "1:5-1:45")]
     [InlineData("M = " + LoadLexical + "\nProbe()", "lexical", LexicalUrl, "1:5-1:48")]
     [InlineData("M = " + LoadTwoErrors + "\nProbe()", "twoerrors", TwoErrorsUrl, "1:5-1:50")]
@@ -354,11 +394,12 @@ public sealed class MalformedSourceLoadingDecisionTests
     // The malformed module is reached through a valid one: the document's import site names the inner URL.
     [InlineData("M = " + LoadNestedBad + "\nProbe()", "nestedbad typo", TypoUrl, "1:5-1:50")]
     [InlineData("G = " + LoadGood + "\nM = " + LoadTypo + "\nG.Value + Probe()", "good typo", TypoUrl, "2:5-2:45")]
-    public async Task AMalformedModule_IsOneInvalidLoadedSource_AtTheImportSite_WithoutItsFirstError(
+    public async Task AMalformedModule_IsOneInvalidLoadedSource_AtTheImportSite_WithItsFirstError(
         string source, string fetched, string named, string site)
     {
         var (parse, _) = await ExpectRefusal(source, null, fetched, $"InvalidLoadedSource @ {site}");
-        Assert.Equal($"load: cannot load '{named}': {InvalidSourceAdvice}", Assert.Single(parse.Diagnostics).Message);
+        var diagnostic = Assert.Single(parse.Diagnostics);
+        Assert.Equal($"load: cannot load '{named}': {InvalidSourceAdvice}" + Detail(named, diagnostic.RelatedModule), diagnostic.Message);
     }
 
     [Fact]
@@ -367,7 +408,7 @@ public sealed class MalformedSourceLoadingDecisionTests
         // A failed module is not cached.
         var (parse, _) = await ExpectRefusal("A = " + LoadTypo + "\nB = " + LoadTypo + "\nProbe()", null, "typo typo",
             "InvalidLoadedSource @ 1:5-1:45", "InvalidLoadedSource @ 2:5-2:45");
-        Assert.All(parse.Diagnostics, d => Assert.Equal($"load: cannot load '{TypoUrl}': {InvalidSourceAdvice}", d.Message));
+        Assert.All(parse.Diagnostics, d => Assert.Equal($"load: cannot load '{TypoUrl}': {InvalidSourceAdvice}" + Detail(TypoUrl, d.RelatedModule), d.Message));
     }
 
     [Theory]
@@ -420,13 +461,11 @@ public sealed class MalformedSourceLoadingDecisionTests
         var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, runLibrary.Options()));
         var error = Assert.Single(failure.Errors);
         Assert.Equal($"InvalidLoadedSource @ {site}", Show(error));
-        Assert.Equal($"while evaluating call to F: load: cannot load '{named}': {InvalidSourceAdvice}", error.Message);
+        Assert.Equal($"while evaluating call to F: load: cannot load '{named}': {InvalidSourceAdvice}" + Detail(named, error.RelatedModule), error.Message);
         Assert.Equal(fetched.Split(' '), runLibrary.Fetched);
         Assert.Equal(1, runLibrary.ProbeCalls);
     }
 
-    // ── What only D-C would change, and only if an earlier error replaces Q-62's report ─────────
-    //
     // Q-62: the reserved declaration is named even though a lexical error precedes it in the module.
 
     [Fact]
@@ -435,7 +474,8 @@ public sealed class MalformedSourceLoadingDecisionTests
         var (parse, _) = await ExpectRefusal("M = " + LoadMixedFirst + "\nProbe()", null, "mixedfirst", "ReservedLoadBinding @ 1:5-1:51");
         Assert.Equal(
             $"load: cannot load '{MixedFirstUrl}'. The module declares `load` at line 2, column 8. " +
-            "The name is reserved for module imports. Rename that declaration and its uses in the module.",
+            "The name is reserved for module imports. Rename that declaration and its uses in the module." +
+            Detail(MixedFirstUrl, Assert.Single(parse.Diagnostics).RelatedModule),
             Assert.Single(parse.Diagnostics).Message);
 
         using var library = new Library();
@@ -443,6 +483,7 @@ public sealed class MalformedSourceLoadingDecisionTests
             await KatLangEngine.RunAsync(BranchPrefix + LoadMixedFirst + BranchSuffix + "Probe() + F(1)", library.Options()));
         var error = Assert.Single(failure.Errors);
         Assert.Equal("ReservedLoadBinding @ 3:7-3:53", Show(error));
+        Assert.Equal(new RelatedModuleLocation(MixedFirstUrl, new SourceSpan(1, 1, 1, 2), "Unexpected character: '@'."), error.RelatedModule);
         Assert.Contains("The module declares `load` at line 2, column 8.", error.Message, StringComparison.Ordinal);
         Assert.Equal(["mixedfirst"], library.Fetched);
         Assert.Equal(1, library.ProbeCalls);
@@ -526,7 +567,8 @@ public sealed class MalformedSourceLoadingDecisionTests
         var (parse, _) = await ExpectRefusal("M = " + LoadHtml + "\nProbe()", null, "html", "InvalidLoadedSource @ 1:5-1:45");
         Assert.Equal(
             $"load: cannot load '{HtmlUrl}': the URL returned HTML instead of KatLang source. " +
-            "Check that the URL is correct and points directly to a KatLang .kat file.",
+            "Check that the URL is correct and points directly to a KatLang .kat file." +
+            Detail(HtmlUrl, Assert.Single(parse.Diagnostics).RelatedModule),
             Assert.Single(parse.Diagnostics).Message);
     }
 
@@ -541,7 +583,12 @@ public sealed class MalformedSourceLoadingDecisionTests
         string source, string fetched, string named, string diagnostic, string? declaration)
     {
         var (parse, _) = await ExpectRefusal(source, null, fetched, diagnostic);
-        var message = Assert.Single(parse.Diagnostics).Message;
+        var report = Assert.Single(parse.Diagnostics);
+        var message = report.Message;
+        Assert.Equal(named, report.RelatedModule?.CanonicalUrl);
+        Assert.NotNull(report.RelatedModule?.ParserMessage);
+        if (named != DeepUrl)
+            Assert.EndsWith(Detail(named, report.RelatedModule), message, StringComparison.Ordinal);
         Assert.StartsWith(
             diagnostic.StartsWith("Reserved", StringComparison.Ordinal) ? $"load: cannot load '{named}'." : $"load: loading '{named}' at this position",
             message,
@@ -557,7 +604,8 @@ public sealed class MalformedSourceLoadingDecisionTests
     {
         // The module parses, so no summary replaces the pass's own report; it is positioned at `M`.
         var (parse, _) = await ExpectRefusal("M = " + LoadElab + "\nProbe()", null, "elab", "UndeclaredIdentifier @ 1:1-1:2");
-        Assert.Contains("Identifier 'missing'", Assert.Single(parse.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(new RelatedModuleLocation(ElabUrl, null, null), Assert.Single(parse.Diagnostics).RelatedModule);
+        Assert.StartsWith($"[while loading {ElabUrl}] Identifier 'missing'", Assert.Single(parse.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -566,6 +614,7 @@ public sealed class MalformedSourceLoadingDecisionTests
         using var library = new Library();
         var parse = await Parser.ParseAsync("M = " + LoadWarn + "\nProbe()", library.Options());
         Assert.Equal(["warning UnreachableClauseAfterCatchAll @ 1:5-1:45"], parse.Diagnostics.Select(Show));
+        Assert.Equal(new RelatedModuleLocation(WarnUrl, new SourceSpan(2, 1, 2, 5), Unreachable), Assert.Single(parse.Diagnostics).RelatedModule);
         Assert.Equal($"[while loading {WarnUrl}] {Unreachable}", Assert.Single(parse.Diagnostics).Message);
 
         using var runLibrary = new Library();

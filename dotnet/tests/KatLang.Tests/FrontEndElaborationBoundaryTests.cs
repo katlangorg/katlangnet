@@ -301,7 +301,13 @@ public class FrontEndElaborationBoundaryTests
             PropertyExposure.LocalOnlyCapturedAncestorParameters,
             SplicedModuleProperty(parsed.Root, "Holder", "Lib", "Value").Exposure);
 
-        var error = NeverPassingReadTests.AssertRefusedBeforeRunning(await KatLangEngine.RunAsync(LoadingProgram, options), "Value", 1, 6);
+        Assert.Equal(new RelatedModuleLocation(ModuleUrl, null, null), diagnostic.RelatedModule);
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(LoadingProgram, options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
+        Assert.Equal(diagnostic.RelatedModule, error.RelatedModule);
+        Assert.StartsWith($"[while loading {ModuleUrl}] Property 'Value' on ", error.Message, StringComparison.Ordinal);
+        Assert.EndsWith("can be active where this read is written.", error.Message, StringComparison.Ordinal);
         Assert.Equal(importSite, error.Span);
         Assert.Equal(diagnostic.Message, error.Message);
     }

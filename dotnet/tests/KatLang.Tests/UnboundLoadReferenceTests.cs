@@ -478,13 +478,19 @@ public class UnboundLoadReferenceTests
         // the property whose value holds the load (ImportSite.OfProperty).
         var modules = new CountingModules();
         var source = $"M = load('{InvalidModule}')\n1";
-        AssertUnboundLoad(await KatLangEngine.RunAsync(source, modules.Options), line: 1, column: 1);
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, modules.Options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.UnboundLoadReference, error.Code);
+        Assert.Equal(new SourceSpan(1, 1, 1, 2), error.Span);
+        Assert.Equal(new RelatedModuleLocation(InvalidModule, null, null), error.RelatedModule);
+        Assert.Equal($"[while loading {InvalidModule}] " + ParameterDetector.UnboundLoadReferenceMessage, error.Message);
         Assert.Equal(1, modules[InvalidModule]);
 
         modules = new CountingModules();
         var opened = Assert.IsType<RunResult.ParseFailure>(
             await KatLangEngine.RunAsync($"open '{InvalidModule}'\n1", modules.Options));
         Assert.Equal(KatLangErrorCode.UnboundLoadReference, Assert.Single(opened.Errors).Code);
+        Assert.Equal(error.RelatedModule, Assert.Single(opened.Errors).RelatedModule);
         Assert.Equal(1, modules[InvalidModule]);
     }
 

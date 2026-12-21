@@ -143,6 +143,7 @@ internal sealed class OpenProviderValidator : AstWalker
 
     public override void VisitAlgorithm(Algorithm algorithm)
     {
+        using var origin = algorithm.IsModuleRoot ? _diagnostics.EnterModule(algorithm) : default;
         // A deferred region's provisional body is validated when it materializes, under the
         // chain recorded at its branch. Before that, the targets no module of the clause can change are judged, by a walk
         // of their own over the clause's provisional text (MOD-10): a clause nested in it is part of it.

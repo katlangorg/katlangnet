@@ -219,7 +219,8 @@ public sealed class InferredParameterOutputValidationTests
             var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, ModuleOptions(suspending, log)));
             var error = Assert.Single(failure.Errors);
             Assert.Equal(KatLangErrorCode.ExplicitParametersRequireOutput, error.Code);
-            Assert.StartsWith("This algorithm takes the implicit parameter 'x'", error.Message, StringComparison.Ordinal);
+            Assert.Equal(new RelatedModuleLocation(Inferred, null, null), error.RelatedModule);
+            Assert.StartsWith($"[while loading {Inferred}] This algorithm takes the implicit parameter 'x'", error.Message, StringComparison.Ordinal);
             Assert.Equal(new SourceSpan(line, column, endLine, endColumn), error.Span);
             Assert.Empty(log);
         }

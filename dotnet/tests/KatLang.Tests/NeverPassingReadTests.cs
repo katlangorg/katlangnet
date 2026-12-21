@@ -470,8 +470,9 @@ public sealed class NeverPassingReadTests
                 return ValueTask.FromResult(module);
             },
         };
-        var first = Message("F", "G", "G", "x");
-        var second = Message("F", "J", "J", "p");
+        var origin = new RelatedModuleLocation(DeferredModule, null, null);
+        var first = $"[while loading {DeferredModule}] " + Message("F", "G", "G", "x");
+        var second = $"[while loading {DeferredModule}] " + Message("F", "J", "J", "p");
 
         if (deferred)
         {
@@ -484,6 +485,7 @@ public sealed class NeverPassingReadTests
             var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(result).Errors);
             Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
             Assert.Equal(new SourceSpan(2, 15, 2, 15 + DeferredModule.Length + 2), error.Span);
+            Assert.Equal(origin, error.RelatedModule);
             // A materialization failure presents its diagnostics in one call frame.
             Assert.Equal("while evaluating call to K: " + first + "\n" + second, error.Message.ReplaceLineEndings("\n"));
         }
@@ -496,6 +498,7 @@ public sealed class NeverPassingReadTests
             {
                 Assert.Equal(KatLangErrorCode.LocalOnlyProperty, error.Code);
                 Assert.Equal(new SourceSpan(1, 6, 1, 6 + DeferredModule.Length + 2), error.Span);
+                Assert.Equal(origin, error.RelatedModule);
             });
         }
 
@@ -978,7 +981,9 @@ public sealed class NeverPassingReadTests
         fetched.Clear();
         var written = await KatLangEngine.RunAsync("E = load('" + SuppliedHeadModule + "')\nE.H(0)",
             Serving(Owner + "public H(0) = 42\npublic H(n) = {\n    open '" + DeferredModule + "'\n    G.F(n)\n}"));
-        AssertTheRead(Assert.Single(Assert.IsType<RunResult.ParseFailure>(written).Errors), 1, 1, 1, 2, "F", "G", "G", "x");
+        var imported = Assert.Single(Assert.IsType<RunResult.ParseFailure>(written).Errors);
+        Assert.Equal(new RelatedModuleLocation(SuppliedHeadModule, null, null), imported.RelatedModule);
+        AssertReport(imported, new SourceSpan(1, 1, 1, 2), $"[while loading {SuppliedHeadModule}] " + Message("F", "G", "G", "x"));
         Assert.Equal([SuppliedHeadModule], fetched);
     }
 
@@ -1286,7 +1291,8 @@ public sealed class NeverPassingReadTests
         var host = new TracingHost();
         Assert.Throws<InvalidOperationException>(() => KatLangEngine.Run(held, host.Options(module)));
         var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(held, host.Options(module))).Errors);
-        AssertTheRead(error, 1, 1, 1, 2, "F", "G", "G", "x");
+        Assert.Equal(new RelatedModuleLocation(LibraryModule, null, null), error.RelatedModule);
+        AssertReport(error, new SourceSpan(1, 1, 1, 2), $"[while loading {LibraryModule}] " + Message("F", "G", "G", "x"));
 
         const string library = SubOwner + "public H(0) = 0\npublic H(n) = {\n    open '" + PlainModule + "'\n    D = { 4 } + 1\n    D\n}";
         var family = new TracingHost();
@@ -1300,7 +1306,7 @@ public sealed class NeverPassingReadTests
 
         // The load call that imported the module.
         AssertMaterializationRefusal(result, new SourceSpan(1, 5, 1, 13 + LibraryModule.Length), "while evaluating dotCall .H of M: ",
-            Message("Sub", "G", "G", "x"));
+            $"[while loading {LibraryModule}] " + Message("Sub", "G", "G", "x"));
         Assert.Equal(2, family.Fetches);
     }
 

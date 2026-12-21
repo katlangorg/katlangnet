@@ -84,6 +84,7 @@ internal sealed class InferredParameterOutputValidator : AstWalker
 
     public override void VisitAlgorithm(Algorithm algorithm)
     {
+        using var origin = algorithm.IsModuleRoot ? _diagnostics.EnterModule(algorithm) : default;
         // A deferred region's provisional body is validated when it materializes. Before that, the algorithms of a loading
         // clause's provisional text whose inferred lists no module of the clause can change are judged here, at the place
         // the walk gives them (MOD-10, FixedVerdicts.FixesList): a clause nested in the text is part of it.

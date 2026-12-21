@@ -706,7 +706,10 @@ public class ModuleLoaderTests
         Assert.Contains("cannot load 'https://katlang.org/libraries2/example.kat'", error.Message);
         Assert.Contains("returned HTML", error.Message);
         Assert.Contains("points directly to a KatLang .kat file", error.Message);
-        Assert.DoesNotContain("Unexpected", error.Message);
+        const string firstError = "Unexpected character: '!'. Use 'not' for logical negation.";
+        Assert.EndsWith("First error at line 1, column 2: " + firstError, error.Message, StringComparison.Ordinal);
+        Assert.Equal(new RelatedModuleLocation("https://katlang.org/libraries2/example.kat", new SourceSpan(1, 2, 1, 3), firstError),
+            error.RelatedModule);
     }
 
     [Fact]

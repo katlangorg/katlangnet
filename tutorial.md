@@ -3012,6 +3012,8 @@ Loading is off unless the program that runs your code allows it, and a module UR
 
 If the lexer or parser reports an error in your program, KatLang skips module downloads when you check or run it. Fix the error and check again to see the imported names and any further diagnostics. Warnings alone allow loading.
 
+If an imported file contains an error, the diagnostic points to the import in your program and names the file that contains the error, even when another module imported it. For a syntax error, look for the first error and its line and column in that file. Errors found during elaboration name the file without a position inside it.
+
 ---
 
 ## Formulas and Aliases in Depth

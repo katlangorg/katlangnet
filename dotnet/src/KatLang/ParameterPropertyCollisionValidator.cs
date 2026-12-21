@@ -252,6 +252,7 @@ internal sealed class ParameterPropertyCollisionValidator(
 
     public override void VisitAlgorithm(Algorithm algorithm)
     {
+        using var origin = algorithm.IsModuleRoot ? diagnostics.EnterModule(algorithm) : default;
         // ONE MODULE DECLARATION, VALIDATED ONCE PER PROGRAM (Q-32 I-U). A materialized deferred unit receives every
         // module an earlier error-free operation completed as the very declaration that operation elaborated. A
         // module meets none of its holder's parameters, so that operation judged it exactly as this walk would, and

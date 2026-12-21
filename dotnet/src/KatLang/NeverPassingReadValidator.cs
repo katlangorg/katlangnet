@@ -155,6 +155,7 @@ internal sealed partial class NeverPassingReadValidator : AstWalker
 
     public override void VisitAlgorithm(Algorithm algorithm)
     {
+        using var origin = algorithm.IsModuleRoot ? _diagnostics.EnterModule(algorithm) : default;
         FrontEndStack.Ensure();
         CancellationToken.ThrowIfCancellationRequested();
         // A deferred region's body is judged when it materializes, under the chain recorded at its branch; before that,

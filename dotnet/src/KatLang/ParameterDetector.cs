@@ -305,6 +305,7 @@ internal static class ParameterDetector
     {
         if (!run.Modules.TryGet(ModuleUnitPass.Detection, module, out var elaborated))
         {
+            using var origin = run.Diagnostics?.EnterModule(module);
             using var identified = run.Elaborations?.EnterModule();
             var importing = run.Importing;
             run.Importing = true;

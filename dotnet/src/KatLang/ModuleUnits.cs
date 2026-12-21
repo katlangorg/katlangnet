@@ -31,6 +31,16 @@ internal enum ModuleUnitPass
 /// </summary>
 internal sealed class ModuleUnitRegistry
 {
+    // Only successful cache insertions register a unit. Rewrites (including alias conversion)
+    // can give it a new elaboration identity, but preserve the written declaration token.
+    private readonly Dictionary<DeclarationIdentity, string> _origins = new(ReferenceEqualityComparer.Instance);
+
+    internal void RegisterOrigin(Algorithm module, string url)
+        => _origins.Add(module.Declaration!.Written, url);
+
+    internal string? OriginOf(Algorithm module)
+        => module.Declaration is { } token ? _origins.GetValueOrDefault(token.Written) : null;
+
     // Materializations are serialized by the loader. Publish only after the entire unit succeeds, alongside its
     // module declarations, so another deferred occurrence sees newly completed modules with their exact identities.
     internal StaticStructureOperation.Continuation? StructuralContinuation { get; private set; }

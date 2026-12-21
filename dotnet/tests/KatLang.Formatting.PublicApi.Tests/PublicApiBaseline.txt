@@ -382,6 +382,7 @@ public sealed record KatLang.Diagnostic : System.IEquatable<KatLang.Diagnostic>
   ctor     public Diagnostic(string Message, KatLang.DiagnosticSeverity Severity, KatLang.SourceSpan? Span)
   property public KatLang.DiagnosticCode Code { get; init; }
   property public string Message { get; init; }
+  property public KatLang.RelatedModuleLocation? RelatedModule { get; }
   property public KatLang.DiagnosticSeverity Severity { get; init; }
   property public KatLang.SourceSpan? Span { get; init; }
   method   public KatLang.Diagnostic <Clone>$()
@@ -1510,6 +1511,7 @@ public sealed class KatLang.KatLangError
   property public KatLang.EvalError? InnermostEvalError { get; }
   property public bool IsResourceLimit { get; }
   property public string Message { get; }
+  property public KatLang.RelatedModuleLocation? RelatedModule { get; }
   property public KatLang.EvalError? Source { get; }
   property public KatLang.SourceSpan? Span { get; }
   method   public static KatLang.KatLangError FromDiagnostic(KatLang.Diagnostic diag)
@@ -1981,6 +1983,20 @@ public sealed record KatLang.ReduceInitialAccumulatorContext : KatLang.ErrorCont
   method   protected override bool PrintMembers(System.Text.StringBuilder builder)
   operator public static bool op_Equality(KatLang.ReduceInitialAccumulatorContext? left, KatLang.ReduceInitialAccumulatorContext? right)
   operator public static bool op_Inequality(KatLang.ReduceInitialAccumulatorContext? left, KatLang.ReduceInitialAccumulatorContext? right)
+
+public sealed record KatLang.RelatedModuleLocation : System.IEquatable<KatLang.RelatedModuleLocation>
+  ctor     public RelatedModuleLocation(string CanonicalUrl, KatLang.SourceSpan? Span, string? ParserMessage)
+  property public string CanonicalUrl { get; init; }
+  property public string? ParserMessage { get; init; }
+  property public KatLang.SourceSpan? Span { get; init; }
+  method   public KatLang.RelatedModuleLocation <Clone>$()
+  method   public void Deconstruct(out string CanonicalUrl, out KatLang.SourceSpan? Span, out string? ParserMessage)
+  method   public bool Equals(KatLang.RelatedModuleLocation? other)
+  method   public override bool Equals(object? obj)
+  method   public override int GetHashCode()
+  method   public override string ToString()
+  operator public static bool op_Equality(KatLang.RelatedModuleLocation? left, KatLang.RelatedModuleLocation? right)
+  operator public static bool op_Inequality(KatLang.RelatedModuleLocation? left, KatLang.RelatedModuleLocation? right)
 
 public closed record KatLang.Result : System.IEquatable<KatLang.Result>
   ctor     protected Result(KatLang.Result original)

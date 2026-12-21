@@ -22,12 +22,19 @@ public sealed class KatLangError
     /// The error's location in the document whose result carries it — the half-open
     /// <see cref="SourceSpan"/> of the diagnostic or of the expression the evaluation error is
     /// positioned at (<see cref="EvalError.Span"/> after the attach-if-missing law) — or
-    /// <see langword="null"/> for an error with no position in this document. Every span a
+    /// <see langword="null"/> for an error with no position in this document. Every primary span a
     /// result exposes belongs to that result's coordinate space: an error inside a loaded module
     /// is positioned at the local demand (the demanding expression, load site, or import site)
     /// or is unpositioned, never at a module-relative or fabricated coordinate.
     /// </summary>
     public SourceSpan? Span { get; }
+
+    /// <summary>
+    /// The module identified by the primary front-end diagnostic, including a failed deferred
+    /// materialization under evaluation context frames. Its span is in that module alone.
+    /// </summary>
+    public RelatedModuleLocation? RelatedModule => _diagnostic?.RelatedModule
+        ?? (InnermostEvalError as EvalError.ModuleRegionMaterializationFailed)?.Primary.RelatedModule;
 
     /// <summary>
     /// Stable machine-readable classification of this error's semantic family.

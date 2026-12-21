@@ -3713,3 +3713,9 @@ The owner settled four follow-ups to the [C73 audit](../design/math-domain-audit
 - **Q4 (a).** `log` and `lg` already returned the exact exponent on the sampled exact powers of [OP-09](constitution.md#law-op-09). The [logarithm tests](../../dotnet/tests/KatLang.Tests/Decimal128NearOneLogarithmTests.cs) include fractional bases, reciprocals, a subnormal and both neighbors of `2.25` at base `1.5`. Other logarithms remain approximations.
 
 The [portable cases](../../conformance/features/decimal-arithmetic.json) include two new primary cases and ten additional probes. [FORMAL-04](constitution.md#law-formal-04) still excludes native Math and Decimal128 range behavior from the [Lean integer model](../../lean/KatLang.lean).
+
+## MOD-11 — Module diagnostic origin — 2026-12-21
+
+Applied the [owner decision](decision-lineages.md#module-diagnostic-origin--2026-12-21) over `6cd6c5fb`. [MOD-11](constitution.md#law-mod-11) owns the related location. [RUN-04](constitution.md#law-run-04) retains its acquisition and failure timing. Reviewed MOD-07, MOD-10 and RES-10 for precedence and selection, and updated the [error index](constitution-summary.md). Loading and source positions remain C#-only. No proof claim or numbered question changed.
+
+The [elaboration tests](../../dotnet/tests/KatLang.Tests/ModuleElaborationOriginTests.cs) distinguish a missing `rate` in `shared.kat` from one in `valid.kat` at the same `Lib` span with identical requests. The [parse tests](../../dotnet/tests/KatLang.Tests/MalformedSourceLoadingDecisionTests.cs) pin first report order, the warning-filled list and reserved-name precedence. The [CLI tests](../../dotnet/tests/KatLang.CLI.Tests/CliApplicationTests.cs) check the caller position and the module detail on stderr.

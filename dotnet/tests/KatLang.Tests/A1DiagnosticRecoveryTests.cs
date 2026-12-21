@@ -318,12 +318,15 @@ public sealed class A1DiagnosticRecoveryTests
             a1 =>
             {
                 Assert.Equal(DiagnosticCode.SelfDependentInferredParameters, a1.Code);
-                Assert.Equal(A1Alone("A.3.2").Message, a1.Message);
+                const string url = "https://mods.test/a.kat";
+                Assert.Equal(new RelatedModuleLocation(url, null, null), a1.RelatedModule);
+                Assert.Equal($"[while loading {url}] " + A1Alone("A.3.2").Message, a1.Message);
                 Assert.Equal((2, 12), Start(a1));
             },
             collision =>
             {
                 Assert.Equal(DiagnosticCode.ParameterPropertyCollision, collision.Code);
+                Assert.Null(collision.RelatedModule);
                 Assert.Equal(PositionOf(source, "        iz = 1"), Start(collision));
             });
         Assert.False(region.IsMaterialized);

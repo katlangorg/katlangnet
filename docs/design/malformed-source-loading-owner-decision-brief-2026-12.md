@@ -1,6 +1,6 @@
 # Loading modules for malformed source · December 2026
 
-**The owner chose F-B on 2026-12-20.** [RUN-04](../constitution/constitution.md#law-run-04) closes the fetch question for execution and analysis. Section 2 remains open. D-B would put the first module error and its location in the existing summary. Callers keep the same code and import-site span, but the message changes. The alternatives and their costs below use `main` at `5b433a23`, including Q-62 (`057c66be`) and distinct-closure splice accounting (`3517aac1`).
+**The owner chose F-B on 2026-12-20.** [RUN-04](../constitution/constitution.md#law-run-04) closes the fetch question for execution and analysis. On 2026-12-21 the owner decided section 2, combining D-B text with structured origin. Callers keep the same code and import-site span, but the message changes. The alternatives and their costs below use `main` at `5b433a23`, including Q-62 (`057c66be`) and distinct-closure splice accounting (`3517aac1`).
 
 ## 1. Should an invalid root fetch modules?
 
@@ -46,6 +46,10 @@ Root parse diagnostics come first. The loader then visits the recovered tree, ch
 The F-B costs include the STR-03 valid-import case, module warning delivery, declaration-marker recovery, stray-closer recovery and diagnostic-budget tests. F-C affects the run-side stray-closer and budget cases. Suppressing only directives “near” an error has no reliable implementation in the current recovery tree. An unclosed group can consume a later directive.
 
 ## 2. What should the module diagnostic contain?
+
+**Decided 2026-12-21.** The owner chose structured origin, option (c), combining D-B and D-D under [MOD-11](../constitution/constitution.md#law-mod-11). Both public surfaces now identify the innermost canonical URL. The summary includes the first reported error and the related location carries its message and available span, even when the diagnostic list is full. An [elaboration error](module-elaboration-origin-assessment-2026-12.md) names the URL alone. Classification, primary position, count and order stay as recorded below.
+
+### Historical observations and alternatives
 
 ```katlang
 M = load('https://modules.example/typo.kat')

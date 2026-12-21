@@ -71,12 +71,13 @@ public readonly record struct SourcePosition : IComparable<SourcePosition>
 /// point — the position of an end-of-input diagnostic or of a missing token — which is a valid
 /// span: <c>Start &lt;= End</c> is the one ordering invariant, and zero width is allowed.
 /// <para>A span is a value: two spans with the same coordinates are equal and hash alike, and
-/// nothing in KatLang keys a location by reference identity. Every span exposed by one result —
+/// nothing in KatLang keys a location by reference identity. Every primary span exposed by one result —
 /// a <see cref="Diagnostic.Span"/>, an <see cref="EvalError.Span"/>, a <see cref="KatLangError.Span"/>,
 /// an AST node's <see cref="Expr.Span"/>, a semantic-model site — belongs to THAT result's
 /// document (one coordinate space per result): a module a document loads is spliced as a
 /// locationless import view, and its constructs are positioned by the current document or not
-/// at all. An absent location is a <see langword="null"/> <c>SourceSpan?</c>. The struct's
+/// at all. Only <see cref="RelatedModuleLocation.Span"/> uses the separately named
+/// module's coordinates. An absent location is a <see langword="null"/> <c>SourceSpan?</c>. The struct's
 /// <c>default</c> value (both coordinates at 0:0) is not a location and never means "absent":
 /// the constructor rejects zero coordinates, so no real span can carry them.</para>
 /// <para>A span records human coordinates only; a <see cref="Token"/> keeps its UTF-16 source

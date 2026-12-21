@@ -844,6 +844,10 @@ internal sealed class DeferredModuleRegion
                 modules.CompletedViews, cancellationToken);
             var operation = completed.Materialize(
                 structural.Declaring, loaded, structural.Pattern, measurement.Limits, measurement.HasOutputSpreadMarkers, cancellationToken);
+            // The family may itself be written in a module. Only compilation runs under
+            // that origin. The loader has already reported any failures of its own.
+            diagnostics.ModuleOrigins = Loader.ModuleUnits;
+            using var origin = diagnostics.EnterOrigin(ImportChain.IsEmpty ? null : ImportChain[^1]);
             var detection = new ParameterDetector.DeferredBranchContext(operation.LookupLevel(structural.Declaring),
                 new HashSet<string>(structural.Pattern.BoundNamesExpandingSharedNodesOnce(), StringComparer.Ordinal), structural.BranchName, structural.CapturedParameters);
             var detected = ParameterDetector.ElaborateDeferredBranch(loaded, detection, diagnostics, observations, ImportSite, modules, structural.Pattern);
@@ -922,6 +926,10 @@ internal sealed class DeferredModuleRegion
             // retryable — the same tree compiles on a run with more stack.
             diagnostics.Add(SourceProcessingDiagnostics.ModuleElaborationStackExhausted(ModuleLoader.MaxTraversalDepth));
             return null;
+        }
+        finally
+        {
+            diagnostics.ModuleOrigins = null;
         }
     }
 

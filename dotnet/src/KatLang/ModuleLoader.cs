@@ -2375,7 +2375,7 @@ internal sealed partial class ModuleLoader
             var syntaxResult = Parser.ParseSyntax(
                 source,
                 parseStackDebt,
-                _budget.CreateDiagnosticBag(),
+                new DiagnosticBag(_budget.MaxDiagnosticCount) { CaptureFirstError = true },
                 ComparisonObservations,
                 _sourceProcessingCancellationToken,
                 _cancellationToken);
@@ -2388,20 +2388,10 @@ internal sealed partial class ModuleLoader
 
             // Propagate any non-error diagnostics (with context). The prefix is
             // presentation only; the structured code travels unchanged so the
-            // nested diagnostic keeps its semantic family through the re-wrap. The
-            // diagnostic's own span is positioned in the MODULE's text and never
-            // leaves the loader: like the parse errors above, it is reported
-            // at the site the current document wrote, so the parse result of this
-            // document stays in this document's coordinate space.
+            // nested diagnostic keeps its semantic family through the re-wrap. Only
+            // the separately identified related location uses the module's coordinates.
             foreach (var diag in syntaxResult.Diagnostics)
-            {
-                _sink.Report(
-                    diag.Code,
-                    diag.Severity,
-                    site,
-                    (moduleUrl, diag.Message),
-                    static report => $"[while loading {ModuleLoadTarget.EchoWrittenText(report.moduleUrl)}] {report.Message}");
-            }
+                _sink.ReportModuleSyntax(diag.Code, site, moduleUrl, diag);
 
             // The nested walk's errors decide whether the module may be cached, by COUNT: the
             // run's bag may already be full, and a full bag must not make a failing module cacheable.
@@ -2471,6 +2461,7 @@ internal sealed partial class ModuleLoader
                 // abandoned never gets here, and its builder is dropped with its ledger.
                 var closure = CompleteResolvedClosure(moduleUrl, moduleLedger.Closure!, reservedSourceLength);
                 _cache[moduleUrl] = new CachedModule(elaborated, closure, moduleLedger.LoadTargets);
+                ModuleUnits.RegisterOrigin(elaborated, moduleUrl);
                 moduleLedger = null; // A completed frame keeps the splices its own walk charged.
 
                 // During a deferred materialization, a fetched module's splice is checked like a
@@ -2565,7 +2556,7 @@ internal sealed partial class ModuleLoader
     private void ReportLoadedSourceError(SyntaxParseResult syntax, string moduleUrl, string source, SourceSpan? site)
     {
         var declaration = syntax.FirstReservedBindingName;
-        var target = declaration.HasValue ? ModuleLoadTarget.EchoWrittenText(moduleUrl) : moduleUrl;
+        var target = ModuleLoadTarget.EchoWrittenText(moduleUrl);
         DiagnosticCode code;
         string message;
         if (HasStructuralBudgetDiagnostic(syntax))
@@ -2581,14 +2572,19 @@ internal sealed partial class ModuleLoader
         else
         {
             code = DiagnosticCode.InvalidLoadedSource;
-            message = BuildLoadedSourceParseErrorMessage(moduleUrl, source);
+            message = BuildLoadedSourceParseErrorMessage(target, source);
         }
 
         if (declaration is { } position)
             message += $" The module declares `load` at line {position.Line}, column {position.Column}. " +
                 "The name is reserved for module imports. Rename that declaration and its uses in the module.";
 
-        ReportError(code, message, site);
+        // Classification can be determined by a later report (Q-62 or nesting). The
+        // related location and detail always describe the first actual error reported.
+        var first = syntax.Diagnostics.FirstError!;
+        var where = first.Span is { } span ? $" at line {span.Start.Line}, column {span.Start.Column}" : "";
+        message += $" First error{where}: {ModuleLoadTarget.EchoHostMessage(first.Message)}";
+        _sink.ReportModuleSyntax(code, site, moduleUrl, first, message);
     }
 
     /// <summary>

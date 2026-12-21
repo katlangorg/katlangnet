@@ -925,7 +925,19 @@ public sealed class CliApplicationTests
         Assert.Equal(Failure, result.ExitCode);
         Assert.Equal("", result.Output);
         Assert.Equal(url, Assert.Single(downloader.RequestedUrls));
-        Assert.StartsWith("[1:6] 'N' is forwarded by name here", result.TrimmedError);
+        Assert.StartsWith($"[1:6] [while loading {url}] 'N' is forwarded by name here", result.TrimmedError);
+    }
+
+    [Fact]
+    public async Task AllowLoading_ParseFailureShowsBothTheDirectiveAndTheModuleError()
+    {
+        var downloader = new RecordingDownloader(new Dictionary<string, string> { [ModuleUrl] = "Value = 1\n@" });
+        var result = await Cli.InvokeWithDownloaderAsync(
+            downloader.DownloadAsync, "eval", $"M = load('{ModuleUrl}')\n1", "--allow-loading");
+
+        Assert.Equal(Failure, result.ExitCode);
+        Assert.StartsWith($"[1:5] load: cannot load '{ModuleUrl}'", result.TrimmedError);
+        Assert.EndsWith("First error at line 2, column 1: Unexpected character: '@'.", result.TrimmedError);
     }
 
     [Fact]

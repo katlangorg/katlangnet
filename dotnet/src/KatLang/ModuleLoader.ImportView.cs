@@ -3,8 +3,8 @@ namespace KatLang;
 /// <summary>
 /// The ONE source-coordinate boundary of module elaboration (Task 3a: one coordinate
 /// space per result). A fetched module is parsed as its own document — its parse
-/// diagnostics are positioned in ITS text and never leave the loader except as a
-/// caller-local <c>load:</c> failure at the load site — and the tree that crosses into
+/// diagnostics use the caller's load site as their primary location and carry their
+/// module coordinates only in <see cref="Diagnostic.RelatedModule"/>. The tree that crosses into
 /// the loading document's result is its IMPORT VIEW: the same declarations with every
 /// source location removed. Nothing in the loading document's result may then present a
 /// module-relative line/column as a position in that document; a location an imported

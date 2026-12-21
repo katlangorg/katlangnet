@@ -323,6 +323,7 @@ internal static partial class ImplicitArgumentResolver
             public required SourceSpan? Span { get; init; }
 
             public required SourceSpan? ImportSite { get; init; }
+            public required string? Origin { get; init; }
 
             /// <summary>The ordered value-role occurrences: endpoint, the link that guards it, the reference.</summary>
             public List<(StaticCallable Endpoint, StaticScopeKey? Guard, Expr Reference, string DisplayName)> Occurrences { get; } = [];
@@ -548,7 +549,7 @@ internal static partial class ImplicitArgumentResolver
     /// refused (each with its category). Immutable once built; the rewrite reads nothing else for a document signature.
     /// </summary>
     /// <summary>A body a refused group is reported at: its recorded name, declaration span and import site.</summary>
-    internal sealed record RefusedBody(string Name, SourceSpan? Span, SourceSpan? ImportSite, StaticScopeKey Key);
+    internal sealed record RefusedBody(string Name, SourceSpan? Span, SourceSpan? ImportSite, string? Origin, StaticScopeKey Key);
 
     internal sealed class SelectedSignatures
     {
@@ -619,7 +620,7 @@ internal static partial class ImplicitArgumentResolver
     }
 
     /// <summary>A body the signature analysis recorded: its context, and its name and location for an internal-defect report.</summary>
-    internal sealed record AnalyzedBody(StaticScopeKey Key, string Name, SourceSpan? Span, SourceSpan? ImportSite, Algorithm.User Written)
+    internal sealed record AnalyzedBody(StaticScopeKey Key, string Name, SourceSpan? Span, SourceSpan? ImportSite, string? Origin, Algorithm.User Written)
     {
         /// <summary>
         /// Where the body is written, computed only for a report: its declaration, else the import site the walk was inside,
@@ -651,6 +652,7 @@ internal static partial class ImplicitArgumentResolver
             if (operation.ResolvedView(body.Key) is null)
                 throw new InvalidOperationException(
                     $"Implicit-argument resolution analyzed the body '{body.Name}'"
+                    + (body.Origin is { } url ? $" in {ModuleLoadTarget.EchoWrittenText(url)}" : "")
                     + (body.Location is { } location ? $" at {location.Start}" : "")
                     + " but never rewrote it: the analysis and the rewrite walked different bodies.");
         }
@@ -780,7 +782,7 @@ internal static partial class ImplicitArgumentResolver
         var refusals = selection.Refusals
             .Select(refusal => (
                 (IReadOnlyList<RefusedBody>)refusal.Equations
-                    .Select(index => new RefusedBody(equations[index].Name, equations[index].Span, equations[index].ImportSite, equations[index].Key)).ToArray(),
+                    .Select(index => new RefusedBody(equations[index].Name, equations[index].Span, equations[index].ImportSite, equations[index].Origin, equations[index].Key)).ToArray(),
                 (IReadOnlyList<string>)refusal.Links.Select(index => equations[index].Name).Distinct(StringComparer.Ordinal).ToArray(),
                 refusal.Outcome))
             .ToArray();
@@ -793,7 +795,7 @@ internal static partial class ImplicitArgumentResolver
         return new SelectedSignatures(facts, refusals, aliases)
         {
             Enclosing = enclosing,
-            Analyzed = [.. analysis.Order.Select(static body => new AnalyzedBody(body.Key, body.Name, body.Span, body.ImportSite, body.Written))],
+            Analyzed = [.. analysis.Order.Select(static body => new AnalyzedBody(body.Key, body.Name, body.Span, body.ImportSite, body.Origin, body.Written))],
         };
     }
 
@@ -822,6 +824,7 @@ internal static partial class ImplicitArgumentResolver
             {
                 // An imported declaration carries no location: the report is positioned at the import site the analysis
                 // walk was inside, exactly where the rewrite would report about it.
+                using var origin = diagnostics.EnterOrigin(body.Origin);
                 diagnostics.Report(DiagnosticCode.SelfDependentInferredParameters, body.Span ?? body.ImportSite,
                     (body.Name, Group: group, Single: names.Length == 1, Links: linkList, OneLink: links.Count == 1, Outcome: outcome),
                     static state => RefusedSelectionMessage(ExprNameRenderer.BoundName(state.Name), state.Group, state.Single,
@@ -1023,6 +1026,7 @@ internal static partial class ImplicitArgumentResolver
             return;
         }
 
+        using var origin = run.Diagnostics?.EnterModule(module);
         using var owners = run.EnterLevel(DeclaringOwners.Root, level: null);
         AnalyzeUserAlgorithm(module, SignatureMap.Empty(run.Observations), ForwardableParameters.None, isRoot: false, branchContext: null, run);
     }
@@ -1134,6 +1138,7 @@ internal static partial class ImplicitArgumentResolver
             Name = isRoot ? "<root>" : definition?.Name ?? "<anonymous>",
             Span = definition?.FirstDeclarationSpan,
             ImportSite = run.ImportSite,
+            Origin = run.Diagnostics?.Origin,
         };
         analysis.Bodies.Add(key, body);
         analysis.Order.Add(body);

@@ -74,6 +74,8 @@
 - Pass formulas to map, filter, and reduce to transform lists and combine their values.
 - Run calculations from .NET with your own operations, resource limits, and cancellation.
 
+New in the .NET API. Diagnostic.RelatedModule and KatLangError.RelatedModule identify the innermost imported module by canonical URL. A failed parse includes its first error's message and module span when known. Elaboration provides the URL alone. Messages now name the module and include available parse details. Existing codes and primary locations are unchanged. Diagnostic equality and hashing include RelatedModule. ToString is unchanged.
+
 Breaking change in the .NET API. This release removes EvalError.LocalOnlyProperty.Reason and the enum LocalOnlyPropertyReason, including Exposure (0), UnnamedAliasReuse (1) and NamedAliasReuse (2). Retained alias bindings are now reused by key. To understand a local-only refusal, read the error's Exposure and, when available, RequiredParameters. Equality, hashing and ToString no longer include Reason. Code that checks only the error code needs no change.
 
 Read the short introduction at https://katlang.org/introduction</PackageReleaseNotes>

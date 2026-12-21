@@ -16,7 +16,8 @@ namespace KatLang;
 /// count. A report past the capacity is counted and otherwise dropped: no
 /// <see cref="Diagnostic"/> is constructed for it and, through
 /// <see cref="Report{TState}(DiagnosticCode, SourceSpan?, TState, Func{TState, string})"/>, its
-/// message is never formatted. The marker carries the most severe dropped severity, so
+/// message is never formatted. The sole exception is a module parse's first error, needed
+/// for its import-site summary even after N warnings. The marker carries the most severe dropped severity, so
 /// truncation never changes whether a list blocks evaluation.</para>
 ///
 /// <para><b>Anchored reports.</b> A report a pass decides only later — parameter detection's check of
@@ -74,6 +75,33 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     private readonly List<Diagnostic> _stored = [];
     private readonly List<ListPlace> _places = [];
     private Diagnostic? _marker;
+    // A module parse needs exactly one error for the import-site summary, even after N warnings.
+    // This is independent of the stored prefix and lives only until the loader summarizes the parse.
+    internal bool CaptureFirstError { get; init; }
+    internal Diagnostic? FirstError { get; private set; }
+
+    // Each elaboration pass walks the same loaded units. Keep the current unit on the common
+    // sink, independent of the outermost import span and of diagnostic order or suppression.
+    internal ModuleUnitRegistry? ModuleOrigins { private get; set; }
+    internal string? Origin { get; private set; }
+
+    internal OriginScope EnterModule(Algorithm module) => EnterOrigin(ModuleOrigins?.OriginOf(module));
+
+    internal OriginScope EnterOrigin(string? url)
+    {
+        var saved = Origin;
+        Origin = url;
+        return new OriginScope(this, saved);
+    }
+
+    internal readonly struct OriginScope(DiagnosticBag bag, string? saved) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (bag is not null) bag.Origin = saved;
+        }
+    }
+
     private long _reported;
     private long _reportedErrors;
     private ulong _reportedCodes;
@@ -153,8 +181,10 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     /// <summary>
     /// Reserves the place a report decided later takes in the list: after every report made so far, before every
     /// report made from now on (see the class documentation). A reservation is no report: nothing is counted.
+    /// DeferredUndeclaredNames and the delayed fallback/Grace checks can run after the
+    /// originating module has been left. Capture the unit with each insertion point.
     /// </summary>
-    internal DiagnosticAnchor ReserveAnchor() => new(_inPlace, ++_anchors);
+    internal DiagnosticAnchor ReserveAnchor() => new(_inPlace, ++_anchors, Origin);
 
     /// <summary>
     /// Makes every report until the returned scope is disposed at <paramref name="anchor"/>'s place, in report order
@@ -166,7 +196,21 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
             throw new InvalidOperationException("Anchored diagnostic scopes do not nest.");
         _inserting = anchor;
         _insertedUnderAnchor = 0;
-        return new AnchoredScope(this);
+        return new AnchoredScope(this, EnterOrigin(anchor.Origin));
+    }
+
+    /// <summary>Forward a module warning or summarize its first error, preserving both coordinate spaces.</summary>
+    internal void ReportModuleSyntax(DiagnosticCode code, SourceSpan? site, string url, Diagnostic original, string? summary = null)
+    {
+        if (CountReport(code, original.Severity) is not { } place)
+            return;
+
+        var message = summary ?? $"[while loading {ModuleLoadTarget.EchoWrittenText(url)}] {original.Message}";
+        Store(place, new Diagnostic(BoundMessage(message), original.Severity, site)
+        {
+            Code = code,
+            RelatedModule = new(url, original.Span, original.Message),
+        });
     }
 
     /// <summary>Reports an already constructed diagnostic.</summary>
@@ -261,6 +305,8 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
         if (!StoresAt(place))
         {
             MarkTruncated(severity);
+            if (CaptureFirstError && severity == DiagnosticSeverity.Error && _reportedErrors == 1)
+                return place;
             return null;
         }
 
@@ -285,6 +331,14 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     // Stores a counted report at its place; a report beyond the capacity it moves out of the list is dropped.
     private void Store(ListPlace place, Diagnostic diagnostic)
     {
+        if (CaptureFirstError && diagnostic.Severity == DiagnosticSeverity.Error && FirstError is null)
+        {
+            FirstError = diagnostic;
+            if (!StoresAt(place)) return;
+        }
+        if (Origin is { } url)
+            diagnostic = diagnostic.WithModuleOrigin(url).WithBoundedMessage(MaxRetainedMessageLength);
+
         var index = IndexOf(place);
         _places.Insert(index, place);
         _stored.Insert(index, diagnostic);
@@ -333,9 +387,13 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
     }
 
     /// <summary>An open anchored scope (<see cref="InsertingAt"/>): disposing it ends the anchored reports.</summary>
-    internal readonly struct AnchoredScope(DiagnosticBag bag) : IDisposable
+    internal readonly struct AnchoredScope(DiagnosticBag bag, OriginScope origin) : IDisposable
     {
-        public void Dispose() => bag?.EndInsertion();
+        public void Dispose()
+        {
+            origin.Dispose();
+            bag?.EndInsertion();
+        }
     }
 }
 
@@ -343,4 +401,4 @@ internal sealed class DiagnosticBag : IReadOnlyList<Diagnostic>
 /// The reserved place of a diagnostic a pass decides later (<see cref="DiagnosticBag.ReserveAnchor"/>): after the
 /// <see cref="Base"/> reports made in place before it, in reservation order (<see cref="Sequence"/>).
 /// </summary>
-internal readonly record struct DiagnosticAnchor(long Base, long Sequence);
+internal readonly record struct DiagnosticAnchor(long Base, long Sequence, string? Origin);

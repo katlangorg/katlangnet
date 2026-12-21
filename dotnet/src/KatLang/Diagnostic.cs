@@ -24,6 +24,12 @@ public enum DiagnosticSeverity
     Error = 8,
 }
 
+/// <summary>The innermost loaded module whose source produced a front-end diagnostic.</summary>
+/// <param name="CanonicalUrl">Full canonical request URL, even when the displayed URL is abbreviated.</param>
+/// <param name="Span">Location in that module alone. Elaboration works on locationless imports.</param>
+/// <param name="ParserMessage">First reported syntax error or forwarded warning, null for elaboration.</param>
+public sealed record RelatedModuleLocation(string CanonicalUrl, SourceSpan? Span, string? ParserMessage);
+
 /// <summary>
 /// A single diagnostic message produced during lexing, parsing, or front-end elaboration.
 /// <see cref="Span"/> is the diagnostic's location in the document whose result carries it —
@@ -50,12 +56,15 @@ public sealed record Diagnostic(
         }
     } = Message;
 
-    // Declare the positional properties in their original order to preserve record printing.
     /// <summary>The severity that determines whether this diagnostic blocks execution.</summary>
     public DiagnosticSeverity Severity { get; init; } = Severity;
 
     /// <summary>The diagnostic's location, or null when it has no position.</summary>
     public SourceSpan? Span { get; init; } = Span;
+
+    /// <summary>The loaded module's own location, separate from the importing document's <see cref="Span"/>.</summary>
+    /// <remarks>Part of value equality and hashing, like <see cref="Code"/>, but not of the record's <c>ToString</c> display.</remarks>
+    public RelatedModuleLocation? RelatedModule { get; internal init; }
 
     // Presentation provenance is equality-transparent, like the runtime metadata on AST
     // records. Only KatLang's prefix truncation keeps offsets when replacing Message;
@@ -65,6 +74,20 @@ public sealed record Diagnostic(
     internal Diagnostic(DiagnosticMessage message, DiagnosticSeverity severity, SourceSpan? span)
         : this(message.Text, severity, span)
         => _lineBreakOffsets = new(message.LineBreakOffsets);
+
+    internal Diagnostic WithModuleOrigin(string url)
+    {
+        var prefix = $"[while loading {ModuleLoadTarget.EchoWrittenText(url)}] ";
+        // Move only the formatter's separators. Newlines in untrusted fragments stay escaped.
+        var offsets = _lineBreakOffsets.Value;
+        var message = new DiagnosticMessage(prefix + Message,
+            offsets is null ? [] : offsets.Select(offset => offset + prefix.Length).ToArray());
+        return new Diagnostic(message, Severity, Span)
+        {
+            Code = Code,
+            RelatedModule = new(url, null, null),
+        };
+    }
 
     private Diagnostic(Diagnostic original, int prefixLength)
         : this(original)
@@ -114,6 +137,17 @@ public sealed record Diagnostic(
     /// init-only, not positional).</para>
     /// </summary>
     public DiagnosticCode Code { get; init; } = DiagnosticCode.Unspecified;
+
+    // Preserve the published record display. The message already includes the bounded
+    // module label and detail. Printing the related payload would also bypass that bound.
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Message = ").Append(Message)
+            .Append(", Severity = ").Append(Severity)
+            .Append(", Span = ").Append(Span)
+            .Append(", Code = ").Append(Code);
+        return true;
+    }
 }
 
 /// <summary>

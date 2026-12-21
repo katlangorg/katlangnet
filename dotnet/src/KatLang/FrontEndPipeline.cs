@@ -417,6 +417,7 @@ internal static class FrontEndPipeline
         var passDiagnostics = provisional ? diagnostics.CreateStage() : diagnostics;
 
         modules ??= new ModuleUnits();
+        passDiagnostics.ModuleOrigins = modules.Registry;
         try
         {
             if (CompleteBeforeExposure(input, passDiagnostics, hostOperations, modules, hasDeferredModuleRegions,
@@ -452,6 +453,10 @@ internal static class FrontEndPipeline
             // provisional elaboration never commits — with the established placeholder root.
             diagnostics.Add(SourceProcessingDiagnostics.ModuleElaborationStackExhausted(EvaluationLimits.MaxSupportedAstDepth));
             return new(new Algorithm.User(null, [], [], [], []), diagnostics);
+        }
+        finally
+        {
+            passDiagnostics.ModuleOrigins = null;
         }
 
         // B2c: a tree with deferred module regions is evaluated by the async evaluation

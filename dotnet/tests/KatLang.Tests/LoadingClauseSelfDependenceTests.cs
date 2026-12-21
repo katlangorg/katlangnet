@@ -180,11 +180,14 @@ public class LoadingClauseSelfDependenceTests
     }
 
     /// <summary>The refusal of a selected clause, which names every refused body and is positioned like any materialization's.</summary>
-    private static void AssertRefused(EvalResult<Result> result, IEnumerable<Refused> refusals, SourceSpan position)
+    private static void AssertRefused(EvalResult<Result> result, IEnumerable<Refused> refusals, SourceSpan position, string? module = null)
     {
         Assert.True(result.IsError);
         var failure = Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(result.Error.UnwrapContext());
-        Assert.Equal(refusals.Select(static refused => refused.Report), Reports(failure.Diagnostics));
+        var prefix = module is null ? "" : $"[while loading {module}] ";
+        Assert.Equal(refusals.Select(r => (r.Report.Code, prefix + r.Report.Message, r.Report.Span)), Reports(failure.Diagnostics));
+        var origin = module is null ? null : new RelatedModuleLocation(module, null, null);
+        Assert.All(failure.Diagnostics, d => Assert.Equal(origin, d.RelatedModule));
         var error = KatLangError.FromEvalError(result.Error);
         Assert.Equal((KatLangErrorCode.SelfDependentInferredParameters, position), (error.Code, error.Span));
     }
@@ -519,7 +522,7 @@ public class LoadingClauseSelfDependenceTests
         parsed = await SourceProvenance.ParseValidAsync("M = load('" + ModuleUrl + "')\nM.H(1)", selected.Options);
         var result = await Run(parsed.Root, forcedTwin);
         var directive = new SourceSpan(1, 5, 1, 36);
-        AssertRefused(result, [new("<anonymous>", "b", directive), new("Cb", "b", directive)], directive);
+        AssertRefused(result, [new("<anonymous>", "b", directive), new("Cb", "b", directive)], directive, ModuleUrl);
         Assert.Equal(2, selected.Fetches);
     }
 }
