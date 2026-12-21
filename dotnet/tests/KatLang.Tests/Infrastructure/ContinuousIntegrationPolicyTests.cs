@@ -543,6 +543,62 @@ public class ContinuousIntegrationPolicyTests
         foreach (var target in LeanTargets)
             Assert.Single(Regex.Matches(source, "\"" + Regex.Escape(target) + "\"").Cast<Match>());
         Assert.Contains("foreach ($target in $leanTargets)", source, StringComparison.Ordinal);
+        Assert.Contains("& \"$PSScriptRoot/check-lean-linters.ps1\"", source, StringComparison.Ordinal);
+        Assert.Contains("Invoke-Native -FilePath \"lake\" -Arguments @(\"--wfail\", \"build\", $target)", source, StringComparison.Ordinal);
+        Assert.Contains("lake --wfail lean $sourcePath -- -DwarningAsError=true",
+            Text("scripts/check-frozen-layer-citations.ps1"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LeanLinterCheck_RejectsExtraSwitchesInAllowedFilesAndScripts()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            const string check = "scripts/check-lean-linters.ps1";
+            const string laws = "lean/KatLangArityLaws";
+            root.CreateSubdirectory("scripts");
+            root.CreateSubdirectory(laws);
+            File.Copy(Absolute(check), Path.Combine(root.FullName, check));
+            foreach (var name in new[] { "EvaluatorCacheLaws", "EvaluatorPublications" })
+            {
+                var path = $"{laws}/{name}.lean";
+                File.Copy(Absolute(path), Path.Combine(root.FullName, path));
+            }
+
+            async Task<(int ExitCode, string Output)> RunCheck()
+            {
+                var start = new ProcessStartInfo(PowerShell7.Executable)
+                {
+                    WorkingDirectory = root.FullName,
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardError = true,
+                    RedirectStandardOutput = true,
+                    ArgumentList = { "-NoProfile", "-File", check },
+                };
+                using var process = Process.Start(start)!;
+                var output = process.StandardOutput.ReadToEndAsync();
+                var errors = process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync();
+                return (process.ExitCode, await output + await errors);
+            }
+
+            var baseline = await RunCheck();
+            Assert.True(baseline.ExitCode == 0, baseline.Output);
+            File.AppendAllText(Path.Combine(root.FullName, laws, "EvaluatorCacheLaws.lean"),
+                "\nset_option linter.unusedSectionVars false in\nexample : True := trivial\n");
+            File.WriteAllText(Path.Combine(root.FullName, "scripts", "fixture.ps1"),
+                "$source = @'\nset_option\n  linter.unusedVariables false\n'@\n");
+            var failed = await RunCheck();
+            Assert.NotEqual(0, failed.ExitCode);
+            Assert.Contains("EvaluatorCacheLaws.lean:", failed.Output, StringComparison.Ordinal);
+            Assert.Contains("scripts/fixture.ps1:2:", failed.Output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]

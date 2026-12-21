@@ -931,14 +931,13 @@ theorem body_arity (rec : EvalRec) (b : Builtin) (metadata : SequenceBuiltinMeta
   exact error_bind _ _
 
 /-- The requests the binder can make for the call `bindSequenceBuiltinArguments b metadata args ctx`: the
-    collection demand and each strictly demanded control, every cell read of the ordinary preparation, and — for a
-    builtin that probes for a retained collector — the probe's static reference reads from every context. -/
+    collection demand, each strictly demanded control and, for a builtin that probes for a retained collector,
+    the probe's static reference reads from every context. -/
 def BinderCalls (Q : EvalCall → Prop) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) : Prop :=
   (∀ ci rest, collectSequenceCallableCallItems args = ci :: rest →
     Q (.demandSequenceBuiltinCallItemValue ci ctx) ∧
       CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest) ∧
-  (∀ a, Q (.demandNeedRecursive a)) ∧
   (b.readsRetainedCollector = true → ∀ caller, ProbeCalls Q caller)
 
 /-- **THE PROBE'S STATE PREMISE at the binder**: for a builtin that probes, production's walk from the collection
@@ -954,7 +953,7 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
 include hans
 
 /-- An ordinary collection enters preparation with the same items shifted. -/
-theorem sim_afterValue (_hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+theorem sim_afterValue (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (ctx : EvalCtx) (rest : List CallableCallItem)
     (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
     (v : Result) :
@@ -978,7 +977,7 @@ theorem sim_afterValue (_hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (
 /-- **The binder after a probe miss** (`afterProbe`), every exit: the collection demand (its failure or incomplete
     run on both sides), a missing value's refusal, an argument view (bound, or refused by a builtin that reads none),
     and ordinary preparation. -/
-theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+theorem sim_afterProbe (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (ctx : EvalCtx) (ci : CallableCallItem) (rest : List CallableCallItem)
     (hQ : Q (.demandSequenceBuiltinCallItemValue ci ctx))
     (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest) :
@@ -999,7 +998,7 @@ theorem sim_afterProbe (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
   | some v =>
     dsimp only [Option.map]
     simp only [EvalM.pure_bind]
-    have hafter := sim_afterValue ι hans hd b metadata ctx rest hQc
+    have hafter := sim_afterValue ι hans b metadata ctx rest hQc
     cases v with
     | argView a =>
       rw [show shiftResult ι.site (.argView a) = .argView (ι.site.addr a) from rfl]
@@ -1089,7 +1088,7 @@ theorem sim_retainedSliceWith (hQ : ∀ caller, ProbeCalls Q caller) (address : 
     production's binder whose probe is given the inserted cells' count more fuel, its binding shifted — the retained
     slice, the argument view, the ordinary preparation and every failure, with an incomplete run
     on exactly one side never. -/
-theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+theorem sim_body_exact (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) (ci : CallableCallItem)
     (rest : List CallableCallItem) (hitems : collectSequenceCallableCallItems args = ci :: rest)
     (harity : rest.length = metadata.suffixArgs.length)
@@ -1111,7 +1110,7 @@ theorem sim_body_exact (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (m
     · exact sim_pure ι _ none
     · exact sim_retainedSliceWith ι hans hb (hprobe hr) ci.need
   · cases o with
-    | none => exact sim_afterProbe ι hans hd b metadata ctx ci rest hQ hQc
+    | none => exact sim_afterProbe ι hans b metadata ctx ci rest hQ hQc
     | some slice =>
       exact (sim_prepareControls ι hans b ctx _ _ hQc).bind
         (fun controls => sim_pure ι (shiftBound ι.site) (.retainedSlice slice controls))
@@ -1155,7 +1154,7 @@ theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List
     SimOn (fun s => P s ∧ ProbeFuel reco b args ι.cells.length s) P ι (shiftBound ι.site)
       (EvalBody.bindSequenceBuiltinArguments recp b metadata (args.map (shiftArgument ι.site)) (shiftCtx ι.site ctx))
       (EvalBody.bindSequenceBuiltinArguments reco b metadata args ctx) := by
-  obtain ⟨hdem, hd, hpc⟩ := hcalls
+  obtain ⟨hdem, hpc⟩ := hcalls
   by_cases harity : (collectSequenceCallableCallItems args).length = 1 + metadata.suffixArgs.length
   · cases hitems : collectSequenceCallableCallItems args with
     | nil => rw [hitems, List.length_nil] at harity; omega
@@ -1163,7 +1162,7 @@ theorem sim_body (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List
       rw [hitems, List.length_cons] at harity
       have harity' : rest.length = metadata.suffixArgs.length := by omega
       obtain ⟨hQ, hQc⟩ := hdem ci rest hitems
-      have hexact := sim_body_exact ι hans hb hd b metadata args ctx ci rest hitems harity' hQ hQc hpc
+      have hexact := sim_body_exact ι hans hb b metadata args ctx ci rest hitems harity' hQ hQc hpc
       refine (hexact.mono (fun s hs => hs.1)).run_congr (fun s hs => ?_)
       rw [body_eq_tail reco b metadata args ctx ci rest hitems harity', EvalM.bind_runState,
         EvalM.bind_runState, probeWith_run reco _ b args ci rest hitems s hs.2]

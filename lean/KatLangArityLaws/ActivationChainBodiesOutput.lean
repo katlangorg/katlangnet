@@ -50,8 +50,7 @@ theorem body_evalZeroArgumentDemandOutputCounted_minted (a : Algorithm) (ctx : E
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `evalArgumentValueCounted`: every request meets its contract, and its result is minted. -/
-theorem body_evalArgumentValueCounted_minted (arg : ResolvedArgumentAlgorithm) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.evalArgumentValueCounted arg)) :
+theorem body_evalArgumentValueCounted_minted (arg : ResolvedArgumentAlgorithm) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.evalArgumentValueCounted arg) r) w (body (.evalArgumentValueCounted arg) s) := by
   dm_tac
 

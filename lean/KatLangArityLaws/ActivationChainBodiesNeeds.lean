@@ -15,8 +15,7 @@ namespace KatLang.ActivationChainWalk
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `demandNeedRecursive`: every request meets its contract, and its result is minted. -/
-theorem body_demandNeedRecursive_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.demandNeedRecursive address)) :
+theorem body_demandNeedRecursive_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.demandNeedRecursive address) r) w (body (.demandNeedRecursive address) s) := by
   dm_tac
 
@@ -29,8 +28,7 @@ theorem body_evalSuppliedAt_minted (address : Nat) (e : Expr) (ctx : EvalCtx) (e
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `linkValue`: every request meets its contract, and its result is minted. -/
-theorem body_linkValue_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.linkValue address)) :
+theorem body_linkValue_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.linkValue address) r) w (body (.linkValue address) s) := by
   dm_tac
 
@@ -43,8 +41,7 @@ theorem body_algorithmOfValue_minted (val : Result) (argsOpt : Option OutputBund
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `capturedCallee`: every request meets its contract, and its result is minted. -/
-theorem body_capturedCallee_minted (callee : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.capturedCallee callee)) :
+theorem body_capturedCallee_minted (callee : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.capturedCallee callee) r) w (body (.capturedCallee callee) s) := by
   dm_tac
 

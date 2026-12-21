@@ -64,6 +64,8 @@ V3 is required for changes to parser or grammar behavior or AST structure, elabo
 
 ### Commands
 
+The Lean phase rejects compiler and linter warnings, including cached diagnostics, and bans disabling linters. The three existing switches are pinned individually in `scripts/check-lean-linters.ps1` ([Lean validation](docs/testing-and-validation.md#lean-validation)). Fix warnings from new linters in the toolchain upgrade itself.
+
 ```powershell
 pwsh -NoProfile -File ./scripts/validate-all.ps1 -Phase All
 ```

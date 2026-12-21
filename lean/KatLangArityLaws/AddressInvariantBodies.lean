@@ -258,74 +258,74 @@ variable {rec : EvalRec} (hrec : RecSound rec)
 include hrec
 
 theorem outputRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows : List Expr) {P : Array NeedCell → Prop}
-    (_hP : HMono P) (acc : List Result) (emitted : Nat)
+    (acc : List Result) (emitted : Nat)
     (_hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc),
     SoundI P (EvalBody.evalOutputRowsPreparedCore.collect rec rowCtx env rows acc emitted)
       (fun p h => PreparedV h p) := by
   intro rows
   induction rows with
-  | nil => intro P hP acc emitted hreq; unfold EvalBody.evalOutputRowsPreparedCore.collect; ht_tac
-  | cons e rest ih => intro P hP acc emitted hreq; unfold EvalBody.evalOutputRowsPreparedCore.collect; ht_tac
+  | nil => intro P acc emitted hreq; unfold EvalBody.evalOutputRowsPreparedCore.collect; ht_tac
+  | cons e rest ih => intro P acc emitted hreq; unfold EvalBody.evalOutputRowsPreparedCore.collect; ht_tac
 
 theorem explicitRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows : List Expr) {P : Array NeedCell → Prop}
-    (_hP : HMono P) (acc : List Result) (_hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc),
+    (acc : List Result) (_hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc),
     SoundI P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc)
       (fun xs h => RLV h xs) := by
   intro rows
   induction rows with
-  | nil => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
-  | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
+  | nil => intro P acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
+  | cons e rest ih => intro P acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; ht_tac
 
 theorem prepareControls_spec (b : Builtin) (ctx : EvalCtx) :
-    ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {P : Array NeedCell → Prop} (_hP : HMono P)
+    ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) {P : Array NeedCell → Prop}
       (items : List CallableCallItem) (_hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items),
     SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
       (fun xs h => SuffixLV h xs) := by
   intro descriptors
   induction descriptors with
   | nil =>
-    intro P hP items hreq
+    intro P items hreq
     cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; ht_tac)
   | cons d rest ih =>
-    intro P hP items hreq
+    intro P items hreq
     cases items <;> (unfold EvalBody.bindSequenceBuiltinArguments.prepareControls; ht_tac)
 
 theorem reduceLoop_spec (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : Array NeedCell → Prop} (_hP : HMono P) (accumulator : Result)
+    ∀ (items : List CountedResult) {P : Array NeedCell → Prop} (accumulator : Result)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator),
     SoundI P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) := by
   intro items
   induction items with
-  | nil => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; ht_tac
-  | cons i rest ih => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; ht_tac
+  | nil => intro P accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; ht_tac
+  | cons i rest ih => intro P accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; ht_tac
 
 theorem filterLoop_spec (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : Array NeedCell → Prop} (_hP : HMono P) (index : Nat)
+    ∀ (items : List CountedResult) {P : Array NeedCell → Prop} (index : Nat)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items),
     SoundI P (EvalBody.evalFilterCounted.filterLoop rec predicateAlg ctx env index items) (fun xs h => RLV h xs) := by
   intro items
   induction items with
-  | nil => intro P hP index hreq; unfold EvalBody.evalFilterCounted.filterLoop; ht_tac
-  | cons i rest ih => intro P hP index hreq; unfold EvalBody.evalFilterCounted.filterLoop; ht_tac
+  | nil => intro P index hreq; unfold EvalBody.evalFilterCounted.filterLoop; ht_tac
+  | cons i rest ih => intro P index hreq; unfold EvalBody.evalFilterCounted.filterLoop; ht_tac
 
 theorem mapLoop_spec (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : Array NeedCell → Prop} (_hP : HMono P)
+    ∀ (items : List CountedResult) {P : Array NeedCell → Prop}
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items),
     SoundI P (EvalBody.evalMapCounted.mapLoop rec transformAlg ctx env items) (fun xs h => RLV h xs) := by
   intro items
   induction items with
-  | nil => intro P hP hreq; unfold EvalBody.evalMapCounted.mapLoop; ht_tac
-  | cons i rest ih => intro P hP hreq; unfold EvalBody.evalMapCounted.mapLoop; ht_tac
+  | nil => intro P hreq; unfold EvalBody.evalMapCounted.mapLoop; ht_tac
+  | cons i rest ih => intro P hreq; unfold EvalBody.evalMapCounted.mapLoop; ht_tac
 
 theorem repeatLoop_spec (ctx : EvalCtx) (env : ValEnv) (step : ResolvedArgumentAlgorithm) (stepName : String) :
-    ∀ (remaining : Nat) {P : Array NeedCell → Prop} (_hP : HMono P) (cells : List NeedSupply.Sourced)
+    ∀ (remaining : Nat) {P : Array NeedCell → Prop} (cells : List NeedSupply.Sourced)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RAV h step ∧ ValidSourced h cells),
     SoundI P (EvalBody.applyBuiltinCounted.repeatLoop rec ctx env step stepName remaining cells)
       (fun xs h => ValidSourced h xs) := by
   intro remaining
   induction remaining with
-  | zero => intro P hP cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; ht_tac
-  | succ k ih => intro P hP cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; ht_tac
+  | zero => intro P cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; ht_tac
+  | succ k ih => intro P cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; ht_tac
 
 end Loops
 
@@ -334,39 +334,39 @@ theorem outputRowsCollect_app {rec : EvalRec} (hrec : RecSound rec) {rowCtx : Ev
     {rows : List Expr} {P : Array NeedCell → Prop} {acc : List Result} {emitted : Nat}
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc) :
     SoundI P (EvalBody.evalOutputRowsPreparedCore.collect rec rowCtx env rows acc emitted) (fun p h => PreparedV h p) :=
-  fun hP => outputRowsCollect_spec hrec rowCtx env rows hP acc emitted hreq hP
+  outputRowsCollect_spec hrec rowCtx env rows acc emitted hreq
 theorem explicitRowsCollect_app {rec : EvalRec} (hrec : RecSound rec) {rowCtx : EvalCtx} {env : ValEnv}
     {rows : List Expr} {P : Array NeedCell → Prop} {acc : List Result}
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc) :
     SoundI P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc) (fun xs h => RLV h xs) :=
-  fun hP => explicitRowsCollect_spec hrec rowCtx env rows hP acc hreq hP
+  explicitRowsCollect_spec hrec rowCtx env rows acc hreq
 theorem prepareControls_app {rec : EvalRec} (hrec : RecSound rec) {b : Builtin} {ctx : EvalCtx}
     {descriptors : List SequenceBuiltinSuffixArgDescriptor} {P : Array NeedCell → Prop} {items : List CallableCallItem}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ ItemLV h items) :
     SoundI P (EvalBody.bindSequenceBuiltinArguments.prepareControls rec b ctx descriptors items)
       (fun xs h => SuffixLV h xs) :=
-  fun hP => prepareControls_spec hrec b ctx descriptors hP items hreq hP
+  prepareControls_spec hrec b ctx descriptors items hreq
 theorem reduceLoop_app {rec : EvalRec} (hrec : RecSound rec) {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
     {items : List CountedResult} {P : Array NeedCell → Prop} {accumulator : Result}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator) :
     SoundI P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) :=
-  fun hP => reduceLoop_spec hrec stepAlg ctx env items hP accumulator hreq hP
+  reduceLoop_spec hrec stepAlg ctx env items accumulator hreq
 theorem filterLoop_app {rec : EvalRec} (hrec : RecSound rec) {predicateAlg : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {items : List CountedResult} {P : Array NeedCell → Prop} {index : Nat}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items) :
     SoundI P (EvalBody.evalFilterCounted.filterLoop rec predicateAlg ctx env index items) (fun xs h => RLV h xs) :=
-  fun hP => filterLoop_spec hrec predicateAlg ctx env items hP index hreq hP
+  filterLoop_spec hrec predicateAlg ctx env items index hreq
 theorem mapLoop_app {rec : EvalRec} (hrec : RecSound rec) {transformAlg : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {items : List CountedResult} {P : Array NeedCell → Prop}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items) :
     SoundI P (EvalBody.evalMapCounted.mapLoop rec transformAlg ctx env items) (fun xs h => RLV h xs) :=
-  fun hP => mapLoop_spec hrec transformAlg ctx env items hP hreq hP
+  mapLoop_spec hrec transformAlg ctx env items hreq
 theorem repeatLoop_app {rec : EvalRec} (hrec : RecSound rec) {ctx : EvalCtx} {env : ValEnv}
     {step : ResolvedArgumentAlgorithm} {stepName : String} {remaining : Nat} {P : Array NeedCell → Prop}
     {cells : List NeedSupply.Sourced} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RAV h step ∧ ValidSourced h cells) :
     SoundI P (EvalBody.applyBuiltinCounted.repeatLoop rec ctx env step stepName remaining cells)
       (fun xs h => ValidSourced h xs) :=
-  fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
+  repeatLoop_spec hrec ctx env step stepName remaining cells hreq
 
 attribute [ht_spec] outputRowsCollect_app explicitRowsCollect_app
   prepareControls_app reduceLoop_app filterLoop_app mapLoop_app repeatLoop_app
@@ -374,14 +374,14 @@ attribute [ht_spec] outputRowsCollect_app explicitRowsCollect_app
 /-- The bare read at a VALUE terminal (OD-E, M4★): one evaluator call per terminal kind, each with the
     terminal's own context and environment. -/
 theorem terminalAccess_spec {rec : EvalRec} (hrec : RecSound rec) (t : AliasTerminal) (ctx : EvalCtx)
-    (env : ValEnv) {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env) :
+    (env : ValEnv) {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env) :
     SoundI P (EvalBody.terminalAccess rec t ctx env) (fun r h => CRV h r) := by
   cases t <;> (unfold EvalBody.terminalAccess; ht_tac)
 
 theorem terminalAccess_app {rec : EvalRec} (hrec : RecSound rec) {t : AliasTerminal} {ctx : EvalCtx}
     {env : ValEnv} {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env) :
     SoundI P (EvalBody.terminalAccess rec t ctx env) (fun r h => CRV h r) :=
-  fun hP => terminalAccess_spec hrec t ctx env hP hreq hP
+  terminalAccess_spec hrec t ctx env hreq
 
 attribute [ht_spec] terminalAccess_app
 
@@ -413,7 +413,7 @@ attribute [ht_lemmas] viewTargetValues_valid
 /-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207): from valid supplied
     cells, a valid supply — the cells themselves, or the projections of the view's positions. -/
 theorem unpackedHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List NeedPattern) (cells : List Nat)
-    {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     SoundI P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) := by
   unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate
   ht_tac
@@ -425,14 +425,14 @@ theorem unpackedHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List
 theorem unpackedHead_app {rec : EvalRec} (hrec : RecSound rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     SoundI P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) :=
-  fun hP => unpackedHead_spec hrec patterns cells hP hreq hP
+  unpackedHead_spec hrec patterns cells hreq
 
 attribute [ht_spec] unpackedHead_app
 
 /-- The head binder of the ordinary call and the loop step (`EvalBody.bindUserHead`): from valid
     supplied cells, a valid callee need environment. -/
 theorem bindUserHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List NeedPattern) (cells : List Nat)
-    {P : Array NeedCell → Prop} (_hP : HMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     SoundI P (EvalBody.bindUserHead rec patterns cells) (fun r h => OptEnvValid r h) := by
   unfold EvalBody.bindUserHead
   ht_tac
@@ -440,7 +440,7 @@ theorem bindUserHead_spec {rec : EvalRec} (hrec : RecSound rec) (patterns : List
 theorem bindUserHead_app {rec : EvalRec} (hrec : RecSound rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : Array NeedCell → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     SoundI P (EvalBody.bindUserHead rec patterns cells) (fun r h => OptEnvValid r h) :=
-  fun hP => bindUserHead_spec hrec patterns cells hP hreq hP
+  bindUserHead_spec hrec patterns cells hreq
 
 attribute [ht_spec] bindUserHead_app
 

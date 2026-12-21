@@ -229,8 +229,7 @@ theorem whileLoop_canon (step : ResolvedArgumentAlgorithm) (ctx : EvalCtx) (env 
     CSound (EvalBody.whileLoop rec step ctx env stepName cells) (CallPostC (.whileLoop step ctx env stepName cells)) := by
   unfold EvalBody.whileLoop; cs_tac
 
-theorem aliasStepIsRuntime_canon (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey)
-    (_hpre : CallPreC (.aliasStepIsRuntime step target ctx visited)) :
+theorem aliasStepIsRuntime_canon (step : Algorithm) (target : Expr) (ctx : EvalCtx) (visited : List AliasChaseKey) :
     CSound (EvalBody.aliasStepIsRuntime rec step target ctx visited) (CallPostC (.aliasStepIsRuntime step target ctx visited)) := by
   unfold EvalBody.aliasStepIsRuntime; cs_tac
 
@@ -239,108 +238,87 @@ theorem aliasValue_canon (wired : Algorithm) (ctx : EvalCtx) (env : ValEnv)
     CSound (EvalBody.aliasValue rec wired ctx env) (CallPostC (.aliasValue wired ctx env)) := by
   unfold EvalBody.aliasValue; cs_tac
 
-theorem resolveAliasChase_canon (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef))
-    (_hpre : CallPreC (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) :
+theorem resolveAliasChase_canon (followCarriers projectRuntime : Bool) (a : Algorithm) (ctx : EvalCtx) (visited : List AliasChaseKey) (last : Option (Algorithm × PropDef)) :
     CSound (EvalBody.resolveAliasChase rec followCarriers projectRuntime a ctx visited last) (CallPostC (.resolveAliasChase followCarriers projectRuntime a ctx visited last)) := by
   unfold EvalBody.resolveAliasChase; cs_tac
 
-theorem resolveAliasTarget_canon (a : Algorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveAliasTarget a ctx)) :
+theorem resolveAliasTarget_canon (a : Algorithm) (ctx : EvalCtx) :
     CSound (EvalBody.resolveAliasTarget rec a ctx) (CallPostC (.resolveAliasTarget a ctx)) := by
   unfold EvalBody.resolveAliasTarget; cs_tac
 
-theorem resolveAliasStructure_canon (a : Algorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveAliasStructure a ctx)) :
+theorem resolveAliasStructure_canon (a : Algorithm) (ctx : EvalCtx) :
     CSound (EvalBody.resolveAliasStructure rec a ctx) (CallPostC (.resolveAliasStructure a ctx)) := by
   unfold EvalBody.resolveAliasStructure; cs_tac
 
-theorem resolveAliasValueTarget_canon (a : Algorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveAliasValueTarget a ctx)) :
+theorem resolveAliasValueTarget_canon (a : Algorithm) (ctx : EvalCtx) :
     CSound (EvalBody.resolveAliasValueTarget rec a ctx) (CallPostC (.resolveAliasValueTarget a ctx)) := by
   unfold EvalBody.resolveAliasValueTarget; cs_tac
 
-theorem aliasOriginBinding?_canon (a : Algorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.aliasOriginBinding? a ctx)) :
+theorem aliasOriginBinding?_canon (a : Algorithm) (ctx : EvalCtx) :
     CSound (EvalBody.aliasOriginBinding? rec a ctx) (CallPostC (.aliasOriginBinding? a ctx)) := by
   unfold EvalBody.aliasOriginBinding?; cs_tac
 
-theorem lookupLexicalProperty_canon (a : Algorithm) (name : Ident) (ctx : EvalCtx)
-    (_hpre : CallPreC (.lookupLexicalProperty a name ctx)) :
+theorem lookupLexicalProperty_canon (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
     CSound (EvalBody.lookupLexicalProperty rec a name ctx) (CallPostC (.lookupLexicalProperty a name ctx)) := by
   unfold EvalBody.lookupLexicalProperty; cs_tac
 
-theorem lookupLexicalValueProperty_canon (a : Algorithm) (name : Ident) (ctx : EvalCtx)
-    (_hpre : CallPreC (.lookupLexicalValueProperty a name ctx)) :
+theorem lookupLexicalValueProperty_canon (a : Algorithm) (name : Ident) (ctx : EvalCtx) :
     CSound (EvalBody.lookupLexicalValueProperty rec a name ctx) (CallPostC (.lookupLexicalValueProperty a name ctx)) := by
   unfold EvalBody.lookupLexicalValueProperty; cs_tac
 
-theorem needPlanNormalizeCallee_canon (callee : Algorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.needPlanNormalizeCallee callee ctx)) :
+theorem needPlanNormalizeCallee_canon (callee : Algorithm) (ctx : EvalCtx) :
     CSound (EvalBody.needPlanNormalizeCallee rec callee ctx) (CallPostC (.needPlanNormalizeCallee callee ctx)) := by
   unfold EvalBody.needPlanNormalizeCallee; cs_tac
 
-theorem resolveAlg_canon (e : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveAlg e ctx)) :
+theorem resolveAlg_canon (e : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.resolveAlg rec e ctx) (CallPostC (.resolveAlg e ctx)) := by
   unfold EvalBody.resolveAlg; cs_tac
 
-theorem projectNeedCallable_canon (address : Nat)
-    (_hpre : CallPreC (.projectNeedCallable address)) :
+theorem projectNeedCallable_canon (address : Nat) :
     CSound (EvalBody.projectNeedCallable rec address) (CallPostC (.projectNeedCallable address)) := by
   unfold EvalBody.projectNeedCallable; cs_tac
 
-theorem projectNeedWrittenAt_canon (address : Nat) (source : Expr) (caller : EvalCtx)
-    (_hpre : CallPreC (.projectNeedWrittenAt address source caller)) :
+theorem projectNeedWrittenAt_canon (address : Nat) (source : Expr) (caller : EvalCtx) :
     CSound (EvalBody.projectNeedWrittenAt rec address source caller) (CallPostC (.projectNeedWrittenAt address source caller)) := by
   unfold EvalBody.projectNeedWrittenAt; cs_tac
 
-theorem linkCallable_canon (address : Nat)
-    (_hpre : CallPreC (.linkCallable address)) :
+theorem linkCallable_canon (address : Nat) :
     CSound (EvalBody.linkCallable rec address) (CallPostC (.linkCallable address)) := by
   unfold EvalBody.linkCallable; cs_tac
 
-theorem projectParameterCallable_canon (x : Ident) (ctx : EvalCtx)
-    (_hpre : CallPreC (.projectParameterCallable x ctx)) :
+theorem projectParameterCallable_canon (x : Ident) (ctx : EvalCtx) :
     CSound (EvalBody.projectParameterCallable rec x ctx) (CallPostC (.projectParameterCallable x ctx)) := by
   unfold EvalBody.projectParameterCallable; cs_tac
 
-theorem projectNeedWritten_canon (source : Expr) (caller : EvalCtx)
-    (_hpre : CallPreC (.projectNeedWritten source caller)) :
+theorem projectNeedWritten_canon (source : Expr) (caller : EvalCtx) :
     CSound (EvalBody.projectNeedWritten rec source caller) (CallPostC (.projectNeedWritten source caller)) := by
   unfold EvalBody.projectNeedWritten; cs_tac
 
-theorem projectNeedStructuralMember_canon (source : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.projectNeedStructuralMember source ctx)) :
+theorem projectNeedStructuralMember_canon (source : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.projectNeedStructuralMember rec source ctx) (CallPostC (.projectNeedStructuralMember source ctx)) := by
   unfold EvalBody.projectNeedStructuralMember; cs_tac
 
-theorem resolveCalleeAlg_canon (f : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveCalleeAlg f ctx)) :
+theorem resolveCalleeAlg_canon (f : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.resolveCalleeAlg rec f ctx) (CallPostC (.resolveCalleeAlg f ctx)) := by
   unfold EvalBody.resolveCalleeAlg; cs_tac
 
-theorem expectPreparedSequenceBuiltinAlgorithmSuffixArg_canon (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat)
-    (_hpre : CallPreC (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index)) :
+theorem expectPreparedSequenceBuiltinAlgorithmSuffixArg_canon (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) :
     CSound (EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg rec b descriptors args index) (CallPostC (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index)) := by
   unfold EvalBody.expectPreparedSequenceBuiltinAlgorithmSuffixArg; cs_tac
 
-theorem resolveDotReceiver?_canon (e : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveDotReceiver? e ctx)) :
+theorem resolveDotReceiver?_canon (e : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.resolveDotReceiver? rec e ctx) (CallPostC (.resolveDotReceiver? e ctx)) := by
   unfold EvalBody.resolveDotReceiver?; cs_tac
 
-theorem resolveDotReceiver_canon (e : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.resolveDotReceiver e ctx)) :
+theorem resolveDotReceiver_canon (e : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.resolveDotReceiver rec e ctx) (CallPostC (.resolveDotReceiver e ctx)) := by
   unfold EvalBody.resolveDotReceiver; cs_tac
 
-theorem algorithmIntrinsicRoute_canon (receiver : Expr) (ctx : EvalCtx)
-    (_hpre : CallPreC (.algorithmIntrinsicRoute receiver ctx)) :
+theorem algorithmIntrinsicRoute_canon (receiver : Expr) (ctx : EvalCtx) :
     CSound (EvalBody.algorithmIntrinsicRoute rec receiver ctx) (CallPostC (.algorithmIntrinsicRoute receiver ctx)) := by
   unfold EvalBody.algorithmIntrinsicRoute; cs_tac
 
-theorem demandNeedRecursive_canon (address : Nat)
-    (_hpre : CallPreC (.demandNeedRecursive address)) :
+theorem demandNeedRecursive_canon (address : Nat) :
     CSound (EvalBody.demandNeedRecursive rec address) (CallPostC (.demandNeedRecursive address)) := by
   unfold EvalBody.demandNeedRecursive; cs_tac
 
@@ -349,8 +327,7 @@ theorem evalSuppliedAt_canon (address : Nat) (e : Expr) (ctx : EvalCtx) (env : V
     CSound (EvalBody.evalSuppliedAt rec address e ctx env) (CallPostC (.evalSuppliedAt address e ctx env)) := by
   unfold EvalBody.evalSuppliedAt; cs_tac
 
-theorem linkValue_canon (address : Nat)
-    (_hpre : CallPreC (.linkValue address)) :
+theorem linkValue_canon (address : Nat) :
     CSound (EvalBody.linkValue rec address) (CallPostC (.linkValue address)) := by
   unfold EvalBody.linkValue; cs_tac
 
@@ -359,8 +336,7 @@ theorem algorithmOfValue_canon (val : Result) (argsOpt : Option OutputBundle) (c
     CSound (EvalBody.algorithmOfValue rec val argsOpt ctx env) (CallPostC (.algorithmOfValue val argsOpt ctx env)) := by
   unfold EvalBody.algorithmOfValue; cs_tac
 
-theorem capturedCallee_canon (callee : Nat)
-    (_hpre : CallPreC (.capturedCallee callee)) :
+theorem capturedCallee_canon (callee : Nat) :
     CSound (EvalBody.capturedCallee rec callee) (CallPostC (.capturedCallee callee)) := by
   unfold EvalBody.capturedCallee; cs_tac
 
@@ -390,8 +366,7 @@ theorem evalNeedFamilySupply_canon (callee : Algorithm) (cells : List Nat) (ctx 
     CSound (EvalBody.evalNeedFamilySupply rec callee cells ctx env calleeName) (CallPostC (.evalNeedFamilySupply callee cells ctx env calleeName)) := by
   unfold EvalBody.evalNeedFamilySupply; cs_tac
 
-theorem invokeNeed_canon (arg : ResolvedArgumentAlgorithm)
-    (_hpre : CallPreC (.invokeNeed arg)) :
+theorem invokeNeed_canon (arg : ResolvedArgumentAlgorithm) :
     CSound (EvalBody.invokeNeed rec arg) (CallPostC (.invokeNeed arg)) := by
   unfold EvalBody.invokeNeed; cs_tac
 
@@ -442,8 +417,7 @@ theorem evalZeroArgumentDemandOutputCounted_canon (a : Algorithm) (ctx : EvalCtx
     CSound (EvalBody.evalZeroArgumentDemandOutputCounted rec a ctx env) (CallPostC (.evalZeroArgumentDemandOutputCounted a ctx env)) := by
   unfold EvalBody.evalZeroArgumentDemandOutputCounted; cs_tac
 
-theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm)
-    (_hpre : CallPreC (.evalArgumentValueCounted arg)) :
+theorem evalArgumentValueCounted_canon (arg : ResolvedArgumentAlgorithm) :
     CSound (EvalBody.evalArgumentValueCounted rec arg) (CallPostC (.evalArgumentValueCounted arg)) := by
   unfold EvalBody.evalArgumentValueCounted; cs_tac
 
@@ -474,8 +448,7 @@ theorem demandSequenceBuiltinCallItemValue_canon (item : CallableCallItem) (ctx 
     CSound (EvalBody.demandSequenceBuiltinCallItemValue rec item ctx) (CallPostC (.demandSequenceBuiltinCallItemValue item ctx)) := by
   unfold EvalBody.demandSequenceBuiltinCallItemValue; cs_tac
 
-theorem bindSequenceBuiltinArguments_canon (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx)
-    (_hpre : CallPreC (.bindSequenceBuiltinArguments b metadata args ctx)) :
+theorem bindSequenceBuiltinArguments_canon (b : Builtin) (metadata : SequenceBuiltinMetadata) (args : List ResolvedArgumentAlgorithm) (ctx : EvalCtx) :
     CSound (EvalBody.bindSequenceBuiltinArguments rec b metadata args ctx) (CallPostC (.bindSequenceBuiltinArguments b metadata args ctx)) := by
   unfold EvalBody.bindSequenceBuiltinArguments; cs_tac
 
@@ -572,13 +545,11 @@ theorem invokeCallReferenceValue_canon (val : Result)
     CSound (EvalBody.invokeCallReferenceValue rec val) (CallPostC (.invokeCallReferenceValue val)) := by
   unfold EvalBody.invokeCallReferenceValue; cs_tac
 
-theorem argumentViewCells_canon (a : Nat)
-    (_hpre : CallPreC (.argumentViewCells a)) :
+theorem argumentViewCells_canon (a : Nat) :
     CSound (EvalBody.argumentViewCells rec a) (CallPostC (.argumentViewCells a)) := by
   unfold EvalBody.argumentViewCells; cs_tac
 
-theorem evalArgumentViewBuiltin_canon (b : Builtin) (a : Nat)
-    (_hpre : CallPreC (.evalArgumentViewBuiltin b a)) :
+theorem evalArgumentViewBuiltin_canon (b : Builtin) (a : Nat) :
     CSound (EvalBody.evalArgumentViewBuiltin rec b a) (CallPostC (.evalArgumentViewBuiltin b a)) := by
   unfold EvalBody.evalArgumentViewBuiltin; cs_tac
 
@@ -641,39 +612,39 @@ theorem evalStep_canon : BodyCanon := by
   intro rec hrec c hpre
   cases c with
   | whileLoop step ctx env stepName cells => exact whileLoop_canon hrec step ctx env stepName cells hpre
-  | aliasStepIsRuntime step target ctx visited => exact aliasStepIsRuntime_canon hrec step target ctx visited hpre
+  | aliasStepIsRuntime step target ctx visited => exact aliasStepIsRuntime_canon hrec step target ctx visited
   | aliasValue wired ctx env => exact aliasValue_canon hrec wired ctx env hpre
-  | resolveAliasChase followCarriers projectRuntime a ctx visited last => exact resolveAliasChase_canon hrec followCarriers projectRuntime a ctx visited last hpre
-  | resolveAliasTarget a ctx => exact resolveAliasTarget_canon hrec a ctx hpre
-  | resolveAliasStructure a ctx => exact resolveAliasStructure_canon hrec a ctx hpre
-  | resolveAliasValueTarget a ctx => exact resolveAliasValueTarget_canon hrec a ctx hpre
-  | aliasOriginBinding? a ctx => exact aliasOriginBinding?_canon hrec a ctx hpre
-  | lookupLexicalProperty a name ctx => exact lookupLexicalProperty_canon hrec a name ctx hpre
-  | lookupLexicalValueProperty a name ctx => exact lookupLexicalValueProperty_canon hrec a name ctx hpre
-  | needPlanNormalizeCallee callee ctx => exact needPlanNormalizeCallee_canon hrec callee ctx hpre
-  | resolveAlg e ctx => exact resolveAlg_canon hrec e ctx hpre
-  | projectNeedCallable address => exact projectNeedCallable_canon hrec address hpre
-  | projectNeedWrittenAt address source caller => exact projectNeedWrittenAt_canon hrec address source caller hpre
-  | linkCallable address => exact linkCallable_canon hrec address hpre
-  | projectParameterCallable x ctx => exact projectParameterCallable_canon hrec x ctx hpre
-  | projectNeedWritten source caller => exact projectNeedWritten_canon hrec source caller hpre
-  | projectNeedStructuralMember source ctx => exact projectNeedStructuralMember_canon hrec source ctx hpre
-  | resolveCalleeAlg f ctx => exact resolveCalleeAlg_canon hrec f ctx hpre
-  | expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index => exact expectPreparedSequenceBuiltinAlgorithmSuffixArg_canon hrec b descriptors args index hpre
-  | resolveDotReceiver? e ctx => exact resolveDotReceiver?_canon hrec e ctx hpre
-  | resolveDotReceiver e ctx => exact resolveDotReceiver_canon hrec e ctx hpre
-  | algorithmIntrinsicRoute receiver ctx => exact algorithmIntrinsicRoute_canon hrec receiver ctx hpre
-  | demandNeedRecursive address => exact demandNeedRecursive_canon hrec address hpre
+  | resolveAliasChase followCarriers projectRuntime a ctx visited last => exact resolveAliasChase_canon hrec followCarriers projectRuntime a ctx visited last
+  | resolveAliasTarget a ctx => exact resolveAliasTarget_canon hrec a ctx
+  | resolveAliasStructure a ctx => exact resolveAliasStructure_canon hrec a ctx
+  | resolveAliasValueTarget a ctx => exact resolveAliasValueTarget_canon hrec a ctx
+  | aliasOriginBinding? a ctx => exact aliasOriginBinding?_canon hrec a ctx
+  | lookupLexicalProperty a name ctx => exact lookupLexicalProperty_canon hrec a name ctx
+  | lookupLexicalValueProperty a name ctx => exact lookupLexicalValueProperty_canon hrec a name ctx
+  | needPlanNormalizeCallee callee ctx => exact needPlanNormalizeCallee_canon hrec callee ctx
+  | resolveAlg e ctx => exact resolveAlg_canon hrec e ctx
+  | projectNeedCallable address => exact projectNeedCallable_canon hrec address
+  | projectNeedWrittenAt address source caller => exact projectNeedWrittenAt_canon hrec address source caller
+  | linkCallable address => exact linkCallable_canon hrec address
+  | projectParameterCallable x ctx => exact projectParameterCallable_canon hrec x ctx
+  | projectNeedWritten source caller => exact projectNeedWritten_canon hrec source caller
+  | projectNeedStructuralMember source ctx => exact projectNeedStructuralMember_canon hrec source ctx
+  | resolveCalleeAlg f ctx => exact resolveCalleeAlg_canon hrec f ctx
+  | expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index => exact expectPreparedSequenceBuiltinAlgorithmSuffixArg_canon hrec b descriptors args index
+  | resolveDotReceiver? e ctx => exact resolveDotReceiver?_canon hrec e ctx
+  | resolveDotReceiver e ctx => exact resolveDotReceiver_canon hrec e ctx
+  | algorithmIntrinsicRoute receiver ctx => exact algorithmIntrinsicRoute_canon hrec receiver ctx
+  | demandNeedRecursive address => exact demandNeedRecursive_canon hrec address
   | evalSuppliedAt address e ctx env => exact evalSuppliedAt_canon hrec address e ctx env hpre
-  | linkValue address => exact linkValue_canon hrec address hpre
+  | linkValue address => exact linkValue_canon hrec address
   | algorithmOfValue val argsOpt ctx env => exact algorithmOfValue_canon hrec val argsOpt ctx env hpre
-  | capturedCallee callee => exact capturedCallee_canon hrec callee hpre
+  | capturedCallee callee => exact capturedCallee_canon hrec callee
   | referenceReceiverValue target targetAlg ctx env => exact referenceReceiverValue_canon hrec target targetAlg ctx env hpre
   | algorithmCalleeOf receiver ctx env => exact algorithmCalleeOf_canon hrec receiver ctx env hpre
   | evalSuppliedCallCounted origin callee cells ctx env calleeName => exact evalSuppliedCallCounted_canon hrec origin callee cells ctx env calleeName hpre
   | evalNeedUserSupply callee cells ctx env => exact evalNeedUserSupply_canon hrec callee cells ctx env hpre
   | evalNeedFamilySupply callee cells ctx env calleeName => exact evalNeedFamilySupply_canon hrec callee cells ctx env calleeName hpre
-  | invokeNeed arg => exact invokeNeed_canon hrec arg hpre
+  | invokeNeed arg => exact invokeNeed_canon hrec arg
   | runNeedStepSlots step ctx env cells stepName => exact runNeedStepSlots_canon hrec step ctx env cells stepName hpre
   | runNeedWhileRound step ctx env cells stepName => exact runNeedWhileRound_canon hrec step ctx env cells stepName hpre
   | evalAlgOutputSlots a ctx env => exact evalAlgOutputSlots_canon hrec a ctx env hpre
@@ -683,13 +654,13 @@ theorem evalStep_canon : BodyCanon := by
   | evalOutputRowsPreparedCore rows rowCtx env => exact evalOutputRowsPreparedCore_canon hrec rows rowCtx env hpre
   | evalAlgOutputCountedCore a ctx env => exact evalAlgOutputCountedCore_canon hrec a ctx env hpre
   | evalZeroArgumentDemandOutputCounted a ctx env => exact evalZeroArgumentDemandOutputCounted_canon hrec a ctx env hpre
-  | evalArgumentValueCounted arg => exact evalArgumentValueCounted_canon hrec arg hpre
+  | evalArgumentValueCounted arg => exact evalArgumentValueCounted_canon hrec arg
   | evalZeroArgPropertyAccessCounted owner binding resolvedAlgorithm ctx env request => exact evalZeroArgPropertyAccessCounted_canon hrec owner binding resolvedAlgorithm ctx env request hpre
   | evalConditionalCallbackCallCounted callee args ctx env calleeName => exact evalConditionalCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
   | evalUserCallbackCallCounted callee args ctx env => exact evalUserCallbackCallCounted_canon hrec callee args ctx env hpre
   | evalResolvedCallbackCallCounted callee args ctx env calleeName => exact evalResolvedCallbackCallCounted_canon hrec callee args ctx env calleeName hpre
   | demandSequenceBuiltinCallItemValue item ctx => exact demandSequenceBuiltinCallItemValue_canon hrec item ctx hpre
-  | bindSequenceBuiltinArguments b metadata args ctx => exact bindSequenceBuiltinArguments_canon hrec b metadata args ctx hpre
+  | bindSequenceBuiltinArguments b metadata args ctx => exact bindSequenceBuiltinArguments_canon hrec b metadata args ctx
   | evalReduceCounted collection stepAlg start ctx env => exact evalReduceCounted_canon hrec collection stepAlg start ctx env hpre
   | evalFilterCounted start items predicateAlg ctx env => exact evalFilterCounted_canon hrec start items predicateAlg ctx env hpre
   | evalMapCounted collection transformAlg ctx env => exact evalMapCounted_canon hrec collection transformAlg ctx env hpre
@@ -708,8 +679,8 @@ theorem evalStep_canon : BodyCanon := by
   | evalDotCallCounted target name fallback argsOpt ctx env => exact evalDotCallCounted_canon hrec target name fallback argsOpt ctx env hpre
   | rejectInvokeIntrinsicArguments argsOpt ctx env => exact rejectInvokeIntrinsicArguments_canon hrec argsOpt ctx env hpre
   | invokeCallReferenceValue val => exact invokeCallReferenceValue_canon hrec val hpre
-  | argumentViewCells a => exact argumentViewCells_canon hrec a hpre
-  | evalArgumentViewBuiltin b a => exact evalArgumentViewBuiltin_canon hrec b a hpre
+  | argumentViewCells a => exact argumentViewCells_canon hrec a
+  | evalArgumentViewBuiltin b a => exact evalArgumentViewBuiltin_canon hrec b a
   | evalSequenceSpreadOperandValue e ctx env => exact evalSequenceSpreadOperandValue_canon hrec e ctx env hpre
   | evalRunValue e ctx env => exact evalRunValue_canon hrec e ctx env hpre
   | evalSequenceSpreadCounted e ctx env => exact evalSequenceSpreadCounted_canon hrec e ctx env hpre

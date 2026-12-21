@@ -86,7 +86,7 @@ private theorem chain_sublist (a i : Nat) :
   rw [hp, hq]
   exact filter_sublist_of_imp hsub
 
-private theorem chain_length_le (a i : Nat) (_hn : sys.keys.Nodup) :
+private theorem chain_length_le (a i : Nat) :
     (chain sys opened a i).length ≤ sys.keys.length := by
   obtain ⟨p, h⟩ := chain_filter sys opened a i
   rw [h]
@@ -121,13 +121,13 @@ private theorem chain_progress (a : Nat) (ha : a ∈ sys.keys) : ∀ i,
       · omega
 
 /-- Saturation: `keys.length` growth rounds reach a closed set. -/
-theorem grow_reachOf (hn : sys.keys.Nodup) {a : Nat} (ha : a ∈ sys.keys) :
+theorem grow_reachOf {a : Nat} (ha : a ∈ sys.keys) :
     grow sys opened (reachOf sys opened a) = reachOf sys opened a := by
   have e : reachOf sys opened a = chain sys opened a sys.keys.length := rfl
   rw [e, ← chain_succ]
   rcases chain_progress sys opened a ha sys.keys.length with h | h
   · exact h
-  · have := chain_length_le sys opened a sys.keys.length hn
+  · have := chain_length_le sys opened a sys.keys.length
     omega
 
 theorem self_mem_reachOf {a : Nat} (ha : a ∈ sys.keys) : a ∈ reachOf sys opened a := by
@@ -142,21 +142,21 @@ theorem self_mem_reachOf {a : Nat} (ha : a ∈ sys.keys) : a ∈ reachOf sys ope
     | succ i ih => exact chain_mono sys opened a i ih
   exact this _
 
-theorem reachOf_closed (hn : sys.keys.Nodup) {a j t : Nat} (ha : a ∈ sys.keys)
+theorem reachOf_closed {a j t : Nat} (ha : a ∈ sys.keys)
     (hj : j ∈ reachOf sys opened a) (ht : t ∈ activeTargets (sys.equation j) opened) (hk : t ∈ sys.keys) :
     t ∈ reachOf sys opened a := by
-  rw [← grow_reachOf sys opened hn ha, mem_grow]
+  rw [← grow_reachOf sys opened ha, mem_grow]
   exact ⟨hk, .inr ⟨j, hj, ht⟩⟩
 
 /-- Everything a reached key reaches is reached: reachability is transitive. -/
-theorem reachOf_trans (hn : sys.keys.Nodup) {a j x : Nat} (ha : a ∈ sys.keys)
+theorem reachOf_trans {a j x : Nat} (ha : a ∈ sys.keys)
     (hj : j ∈ reachOf sys opened a) (hx : x ∈ reachOf sys opened j) : x ∈ reachOf sys opened a := by
   have step : ∀ S : List Nat, (∀ y ∈ S, y ∈ reachOf sys opened a) → ∀ y ∈ grow sys opened S,
       y ∈ reachOf sys opened a := by
     intro S hS y hy
     rcases (mem_grow sys opened).1 hy with ⟨hk, hy | ⟨i, hi, ht⟩⟩
     · exact hS y hy
-    · exact reachOf_closed sys opened hn ha (hS i hi) ht hk
+    · exact reachOf_closed sys opened ha (hS i hi) ht hk
   have : ∀ i, ∀ y ∈ chain sys opened j i, y ∈ reachOf sys opened a := by
     intro i
     induction i with
@@ -170,7 +170,7 @@ theorem reachOf_trans (hn : sys.keys.Nodup) {a j x : Nat} (ha : a ∈ sys.keys)
       exact step _ ih
   exact this _ x hx
 
-theorem reachOf_sub_keys {a x : Nat} (_ha : a ∈ sys.keys) (hx : x ∈ reachOf sys opened a) : x ∈ sys.keys :=
+theorem reachOf_sub_keys {a x : Nat} (hx : x ∈ reachOf sys opened a) : x ∈ sys.keys :=
   chain_sub_keys sys opened a _ hx
 
 end Reach
@@ -199,21 +199,21 @@ theorem sameComponent_iff {a b : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys
       ↔ b ∈ reachOf sys opened a ∧ a ∈ reachOf sys opened b := by
   simp [sameComponent, reachTable_of_mem sys opened ha, reachTable_of_mem sys opened hb]
 
-theorem sameComponent_trans (hn : sys.keys.Nodup) {a b c : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys)
+theorem sameComponent_trans {a b c : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys)
     (hc : c ∈ sys.keys) (h1 : sameComponent (reachTable sys opened) a b = true)
     (h2 : sameComponent (reachTable sys opened) b c = true) :
     sameComponent (reachTable sys opened) a c = true := by
   rw [sameComponent_iff sys opened ha hb] at h1
   rw [sameComponent_iff sys opened hb hc] at h2
   rw [sameComponent_iff sys opened ha hc]
-  exact ⟨reachOf_trans sys opened hn ha h1.1 h2.1, reachOf_trans sys opened hn hc h2.2 h1.2⟩
+  exact ⟨reachOf_trans sys opened ha h1.1 h2.1, reachOf_trans sys opened hc h2.2 h1.2⟩
 
 theorem mem_componentOf {reach : Nat → List Nat} {a x : Nat} :
     x ∈ componentOf sys reach a ↔ x ∈ sys.keys ∧ sameComponent reach a x = true := by
   simp [componentOf, List.mem_filter]
 
 /-- Every member of a component names the same component, in the same storage order. -/
-theorem componentOf_eq (hn : sys.keys.Nodup) {a b : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys)
+theorem componentOf_eq {a b : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys)
     (h : sameComponent (reachTable sys opened) a b = true) :
     componentOf sys (reachTable sys opened) b = componentOf sys (reachTable sys opened) a := by
   unfold componentOf
@@ -223,12 +223,12 @@ theorem componentOf_eq (hn : sys.keys.Nodup) {a b : Nat} (ha : a ∈ sys.keys) (
   | true =>
     have hba : sameComponent (reachTable sys opened) b a = true := by
       rw [sameComponent_symm]; exact h
-    exact sameComponent_trans sys opened hn hb ha hx hba h1
+    exact sameComponent_trans sys opened hb ha hx hba h1
   | false =>
     cases h2 : sameComponent (reachTable sys opened) b x with
     | false => rfl
     | true =>
-      have := sameComponent_trans sys opened hn ha hb hx h h2
+      have := sameComponent_trans sys opened ha hb hx h h2
       rw [this] at h1
       cases h1
 
@@ -391,7 +391,7 @@ theorem goodCells_layer {cells : Memo Cell} (good : GoodCells sys opened cells.g
   have keep := fun {k} hk hp => layer_keep sys opened fuel (reachTable sys opened) cells (k := k) hk hp
   have comp_eq : ∀ {a b}, a ∈ sys.keys → b ∈ sys.keys → sameComponent (reachTable sys opened) a b = true →
       componentOf sys (reachTable sys opened) b = componentOf sys (reachTable sys opened) a :=
-    fun ha hb h => componentOf_eq sys opened wf.nodup ha hb h
+    fun ha hb h => componentOf_eq sys opened ha hb h
   have apply_pending : ∀ {k}, k ∈ sys.keys → cells.get k = .pending →
       (layer sys opened fuel (reachTable sys opened) cells).get k =
         if layerReady sys opened (componentOf sys (reachTable sys opened) k) cells.get
@@ -529,9 +529,9 @@ private theorem reachTable_measure_drop {k t m : Nat} (hk : k ∈ sys.keys) (hm 
       < sys.keys.countP (fun x => (reachOf sys opened k).contains x) := by
   have hn := wf.nodup
   have hmr : m ∈ reachOf sys opened k := ((sameComponent_iff sys opened hk hm).1 hkm).1
-  have htr : t ∈ reachOf sys opened k := reachOf_closed sys opened hn hk hmr hread ht
+  have htr : t ∈ reachOf sys opened k := reachOf_closed sys opened hk hmr hread ht
   have hsub : ∀ x, x ∈ reachOf sys opened t → x ∈ reachOf sys opened k :=
-    fun x hx => reachOf_trans sys opened hn hk htr hx
+    fun x hx => reachOf_trans sys opened hk htr hx
   have hnot : k ∉ reachOf sys opened t := by
     intro hkt
     have := (sameComponent_iff sys opened hk ht).2 ⟨htr, hkt⟩
@@ -541,7 +541,7 @@ private theorem reachTable_measure_drop {k t m : Nat} (hk : k ∈ sys.keys) (hm 
 
 /-- Some pending key's component is ready: take a pending key reaching the fewest keys; everything its component reads
     outside reaches strictly fewer, so it is not pending. -/
-private theorem exists_ready {cells : Memo Cell} (_good : GoodCells sys opened cells.get) {p : Nat} (hp : p ∈ sys.keys)
+private theorem exists_ready {cells : Memo Cell} {p : Nat} (hp : p ∈ sys.keys)
     (hpend : cells.get p = .pending) :
     ∃ k ∈ sys.keys, cells.get k = .pending
       ∧ layerReady sys opened (componentOf sys (reachTable sys opened) k) cells.get = true := by
@@ -582,7 +582,7 @@ private theorem exists_ready {cells : Memo Cell} (_good : GoodCells sys opened c
   · simpa using htp
 
 /-- A layer removes a pending key while one remains: the layers finish. -/
-private theorem layer_count (cells : Memo Cell) (good : GoodCells sys opened cells.get) :
+private theorem layer_count (cells : Memo Cell) :
     sys.keys.countP (fun k => (layer sys opened fuel (reachTable sys opened) cells).get k == .pending)
       ≤ sys.keys.countP (fun k => cells.get k == .pending) - 1
     ∨ sys.keys.countP (fun k => cells.get k == .pending) = 0 := by
@@ -598,7 +598,7 @@ private theorem layer_count (cells : Memo Cell) (good : GoodCells sys opened cel
   left
   obtain ⟨p, hp, hpp⟩ := List.countP_pos_iff.1 (Nat.pos_of_ne_zero hz)
   have hpp' : cells.get p = .pending := by simpa using hpp
-  obtain ⟨k, hk, hkp, hready⟩ := exists_ready sys opened wf (cells := cells) good hp hpp'
+  obtain ⟨k, hk, hkp, hready⟩ := exists_ready sys opened wf (cells := cells) hp hpp'
   have hgone : (layer sys opened fuel (reachTable sys opened) cells).get k ≠ .pending := by
     rw [layer_apply sys opened fuel _ cells hk, hkp]
     simp only [hready, ite_true]
@@ -640,15 +640,15 @@ private theorem layer_count (cells : Memo Cell) (good : GoodCells sys opened cel
   have := key sys.keys hk wf.nodup (fun _ h => h)
   omega
 
-private theorem layers_count (n : Nat) : ∀ (cells : Memo Cell), GoodCells sys opened cells.get →
+private theorem layers_count (n : Nat) : ∀ (cells : Memo Cell),
     sys.keys.countP (fun k => (layers sys opened fuel (reachTable sys opened) n cells).get k == .pending)
       ≤ sys.keys.countP (fun k => cells.get k == .pending) - n := by
   induction n with
-  | zero => intro cells _; exact Nat.le_refl _
+  | zero => intro cells; exact Nat.le_refl _
   | succ n ih =>
-    intro cells good
-    have h1 := ih _ (goodCells_layer sys opened fuel wf good)
-    have h2 := layer_count sys opened fuel wf cells good
+    intro cells
+    have h1 := ih (layer sys opened fuel (reachTable sys opened) cells)
+    have h2 := layer_count sys opened fuel wf cells
     show sys.keys.countP (fun k => (layers sys opened fuel (reachTable sys opened) n
       (layer sys opened fuel (reachTable sys opened) cells)).get k == .pending) ≤ _
     rcases h2 with h2 | h2
@@ -669,7 +669,7 @@ private theorem layers_count (n : Nat) : ∀ (cells : Memo Cell), GoodCells sys 
     bound, so components are evaluated dependency-first without a stuck state. -/
 theorem no_pending_cell {k : Nat} (hk : k ∈ sys.keys) : (evalVector sys opened fuel).get k ≠ .pending := by
   intro hp
-  have h := layers_count sys opened fuel wf sys.keys.length ⟨fun _ => .pending⟩ (goodCells_start sys opened)
+  have h := layers_count sys opened fuel wf sys.keys.length ⟨fun _ => .pending⟩
   have hle : sys.keys.countP (fun k => ((⟨fun _ => .pending⟩ : Memo Cell)).get k == .pending) ≤ sys.keys.length :=
     List.countP_le_length
   have hzero : sys.keys.countP (fun k => (layers sys opened fuel (reachTable sys opened) sys.keys.length

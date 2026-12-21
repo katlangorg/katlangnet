@@ -29,8 +29,7 @@ theorem body_evalNeedFamilySupply_minted (callee : Algorithm) (cells : List Nat)
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `invokeNeed`: every request meets its contract, and its result is minted. -/
-theorem body_invokeNeed_minted (arg : ResolvedArgumentAlgorithm) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.invokeNeed arg)) :
+theorem body_invokeNeed_minted (arg : ResolvedArgumentAlgorithm) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.invokeNeed arg) r) w (body (.invokeNeed arg) s) := by
   dm_tac
 

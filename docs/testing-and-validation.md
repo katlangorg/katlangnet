@@ -36,6 +36,15 @@ When local validation is requested, V3 is the required scope for changes to pars
 
 ### Lean validation
 
+- The Lean phase of `scripts/validate-all.ps1` fails on any compiler or linter warning. Lake's `--wfail` covers both freshly compiled modules and diagnostics replayed from the cache. The frozen citation check also treats warnings from its generated Lean files as errors. Fix warnings introduced by new linters in the toolchain upgrade itself.
+- Keep every Lean linter enabled. [The source check](../scripts/check-lean-linters.ps1) scans `lean/` (excluding Lake's build directory `.lake/`) and `scripts/`, including scoped `set_option … in` commands and embedded Lean. Three existing switches under `lean/KatLangArityLaws/` are allowed only at these exact lines. Remove each exception with its switch.
+
+  | File and line | Disabled linter | Warnings hidden |
+  | --- | --- | ---: |
+  | `EvaluatorCacheLaws.lean:49` | `linter.unusedSectionVars` | 58 |
+  | `EvaluatorPublications.lean:54` | `linter.unusedVariables` | 65 |
+  | `EvaluatorPublications.lean:55` | `linter.unusedSectionVars` | 7 |
+
 - V3 always runs all seven Lean targets, even when no `.lean` file changed — a C#-only optimizer, async, or ownership change is V3, and `SemanticExplorerCases`/`LanguageSpecCases` are how Lean/C# correspondence is checked.
 - V1/V2: build the affected Lean targets and the dependent artifact/parity checks whenever Lean code, proofs, guards, imports, or generated Lean content changes or is affected; a meaningful Lean-only change never gets zero Lean validation, and unclear dependency reach means V3. Pure Lean comments may be V0; regenerating an artifact without a content change is not itself a semantic change.
 - A Lean toolchain update can change frozen-layer pins (Commands below) without any source change, because a pin hashes the terms Lean elaborates: the names of library constants and instances, and the compiled form of matches and recursion. Re-pin only in the update itself, after this review:
@@ -72,14 +81,15 @@ git diff --check
 Manual Lean fallback (all seven targets, as V3 runs them; a V1/V2 change that affects Lean builds only the affected targets and their dependent checks, § Lean validation):
 
 ```powershell
+pwsh -NoProfile -File ./scripts/check-lean-linters.ps1
 Push-Location .\lean
-lake build CoreTests
-lake build KatLangArityLaws
-lake build AstDemo
-lake build CoreArityAlgebra
-lake build CoreArityAlgebraProofs
-lake build SemanticExplorerCases
-lake build LanguageSpecCases
+lake --wfail build CoreTests
+lake --wfail build KatLangArityLaws
+lake --wfail build AstDemo
+lake --wfail build CoreArityAlgebra
+lake --wfail build CoreArityAlgebraProofs
+lake --wfail build SemanticExplorerCases
+lake --wfail build LanguageSpecCases
 pwsh -NoProfile -File ../scripts/check-frozen-layer-citations.ps1
 Pop-Location
 ```

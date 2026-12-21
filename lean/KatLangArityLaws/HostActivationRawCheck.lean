@@ -61,7 +61,7 @@ theorem raises_bind_left {m : StateM HostProvenanceScan PUnit} {f : PUnit → St
   intro s; rw [run_bind]; exact hf _ _ (hm s)
 
 theorem raises_bind_right {m : StateM HostProvenanceScan PUnit} {f : PUnit → StateM HostProvenanceScan PUnit}
-    (_hm : Keeps m) (hf : ∀ u, Raises (f u)) : Raises (m >>= f) := by
+    (hf : ∀ u, Raises (f u)) : Raises (m >>= f) := by
   intro s; rw [run_bind]; exact hf _ _
 
 theorem keeps_forM {α : Type} (l : List α) (f : α → StateM HostProvenanceScan PUnit)
@@ -81,7 +81,7 @@ theorem raises_forM {α : Type} (l : List α) (f : α → StateM HostProvenanceS
     obtain ⟨y, hy, hry⟩ := hr
     rcases List.mem_cons.1 hy with rfl | hy'
     · exact raises_bind_left hry fun _ => keeps_forM rest f fun z hz => h z (by simp [hz])
-    · exact raises_bind_right (h x (by simp)) fun _ =>
+    · exact raises_bind_right fun _ =>
         ih (fun z hz => h z (by simp [hz])) ⟨y, hy', hry⟩
 
 theorem keeps_modify_misplaced :
@@ -249,7 +249,7 @@ macro_rules
     | ((with_reducible show Raises (List.forM _ _)); exact raises_forM_attach_of _ _ _ (fun _ _ => ihP _ (by validation_decreasing)) (by assumption))
     | ((with_reducible refine raises_flag_then ?_ ?_) <;> first | keeps_goal | raise_search)
     | ((with_reducible refine raises_bind_left ?_ fun _ => ?_) <;> first | keeps_goal | raise_search)
-    | ((with_reducible refine raises_bind_right ?_ fun _ => ?_) <;> first | keeps_goal | raise_search))
+    | ((with_reducible refine raises_bind_right fun _ => ?_) <;> raise_search))
 
 set_option hygiene false in
 /-- Split the predicate (`hold`) into the parts that may hold. -/

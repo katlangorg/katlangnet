@@ -43,22 +43,19 @@ theorem body_rejectInvokeIntrinsicArguments_minted (argsOpt : Option OutputBundl
 
 set_option maxHeartbeats 100000000 in
 /-- The body of `invokeCallReferenceValue`: every request meets its contract, and its result is minted. -/
-theorem body_invokeCallReferenceValue_minted (val : Result) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.invokeCallReferenceValue val)) :
+theorem body_invokeCallReferenceValue_minted (val : Result) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.invokeCallReferenceValue val) r) w (body (.invokeCallReferenceValue val) s) := by
   dm_tac
 
 set_option maxHeartbeats 100000000 in
 /-- The body of `argumentViewCells`: every request meets its contract, and its result is minted. -/
-theorem body_argumentViewCells_minted (a : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.argumentViewCells a)) :
+theorem body_argumentViewCells_minted (a : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.argumentViewCells a) r) w (body (.argumentViewCells a) s) := by
   dm_tac
 
 set_option maxHeartbeats 100000000 in
 /-- The body of `evalArgumentViewBuiltin`: every request meets its contract, and its result is minted. -/
-theorem body_evalArgumentViewBuiltin_minted (b : Builtin) (a : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.evalArgumentViewBuiltin b a)) :
+theorem body_evalArgumentViewBuiltin_minted (b : Builtin) (a : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.evalArgumentViewBuiltin b a) r) w (body (.evalArgumentViewBuiltin b a) s) := by
   dm_tac
 

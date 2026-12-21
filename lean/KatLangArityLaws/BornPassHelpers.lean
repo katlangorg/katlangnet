@@ -68,7 +68,7 @@ theorem CSound.foldlM_true {α β : Type} {P : EvalState → Prop} {f : β → �
 
 attribute [bp_spec] CSound.forIn_true CSound.forM_true CSound.foldlM_true CSound.mapM_true
 
-theorem collectSingleAtomicNumbers_aux {P : EvalState → Prop} (_hP : GMono P) (b : Builtin) (index : Nat)
+theorem collectSingleAtomicNumbers_aux {P : EvalState → Prop} (b : Builtin) (index : Nat)
     (items : List Result) : CSound P (collectSingleAtomicNumbers b index items) (fun _ _ => True) := by
   induction items generalizing index with
   | nil => unfold collectSingleAtomicNumbers; bp_tac
@@ -76,24 +76,24 @@ theorem collectSingleAtomicNumbers_aux {P : EvalState → Prop} (_hP : GMono P) 
 
 theorem collectSingleAtomicNumbers_spec {P : EvalState → Prop} {b : Builtin} {index : Nat}
     {items : List Result} : CSound P (collectSingleAtomicNumbers b index items) (fun _ _ => True) :=
-  fun hP => collectSingleAtomicNumbers_aux hP b index items hP
+  collectSingleAtomicNumbers_aux b index items
 
-theorem minLoop_aux {P : EvalState → Prop} (_hP : GMono P) (numbers : List Int) (current : Int) :
+theorem minLoop_aux {P : EvalState → Prop} (numbers : List Int) (current : Int) :
     CSound P (evalMinCounted.minLoop numbers current) (fun _ _ => True) := by
   induction numbers generalizing current with
   | nil => unfold evalMinCounted.minLoop; bp_tac
   | cons n rest ih => unfold evalMinCounted.minLoop; bp_tac
 
-theorem maxLoop_aux {P : EvalState → Prop} (_hP : GMono P) (numbers : List Int) (current : Int) :
+theorem maxLoop_aux {P : EvalState → Prop} (numbers : List Int) (current : Int) :
     CSound P (evalMaxCounted.maxLoop numbers current) (fun _ _ => True) := by
   induction numbers generalizing current with
   | nil => unfold evalMaxCounted.maxLoop; bp_tac
   | cons n rest ih => unfold evalMaxCounted.maxLoop; bp_tac
 
 theorem minLoop_spec {P : EvalState → Prop} {numbers : List Int} {current : Int} :
-    CSound P (evalMinCounted.minLoop numbers current) (fun _ _ => True) := fun hP => minLoop_aux hP numbers current hP
+    CSound P (evalMinCounted.minLoop numbers current) (fun _ _ => True) := minLoop_aux numbers current
 theorem maxLoop_spec {P : EvalState → Prop} {numbers : List Int} {current : Int} :
-    CSound P (evalMaxCounted.maxLoop numbers current) (fun _ _ => True) := fun hP => maxLoop_aux hP numbers current hP
+    CSound P (evalMaxCounted.maxLoop numbers current) (fun _ _ => True) := maxLoop_aux numbers current
 
 attribute [bp_spec] collectSingleAtomicNumbers_spec minLoop_spec maxLoop_spec
 

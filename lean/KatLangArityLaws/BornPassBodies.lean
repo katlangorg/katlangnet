@@ -112,57 +112,57 @@ include hrec
 
 set_option maxHeartbeats 4000000 in
 theorem explicitRowsCollect_spec (rowCtx : EvalCtx) (env : ValEnv) : ∀ (rows : List Expr) {P : EvalState → Prop}
-    (_hP : GMono P) (acc : List Result)
+    (acc : List Result)
     (_hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc ∧ Bd h rows),
     CSound P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc)
       (fun xs h => RLV h xs) := by
   intro rows
   induction rows with
-  | nil => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; bp_tac
-  | cons e rest ih => intro P hP acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; bp_tac
+  | nil => intro P acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; bp_tac
+  | cons e rest ih => intro P acc hreq; unfold EvalBody.evalExplicitSequenceValueRowSlots.collect; bp_tac
 
 set_option maxHeartbeats 4000000 in
 
 set_option maxHeartbeats 4000000 in
 theorem reduceLoop_spec (stepAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : EvalState → Prop} (_hP : GMono P) (accumulator : Result)
+    ∀ (items : List CountedResult) {P : EvalState → Prop} (accumulator : Result)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator ∧ Bd h stepAlg),
     CSound P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) := by
   intro items
   induction items with
-  | nil => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
-  | cons i rest ih => intro P hP accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
+  | nil => intro P accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
+  | cons i rest ih => intro P accumulator hreq; unfold EvalBody.evalReduceCounted.reduceLoop; bp_tac
 
 set_option maxHeartbeats 4000000 in
 theorem filterLoop_spec (predicateAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : EvalState → Prop} (_hP : GMono P) (index : Nat)
+    ∀ (items : List CountedResult) {P : EvalState → Prop} (index : Nat)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ Bd h predicateAlg),
     CSound P (EvalBody.evalFilterCounted.filterLoop rec predicateAlg ctx env index items) (fun xs h => RLV h xs) := by
   intro items
   induction items with
-  | nil => intro P hP index hreq; unfold EvalBody.evalFilterCounted.filterLoop; bp_tac
-  | cons i rest ih => intro P hP index hreq; unfold EvalBody.evalFilterCounted.filterLoop; bp_tac
+  | nil => intro P index hreq; unfold EvalBody.evalFilterCounted.filterLoop; bp_tac
+  | cons i rest ih => intro P index hreq; unfold EvalBody.evalFilterCounted.filterLoop; bp_tac
 
 set_option maxHeartbeats 4000000 in
 theorem mapLoop_spec (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
-    ∀ (items : List CountedResult) {P : EvalState → Prop} (_hP : GMono P)
+    ∀ (items : List CountedResult) {P : EvalState → Prop}
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ Bd h transformAlg),
     CSound P (EvalBody.evalMapCounted.mapLoop rec transformAlg ctx env items) (fun xs h => RLV h xs) := by
   intro items
   induction items with
-  | nil => intro P hP hreq; unfold EvalBody.evalMapCounted.mapLoop; bp_tac
-  | cons i rest ih => intro P hP hreq; unfold EvalBody.evalMapCounted.mapLoop; bp_tac
+  | nil => intro P hreq; unfold EvalBody.evalMapCounted.mapLoop; bp_tac
+  | cons i rest ih => intro P hreq; unfold EvalBody.evalMapCounted.mapLoop; bp_tac
 
 set_option maxHeartbeats 4000000 in
 theorem repeatLoop_spec (ctx : EvalCtx) (env : ValEnv) (step : ResolvedArgumentAlgorithm) (stepName : String) :
-    ∀ (remaining : Nat) {P : EvalState → Prop} (_hP : GMono P) (cells : List NeedSupply.Sourced)
+    ∀ (remaining : Nat) {P : EvalState → Prop} (cells : List NeedSupply.Sourced)
       (_hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RAV h step ∧ ValidSourced h cells),
     CSound P (EvalBody.applyBuiltinCounted.repeatLoop rec ctx env step stepName remaining cells)
       (fun xs h => ValidSourced h xs) := by
   intro remaining
   induction remaining with
-  | zero => intro P hP cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; bp_tac
-  | succ k ih => intro P hP cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; bp_tac
+  | zero => intro P cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; bp_tac
+  | succ k ih => intro P cells hreq; unfold EvalBody.applyBuiltinCounted.repeatLoop; bp_tac
 
 end Loops
 
@@ -171,28 +171,28 @@ theorem explicitRowsCollect_app {rec : EvalRec} (hrec : RecOK rec) {rowCtx : Eva
     {rows : List Expr} {P : EvalState → Prop} {acc : List Result}
     (hreq : ∀ h, P h → ValidCtx h rowCtx ∧ VEV h env ∧ RLV h acc ∧ Bd h rows) :
     CSound P (EvalBody.evalExplicitSequenceValueRowSlots.collect rec rowCtx env rows acc) (fun xs h => RLV h xs) :=
-  fun hP => explicitRowsCollect_spec hrec rowCtx env rows hP acc hreq hP
+  explicitRowsCollect_spec hrec rowCtx env rows acc hreq
 theorem reduceLoop_app {rec : EvalRec} (hrec : RecOK rec) {stepAlg : Algorithm} {ctx : EvalCtx} {env : ValEnv}
     {items : List CountedResult} {P : EvalState → Prop} {accumulator : Result}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ RV h accumulator ∧ Bd h stepAlg) :
     CSound P (EvalBody.evalReduceCounted.reduceLoop rec stepAlg ctx env accumulator items) (fun r h => CRV h r) :=
-  fun hP => reduceLoop_spec hrec stepAlg ctx env items hP accumulator hreq hP
+  reduceLoop_spec hrec stepAlg ctx env items accumulator hreq
 theorem filterLoop_app {rec : EvalRec} (hrec : RecOK rec) {predicateAlg : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {items : List CountedResult} {P : EvalState → Prop} {index : Nat}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ Bd h predicateAlg) :
     CSound P (EvalBody.evalFilterCounted.filterLoop rec predicateAlg ctx env index items) (fun xs h => RLV h xs) :=
-  fun hP => filterLoop_spec hrec predicateAlg ctx env items hP index hreq hP
+  filterLoop_spec hrec predicateAlg ctx env items index hreq
 theorem mapLoop_app {rec : EvalRec} (hrec : RecOK rec) {transformAlg : Algorithm} {ctx : EvalCtx}
     {env : ValEnv} {items : List CountedResult} {P : EvalState → Prop}
     (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ CRLV h items ∧ Bd h transformAlg) :
     CSound P (EvalBody.evalMapCounted.mapLoop rec transformAlg ctx env items) (fun xs h => RLV h xs) :=
-  fun hP => mapLoop_spec hrec transformAlg ctx env items hP hreq hP
+  mapLoop_spec hrec transformAlg ctx env items hreq
 theorem repeatLoop_app {rec : EvalRec} (hrec : RecOK rec) {ctx : EvalCtx} {env : ValEnv}
     {step : ResolvedArgumentAlgorithm} {stepName : String} {remaining : Nat} {P : EvalState → Prop}
     {cells : List NeedSupply.Sourced} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ RAV h step ∧ ValidSourced h cells) :
     CSound P (EvalBody.applyBuiltinCounted.repeatLoop rec ctx env step stepName remaining cells)
       (fun xs h => ValidSourced h xs) :=
-  fun hP => repeatLoop_spec hrec ctx env step stepName remaining hP cells hreq hP
+  repeatLoop_spec hrec ctx env step stepName remaining cells hreq
 
 attribute [bp_spec] explicitRowsCollect_app reduceLoop_app filterLoop_app mapLoop_app
   repeatLoop_app
@@ -200,7 +200,7 @@ attribute [bp_spec] explicitRowsCollect_app reduceLoop_app filterLoop_app mapLoo
 set_option maxHeartbeats 4000000 in
 /-- The unpacking of an argument view (`EvalBody.unpackedHead`, issue #207). -/
 theorem unpackedHead_spec {rec : EvalRec} (hrec : RecOK rec) (patterns : List NeedPattern) (cells : List Nat)
-    {P : EvalState → Prop} (_hP : GMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    {P : EvalState → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     CSound P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) := by
   unfold EvalBody.unpackedHead needCardinalityGate NeedBinder.cardinalityGate
   bp_tac
@@ -215,14 +215,14 @@ theorem unpackedHead_spec {rec : EvalRec} (hrec : RecOK rec) (patterns : List Ne
 theorem unpackedHead_app {rec : EvalRec} (hrec : RecOK rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : EvalState → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     CSound P (EvalBody.unpackedHead rec patterns cells) (fun r h => ValidAddresses h r.2) :=
-  fun hP => unpackedHead_spec hrec patterns cells hP hreq hP
+  unpackedHead_spec hrec patterns cells hreq
 
 attribute [bp_spec] unpackedHead_app
 
 set_option maxHeartbeats 4000000 in
 /-- The head binder of the ordinary call and the loop step (`EvalBody.bindUserHead`). -/
 theorem bindUserHead_spec {rec : EvalRec} (hrec : RecOK rec) (patterns : List NeedPattern) (cells : List Nat)
-    {P : EvalState → Prop} (_hP : GMono P) (hreq : ∀ h, P h → ValidAddresses h cells) :
+    {P : EvalState → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     CSound P (EvalBody.bindUserHead rec patterns cells) (fun r h => HeapAddressValidity.OptEnvValid r h.needs) := by
   unfold EvalBody.bindUserHead
   bp_tac
@@ -230,20 +230,20 @@ theorem bindUserHead_spec {rec : EvalRec} (hrec : RecOK rec) (patterns : List Ne
 theorem bindUserHead_app {rec : EvalRec} (hrec : RecOK rec) {patterns : List NeedPattern} {cells : List Nat}
     {P : EvalState → Prop} (hreq : ∀ h, P h → ValidAddresses h cells) :
     CSound P (EvalBody.bindUserHead rec patterns cells) (fun r h => HeapAddressValidity.OptEnvValid r h.needs) :=
-  fun hP => bindUserHead_spec hrec patterns cells hP hreq hP
+  bindUserHead_spec hrec patterns cells hreq
 
 attribute [bp_spec] bindUserHead_app
 
 /-- The bare read at a VALUE terminal (OD-E, M4★): one evaluator call per terminal kind. -/
 theorem terminalAccess_spec {rec : EvalRec} (hrec : RecOK rec) (t : AliasTerminal) (ctx : EvalCtx)
-    (env : ValEnv) {P : EvalState → Prop} (_hP : GMono P) (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ Bd h t) :
+    (env : ValEnv) {P : EvalState → Prop} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ Bd h t) :
     CSound P (EvalBody.terminalAccess rec t ctx env) (fun r h => CRV h r) := by
   cases t <;> (unfold EvalBody.terminalAccess; bp_tac)
 
 theorem terminalAccess_app {rec : EvalRec} (hrec : RecOK rec) {t : AliasTerminal} {ctx : EvalCtx}
     {env : ValEnv} {P : EvalState → Prop} (hreq : ∀ h, P h → ValidCtx h ctx ∧ VEV h env ∧ Bd h t) :
     CSound P (EvalBody.terminalAccess rec t ctx env) (fun r h => CRV h r) :=
-  fun hP => terminalAccess_spec hrec t ctx env hP hreq hP
+  terminalAccess_spec hrec t ctx env hreq
 
 attribute [bp_spec] terminalAccess_app
 

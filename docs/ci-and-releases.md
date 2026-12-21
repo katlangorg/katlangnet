@@ -11,6 +11,12 @@ How the GitHub workflows validate and release the repository, and the rules for 
   such event regardless of which files changed — the .NET + Lean backstop
   behind the risk-based local levels ([testing-and-validation.md](testing-and-validation.md) § Validation), its .NET phase at the
   fast tier (`-Tier Fast`, § Test tiers there) — and local execution is opt-in as described in `AGENTS.md` § Validation.
+- Both `validate.yml` and `release.yml` run `validate-all.ps1 -Phase Lean`. The phase
+  rejects all compiler and linter warnings, including diagnostics replayed from
+  cache. It rejects disabled linters in `lean/` and `scripts/` apart from the
+  [three pinned switches](testing-and-validation.md#lean-validation) in
+  `EvaluatorCacheLaws.lean` and generated `EvaluatorPublications.lean`.
+  Fix warnings from new linters in the Lean toolchain upgrade itself.
 - The `Lean validation` job also checks the Lean-model mutation catalog after
   the Lean phase, also when that phase failed:
   `scripts/run-lean-model-mutants.ps1 -CheckCatalog` over every catalog group.

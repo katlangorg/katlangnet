@@ -627,14 +627,14 @@ theorem mapLoop_dm (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) :
     dm_open; dm_tac
 
 set_option maxHeartbeats 4000000 in
-/-- **PREPARED SUFFIX ARGUMENTS.** `expectPreparedSequenceBuiltinSuffixArgAt` over minted prepared arguments,
-    given the contract of its continuation. -/
+/-- **PREPARED SUFFIX ARGUMENTS.** Any prepared arguments suffice for
+    `expectPreparedSequenceBuiltinSuffixArgAt` given the contract of its continuation. -/
 theorem expectPrepared_dm {α : Type} [Minted α] (b : Builtin) (ds : List SequenceBuiltinSuffixArgDescriptor)
     (xs : List PreparedSequenceBuiltinSuffixArg) (i : Nat) (kind : SequenceBuiltinSuffixArgKind)
     (f : EvalRec → SequenceBuiltinSuffixArgDescriptor → PreparedSequenceBuiltinSuffixArg → EvalM α)
     (hf : ∀ d x, Sequential (fun r => f r d x)) {w : MintWorld} {s : EvalState}
     (hcb : ∀ d x u t, w.Le u → MInv u t → minted u x → DialogueMinted (fun u y => minted u y) u ((hf d x) t).1)
-    (_hxs : minted w xs) (hs : MInv w s) :
+    (hs : MInv w s) :
     DialogueMinted (fun u y => minted u y) w
       ((Proofs.KatLang.expectPreparedSequenceBuiltinSuffixArgAt b ds xs i kind f hf) s).1 := by
   dm_open; dm_tac

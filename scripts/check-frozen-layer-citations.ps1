@@ -395,7 +395,8 @@ try {
         )
         [IO.File]::WriteAllLines($sourcePath, [string[]]$source)
         # lake lean rebuilds the imports if their sources changed, including on an incremental run.
-        $output = & lake lean $sourcePath 2>&1
+        # Cover both Lake's imports and the separate Lean invocation on the generated checks.
+        $output = & lake --wfail lean $sourcePath -- -DwarningAsError=true 2>&1
         if ($LASTEXITCODE -ne 0) {
             $failures.Add("Checking $import failed (ledger $(@($module.Group.Row | Select-Object -Unique) -join ', ')).`n$($output -join [Environment]::NewLine)")
         }

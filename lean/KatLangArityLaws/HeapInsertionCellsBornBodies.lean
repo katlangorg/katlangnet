@@ -1820,9 +1820,10 @@ private theorem probeOf_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builti
     exact BSound.get_bind (fun st hst ps => (retainedCellSlice_bsound hr st.needs.size _).at hst ps)
   · exact BSound.pure _ (fun _ _ => trivial)
 
-/-- A prepared control holds the item's cell, a value or the item itself: bounded with the item. -/
+omit [AliasDomain] in
+/-- The activation bound on a prepared control is unconditional (`instBndSuffix`). -/
 private theorem okPost_suffixItem {top : Nat} (b : Builtin) (d : SequenceBuiltinSuffixArgDescriptor)
-    (item : CallableCallItem) (_h : bnd top item) :
+    (item : CallableCallItem) :
     OkPost (prepareSequenceBuiltinSuffixArgItem b d item) (fun x => bnd top x) := by
   unfold prepareSequenceBuiltinSuffixArgItem demandedSequenceBuiltinValue
   cases d.kind with
@@ -1839,7 +1840,7 @@ private theorem okPost_suffixItem {top : Nat} (b : Builtin) (d : SequenceBuiltin
     | none => simp only; split <;> exact okPost_error _
 
 /-- **CONTROL PREPARATION** (`prepareControls`): a strictly demanded control is the evaluator's item demand in
-    the binder's context, and every prepared control is bounded with its item. -/
+    the binder's context, and every prepared control is bounded. -/
 private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b : Builtin) (ctx : EvalCtx) :
     ∀ (descriptors : List SequenceBuiltinSuffixArgDescriptor) (items : List CallableCallItem)
       {P : EvalState → Prop}, GMono P →
@@ -1875,7 +1876,7 @@ private theorem prepareControls_bsound {rec : EvalRec} (hr : BoundedRec rec) (b 
     refine BSound.bind (bsound_stateFree
       (HeapInsertionControls.prepareSequenceBuiltinSuffixArgItem_stateless b d item)
       (R := fun prepared s => bnd s.lexicalActivations.size prepared)
-      (fun s h => okPost_suffixItem b d item h.2)) mi (fun prepared => ?_)
+      (fun _ _ => okPost_suffixItem b d item)) mi (fun prepared => ?_)
     have mp : GMono (fun s => (P s ∧ bnd s.lexicalActivations.size item) ∧
         bnd s.lexicalActivations.size prepared) := mi.and (fun _ _ g h => Bnd.mono g.2 prepared h)
     refine BSound.bind (prepareControls_bsound hr b ctx ds xs mp

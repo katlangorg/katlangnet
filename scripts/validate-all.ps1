@@ -680,12 +680,15 @@ try {
 
     if ($Phase -in @("All", "Lean")) {
         Invoke-ValidationPhase -Name "Lean" -Body {
+            Write-Section "Lean linter settings"
+            & "$PSScriptRoot/check-lean-linters.ps1"
             Push-Location "./lean"
             $enteredLean = $true
             try {
                 foreach ($target in $leanTargets) {
                     Write-Section "Lean $target"
-                    Invoke-Native -FilePath "lake" -Arguments @("build", $target)
+                    # Lake applies its failure level to both new and replayed diagnostics.
+                    Invoke-Native -FilePath "lake" -Arguments @("--wfail", "build", $target)
                 }
                 Write-Section "Frozen-layer ledger citations"
                 & "$PSScriptRoot/check-frozen-layer-citations.ps1"

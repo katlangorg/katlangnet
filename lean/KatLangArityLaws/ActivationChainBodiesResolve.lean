@@ -29,15 +29,13 @@ theorem body_projectNeedWrittenAt_minted (address : Nat) (source : Expr) (caller
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `linkCallable`: every request meets its contract, and its result is minted. -/
-theorem body_linkCallable_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.linkCallable address)) :
+theorem body_linkCallable_minted (address : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.linkCallable address) r) w (body (.linkCallable address) s) := by
   dm_tac
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `projectParameterCallable`: every request meets its contract, and its result is minted. -/
-theorem body_projectParameterCallable_minted (x : Ident) (ctx : EvalCtx) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (_hc : CallPreM w (.projectParameterCallable x ctx)) :
+theorem body_projectParameterCallable_minted (x : Ident) (ctx : EvalCtx) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.projectParameterCallable x ctx) r) w (body (.projectParameterCallable x ctx) s) := by
   dm_tac
 

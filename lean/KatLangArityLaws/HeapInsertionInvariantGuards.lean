@@ -19,8 +19,8 @@ leaves open and exercises the whole-run statements on real runs.
   premise is a contract on the VALUE the recursive answer returns, as in
   `PlanConservativityKeepsGuards.bodyKeepsGiven_refuted`.
 * A suspended written `.Algorithm` invocation can record its own callee while answering a VALUE demand.
-  `bodyKeeps_demand_refuted` applies to every `BinderCalls` and `ConsumerCalls` domain, which both
-  contain that demand. Its heap is a witness for `Framed`; the counterexample assumes no public flight.
+  `bodyKeeps_demand_refuted` applies to every `ConsumerCalls` domain, which contains that demand.
+  Its heap is a witness for `Framed`. The counterexample assumes no public flight.
 * **The record-free bodies need no such contract** (`recordFree_keeps_under_selfRec`): under the same answer,
   the bodies of `CalleeRecords.RecordFree` keep the invariant.
 * **WHOLE RUNS.** On genuine source programs whose runs record callees (`R.Algorithm(0)`, the captured-call
@@ -120,7 +120,7 @@ private theorem demandState_framed : Framed 1 0 demandState := by
   | succ b => cases hb
 
 /-- Even if every recursive answer fails with an ordinary error in its entry state, the demand can record
-    the callee before that error. The binder and consumer call domains both require the demand at address 0. -/
+    the callee before that error. The consumer call domain requires the demand at address 0. -/
 theorem bodyKeeps_demand_refuted (Q : EvalCall → Prop) (hQ : Q (.demandNeedRecursive 0)) :
     ¬ BodyKeeps Q (Framed 1 0) := by
   let recErr : EvalRec := fun _ => .error .demandCycle

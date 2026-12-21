@@ -279,14 +279,11 @@ theorem res_val_eq {t : Table} {o1 o2 : EvalOutcome CountedResult} (h : ResCorr 
     | ok _ => exact h.elim
     | incomplete => exact ⟨rfl, fun _ hv => by cases hv⟩
 
-/-! ### Concrete values open to concrete items -/
+/-! ### Concrete items -/
 
-
-/-- The items a structural pattern opens from a concrete value are concrete. -/
-theorem structuralItems_concrete {p : NeedPattern} {value : Result} {items : List Result}
-    (_h : Complete value) (_hs : structuralItems p value = some items) :
-    ∀ x ∈ items, Complete x := by
-  exact fun x _ => complete_data x
+/-- Every list of results supplies complete items to the structural binder. -/
+theorem structuralItems_concrete (items : List Result) : ∀ x ∈ items, Complete x :=
+  fun x _ => complete_data x
 
 /-- Corresponding suspensions of the two cells the binder may allocate: Ready cells of the SAME
     counted value or collectors over corresponding slices. -/
@@ -600,11 +597,11 @@ theorem structural_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : Cap
   rw [bindOne_structural_shape k1 p ps hp, bindOne_structural_shape k2 p ps hp]
   refine sim_bind R ValCorr OptStateCorr t _ _ _ _ (hk.value t a1 a2 ha) ?_
   intro t1 v w x1 hvw
-  obtain ⟨hvw, hconc⟩ := hvw
+  obtain ⟨hvw, _⟩ := hvw
   subst hvw
   obtain ⟨value, count⟩ := v
-  simp only at hconc ⊢
-  cases hsi : structuralItems p value with
+  simp only
+  cases structuralItems p value with
   | none =>
     cases family
     · exact sim_throw R OptStateCorr t1 _
@@ -612,7 +609,7 @@ theorem structural_sim (R : StateRel) (k1 k2 : NeedCapabilities EvalM) (hk : Cap
   | some items =>
     simp only
     refine sim_bind R Cells OptStateCorr t1 _ _ _ _
-      (ready_cells_sim R k1 k2 hk items (structuralItems_concrete hconc hsi) t1) ?_
+      (ready_cells_sim R k1 k2 hk items (structuralItems_concrete items) t1) ?_
     intro t2 c1 c2 x2 hc
     rw [cells_length hc]
     exact gate_sim R ps c2.length family t2 _ _

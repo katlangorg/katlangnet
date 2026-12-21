@@ -43,8 +43,7 @@ theorem body_demandSequenceBuiltinCallItemValue_minted (item : CallableCallItem)
 
 set_option maxHeartbeats 40000000 in
 /-- The body of `expectPreparedSequenceBuiltinAlgorithmSuffixArg`: every request meets its contract, and its result is minted. -/
-theorem body_expectPreparedSequenceBuiltinAlgorithmSuffixArg_minted (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s)
-    (hc : CallPreM w (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index)) :
+theorem body_expectPreparedSequenceBuiltinAlgorithmSuffixArg_minted (b : Builtin) (descriptors : List SequenceBuiltinSuffixArgDescriptor) (args : List PreparedSequenceBuiltinSuffixArg) (index : Nat) {w : MintWorld} {s : EvalState} (hs : MInv w s) :
     DialogueMinted (fun v r => CallPostM v (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index) r) w (body (.expectPreparedSequenceBuiltinAlgorithmSuffixArg b descriptors args index) s) := by
   dm_tac
 
