@@ -88,7 +88,7 @@ def argSets : List (List CountedResult) :=
 #guard match outcome EvalState.empty [(.sequenceValue [.atom 1, .atom 2], 1)] [.sequence [x, y]] with
   | .ok (some _) => true | _ => false
 #guard match outcome EvalState.empty [(.listValue [.atom 1, .atom 2], 1)] [.sequence [x, y]] with
-  | .error (.typeMismatch _) => true | _ => false
+  | .error (.typeMismatch _ none) => true | _ => false
 
 -- 2c. LOST CALLABLE CHANNEL: the same cells and VALUES, two CALLABLE projections that differ on
 -- cell 1. `CapCorr.callable` fails between them, and the repeated name's outcome differs: a

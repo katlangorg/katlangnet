@@ -85,14 +85,14 @@ def isMetaRefusal (r : EvalOutcome Result) : Bool :=
 def isTypeMismatch (r : EvalOutcome Result) (message : String) : Bool :=
   match r with
   | .error e => match innermost e with
-    | .typeMismatch m => m == message
+    | .typeMismatch m _ => m == message
     | _ => false
   | _ => false
 
 def isTypeMismatchAny (r : EvalOutcome Result) : Bool :=
   match r with
   | .error e => match innermost e with
-    | .typeMismatch _ => true
+    | .typeMismatch _ _ => true
     | _ => false
   | _ => false
 

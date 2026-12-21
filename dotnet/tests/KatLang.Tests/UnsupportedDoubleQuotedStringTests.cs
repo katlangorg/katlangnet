@@ -315,6 +315,39 @@ public class UnsupportedDoubleQuotedStringTests
 
     // ── Host actions: a rejected string never downloads, the program never runs ──
 
+    [Theory]
+    [InlineData('"', true)]
+    [InlineData('\'', false)]
+    public async Task ModuleLoader_RefusesRecoveryTextEvenWithoutLexerDiagnostics(char quote, bool recovered)
+    {
+        const string url = "https://katlang.org/lib.kat";
+        var source = $"open {quote}{url}{quote}\nV";
+        var root = recovered
+            ? SourceProvenance.ParseSyntaxAllowingDiagnosticsRoot(source)
+            : SourceProvenance.ParseSyntaxValidRoot(source);
+        var load = Assert.IsType<Expr.Call>(Assert.Single(root.Opens));
+        var literal = Assert.IsType<Expr.StringLiteral>(Assert.Single(load.Args));
+        Assert.Equal(url, literal.Value);
+        Assert.Equal(recovered, literal.IsRecoveryLiteral);
+
+        // Public entry points stop on syntax errors. Give the loader the raw tree and a
+        // fresh bag so only the literal's provenance distinguishes these identical URLs.
+        var diagnostics = new DiagnosticBag();
+        var requests = new List<string>();
+        var loader = new ModuleLoader(diagnostics, (target, _) =>
+        {
+            requests.Add(target);
+            return ValueTask.FromResult("public V = 1");
+        }, ["katlang.org"]);
+        await loader.ElaborateAsync(root);
+
+        Assert.Empty(diagnostics);
+        if (recovered)
+            Assert.Empty(requests);
+        else
+            Assert.Equal(url, Assert.Single(requests));
+    }
+
     public static TheoryData<string, DiagnosticCode> RejectedLoadTargets => new()
     {
         { "open \"https://katlang.org/lib.kat\"\nV", DiagnosticCode.UnsupportedDoubleQuotedString },

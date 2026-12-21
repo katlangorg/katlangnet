@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1087
+- specification surface cases: 1088
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 29
-- Lean-guarded cases: 869
-- standalone probes: 1992, including 1865 Lean guards
+- Lean-guarded cases: 870
+- standalone probes: 2003, including 1876 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 854 programs have no cache observation, which is not an empty cache;
+  the other 855 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3909,6 +3909,11 @@ def case_cache_collecting_carrier_fresh_target : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "Only" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [(.binary .mul (.call (.resolve "tick") []) (.num 100))]), privateProp "Mk" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .gt, operand := (.num 0) }]), (.call (.resolve "Capture") [(.call (.resolve "Only") [.param "n"])]), .num 0])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [{ (privateLocalProp "B" (.localCapturedAncestorParams ["xs"]) (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Mk") [.resolve "H"]) "Algorithm" none)) none false)) with requiredOwnerDepths := some [("xs", some 0)] }, privateProp "Both" (alg ["f"] [] [] [(.call (.param "f") []), (.dotCall (.param "f") "H" none), (.call (.param "f") []), (.dotCall (.param "f") "H" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [.resolve "Coll", (.call (.resolve "tick") [])])
 #guard obs case_cache_collecting_carrier_fresh_target == "ok raw=S[S[200, 1, 300, 1], 4] n=2"
 
+-- cache-collecting-exported-carrier [access-boundaries]: Capture(meta c) = c \n One() = 1 \n Two() = 2 \n Choose(n) = if(n == 1, Capture(One()), Capture(Two())) \n Coll(*xs) = { \n     Both(f) = f, f.H \n     Read(g) = g.X \n     B = { \n         public H = count(xs) + tick() \n         Choose(Read({ public X = H \n             0 })).Algorithm \n     } \n     Both(B) \n } \n Coll
+def case_cache_collecting_exported_carrier : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [.resolve "Coll"])
+#guard obs case_cache_collecting_exported_carrier == "ok raw=S[1, 1] n=1"
+
 -- hunt-need-spread-formed-before-ordinary-cells [variadic-calls]: F(*xs) = xs \n F(tick(), (tick(), tick())*)
 def case_hunt_need_spread_formed_before_ordinary_cells : Expr :=
   .algorithmExpr (alg [] [] [privateProp "F" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.param "xs"])] [(.call (.resolve "F") [(.call (.resolve "tick") []), (.sequenceSpread (.capture [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]))])])
@@ -4768,7 +4773,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 869 canonical Lean-guarded specification cases.
+-- 870 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -5480,6 +5485,7 @@ def specCaseIds : List String := [
   "cache-collecting-carrier-effects",
   "cache-collecting-carrier-inline",
   "cache-collecting-carrier-fresh-target",
+  "cache-collecting-exported-carrier",
   "hunt-need-spread-formed-before-ordinary-cells",
   "hunt-need-collector-selection-demands-one-cell-once",
   "hunt-need-repeated-name-value-contribution-anchors",
@@ -5646,7 +5652,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 869
+#guard specCaseIds.length == 870
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -10898,6 +10904,39 @@ def cachePilotCaseIds : List String := [
 -- check-site-unrelated-declaration-keeps-requirement@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["x"] [] [{ (publicLocalProp "G" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.binary .add (.param "x") (.num 1))])) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "W" (.localCapturedAncestorParams ["x"]) (.alias none [] [] ((.dotCall (.resolve "F") "G" none)))) with requiredOwnerDepths := some [("x", some 0)] }, { (publicLocalProp "X" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.index (.listLiteral [.resolve "W", .num 7]) [.num 1])])) with requiredOwnerDepths := some [("x", some 0)] }] [.resolve "X"])] [(.call (.resolve "F") [.num 5])]) : Expr) == "ok raw=7 n=1"
 
+-- cache-collecting-exported-carrier@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [.resolve "Coll"]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- cache-collecting-exported-carrier@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [(.call (.resolve "Coll") [])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- cache-collecting-exported-carrier@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [(.call (.resolve "Coll") [])]) : Expr) == "ok raw=S[1, 1] n=1"
+
+-- cache-collecting-exported-carrier@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [(.call (.resolve "Coll") [.num 5])]) : Expr) == "ok raw=S[2, 2] n=1"
+
+-- cache-collecting-exported-carrier@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [(.call (.resolve "Coll") [.num 5])]) : Expr) == "ok raw=S[2, 2] n=1"
+
+-- cache-collecting-exported-carrier@probe5
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [.resolve "Coll", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[1, 1], 2] n=2"
+
+-- cache-collecting-exported-carrier@probe6
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [.resolve "Coll", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[1, 1], 2] n=2"
+
+-- cache-collecting-exported-carrier@probe7
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [(.call (.resolve "Coll") []), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[1, 1], 2] n=2"
+
+-- cache-collecting-exported-carrier@probe8
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [(.call (.resolve "Coll") []), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[1, 1], 2] n=2"
+
+-- cache-collecting-exported-carrier@probe9
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "B" (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false), privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [.resolve "B"])])] [(.call (.resolve "Coll") [.num 5]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[2, 2], 2] n=2"
+
+-- cache-collecting-exported-carrier@probe10
+#guard obs (.algorithmExpr (alg [] [] [privateProp "Capture" (algWithParameters [{ name := "c", kind := .metaRef }] [] [] [.param "c"]), privateProp "One" (alg [] [] [] [.num 1]), privateProp "Two" (alg [] [] [] [.num 2]), privateProp "Choose" (alg ["n"] [] [] [(.call (.resolve "if") [(.comparison (.param "n") [{ op := .eq, operand := (.num 1) }]), (.call (.resolve "Capture") [(.call (.resolve "One") [])]), (.call (.resolve "Capture") [(.call (.resolve "Two") [])])])]), privateProp "Coll" (algWithParameters [{ name := "xs", kind := .collecting }] [] [privateProp "Both" (alg ["f"] [] [] [.param "f", (.dotCall (.param "f") "H" none)]), privateProp "Read" (alg ["g"] [] [] [(.dotCall (.param "g") "X" none)])] [(.call (.resolve "Both") [(.algorithmExpr (.alias none [] [{ (publicLocalProp "H" (.localCapturedAncestorParams ["xs"]) (alg [] [] [] [(.binary .add (.call (.resolve "count") [.param "xs"]) (.call (.resolve "tick") []))])) with requiredOwnerDepths := some [("xs", some 1)] }] ((.dotCall (.call (.resolve "Choose") [(.call (.resolve "Read") [(.algorithmExpr (alg [] [] [{ (publicLocalProp "X" (.localCapturedAncestorParams ["xs"]) (.alias none [] [] (.resolve "H"))) with requiredOwnerDepths := some [("xs", some 2)] }] [.num 0]))])]) "Algorithm" none)) none false))])])] [(.call (.resolve "Coll") [.num 5]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[S[2, 2], 2] n=2"
+
 -- hunt-need-repeated-name-value-contribution-anchors@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.num 0)) (.num 5))]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩])] [(.call (.resolve "Same") [(.binary .add (.call (.resolve "tick") []) (.num 4)), .resolve "P"]), (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[false, 2] n=2"
 
@@ -13013,6 +13052,17 @@ def specProbeIds : List String := [
   "grouped-runtime-member-value-call@probe0",
   "grouped-runtime-member-value-call@probe1",
   "check-site-unrelated-declaration-keeps-requirement@probe0",
+  "cache-collecting-exported-carrier@probe0",
+  "cache-collecting-exported-carrier@probe1",
+  "cache-collecting-exported-carrier@probe2",
+  "cache-collecting-exported-carrier@probe3",
+  "cache-collecting-exported-carrier@probe4",
+  "cache-collecting-exported-carrier@probe5",
+  "cache-collecting-exported-carrier@probe6",
+  "cache-collecting-exported-carrier@probe7",
+  "cache-collecting-exported-carrier@probe8",
+  "cache-collecting-exported-carrier@probe9",
+  "cache-collecting-exported-carrier@probe10",
   "hunt-need-repeated-name-value-contribution-anchors@probe0",
   "hunt-need-repeated-name-value-contribution-anchors@probe1",
   "hunt-need-repeated-name-value-contribution-anchors@probe2",
@@ -13137,6 +13187,6 @@ def specProbeIds : List String := [
   "capitalized-load-is-an-ordinary-name@probe1",
   "capitalized-load-is-an-ordinary-name@probe2"
 ]
-#guard specProbeIds.length == 1865
+#guard specProbeIds.length == 1876
 
 end LanguageSpecCases

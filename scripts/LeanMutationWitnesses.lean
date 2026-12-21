@@ -29,7 +29,7 @@ def gives (program : Expr) (expected : Result) : Bool :=
 
 def typeFailure : Error → Bool
   | .withContext _ inner => typeFailure inner
-  | .typeMismatch _ => true
+  | .typeMismatch _ _ => true
   | _ => false
 
 -- take_zero_skips_failing_first: Prefix(*xs) = xs.take(0) / Prefix(1 / 0)

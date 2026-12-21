@@ -98,7 +98,7 @@ def isIllegal (r : EvalOutcome Result) (m : String) : Bool :=
 
 def isTypeMismatch (r : EvalOutcome Result) : Bool :=
   match r with
-  | .error e => match innermost e with | .typeMismatch _ => true | _ => false
+  | .error e => match innermost e with | .typeMismatch _ _ => true | _ => false
   | _ => false
 
 def isDivByZero (r : EvalOutcome Result) : Bool :=

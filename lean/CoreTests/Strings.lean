@@ -451,7 +451,7 @@ def q45StringCall (receiver : KatLang.Expr) (args : List KatLang.Expr) : KatLang
 
 def q45IsTypeMismatch : Error -> Bool
   | .withContext _ inner => q45IsTypeMismatch inner
-  | .typeMismatch _ => true
+  | .typeMismatch _ _ => true
   | _ => false
 
 -- `(1 / 0).string(1 / 0)` and `{ 1 / 0 }.string(1 / 0)`: on both receiver paths the

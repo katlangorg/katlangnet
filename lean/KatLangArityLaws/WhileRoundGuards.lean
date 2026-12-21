@@ -54,7 +54,7 @@ def isDivByZero : EvalOutcome (Option (List Result)) → Bool
   | _ => false
 
 def isTypeMismatch : EvalOutcome (Option (List Result)) → Bool
-  | .error (.typeMismatch _) => true
+  | .error (.typeMismatch _ _) => true
   | _ => false
 
 def isNoFlag : EvalOutcome (Option (List Result)) → Bool

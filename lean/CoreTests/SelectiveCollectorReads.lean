@@ -44,7 +44,7 @@ partial def innermostError : Error → Error
   | error => error
 def isType : EvalOutcome Result → Bool
   | .error error => match innermostError error with
-    | .typeMismatch _ => true
+    | .typeMismatch _ _ => true
     | _ => false
   | _ => false
 def isArity : EvalOutcome Result → Bool
@@ -186,6 +186,9 @@ private def relay : PropDef := privateProp "Relay" (alg ["w"] [] [reference "B" 
 #guard isBadIndex (run [dot xs "take" (some [.index (.listLiteral []) [.num 0]])] [bad])
 -- Ordinary input completes before control validation.
 #guard isDiv (runResult (dot (.listLiteral [bad]) "take" (some [.boolLiteral true])))
+
+-- A numeric item failure carries detail and is still a type mismatch (COLL-05).
+#guard isType (run [dot xs "sum"] [.num 10, .stringLiteral "bad"])
 
 -- Effects: first-demand order, one completion per cell, skipped elements execute nothing ---
 #guard isOk (.sequenceValue [n 1, n 2, n 1]) (run [.index xs [.num 1, .num 0, .num 1]] [tick, tick])

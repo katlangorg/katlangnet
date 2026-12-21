@@ -230,7 +230,7 @@ def need04 (first second : ScopeCtx) : Expr :=
     [privateProp "P" (alg ["f", "f"] [] [] [.num 0])] [.call (.resolve "P") [.resolve "FA", .resolve "FB"]])
 def typeMismatch : Error -> Bool
   | .withContext _ inner => typeMismatch inner
-  | .typeMismatch _ => true
+  | .typeMismatch _ _ => true
   | _ => false
 #guard match runResult (need04 (hostAt 1) (hostAt 1)) with | .ok (.atom 0) => true | _ => false
 #guard match runResult (need04 (hostAt 1) (hostAt 2)) with | .error e => typeMismatch e | .ok _ | .incomplete => false

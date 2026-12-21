@@ -23,7 +23,7 @@ def lst (ps : List Pattern) : Pattern := .listValue ps
 def cap (x : Ident) (kind : ParameterKind := .normal) : ParameterPattern := .capture { name := x, kind := kind }
 
 def typeMismatchText? : Error → Option String
-  | .typeMismatch message => some message
+  | .typeMismatch message _ => some message
   | _ => none
 
 /-! ## Duplicate comparison: structural equality up to consistent renaming -/

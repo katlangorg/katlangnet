@@ -57,7 +57,7 @@ def isRepeatedBadArity {α : Type} : EvalOutcome α → Bool
   | .error (.withContext _ .badArity) => true
   | _ => false
 def isTypeMismatch {α : Type} : EvalOutcome α → Bool
-  | .error (.typeMismatch _) => true
+  | .error (.typeMismatch _ _) => true
   | _ => false
 /-- NEED-04's refusal of two different callable identities. -/
 def isIdentityMismatch {α : Type} : EvalOutcome α → Bool

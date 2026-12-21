@@ -197,12 +197,12 @@ def failure (row : Expr) : Option Error := match runs row with | .error e => som
 -- The repeated name, as a call: unequal values, equal values, and a callable beside a plain value (NEED-04).
 #guard failure (callF "Twin" [.num 7, .num 8]) matches some .badArity
 #guard yields (callF "Twin" [.num 7, .num 7]) (.atom 7)
-#guard failure (callF "Twin" [.resolve "Sq", .num 7]) matches some (.typeMismatch _)
-#guard failure (callF "Twin" [.num 7, .resolve "Sq"]) matches some (.typeMismatch _)
+#guard failure (callF "Twin" [.resolve "Sq", .num 7]) matches some (.typeMismatch _ none)
+#guard failure (callF "Twin" [.num 7, .resolve "Sq"]) matches some (.typeMismatch _ none)
 -- Const = 5. The same value agrees after an explicit call, but the callable and 5 conflict in either order.
 #guard yields (callF "Twin" [callF "Const" [], .num 5]) (.atom 5)
-#guard failure (callF "Twin" [.resolve "Const", .num 5]) matches some (.typeMismatch _)
-#guard failure (callF "Twin" [.num 5, .resolve "Const"]) matches some (.typeMismatch _)
+#guard failure (callF "Twin" [.resolve "Const", .num 5]) matches some (.typeMismatch _ none)
+#guard failure (callF "Twin" [.num 5, .resolve "Const"]) matches some (.typeMismatch _ none)
 
 /-! ## 4. Each main theorem at one production instance, with no premise left -/
 

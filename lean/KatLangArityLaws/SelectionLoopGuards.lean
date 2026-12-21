@@ -44,7 +44,7 @@ def failsBadIndex (r : EvalOutcome Result × Nat) (ticks : Nat) : Bool :=
 def failsNotANumber (r : EvalOutcome Result × Nat) (ticks : Nat) : Bool :=
   match r with
   | (.error e, n) =>
-      (match KatLang.CallReferenceGuards.innermost e with | .typeMismatch _ => true | _ => false) && n == ticks
+      (match KatLang.CallReferenceGuards.innermost e with | .typeMismatch _ _ => true | _ => false) && n == ticks
   | _ => false
 
 def atoms (xs : List Int) : Result := .sequenceValue (xs.map Result.atom)

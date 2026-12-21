@@ -888,5 +888,60 @@
     "expectedRaw": "S[S[200, 1, 300, 1], 4]",
     "expectedEmittedCount": 2,
     "explanation": "Calling the forwarded target twice takes ticks 2 and 3. Both member reads still return 1."
+  },
+  {
+    "id": "cache-collecting-exported-carrier",
+    "category": "access-boundaries",
+    "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[1, 1]",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl()",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl()",
+        "expectedNeutral": "ok raw=S[1, 1] n=1"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl(5)",
+        "expectedNeutral": "ok raw=S[2, 2] n=1"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl(5)",
+        "expectedNeutral": "ok raw=S[2, 2] n=1"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl, tick()",
+        "expectedNeutral": "ok raw=S[S[1, 1], 2] n=2"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl, tick()",
+        "expectedNeutral": "ok raw=S[S[1, 1], 2] n=2"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl(), tick()",
+        "expectedNeutral": "ok raw=S[S[1, 1], 2] n=2"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl(), tick()",
+        "expectedNeutral": "ok raw=S[S[1, 1], 2] n=2"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    B = {\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    }\n    Both(B)\n}\nColl(5), tick()",
+        "expectedNeutral": "ok raw=S[S[2, 2], 2] n=2"
+      },
+      {
+        "source": "Capture(meta c) = c\nOne() = 1\nTwo() = 2\nChoose(n) = if(n == 1, Capture(One()), Capture(Two()))\nColl(*xs) = {\n    Both(f) = f, f.H\n    Read(g) = g.X\n    Both({\n        public H = count(xs) + tick()\n        Choose(Read({ public X = H\n            0 })).Algorithm\n    })\n}\nColl(5), tick()",
+        "expectedNeutral": "ok raw=S[S[2, 2], 2] n=2"
+      }
+    ],
+    "explanation": "The exported carrier reaches `H` through `Read` and `X` when choosing its target. The structural read `f.H` shares that entry whether the carrier is named or inline. `Coll` and `Coll()` collect nothing, so `H` is 1. `Coll(5)` collects one item, so `H` is 2. Each pair is one result and the next `tick()` is 2 in every run."
   }
 ]
