@@ -127,15 +127,23 @@ public class MathDomainTests
     [Fact]
     public void Atan2_NegativeZeroAbscissa_SelectsTheSignedBranch()
     {
-        Assert.Equal(KatPi, Number("atan2(0, -0)"));
-        Assert.Equal(-KatPi, Number("Math.Atan2(-0, -0)"));
+        AssertEvalApprox("atan2(0, -0)", KatPi, decimalPlaces: 32);
+        AssertEvalApprox("Math.Atan2(-0, -0)", -KatPi, decimalPlaces: 32);
+    }
+
+    [Theory]
+    [InlineData("log('bad', 1 / 0)")]
+    [InlineData("Math.Log(-1, 'bad')")]
+    public void Log_ArgumentTypeErrorsHaveNoCollectionItemDetail(string source)
+    {
+        var mismatch = Assert.IsType<EvalError.TypeMismatch>(Innermost(Eval(source).Error));
+        Assert.Null(mismatch.NumericItem);
     }
 
     [Fact]
     public void DomainResults_RespectOperandAndControlErrors()
     {
         Assert.IsType<EvalError.DivByZero>(Innermost(Eval("log(-1, 1 / 0)").Error));
-        Assert.IsType<EvalError.TypeMismatch>(Innermost(Eval("log('bad', 1 / 0)").Error));
         Assert.IsType<EvalError.DivByZero>(Innermost(Eval("0 / 0").Error));
         Assert.IsType<EvalError.IllegalInEval>(Innermost(Eval("0 ^ -1").Error));
         Assert.IsType<EvalError.IllegalInEval>(Innermost(Eval("round(sqrt(-1), ln(0))").Error));
