@@ -325,7 +325,7 @@ section Acyclic
 
 variable (sys : System) (opened : Nat → Bool) (fuel : Nat) (wf : sys.WellFormed)
 variable {order : List Nat} (topo : Topological sys opened order)
-include wf topo
+include topo
 
 private theorem rank_le_of_reach {a x : Nat} (ha : a ∈ sys.keys) (hx : x ∈ reachOf sys opened a) :
     order.idxOf x ≤ order.idxOf a := by
@@ -350,8 +350,8 @@ private theorem rank_le_of_reach {a x : Nat} (ha : a ∈ sys.keys) (hx : x ∈ r
 private theorem component_singleton {a b : Nat} (ha : a ∈ sys.keys) (hb : b ∈ sys.keys)
     (h : sameComponent (reachTable sys opened) a b = true) : a = b := by
   obtain ⟨h1, h2⟩ := (sameComponent_iff sys opened ha hb).1 h
-  have e1 := rank_le_of_reach sys opened wf topo ha h1
-  have e2 := rank_le_of_reach sys opened wf topo hb h2
+  have e1 := rank_le_of_reach sys opened topo ha h1
+  have e2 := rank_le_of_reach sys opened topo hb h2
   have hao : a ∈ order := (topo.keys a).2 ha
   have hbo : b ∈ order := (topo.keys b).2 hb
   exact idx_inj hao (by omega)
@@ -381,7 +381,7 @@ private theorem layer_clean {cells : Memo Cell}
           intro x hx
           rw [← hm] at hx
           obtain ⟨hxk, hs⟩ := (mem_componentOf sys).1 hx
-          exact (component_singleton sys opened wf topo hk hxk hs).symm
+          exact (component_singleton sys opened topo hk hxk hs).symm
         have hnoex : (outsideReads sys opened members).any (fun t => cells.get t == .exhausted) = false := by
           apply List.any_eq_false.2
           intro t _
@@ -402,7 +402,7 @@ private theorem layer_clean {cells : Memo Cell}
           have emk := hmem m hmm
           have etk := hmem t tm
           subst emk
-          exact no_self_read sys opened wf topo hk ht etk
+          exact no_self_read sys opened topo hk ht etk
         unfold evalComponent
         simp only
         rw [ite_eq_right (by simp [hnoex]), ite_eq_right (by simp [hnome]), ite_eq_left (by simp [hgate])]
@@ -420,11 +420,13 @@ private theorem layers_clean (n : Nat) : ∀ {cells : Memo Cell},
       ∨ ∃ f, (layers sys opened fuel (reachTable sys opened) n cells).get k = .fact f := by
   induction n with
   | zero => exact fun h => h
-  | succ n ih => exact fun h => ih (layer_clean sys opened fuel wf topo h)
+  | succ n ih => exact fun h => ih (layer_clean sys opened fuel topo h)
+
+include wf
 
 /-- The acyclic reading: every key has a fact. -/
 theorem acyclic_all_facts {k : Nat} (hk : k ∈ sys.keys) : ∃ f, (evalVector sys opened fuel).get k = .fact f := by
-  have h := layers_clean sys opened fuel wf topo sys.keys.length (cells := ⟨fun _ => .pending⟩) (fun _ => .inl rfl) k
+  have h := layers_clean sys opened fuel topo sys.keys.length (cells := ⟨fun _ => .pending⟩) (fun _ => .inl rfl) k
   rcases h with h | h
   · exact absurd h (no_pending_cell sys opened fuel wf hk)
   · exact h
@@ -449,6 +451,7 @@ private theorem solutions_agree {F G : Nat → Fact}
       rw [ih (order.idxOf t) (by omega) t tk rfl]
   exact fun k hk => main _ k hk rfl
 
+omit wf topo in
 private theorem idx_before {pre rest : List Nat} {d k : Nat} (ho : order = pre ++ k :: rest) (hn : order.Nodup)
     (hd : d ∈ pre) : order.idxOf d < order.idxOf k := by
   subst ho
@@ -458,6 +461,7 @@ private theorem idx_before {pre rest : List Nat} {d k : Nat} (ho : order = pre +
     exact this.2.2 k h k List.mem_cons_self rfl
   exact idx_split pre hk hd
 
+omit wf in
 private theorem applyOrder_solves : ∀ (rest pre : List Nat) (facts : Nat → Fact), order = pre ++ rest →
     (∀ d ∈ pre, facts d = composeWith (sys.equation d) opened (fun t => (facts t).patterns)) →
     ∀ d ∈ order, applyOrder sys opened rest facts d
@@ -481,7 +485,7 @@ private theorem applyOrder_solves : ∀ (rest pre : List Nat) (facts : Nat → F
         · exact hk
       have h1 := topo.before d hdk t ht
       rcases hd with hd | hd
-      · have h2 := idx_before sys opened wf topo ho topo.nodup hd
+      · have h2 := idx_before ho topo.nodup hd
         rw [e] at h1
         omega
       · rw [e, hd] at h1
@@ -499,7 +503,7 @@ private theorem applyOrder_solves : ∀ (rest pre : List Nat) (facts : Nat → F
     · have hne : d ≠ k := by
         intro e
         subst e
-        have := idx_before sys opened wf topo ho topo.nodup hp
+        have := idx_before ho topo.nodup hp
         omega
       simp only [hne, ite_false]
       rw [h d hp]
@@ -530,7 +534,7 @@ theorem acyclic_agrees {k : Nat} (hk : k ∈ sys.keys) :
   have hG : ∀ x ∈ sys.keys, applyOrder sys opened order (fun _ => closedFact) x = composeWith (sys.equation x) opened
       (fun t => (applyOrder sys opened order (fun _ => closedFact) t).patterns) := by
     intro x hx
-    exact applyOrder_solves sys opened wf topo order [] _ (by simp) (by simp) x ((topo.keys x).2 hx)
+    exact applyOrder_solves sys opened topo order [] _ (by simp) (by simp) x ((topo.keys x).2 hx)
   rw [hcells k hk, solutions_agree sys opened wf topo hF hG k hk]
 
 /-- Any two dependency orders give the same facts: no topological sort is privileged. -/

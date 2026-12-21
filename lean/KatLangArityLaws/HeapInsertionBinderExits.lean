@@ -954,7 +954,7 @@ variable {Q : EvalCall → Prop} {P : EvalState → Prop} (ι : Insertion) {recp
 include hans
 
 /-- An ordinary collection enters preparation with the same items shifted. -/
-theorem sim_afterValue (hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
+theorem sim_afterValue (_hd : ∀ a, Q (.demandNeedRecursive a)) (b : Builtin) (metadata : SequenceBuiltinMetadata)
     (ctx : EvalCtx) (rest : List CallableCallItem)
     (hQc : CoversControlDemands (fun x => Q (.demandSequenceBuiltinCallItemValue x ctx)) metadata.suffixArgs rest)
     (v : Result) :

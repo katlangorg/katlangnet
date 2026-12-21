@@ -291,9 +291,9 @@ theorem Keeps.bind {α β : Type} {P : EvalState → Prop} {m : EvalM α} {f : �
   rcases hr : m.runState s with ⟨o, t⟩
   rw [hr] at hk hne
   cases o with
-  | error e => simp only at hne ⊢; exact hk (by simpa using hne)
+  | error _ => exact hk (by nofun)
   | ok x => exact hf x t (hk (by intro h; cases h)) hne
-  | incomplete => simp only at hne ⊢; exact hk (by simpa using hne)
+  | incomplete => exact absurd rfl hne
 
 theorem keeps_pure {α : Type} (P : EvalState → Prop) (x : α) : Keeps P (pure x : EvalM α) :=
   fun _ hP _ => hP

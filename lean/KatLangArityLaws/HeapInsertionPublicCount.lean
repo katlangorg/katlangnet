@@ -96,7 +96,7 @@ theorem written_prefix (arg : Expr) (n : Nat) (hn : ∀ name, arg ≠ .param nam
   apply child_entries firstUncovered (n + 14) (root arg) counted EvalState.empty EvalState.empty rfl
   · intro bad
     change ((_ >>= _) : EvalM Result).runState _ = _
-    simp only [EvalM.bind_runState, EvalRec.eval, EvalRec.evalCounted, counted, override_at]
+    simp only [EvalM.bind_runState, EvalRec.evalCounted, counted, override_at]
   apply child_entries firstUncovered (n + 13) counted call _ EvalState.empty rfl
   · exact fun bad => override_at _ call _ bad
   apply child_entries firstUncovered (n + 12) call (resolved arg) _ EvalState.empty rfl

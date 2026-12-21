@@ -364,7 +364,7 @@ theorem cons_model (p : NeedPattern) (rest : List NeedPattern) (sources : List (
     · simp only [Option.map_eq_some_iff] at hw
       obtain ⟨w2, hw2, rfl⟩ := hw
       obtain ⟨t', h', i'⟩ := hrest M2 next t1 w2 i1 hw2
-      exact ⟨t', by simp only [thenRun_ok]; exact h', i'⟩
+      exact ⟨t', h', i'⟩
 mutual
   /-- THE CORRESPONDENCE, one pattern: wherever the walk is defined, the production core's
       `bindOne` at `k` returns the walk's outcome, in a state related to the walk's model. -/

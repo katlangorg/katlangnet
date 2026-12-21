@@ -131,7 +131,7 @@ theorem runtime_rows (x : Ident) (receiver fallback : Expr) (member : Ident) :
     (Expr.param x).isRuntimeAliasRow = true
       ∧ (Expr.dotMember receiver "Algorithm" fallback none).isRuntimeAliasRow = true
       ∧ (Expr.dotMember (.param x) member fallback none).isRuntimeAliasRow = true := by
-  refine ⟨rfl, ?_, ?_⟩ <;> simp [Expr.isRuntimeAliasRow, Expr.isParamHeaded]
+  refine ⟨rfl, ?_, ?_⟩ <;> simp [Expr.isRuntimeAliasRow]
 
 /-- A static name is never a runtime row: a chain link takes the ordinary static step. -/
 theorem static_name_is_no_runtime_row (n : Ident) : (Expr.resolve n).isRuntimeAliasRow = false := rfl

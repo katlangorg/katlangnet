@@ -634,7 +634,7 @@ theorem expectPrepared_dm {α : Type} [Minted α] (b : Builtin) (ds : List Seque
     (f : EvalRec → SequenceBuiltinSuffixArgDescriptor → PreparedSequenceBuiltinSuffixArg → EvalM α)
     (hf : ∀ d x, Sequential (fun r => f r d x)) {w : MintWorld} {s : EvalState}
     (hcb : ∀ d x u t, w.Le u → MInv u t → minted u x → DialogueMinted (fun u y => minted u y) u ((hf d x) t).1)
-    (hxs : minted w xs) (hs : MInv w s) :
+    (_hxs : minted w xs) (hs : MInv w s) :
     DialogueMinted (fun u y => minted u y) w
       ((Proofs.KatLang.expectPreparedSequenceBuiltinSuffixArgAt b ds xs i kind f hf) s).1 := by
   dm_open; dm_tac

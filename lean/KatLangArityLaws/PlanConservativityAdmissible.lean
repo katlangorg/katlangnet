@@ -70,9 +70,9 @@ theorem Keeps.bind_out {α β : Type} {P : EvalState → Prop} {R : α → Prop}
   rcases hr : m.runState s with ⟨o, t⟩
   rw [hr] at hk hne
   cases o with
-  | error e => simp only at hne ⊢; exact hk (by simpa using hne)
+  | error _ => exact hk (by nofun)
   | ok x => exact hf x (ho s x t hP hr) t (hk (by intro h; cases h)) hne
-  | incomplete => simp only at hne ⊢; exact hk (by simpa using hne)
+  | incomplete => exact absurd rfl hne
 
 theorem ObliviousOn.bind_out {α β : Type} {P : EvalState → Prop} {R : α → Prop} {a : Nat}
     {m : EvalM α} {f : α → EvalM β} (hm : ObliviousOn P a m) (hk : Keeps P m) (hd : Disciplined m)

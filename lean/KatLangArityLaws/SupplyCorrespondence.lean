@@ -284,7 +284,7 @@ theorem res_val_eq {t : Table} {o1 o2 : EvalOutcome CountedResult} (h : ResCorr 
 
 /-- The items a structural pattern opens from a concrete value are concrete. -/
 theorem structuralItems_concrete {p : NeedPattern} {value : Result} {items : List Result}
-    (h : Complete value) (hs : structuralItems p value = some items) :
+    (_h : Complete value) (_hs : structuralItems p value = some items) :
     ∀ x ∈ items, Complete x := by
   exact fun x _ => complete_data x
 

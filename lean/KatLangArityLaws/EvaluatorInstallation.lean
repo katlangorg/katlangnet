@@ -731,7 +731,7 @@ theorem logical_arm_decided (rec : EvalRec) (op : BinaryOp) (a b : Expr) (ctx : 
   rw [logical_arm rec op a b ctx env h, EvalM.bind_runState, hleft]
   dsimp only
   rw [EvalM.bind_runState, hcheck]
-  simp only [hdecides, if_true]
+  simp only [hdecides, ite_true]
   rfl
 
 /-- A failing left operand of `and` / `or` is the expression's outcome, in the state the left

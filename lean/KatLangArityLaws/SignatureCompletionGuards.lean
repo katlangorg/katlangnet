@@ -112,7 +112,7 @@ def ownCollectorOutcome (callee : ParameterPattern) (forwardable : List Ident :=
 
 /-! ## Non-vacuity: the theorems' premises hold of real systems, and the verdicts are kernel-checked -/
 
-def twoEquationsWellFormed (equations : List Equation)
+theorem twoEquationsWellFormed (equations : List Equation)
     (h : ∀ k < equations.length, ∀ r ∈ (equations.getD k {}).references,
       (∀ t, r.target = .member t → t < equations.length) ∧ (∀ g, r.guard = some g → g < equations.length)) :
     (System.ofList equations).WellFormed where

@@ -1239,7 +1239,7 @@ private theorem project_value_cell {a : Nat} {v : Val} {s : EvalState} (hv : Den
   · exact ⟨s, rfl, fun _ _ h => h, fun _ h => h⟩
 
 theorem result_is_concrete (v : Val) : Complete (result v) := complete_data _
-theorem results_are_concrete (xs : List Val) : ∀ r ∈ results xs, Complete r := fun r _ => complete_data _
+theorem results_are_concrete (xs : List Val) : ∀ r ∈ results xs, Complete r := fun r _ => complete_data r
 
 private theorem whole_value {a : Nat} {v : Val} {s : EvalState} (hv : Denotes s.needs a v) :
     ∃ t, (bindingChannels.capabilities.value a).runState s = (.ok (value v), t) ∧ ReadOf a v s t := by

@@ -536,6 +536,9 @@ end
 @[bp_simp] theorem bnd_terminal_runtime (a : Algorithm) (b : Bool) : bnd n (AliasTerminal.runtime a b) ↔ bnd n a :=
   Iff.rfl
 
+section
+omit [AliasDomain]
+
 @[bp_simp] theorem bnd_suffix_need (a : Nat) :
     bnd n (PreparedSequenceBuiltinSuffixArg.needAlgorithm a) ↔ True := Iff.rfl
 @[bp_simp] theorem bnd_suffix_value (r : Result) :
@@ -550,6 +553,8 @@ end
   Iff.rfl
 @[bp_simp] theorem bnd_bound_slice (xs : List Nat) (cs : List PreparedSequenceBuiltinSuffixArg) :
     bnd n (BoundSequenceBuiltinArguments.retainedSlice xs cs) ↔ bnd n cs := Iff.rfl
+
+end
 
 /-- The recursive conjunction over a list of expressions is the list's bound. -/
 @[bp_simp] theorem bExprs_iff : ∀ {xs : List Expr}, BExprs n xs ↔ bnd n xs

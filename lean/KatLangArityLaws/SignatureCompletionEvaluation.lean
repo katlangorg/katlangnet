@@ -490,6 +490,7 @@ section Progress
 variable (sys : System) (opened : Nat → Bool) (fuel : Nat) (wf : sys.WellFormed)
 include wf
 
+omit wf in
 private theorem countP_strict {S T l : List Nat} {k : Nat} (hnodup : l.Nodup) (hsub : ∀ x, x ∈ S → x ∈ T)
     (hnot : k ∉ S) (hself : k ∈ T) (hk : k ∈ l) :
     l.countP (fun x => S.contains x) < l.countP (fun x => T.contains x) := by
@@ -536,7 +537,7 @@ private theorem reachTable_measure_drop {k t m : Nat} (hk : k ∈ sys.keys) (hm 
     have := (sameComponent_iff sys opened hk ht).2 ⟨htr, hkt⟩
     rw [hout] at this
     cases this
-  exact countP_strict sys wf wf.nodup hsub hnot (self_mem_reachOf sys opened hk) hk
+  exact countP_strict hn hsub hnot (self_mem_reachOf sys opened hk) hk
 
 /-- Some pending key's component is ready: take a pending key reaching the fewest keys; everything its component reads
     outside reaches strictly fewer, so it is not pending. -/
