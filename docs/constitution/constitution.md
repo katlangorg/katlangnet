@@ -1960,7 +1960,7 @@ Apply(ReturnF(Inc), 3)
 
 <a id="law-need-07"></a>
 
-### NEED-07 — Lazy supply, eager collection VALUE
+### NEED-07 — Selective reads of a retained collector (`count`, `first`, `last`, `take`, postfix selection) and whole reads that build the list
 
 - **Ordinary spread.** [SUP-02](#law-sup-02) supplies ready cells for an ordinary value operand.
 - **Re-supplying a known slice.** When a single star opens a known collector slice ([VAR-03](#law-var-03)) into an argument or selector supply, transfer its original cells in order. Each keeps its identity, caller, written source, completion and all available channels, including any CALLABLE identity. Neither the collector nor its elements undergo VALUE demand. No element is opened. This includes a loop's initial arguments. A result spread instead supplies values.
@@ -2138,7 +2138,7 @@ Ignore(Start)
 
 <a id="law-cr-3"></a>
 
-### CR-3 — Identity
+### CR-3 — The supplied call cell identifies the invocation plan
 
 - **Invocation plan identity** is the identity of the supplied call cell. It determines equality of call references. Any number of plain forwarding hops reach the original cell, so repeated `meta` observations of one cell yield one reference, before or after its VALUE completed, successfully or not.
 - Distinct written calls are distinct references however alike they are spelled, for every invocation form. A rebuilt `op.Algorithm(op.Arguments*)` is a new plan, distinct from `op`'s, whose supply holds `op`'s original argument cells (CR-11).
@@ -2189,7 +2189,7 @@ Twice(Inc(1))
 
 <a id="law-cr-5"></a>
 
-### CR-5 — `R.Invoke()`
+### CR-5 — `R.Invoke()` calls afresh with the plan's shared supply
 
 - Apply [DOT-01](#law-dot-01) to the ordinary dot edge. Its member name `Invoke` never becomes an implicit parameter ([DOT-05](#law-dot-05)). The plain call `Invoke(x)` is unaffected.
 - The argument list is a route fact, checked before the receiver is demanded. Bare `R.Invoke` is `IllegalInEval` and never executes. A written list forms its ordinary supply first and must supply nothing, so `R.Invoke(8)` fails with `ArityMismatch`: there are no replacement arguments.
@@ -2213,7 +2213,7 @@ R.Invoke(), R.Invoke(), H(F(10))
 
 <a id="law-cr-6"></a>
 
-### CR-6 — Run scope
+### CR-6 — Call references stay within their run
 
 - A reference never leaves its run. A reference at any depth in the materialized output gives `TypeMismatch`. In C# this check precedes automatic display reads. C# also refuses a reference anywhere in a setting after both reads (RUN-06) or in a whole host argument before the next demand (RUN-05) with `TypeMismatch`. `.string` rejects one as a non-number (DOT-08). Ordinary internal containers stay valid, and no reference display syntax exists.
 - A host cannot construct a reference.
@@ -2249,12 +2249,12 @@ R = Capture(Inc(1))
 
 <a id="law-cr-8"></a>
 
-### CR-8 — The view
+### CR-8 — Obtaining the `R.Arguments` view does not read its supply
 
 - Apply [DOT-01](#law-dot-01) to the ordinary dot edge. Its member name `Arguments` never becomes an implicit parameter ([DOT-05](#law-dot-05)). The plain call `Arguments(x)` is unaffected.
 - It is a property: any written argument list, `R.Arguments()` included, is `IllegalInEval` before anything is formed or demanded.
 - The receiver is read as `Invoke` reads it and must be a reference of this run. Any other value, an argument view included, is `TypeMismatch`.
-- Obtaining the view is inert: no target or route resolution, supply preparation, argument VALUE, allocation of cells or cloning. It yields the reference's one read-only view, whether or not the original VALUE completed.
+- Obtaining the view is inert: no target or route resolution, supply preparation, argument VALUE, allocation of cells or cloning. It yields the reference's one read-only view, whether or not the original VALUE completed. For reads of the supply see [CR-9](#law-cr-9).
 - A view equals only itself, never its reference, and is never invocable.
 
 **Examples**
@@ -2389,7 +2389,7 @@ R = Capture(F(1, 2))
 
 <a id="law-cr-12"></a>
 
-### CR-12 — Boundaries
+### CR-12 — Argument views can pass within a run but cannot cross the host boundary
 
 - A view obeys CR-4 and CR-6 unchanged. It is opaque and has no text: run results and host-operation arguments and returns refuse it at any depth, and `.string` rejects it as a non-number.
 - Assignment deconstruction reads a view's supply, unpacking its positions into targets ([VAR-05](#law-var-05), Q-84). For selection and collection builtins see [CR-10](#law-cr-10) and for spread see [CR-11](#law-cr-11). Everything else keeps the view whole. A plain definition retains it, a fixed parameter binds it as one value, and a list or sequence that contains it is opened as that list or sequence.
@@ -2501,7 +2501,7 @@ R.Algorithm, R.Algorithm.N
 
 <a id="law-cr-15"></a>
 
-### CR-15 — The link
+### CR-15 — VALUE and CALLABLE share one receiver cell for a supplied `.Algorithm` link
 
 - A supplied `X.Algorithm` is one link cell. Its VALUE and CALLABLE share the first successfully established receiver cell. A refused transport can be retried on the same link under CR-13.
 - Each channel demands that one receiver VALUE, at most once per written slot with its effects and failures shared, decodes the same reference and delegates to the same callee cell's corresponding channel.
@@ -3992,7 +3992,7 @@ Scope
 
 <a id="law-res-08"></a>
 
-### RES-08 — Visibility selects; accessibility is checked on the selected member afterwards (K1-08)
+### RES-08 — Visibility selects first. Accessibility checks can give `LocalOnlyProperty` statically or at runtime (K1-08)
 
 - **Selection.** Structural dot access `R.M` selects any declared member, private or public. An `open` provides only public members, and each written dotted step of its target requires a public member. This is the only effect of `public`.
   - Resolve selection and ambiguity independently of exposure, before checking access. An inaccessible selection gives `LocalOnlyProperty`. Even at an intermediate step, the error ends lookup. There is no retry with another candidate, outer declaration, promotion or extension fallback.
@@ -4398,10 +4398,10 @@ A, B
 ```
 ⇒ `S[6, 3]`
 
-The named provider reads `X` at its definition site. The inline target sees the prelude `sum`, not the opener's.
+In `A`, `Y` reads `X = 5` where `Named` was declared. In `B`, the inline target starts a separate region under the prelude. Its `S` uses the prelude `sum`, so the opener's `sum(v) = 999` has no effect.
 
-- `X = 5` / `A = { open { public Y = X + 1 } ⏎ Y }` / `A` is `ArityMismatch`: `X` became `Y`'s implicit parameter.
-- `F(p) = { open { public Y = p } ⏎ Y }` / `F(3)` is `3`: `Y` owns the parameter `p`, and `F`'s closed body forwards its `p` by name (FWD-02). `F(q) = { open { public Y = p } ⏎ Y }` / `F(3)` is `UnforwardableParameter`.
+- Moving `Y` into an inline target puts the root's `X` out of reach. In `X = 5` / `A = { open { public Y = X + 1 } ⏎ Y }` / `A`, `Y` infers its own parameter `X`. The bare demand supplies no argument and gives `ArityMismatch` ([CALL-05](#law-call-05)).
+- A matching parameter name can still supply an argument. `F(p) = { open { public Y = p } ⏎ Y }` / `F(3)` gives `3` because `Y` owns its `p` and the closed body of `F` [forwards its argument by name](#law-fwd-02). Renaming only the outer parameter breaks that match. `F(q) = { open { public Y = p } ⏎ Y }` / `F(3)` gives `UnforwardableParameter`.
 - `open { N(y) = y ⏎ public P(x) = N ⏎ public X = 1 }` / `X` is `UnforwardableParameter`, as for the same block written `M = { … }`.
 
 <a id="law-mod-07"></a>
@@ -4521,7 +4521,7 @@ Two written declarations are two bindings: `A = { public R = randomInt(0, 100000
 
 <a id="law-mod-10"></a>
 
-### MOD-10 — A clause branch that owns a load defers module acquisition until selection and must pass admission before its body runs
+### MOD-10 — In a branch that owns a `load`, parser errors and fixed verdicts precede selection. Other checks wait for materialization
 
 *C#-only by design.*
 
@@ -4786,9 +4786,10 @@ All four uses share one evaluation of `Data`. `Data = randomInt(1, 10), randomIn
 - An **explicit call** (`A()`, `Obj.A()`, `(Obj.A)()`, an opened `A()`, any call with arguments `F(args)`, every invocation made by an invoking slot) invokes the selected callable afresh. It never reads or replaces the callee's entry.
 - A call's **publication origin**, when it has one, is the target property binding whose [entry](#law-prop-04) the call may establish. For [aliases](#law-fwd-03) follow the binding where the target was resolved. A supplied transparent reference keeps the original caller's binding. A carrier uses the target selected on invocation ([FWD-04](#law-fwd-04), [NEED-10](#law-need-10)).
 - A property invocation **qualifies** when it has a publication origin, its effective supply after formation is empty and its callee accepts zero supplied arguments. The binding can be reached through a name, a structural or grouped path, a parameter's supplied cell, a selected member, a captured callee cell or an inline forwarding carrier.
-- A qualifying call can publish only as the successful [owning evaluation](#law-prop-09) of an empty entry.
+- A qualifying call such as `A()` runs afresh. It can fill an empty entry only if it is the [owning evaluation](#law-prop-09) and succeeds.
 - A qualifying invocation never obtains its result from an established entry. A failing invocation propagates its own failure, even when an entry exists.
-- A call with supplied arguments, a builtin, host-operation or Math-member call, an anonymous calculation block, a computed callee, a callback invocation and a loop step never establish an entry.
+- A call with supplied arguments, a builtin, host-operation or Math-member call, an anonymous calculation block, a computed callee and a callback invocation never establish an entry.
+- A loop consumes the step's rows to form state ([LOOP-03](#law-loop-03)). Invoking the step never establishes the callee's entry, even with no incoming state slots. Local properties inside the round keep their own entries under [LOOP-02](#law-loop-02).
 - Freshness is local. `A()` invokes `A` afresh. Nested property reads follow their own keys and the ordinary rules for first demand, re-entry and reuse (PROP-08, PROP-09).
 - A fresh invocation of a property can create a new call reference even without a host operation, tick or random draw. With `R = Capture(F(1))` as in [CR-3](#law-cr-3), `R == R, R == R()` gives `S[true, false]`.
 
@@ -5584,7 +5585,7 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 ### OP-09 — `^`, `pow` and `Math.Pow` are one operation; a zero base with any negative exponent is an error
 
 - `x ^ y`, `pow(x, y)` and `Math.Pow(x, y)` are the same operation: once both operands have been demanded and are numbers, every spelling gives the same value or the same domain error.
-- Operand demand order is not shared. The operator evaluates both operands before validating either (OP-03), while the `pow`/`Math.Pow` function demands and validates its arguments one at a time (COLL-09): `'a' ^ (1 / 0)` is `DivisionByZero`, while `pow('a', 1 / 0)` is `TypeMismatch`.
+- The arithmetic operator `^` evaluates both operands left to right before checking either kind ([OP-03](#law-op-03)). After supply formation and the count check, the Math wrappers `pow` and `Math.Pow` demand and check each argument in parameter order before demanding the next ([CALL-03](#law-call-03)).
 - An integral exponent gives the exact power when it is representable (`2 ^ 10` is `1024`), otherwise the exact power rounded once. A negative integral exponent gives the reciprocal (`2 ^ -2` is `0.25`).
 - A zero-valued base (either sign) raised to ANY exponent below zero, integral or not, is `IllegalInEval`. `0 ^ 0.5` is `0`, and `x ^ 0` is `1` for every base, NaN and the infinities included.
 - Apart from that zero-base rule, fractional and non-finite exponents follow IEEE Decimal128. For a finite negative base and a finite non-integral exponent the result is NaN ([OP-07](#law-op-07)).
@@ -5603,6 +5604,13 @@ A loop step agrees: `S(s) = s div 2, s mod 3` / `S(-7).repeat(1)` is `S[-3, -1]`
 ⇒ `S[1, 0, 1024, 0.25, -8, NaN, true, true]`
 
 `0 ^ -1`, `0 ^ -0.5`, `pow(0, -1)` and `Math.Pow(0, -2.5)` are `IllegalInEval`, as is the loop step `S(s) = s ^ -1` / `S(0).repeat(2)`.
+
+| Expression | Evaluation and kind checks | First error |
+| --- | --- | --- |
+| `'a' ^ (1 / 0)` | After `'a'`, the operator evaluates `1 / 0`. The division fails before `^` checks either kind. | `DivisionByZero` |
+| `pow('a', 1 / 0)` | The call supplies two cells. The wrapper demands `'a'` and rejects it before demanding `1 / 0`. | `TypeMismatch` |
+
+An explicit spread can already fail while the call [forms its supply](#law-call-02). After formation an ordinary user call follows [NEED-05](#law-need-05). Compare the rules for [`range`](#law-coll-09), [`and`, `or` and `xor`](#law-bool-04) and [comparison chains](#law-cmp-02).
 
 <a id="law-op-10"></a>
 
@@ -7018,7 +7026,7 @@ With `S(x) = x + 1`: `repeat(S(0), -1)` and `repeat(S(0), 2.5)` are `IllegalInEv
 - **Flag discovery runs right to left.** Form one complete row at a time ([LOOP-03](#law-loop-03)) until a row supplies at least one item. Its last item is the continuation flag. A trailing spread row that supplies nothing is formed (effects included) and passed over. `Tail(n) = ()` / `Step(n) = n + 1, n < 2, Tail(n)*` reads its flag from `n < 2`.
 - Only a Boolean flag is valid (BOOL-02). A number, string, sequence (including a parenthesized pair), list or `()` gives `TypeMismatch`. If the written rows supply no items, the step gives `ArityMismatch`. A step with no written output gives `MissingOutput`. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for the reports.
 - `false` stops. The loop returns the state that entered the round, without forming the remaining earlier rows: they are never evaluated, so their effects do not happen and their errors are not reported. On the first round this is the initial state, still lazy until the loop's final materialization (LOOP-07).
-- `true` continues. The remaining earlier rows are formed left to right, each at most once, and the next state is the complete supply in written order without its last item. A supply of exactly one item is both the flag and the next state. The next round's binding checks the new state's arity.
+- `true` continues. Form the remaining earlier rows left to right, each at most once. If the complete supply has several items, the next state contains all but the last in written order. If it has just one item, that item serves as both flag and next state. The next round's binding checks the new state's arity.
 - Protection is row-granular. Each row is one ordinary value: a call or spread inside a row runs its own rows left to right before any of its items exists. A flag produced inside the same row as the transition (`Step(x) = Pack(x)*`, a builtin, host or wrapper step) gets no early exit, and whatever the flag row itself needs (a shared local property, a division it reads) is computed first by ordinary call-by-need.
 - Only `while` reads its rows this way. Ordinary calls and `repeat` form every row left to right (LOOP-03); the order belongs to the `while` receiver, not to a callable kind (LOOP-08).
 
@@ -7038,6 +7046,14 @@ while(S(0, 0))
 ⇒ `S[5, 10]`
 
 At state `(5, 10)` the flag `5 < 5` is `false`, so the loop returns `(5, 10)` without forming `i + 1` or `acc + i`.
+
+```katlang
+S(x) = not x
+S(false).while
+```
+⇒ `true`
+
+The first round emits only `true`, which serves as both continuation flag and next state. The second round emits `false` and returns its incoming state, `true`.
 
 ```katlang
 Step(x) = 10 / (x - 1), x > 1
@@ -7062,7 +7078,7 @@ The state may change kind: `S(x) = if(x == true, 0, true), x != 0` / `S(true).wh
 - With no slots there is nothing to demand. `Z = false` / `Z().while` returns `()`. With `T = true` / `T().while`, the sole item is both flag and next state, so the next round supplies one item to a zero-parameter step and fails with `ArityMismatch`.
 - An unspread loop result contributes **one item at every receiver**, even when the value is `()`. This holds for root and body rows ([VAL-07](#law-val-07), [Root output-row counts](../design/language-rules/evaluator-and-hosting.md#root-output-row-counts-2026-11-20)), captures, lists and arguments ([SUP-01](#law-sup-01)) and step rows ([LOOP-03](#law-loop-03)). Only an explicit spread such as `repeat(…)*` supplies the value's immediate items, zero for `()` ([SUP-02](#law-sup-02)).
 - A callback returns its ordinary call result to `map` or `reduce` ([HO-03](#law-ho-03)). Thus `N(x) = ()` / `E(x) = repeat(N(x), 1)` / `map([1], E)` is `L[S[]]`.
-- For the same callable and supply, `Step(a…).repeat(1)` and `Step(a…)` give the same value and emitted count, whatever the step's head.
+- For the same callable and supply, `Step(a…).repeat(1)` and `Step(a…)` give the same value and emitted count, whatever the step's head. A later property read can distinguish the two under [PROP-06](#law-prop-06).
 - In `S(s…).repeat(2)` the second round receives the first round's slots ([LOOP-03](#law-loop-03)). For one slot, `S(S(s…))` supplies the same number of items, whether the row is a pair (`Pair(x) = (x, x)`), a list (`W(x) = [x, x]`) or `()`. For zero or several slots the corresponding spelling is `S(S(s…)*)` (`Fib(a, b) = b, a + b`). Both spellings supply one item for a scalar. Matching the count alone cannot justify a rewrite. A nested call can stay unevaluated or be captured by `meta` ([NEED-05](#law-need-05), [CR-2](#law-cr-2)).
 
 **Qualifications**
@@ -7945,7 +7961,7 @@ A / 3, A
 
 <a id="law-run-07"></a>
 
-### RUN-07 — The first failure in evaluation order ends the run without partial output
+### RUN-07 — The first failure in evaluation order ends the run without partial output (timing and error kinds)
 
 - **(a) One value or one error.** [VAL-10](#law-val-10) distinguishes an expression's value from its failure and rules out recovery.
 - **(b) Propagation.** An ordinary failure belongs to the computation that raises it. The first failure actually raised in evaluation order propagates through every enclosing evaluation and becomes the run's single error. First demand determines when a supplied computation starts (NEED-03). Ordinary data finishes in written order (SEQ-02). Each construct fixes its own order (OP-03, BOOL-04, CMP-02, PAT-10). No later work starts, including later operands, selectors, supply slots, callback invocations, loop iterations or output rows (SEQ-05, SUP-01, CALL-02, HO-02, COLL-04, LOOP-03, VAL-07). The run discards completed output rows. It cannot undo earlier host effects.

@@ -27,6 +27,38 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 [Inference](constitution.md#law-par-07) and [forwarding](constitution.md#law-fwd-02) → [validation](constitution.md#law-run-04) and [loop steps](constitution.md#law-loop-01) → [syntax](constitution.md#law-syn-13), [library numerics and model coverage](constitution.md#law-formal-04)
 
+**Find an error**
+
+This selection of public `KatLangErrorCode` names covers front-end diagnostics (`DiagnosticCode`) and evaluation failures. A public code need not be reachable from source or modeled in Lean. [FORMAL-06](constitution.md#law-formal-06) groups arity errors for comparison.
+
+See [RUN-07(e)](constitution.md#law-run-07) for timing and [RUN-07(f)](constitution.md#law-run-07) for evaluation error categories. Warnings alone allow evaluation. Initial front-end errors give `ParseFailure`. Evaluator admission can give `EvalFailure` before any row. For a branch that owns a `load`, [MOD-10](constitution.md#law-mod-10) separates fixed verdicts before selection from checks that wait for materialization. Failure there gives `EvalFailure` before the branch body runs ([RUN-04](constitution.md#law-run-04)).
+
+| Public name | Where to look |
+| --- | --- |
+| `ArityMismatch` | [CALL-04](constitution.md#law-call-04) for the wrong supplied count, [PAT-06](constitution.md#law-pat-06) for an ordinary structural pattern with the right kind but wrong length, [NEED-04](constitution.md#law-need-04) for unequal counted values of a repeated name. |
+| `ArityMismatch` | [CALL-05](constitution.md#law-call-05) for a bare reference to an ordinary algorithm requiring arguments, an explicit `Fam()` on a source family and the `reduce` initializer exception. |
+| `NoMatchingBranch` | [CALL-05](constitution.md#law-call-05) for a bare value demand of a family, such as a root `Fam` (compare [formula lifting](constitution.md#law-pat-11)). [PAT-02](constitution.md#law-pat-02) for exhausted clauses. A failed demand or projection aborts the search with its own error ([PAT-07](constitution.md#law-pat-07)). |
+| `NotAnAlgorithm` | [NEED-06](constitution.md#law-need-06) when invocation needs a callable and projection finds none. A failed projection keeps its own error. |
+| `UnresolvedImplicitParams` | [PAR-03](constitution.md#law-par-03) for missing root inputs (on entry to the first row that needs them, or for the whole root before any row if none needs them). [CALL-05](constitution.md#law-call-05) for a block's own inputs and the `reduce` initializer exception. |
+| `UndeclaredIdentifier` | [PAR-04](constitution.md#law-par-04) for an undeclared name in a closed body. |
+| `UnknownName` | [PROP-08](constitution.md#law-prop-08) for a captured parameter whose lexical activation is unavailable. |
+| `LocalOnlyProperty` | [RES-08](constitution.md#law-res-08) for a statically impossible read ([MOD-10](constitution.md#law-mod-10) for deferred checks). A runtime receiver or host-built tree can fail the access check when the read runs. |
+| `AmbiguousOpen` | [RES-03](constitution.md#law-res-03) for competing providers at one level. A written use can fail statically ([MOD-10](constitution.md#law-mod-10) for deferred checks). A possible dot fallback or host-built lookup can fail at runtime. |
+| `MissingOutput` | [VAL-05](constitution.md#law-val-05) for a value demand on an output-less algorithm. [SUP-02](constitution.md#law-sup-02) if the failure is nested inside a spread operand. |
+| `SpreadMissingOutput` | [SUP-02](constitution.md#law-sup-02) for the spread operand's own missing output. |
+| `TypeMismatch` | [RUN-07(f)](constitution.md#law-run-07) for a wrong kind, [NEED-04](constitution.md#law-need-04) for callable conflicts on a repeated name, [OP-09](constitution.md#law-op-09) for `pow` checking its first argument before demanding the second. |
+| `TypeMismatch` | [COLL-05](constitution.md#law-coll-05) for the first nonnumeric item after input completes. The error records the builtin, zero-based view index, expected kind and actual kind. |
+| `BadIndex` | [SEQ-05](constitution.md#law-seq-05) when a numeric selector names no position. This also covers `first` and `last` on empty input. |
+| `DivisionByZero` | [OP-06](constitution.md#law-op-06) for a zero divisor. [OP-09](constitution.md#law-op-09) for the division reached by `^` and skipped by `pow` in the power example. |
+| `IllegalInEval` | [RUN-07(f)](constitution.md#law-run-07) for rejected domains. [OP-07](constitution.md#law-op-07) lists successful numeric results including `NaN`. See [CR-5](constitution.md#law-cr-5) for bare `R.Invoke` and [RUN-09](constitution.md#law-run-09) for bare `tick`. |
+| `DemandCycle` | [NEED-09](constitution.md#law-need-09) for a cycle of active demands. Compare property re-entry under [PROP-09](constitution.md#law-prop-09). |
+| `EvaluationDepthExceeded` | [RUN-03](constitution.md#law-run-03) for the C# invocation depth limit. |
+| `EvaluationStackExhausted` | [RUN-03](constitution.md#law-run-03) for the host stack check, which can stop evaluation earlier. |
+| `BadOpenForm` | [MOD-02](constitution.md#law-mod-02) for invalid target syntax, including the head of a dotted path. |
+| `UnresolvedOpenTarget` | [MOD-03](constitution.md#law-mod-03) for a target that cannot resolve, including a missing public step. |
+| `LoadCycle` | [MOD-11](constitution.md#law-mod-11) for a cycle closed by an eager import or a required branch. |
+| `LoadFetchFailed` | [MOD-11](constitution.md#law-mod-11) for a failed fetch. [RUN-04](constitution.md#law-run-04) distinguishes initial loading from failure at materialization. |
+
 ## VAL — Value model: kinds, canonical forms, value boundaries and counts
 
 - **[VAL-01](constitution.md#law-val-01)** Every value is exactly one of six kinds, and kinds never convert
@@ -86,7 +118,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[NEED-04](constitution.md#law-need-04)** Ordered pattern inspection and shared clause supply
 - **[NEED-05](constitution.md#law-need-05)** Whole-source validation, then runtime demand phases
 - **[NEED-06](constitution.md#law-need-06)** CALLABLE projection and fresh invocation
-- **[NEED-07](constitution.md#law-need-07)** Lazy supply, eager collection VALUE
+- **[NEED-07](constitution.md#law-need-07)** Selective reads of a retained collector (`count`, `first`, `last`, `take`, postfix selection) and whole reads that build the list
 - **[NEED-08](constitution.md#law-need-08)** Forwarding transfers supplies
 - **[NEED-09](constitution.md#law-need-09)** Single flight, cycles, cancellation and resources
 - **[NEED-10](constitution.md#law-need-10)** Retained ownership and separate property cache
@@ -95,19 +127,19 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 
 - **[CR-1](constitution.md#law-cr-1)** META is a binder capability
 - **[CR-2](constitution.md#law-cr-2)** Written-order, inert capture
-- **[CR-3](constitution.md#law-cr-3)** Identity
+- **[CR-3](constitution.md#law-cr-3)** The supplied call cell identifies the invocation plan
 - **[CR-4](constitution.md#law-cr-4)** The reference value
-- **[CR-5](constitution.md#law-cr-5)** `R.Invoke()`
-- **[CR-6](constitution.md#law-cr-6)** Run scope
+- **[CR-5](constitution.md#law-cr-5)** `R.Invoke()` calls afresh with the plan's shared supply
+- **[CR-6](constitution.md#law-cr-6)** Call references stay within their run
 - **[CR-7](constitution.md#law-cr-7)** Plan retention is decided once and is unobservable *(C#-only)*
-- **[CR-8](constitution.md#law-cr-8)** The view
+- **[CR-8](constitution.md#law-cr-8)** Obtaining the `R.Arguments` view does not read its supply
 - **[CR-9](constitution.md#law-cr-9)** The view's supply and loop-step timing
 - **[CR-10](constitution.md#law-cr-10)** Selection and collection builtins on an argument view
 - **[CR-11](constitution.md#law-cr-11)** The cell-preserving spread
-- **[CR-12](constitution.md#law-cr-12)** Boundaries
+- **[CR-12](constitution.md#law-cr-12)** Argument views can pass within a run but cannot cross the host boundary
 - **[CR-13](constitution.md#law-cr-13)** The callee cell
 - **[CR-14](constitution.md#law-cr-14)** The `.Algorithm` intrinsic
-- **[CR-15](constitution.md#law-cr-15)** The link
+- **[CR-15](constitution.md#law-cr-15)** VALUE and CALLABLE share one receiver cell for a supplied `.Algorithm` link
 - **[CR-16](constitution.md#law-cr-16)** What obtaining and using `R.Algorithm` does (qualified inertia)
 - **[CR-17](constitution.md#law-cr-17)** A builtin may declare META parameters
 
@@ -145,7 +177,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[RES-05](constitution.md#law-res-05)** A property may not share a name with a parameter of its own or of any enclosing owner
 - **[RES-06](constitution.md#law-res-06)** Builtins are ordinary, shadowable prelude bindings: the resolved identity decides, never the spelling or the argument count
 - **[RES-07](constitution.md#law-res-07)** A name inside a declaration denotes what its declaration site sees (lexical scoping), never what the caller or opener sees
-- **[RES-08](constitution.md#law-res-08)** Visibility selects; accessibility is checked on the selected member afterwards (K1-08)
+- **[RES-08](constitution.md#law-res-08)** Visibility selects first. Accessibility checks can give `LocalOnlyProperty` statically or at runtime (K1-08)
 - **[RES-09](constitution.md#law-res-09)** One resolution for every layer, position and execution path
 - **[RES-10](constitution.md#law-res-10)** Declaration order within a scope is not observable
 
@@ -160,7 +192,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[MOD-07](constitution.md#law-mod-07)** `load('url')` splices a separately parsed module and leaves other syntax intact. `open 'url'` means `open load('url')` *(C#-only)*
 - **[MOD-08](constitution.md#law-mod-08)** A module has hygiene of its own: its free names resolve against the module itself and the prelude, never at the load site
 - **[MOD-09](constitution.md#law-mod-09)** One module per canonical URL per compiled program: every load and every open of it is the same declaration *(C#-only: acquisition, URL handling, identity assignment and splice charges)*
-- **[MOD-10](constitution.md#law-mod-10)** A clause branch that owns a load defers module acquisition until selection and must pass admission before its body runs *(C#-only)*
+- **[MOD-10](constitution.md#law-mod-10)** In a branch that owns a `load`, parser errors and fixed verdicts precede selection. Other checks wait for materialization *(C#-only)*
 - **[MOD-11](constitution.md#law-mod-11)** A missing module supplies no value. Eager refusal blocks evaluation and deferred refusal ends the run when the unit is required *(C#-only)*
 
 ## PROP — Properties: declarations, demand, and one value per binding per owning invocation
@@ -287,7 +319,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[RUN-04](constitution.md#law-run-04)** Initial front-end errors block evaluation. Deferred errors stop the run at materialization. Recovery gives malformed text no meaning *(C#-only)*
 - **[RUN-05](constitution.md#law-run-05)** Host operations are prelude members. Each call checks whole arguments in order before invoking the host once *(C#-only)*
 - **[RUN-06](constitution.md#law-run-06)** Rendering affects only presentation. Automatic display reads follow output export and can fail the run *(C#-only)*
-- **[RUN-07](constitution.md#law-run-07)** The first failure in evaluation order ends the run without partial output
+- **[RUN-07](constitution.md#law-run-07)** The first failure in evaluation order ends the run without partial output (timing and error kinds)
 - **[RUN-08](constitution.md#law-run-08)** Evaluation is strict except at a closed set of demand points, and "exactly once" has enumerated exceptions
 - **[RUN-09](constitution.md#law-run-09)** `tick()` counts actual executions: one counter per run, advanced only when the primitive executes
 - **[RAND-01](constitution.md#law-rand-01)** One run-scoped random stream, consumed exactly where evaluation executes a random call *(C#-only)*
