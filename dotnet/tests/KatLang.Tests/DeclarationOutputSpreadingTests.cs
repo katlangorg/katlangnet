@@ -670,7 +670,8 @@ public class DeclarationOutputSpreadingTests
     [Fact]
     public async Task RefusedMarkerOnAModuleHolder_GivesNoReportAtItsUses()
     {
-        // Supply the module: an unavailable load would make elaboration provisional and withhold use-site diagnostics.
+        // Only the corrected declaration can fetch. Compare recovery with the unmarked
+        // provisional tree so a withheld use-site diagnostic cannot hide a retained marker.
         const string source = "P* = load('https://katlang.org/lib.kat')\n" + Reducers + RoleDependentUse;
         var downloads = 0;
         var options = new RunOptions
@@ -683,14 +684,16 @@ public class DeclarationOutputSpreadingTests
                 return ValueTask.FromResult("[1, 2]");
             },
         };
-        var control = await SourceProvenance.ParseValidAsync(source.Replace("P* =", "P ="), options);
+        var unmarked = source.Replace("P* =", "P  =", StringComparison.Ordinal);
+        _ = await SourceProvenance.ParseValidAsync(unmarked, options);
         Assert.Equal(1, downloads);
 
         var parsed = await Parser.ParseAsync(source, options);
-        Assert.Equal(2, downloads);
+        Assert.Equal(1, downloads);
         var diagnostic = Assert.Single(parsed.Diagnostics);
         Assert.Equal(DiagnosticCode.OutputSpreadMarkerOnAlias, diagnostic.Code);
-        // The parser drops the refused marker; it changes neither the tree nor any use's role.
+        Assert.Equal(new SourceSpan(1, 2, 1, 3), diagnostic.Span);
+        var control = SourceProvenance.ParseAllowingDiagnostics(unmarked);
         Assert.Equal(LeanAstEncoder.EncodeProgram(control.Root), LeanAstEncoder.EncodeProgram(parsed.Root));
     }
 

@@ -8,8 +8,7 @@ namespace KatLang.Tests;
 /// <see cref="RunOptions.SourceProcessingCancellationToken"/> and the asynchronous evaluator entry
 /// points (findings <c>lifecycle-parse-token-poisons-retained-parse</c> and
 /// <c>modules-deferred-erroneous-parse-materialization-ioe</c> of the 2026-11-21 adversarial
-/// investigation, baseline <c>8947d21e</c>). These pin the deferred loader's EXISTING policy, which
-/// the documentation now states; none of it changed.
+/// investigation, baseline <c>8947d21e</c>). RUN-04 also applies to the loader retained by a malformed root.
 ///
 /// <para>(1) THE PARSE-TIME TOKEN STAYS AUTHORITATIVE. A clause branch whose modules load on demand is
 /// compiled when evaluation first selects it, under the source-processing token the tree was parsed
@@ -22,7 +21,8 @@ namespace KatLang.Tests;
 /// <para>(2) AN ERRONEOUS RESULT IS NOT A PROGRAM. The engine's source gate never evaluates it; its
 /// root handed to the evaluator directly cannot compile a branch that loads on demand. Selection
 /// can throw <see cref="InvalidOperationException"/> before any module work when the
-/// error stopped the passes that prepare the branch (a refused signature inference), otherwise after
+/// error stopped the passes that prepare the branch (a refused signature inference) or the root
+/// failed lexing or parsing. For other errors selection can throw after
 /// the branch's modules were loaded (downloads stay charged, a loaded module stays cached), unless a
 /// module failure is met first, which is the ordinary materialization failure.</para>
 ///
@@ -255,10 +255,10 @@ public class RetainedParseLifecycleTests
             Assert.False(region.IsMaterialized);
         }
 
-        // No module work when the error stopped the passes that prepare the branch; otherwise the
-        // module was downloaded once (it stays cached and charged) and each selection was an attempt.
+        // A root syntax error prevents downloads even when the branch was prepared.
+        // Other prepared branches share their cached download between attempts.
         var prepared = error != FrontEndError.RefusedInference;
-        Assert.Equal(prepared ? 1 : 0, downloads[ModuleA]);
+        Assert.Equal(prepared && error != FrontEndError.Syntax ? 1 : 0, downloads[ModuleA]);
         Assert.Equal(prepared ? 2 : 0, region.MaterializationAttempts);
     }
 

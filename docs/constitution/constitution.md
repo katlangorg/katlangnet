@@ -4370,12 +4370,12 @@ The named provider reads `X` at its definition site. The inline target sees the 
 - **The reserved name (Q-62).** A source declaration that introduces a binding named exactly `load` is the front-end error `ReservedLoadBinding`, whether or not anything uses the declaration.
   - Every binding position is covered: an ordinary property or alias, an algorithm or clause name (each clause head of a family), a public, private or nested member, a parameter at any pattern depth, a collecting or `meta` parameter, and an assignment-deconstruction target, fixed or collecting.
   - The comparison is the ordinary case-sensitive one (SYN-01): `Load`, `loads` and `_load` are ordinary names. `load` is not a keyword. A use that declares nothing is not judged by this rule: the directive call, a bare reference, a dot member (`receiver.load` follows DOT-01) and the word in a string or a comment.
-  - `ReservedLoadBinding` precedes the directive's own error and is never withheld. The declaration still binds its uses, so they add no further error and other diagnostics are unchanged.
+  - `ReservedLoadBinding` precedes the directive's own error and is never withheld. The declaration still binds its uses, so they add no further error. In the root, the declaration prevents module requests under [RUN-04](#law-run-04).
   - A loaded module is source too. A module that declares the name is refused at the load site each time its source is parsed, even when nothing reads the declaration. A deferred branch's module is judged when its unit is required (MOD-10). An unrequired unit fetches nothing.
   - A host-built tree is not judged: the rule belongs to source processing, and the evaluators run a tree as it is.
 - **Bare `load`.** A written bare `load` denotes nothing, because source cannot give the name a binding. It is never inferred as a parameter. At the head of an `open` target, MOD-03 applies. Both `open load` / `1` and `open load.X` / `1` are `UnresolvedOpenTarget`. Elsewhere a bare `load` is the front-end error `UnboundLoadReference` at the occurrence, whether or not evaluation would demand it. This includes a dot edge whose fallback is certainly selected (`5.load`). A fallback only the runtime receiver decides stays a run-time question.
 - **Argument.** Exactly one literal URL, a single-quoted string. A computed URL is not allowed. A double-quoted run is `UnsupportedDoubleQuotedString`, and its recovery text is never a URL (SYN-15).
-- **Recovery cannot authorize acquisition.** A string the lexer rejected cannot be an `open` or `load` URL: an unterminated single-quoted string and every rejected double-quoted run fetch nothing for that directive (SYN-15). Other valid imports retain their ordinary schedule (RUN-04).
+- **Recovery cannot authorize acquisition.** A string the lexer rejected cannot be an `open` or `load` URL: an unterminated single-quoted string and every rejected double-quoted run fetch nothing for that directive (SYN-15). [RUN-04](#law-run-04) also covers the other directives in that document.
 - **Position.** Allowed only where a definition or an open list is being built: a property or clause definition's right-hand side, an open target, and positions nested in them that inherit that context. In a runtime position (operand, call argument, selection receiver or selector, root output row) it is `InvalidLoadDirective`.
 - **Splicing.** Before names are resolved and parameters inferred, the directive, and nothing else, is replaced by the fetched module, parsed as its own document with the scope of [MOD-08](#law-mod-08) and the URL identity of [MOD-09](#law-mod-09). `open 'url'` is exactly `open load('url')`.
 - **Everything else is kept as written.** Module elaboration changes no construct that is not a directive. Every other block boundary, member, declaration, row and `open`, in the loading document and in the module text alike, keeps its written shape. Source without a directive therefore keeps its meaning when downloader capability is enabled (RUN-01). In load-bearing source, non-directive syntax retains its semantic boundaries; imported declarations still participate in ordinary lookup, inference, exposure and evaluation.
@@ -4479,7 +4479,7 @@ Two written declarations are two bindings: `A = { public R = randomInt(0, 100000
 
 *C#-only by design.*
 
-With loading available, a clause-family branch that owns an unresolved `load` forms one deferred compilation unit with the modules it loads. The parser reads the branch with the program. Each nested loading branch has its own selection boundary.
+With loading available, a clause-family branch that owns an unresolved `load` forms one deferred compilation unit with the modules it loads. The parser reads the branch with the program. Each nested loading branch has its own selection boundary. A document with only deferred imports keeps its ordinary initial checks even when the root has a syntax error ([RUN-04](#law-run-04)).
 
 | Situation | Required behavior |
 | --- | --- |
@@ -4571,7 +4571,7 @@ F(0), F(1)
 
 *C#-only by design.*
 
-- A directive is unavailable without a downloader or refused for its position, argument, target, a cycle, a limit, a failed fetch or invalid module source. With loading available, a valid directive in a deferred branch waits until the unit is required. Waiting is no error ([MOD-10](#law-mod-10)).
+- A directive is unavailable without a downloader or refused for a root syntax error ([RUN-04](#law-run-04)), its position, argument, target, a cycle, a limit, a failed fetch or invalid module source. With loading available, a valid directive in a deferred branch waits until the unit is required. Waiting is no error ([MOD-10](#law-mod-10)).
 - **Module parse.** A loaded module is parsed as its own document. A failed parse refuses the load at its import site. A structural budget refusal takes precedence (`ModuleNestingTooDeep`), then a reserved binding (`ReservedLoadBinding`). Other parse errors, including a repeated declaration, give `InvalidLoadedSource`. An error found after the module has parsed keeps its own kind.
 - An unavailable or refused directive stays as written. No stand-in value is ever substituted for the module.
 - An initial refusal prevents all evaluation effects, including host-operation calls and random draws.
@@ -7576,7 +7576,7 @@ The recovery tree contains the declaration `A = 1`, but the program has no value
 - A string cannot contain `'`, a line feed or a carriage return: a line feed ends it, and so does a lone carriage return. There is no prefix form, no verbatim form and no multiline string. An unclosed `'` gives `UnterminatedStringLiteral` at the line boundary. The next line lexes independently.
 - Double-quoted strings and string interpolation are not KatLang syntax, and nothing replaces them: no escape, no doubled brace, no hole, no concatenation, no `format` or `print` builtin, no other quotation and no implicit conversion of a value to text (VAL-02).
 - A `"` outside a comment or single-quoted string starts a rejected run (`UnsupportedDoubleQuotedString`). It ends at the next `"` or just before a carriage return or line feed, whichever comes first. If none occurs, it runs to the end of the source. The run leaves any carriage return or line feed intact. Nothing inside the run is interpreted, including a backslash, a brace or a `#`. See [Strings](../design/language-rules/syntax.md#strings) and [String text and rejected double quotes](../design/language-rules/editor-semantics.md#string-text-and-rejected-double-quotes-str-03-november-2026) for recovery.
-- An unterminated single-quoted string or a rejected double-quoted run can never authorize an `open` or `load` fetch, even if the lexical error is omitted from the report. Other valid imports keep their ordinary schedule (MOD-07, RUN-04).
+- An unterminated single-quoted string or a rejected double-quoted run can never authorize an `open` or `load` fetch, even if the lexical error is omitted from the report. For other imports in the same source, see [RUN-04](#law-run-04).
 - A program holding a double-quoted run has a front-end error under [RUN-04](#law-run-04). Later declarations are still parsed as written, and a clause head holding a rejected run is a recovered head, compared with no other clause (SYN-14).
 
 **Qualifications**
@@ -7756,8 +7756,6 @@ Each token governs its own phase: with only the evaluation token cancelled, `A @
 
 *C#-only by design.*
 
-*Open: whether a run should fetch the eager modules of a root that already has a front-end error.*
-
 - At every engine source entry, an error in the original or imported source during initial processing stops the program before evaluation (Q-41). This covers lexing, parsing, loading and elaboration.
 - When such an error exists:
   - there is no evaluation, no host-operation call, no random draw, no evaluation-budget charge and no evaluation-cancellation check (RUN-03, the entry and exit boundaries);
@@ -7770,7 +7768,8 @@ Each token governs its own phase: with only the evaluation token cancelled, `A @
 **Qualifications**
 - For failures during evaluation see [RUN-07](#law-run-07). [RUN-08](#law-run-08) identifies work that can stay undemanded.
 - Evaluator admission can still reject the initial tree with `EvalFailure` before any row, host call or step, even for an undemanded declaration (VAL-05, PROP-02, RUN-07 (e)). It checks a deferred body only once required, before it runs, preserving earlier effects (MOD-10).
-- Module acquisition is front-end processing, not evaluation. With a downloader configured, the loader still fetches and parses the eager modules of a program whose root source already has a syntax error, so their diagnostics can be reported too. A module whose own text has a syntax error is refused at its import site, and none of its own directives is fetched (MOD-11).
+- **Module acquisition.** Acquisition belongs to front-end processing. If the root's initial lexing or parsing reports any error, neither execution nor analysis requests a module. This includes `ReservedLoadBinding` and errors omitted from a bounded list. Warnings alone permit loading. Errors found later during loading or elaboration do not change this decision. A module whose own text fails to parse is refused at its import site and none of its own directives is fetched ([MOD-11](#law-mod-11)).
+- The front end still checks written directives. With a downloader, skipping an eager import adds no error of its own and leaves the document provisionally elaborated. The directive stays as written, imported names can remain unresolved, and the elaboration passes withhold their diagnostics. Imports confined to deferred branches do not by themselves make the document provisional ([MOD-10](#law-mod-10)).
 - Missing modules, unavailable or refused, are a front-end error state (MOD-11).
 - The low-level evaluator applies its own admission rules to a tree as supplied, including a recovery tree. A host using it directly must check the parse for errors first (Q-41, [Elaboration boundary](../design/language-rules/evaluator-and-hosting.md#elaboration-boundary), [Parsing, editor tooling and the evaluator layer](../dotnet.md#parsing-editor-tooling-and-the-evaluator-layer)).
 - The front end rejects an unbound bare `load` under MOD-07, so it never reaches evaluation.

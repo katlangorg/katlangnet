@@ -154,15 +154,17 @@ internal readonly record struct DiagnosticMessage(string Text, IReadOnlyList<int
 /// <para><b>Evaluate <see cref="Root"/> only when <see cref="HasErrors"/> is false.</b>
 /// Direct evaluation bypasses the engine's diagnostic check. Compiling a deferred branch in
 /// a recovery tree can throw <see cref="InvalidOperationException"/> because the parse did
-/// not publish the required elaboration context. This can happen before or after a download.
-/// A load that fails first produces its ordinary materialization diagnostic.</para>
+/// not publish the required elaboration context. Root syntax errors prevent downloads.
+/// For other errors a download may precede the exception, and a load that fails first
+/// produces its ordinary materialization diagnostic.</para>
 /// <para>A deferred branch uses the <see cref="RunOptions.SourceProcessingCancellationToken"/>
 /// supplied to <see cref="Parser.ParseAsync"/> whenever it needs compilation. Cancelling that
 /// token still permits evaluation of branches that have already been compiled.</para>
 /// <para><see cref="Root"/> is ALWAYS the output of that complete front end, never raw
 /// syntax — including when a module is MISSING. A <c>load</c> directive whose module was not
 /// elaborated — unavailable because the parse had no <see cref="RunOptions.DownloadCode"/>
-/// (one <see cref="DiagnosticCode.LoadElaborationUnavailable"/> error per directive), or
+/// (one <see cref="DiagnosticCode.LoadElaborationUnavailable"/> error per directive),
+/// skipped after a root syntax error (no additional diagnostic), or
 /// refused by module elaboration (a failed fetch, a refused target, a cycle, a budget limit,
 /// invalid module source — each reported at its site) — stays in place as written, never
 /// replaced by a stand-in value, and the program is elaborated PROVISIONALLY around it: the

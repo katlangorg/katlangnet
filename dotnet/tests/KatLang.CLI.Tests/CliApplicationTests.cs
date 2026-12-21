@@ -806,6 +806,38 @@ public sealed class CliApplicationTests
         Assert.Contains("module elaboration is unavailable", result.TrimmedError);
     }
 
+    [Theory]
+    [InlineData("run")]
+    [InlineData("eval")]
+    [InlineData("check")]
+    public async Task AllowLoading_RequiresACleanRootSyntaxPass(string command)
+    {
+        const string url = "https://modules.example/good.kat";
+        const string source = "M = load('" + url + "')\nX = [1)\nM.Value";
+        var modules = new Dictionary<string, string> { [url] = "public Value = 10\nValue" };
+
+        async Task<CliResult> Invoke(string text, RecordingDownloader downloader)
+        {
+            using var file = new TempSourceFile(text);
+            return await Cli.InvokeWithDownloaderAsync(
+                downloader.DownloadAsync, command, command == "eval" ? text : file.Path, "--allow-loading");
+        }
+
+        var broken = new RecordingDownloader(modules);
+        var failure = await Invoke(source, broken);
+        Assert.Equal(Failure, failure.ExitCode);
+        Assert.Empty(failure.Output);
+        Assert.Equal("[2:7] Expected ']' but found ')'.", failure.TrimmedError);
+        Assert.Empty(broken.RequestedUrls);
+
+        var fixedRoot = new RecordingDownloader(modules);
+        var success = await Invoke(source.Replace("[1)", "[1]", StringComparison.Ordinal), fixedRoot);
+        Assert.Equal(Success, success.ExitCode);
+        Assert.Empty(success.Error);
+        Assert.Equal(command == "check" ? "" : "10", success.TrimmedOutput);
+        Assert.Equal([url], fixedRoot.RequestedUrls);
+    }
+
     [Fact]
     public async Task AllowLoading_EnablesKatLangModuleLoading_ForRun()
     {

@@ -12,7 +12,8 @@ namespace KatLang;
 /// <see cref="Expr.AlgorithmExpr"/> nodes containing the parsed remote algorithm.
 /// A selected deferred region completes loading and front-end elaboration before its body runs.
 /// A load the loader REFUSES — its position, target, policy, budget, fetch, or module source
-/// fails — is reported at its site and LEFT IN PLACE as the written directive (never a stand-in
+/// fails — is reported at its site. A root syntax error suppresses downloads without another
+/// report. Either way the load is LEFT IN PLACE as the written directive (never a stand-in
 /// value), recorded in <see cref="RefusedLoads"/>: the module is missing, and the front end
 /// elaborates the document provisionally around it exactly as without a downloader.
 /// </para>
@@ -363,6 +364,9 @@ internal sealed partial class ModuleLoader
     /// loader performs (see <see cref="PatternComparisonObservations"/>); null in production.
     /// </summary>
     internal PatternComparisonObservations? ComparisonObservations { get; set; }
+
+    /// <summary>Whether the root's own lexer or parser reported an error before loading began.</summary>
+    internal bool RootHasSyntaxErrors { get; init; }
 
     /// <summary>
     /// <see cref="RunOptions.AllowAnyHost"/> for this loader: when set, the allow-list the
@@ -2052,12 +2056,17 @@ internal sealed partial class ModuleLoader
             return new Expr.AlgorithmExpr(cached.View) { Span = load.Span };
         }
 
+        // RUN-04. Keep the local checks above. A malformed root already has its diagnostic,
+        // so record the missing module without entering the fetch path or charging its budget.
+        if (RootHasSyntaxErrors)
+            return RefuseLoad(load);
+
         // 6. Fetch + parse + splice — the loader's one awaiting path.
         return await FetchAndSpliceAsync(moduleUrl, load, site, depth).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Refuses one load directive whose failure the caller has just reported at its site: the
+    /// Refuses one load directive covered by a root or site diagnostic. The
     /// directive stays in the output AS WRITTEN — no stand-in value is substituted, so the tree
     /// never claims the module is something it is not (a former <c>Num(0)</c> placeholder made
     /// every name the missing module would supply read as undeclared) — and it is recorded in

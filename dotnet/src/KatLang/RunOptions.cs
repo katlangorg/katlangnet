@@ -65,6 +65,9 @@ public sealed class RunOptions
     /// <see cref="InvalidOperationException"/> before parsing anything. If this property is null,
     /// the configuration does not provide module elaboration support, so any source that uses
     /// <c>load</c> is rejected by the public parser/run pipeline with a diagnostic.</para>
+    /// <para>Neither analysis nor execution calls the delegate if the root's initial lexer or
+    /// parser reports an error. Warnings alone allow requests. Cancellation triggered only
+    /// inside a skipped download cannot occur.</para>
     /// <para>KatLang performs no ambient downloading: the library owns no HTTP transport and
     /// ships no default downloader, so every byte of module source arrives through this
     /// delegate. <see cref="AllowedHosts"/> (or <see cref="AllowAnyHost"/>, which lifts the

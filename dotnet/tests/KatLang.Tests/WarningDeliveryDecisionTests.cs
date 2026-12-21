@@ -208,21 +208,21 @@ public class WarningDeliveryDecisionTests
     }
 
     [Fact]
-    public async Task EagerModuleWarning_FollowsTheRootsOwnParseErrors_AndTheFailureDropsIt()
+    public async Task RootParseError_PreventsTheImportAndItsWarning()
     {
-        // The root's parse reports first; the module's warning is reported when the load is elaborated.
         var source = $"Lib = {LoadLibrary}\nA = 1\nA = 2\nLib.Describe(0)";
         var modules = new Modules();
 
         var parsed = await Parser.ParseAsync(source, modules.Options);
 
-        Assert.Equal(
-            [(DiagnosticCode.DuplicateProperty, DiagnosticSeverity.Error), (Unreachable, DiagnosticSeverity.Warning)],
-            parsed.Diagnostics.Select(static diagnostic => (diagnostic.Code, diagnostic.Severity)));
-        Assert.Equal(3, parsed.Diagnostics[0].Span!.Value.Start.Line);
-        Assert.Equal(EagerLoadSite, parsed.Diagnostics[1].Span);
+        var duplicate = Assert.Single(parsed.Diagnostics);
+        Assert.Equal(DiagnosticCode.DuplicateProperty, duplicate.Code);
+        Assert.Equal(new SourceSpan(3, 1, 3, 2), duplicate.Span);
+        Assert.Equal(0, modules[Library]);
 
+        modules = new Modules();
         var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, modules.Options));
+        Assert.Equal(0, modules[Library]);
         var error = Assert.Single(failure.Errors);
         Assert.Equal(KatLangErrorCode.DuplicateProperty, error.Code);
         Assert.Equal(KatLangError.FromDiagnostic(parsed.Diagnostics[0]).ToString(), error.ToString());

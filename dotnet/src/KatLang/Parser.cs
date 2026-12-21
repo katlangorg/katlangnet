@@ -798,6 +798,9 @@ public sealed class Parser
     /// <c>load</c> directives — or a downloader that completes synchronously — the returned task
     /// completes synchronously on the calling thread. An incomplete download genuinely suspends
     /// source processing and resumes it at the same point when the download completes.
+    /// <para>If lexing or parsing the root reports an error, no modules are requested. Skipped
+    /// eager imports leave an elaborated, provisional tree for analysis. Reparse after correction
+    /// to resolve imported names. Warnings alone permit downloads.</para>
     /// <para>Evaluate <see cref="ParseResult.Root"/> only when <see cref="ParseResult.HasErrors"/>
     /// is false. The tree retains the configured <see cref="RunOptions.SourceProcessingCancellationToken"/>
     /// for deferred module work. After cancellation, a later evaluation that reaches a branch

@@ -282,6 +282,9 @@ internal static class FrontEndPipeline
             budget,
             cancellationToken)
         {
+            // Snapshot the initial syntax pass, including errors the diagnostic limit dropped.
+            // The same bag will receive loader errors that must not suppress sibling requests.
+            RootHasSyntaxErrors = input.Diagnostics.HasReportedErrors,
             AdmitsAnyHost = allowedHosts.AllowAnyHost,
             ComparisonObservations = comparisonObservations,
             TraversalObservations = traversalObservations,
@@ -333,9 +336,9 @@ internal static class FrontEndPipeline
 
     /// <summary>
     /// An unresolved load directive left outside deferred regions means a module is MISSING:
-    /// either the loader REFUSED it — reported why at its site and kept the written directive
-    /// in place, never a stand-in value (ModuleLoader.RefuseLoad) — or its traversal never
-    /// reached it, an internal failure of module elaboration and the only kind this reports.
+    /// the loader refused it for a root syntax error or a problem at the site and kept it
+    /// in place (ModuleLoader.RefuseLoad), or the traversal never reached it. Only the
+    /// latter is an internal failure of module elaboration.
     /// Either way the tree is published as a PROVISIONAL elaboration (see FinalizeElaboration),
     /// exactly like a program parsed without a downloader, so no consumer of a parse result
     /// ever receives raw syntax or a tree that pretends a module was something it was not.
@@ -358,8 +361,9 @@ internal static class FrontEndPipeline
     /// <para>
     /// A <paramref name="provisional"/> elaboration is the one for a program that still carries
     /// unresolved <c>load</c> directives outside deferred regions — a MISSING module: unavailable
-    /// (the parse had no downloader) or refused by module elaboration (a failed fetch, a refused
-    /// target, a cycle, a budget limit, invalid module source) — and it is the whole-document
+    /// (the parse had no downloader) or refused by module elaboration (a root syntax error,
+    /// a failed fetch, a refused target, a cycle, a budget limit, invalid module source) —
+    /// and it is the whole-document
     /// instance of a deferred module region's eager provisional elaboration: the same passes
     /// build the same tree, the load directives stay in place as the source constructs they are,
     /// and the passes' diagnostics are WITHHELD, because any of them may depend on members the
@@ -368,7 +372,7 @@ internal static class FrontEndPipeline
     /// module callable) and a module's reach is not confined to its load site: an <c>open</c>
     /// covers every nested scope and a dot path can navigate into a module property from
     /// anywhere. (A deferred materialization whose loads fail likewise runs no pass at all.) The
-    /// operation's own diagnostics — why each module is missing
+    /// operation's own diagnostics — load failures
     /// (<see cref="DiagnosticCode.LoadElaborationUnavailable"/>, <see cref="DiagnosticCode.LoadFetchFailed"/>,
     /// …), syntax errors, and the structural gate below — are reported as always and keep the
     /// result unevaluable, while editor tooling models the tree with module-dependent names

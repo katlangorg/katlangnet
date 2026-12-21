@@ -64,7 +64,8 @@ public static class SemanticModelBuilder
     /// result with <see cref="ParseResult.HasErrors"/> set is modeled from its recovery tree.
     /// Semantic inspection never requires module resolution: a program whose module is
     /// MISSING — parsed WITHOUT a downloader (<see cref="RunOptions.DownloadCode"/>; source
-    /// loading is async-only, through <see cref="Parser.ParseAsync(string, RunOptions)"/>), or
+    /// loading is async-only, through <see cref="Parser.ParseAsync(string, RunOptions)"/>),
+    /// with downloads skipped because the root failed lexing or parsing, or
     /// with a load that module elaboration refused (a failed fetch, a refused target, invalid
     /// module source) — keeps each unresolved directive in its provisionally elaborated root,
     /// and the model treats every such module as one it does not have, exactly like a

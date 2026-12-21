@@ -605,13 +605,14 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         // A module whose own load fails is never cached, so each site downloads it again — also
         // when the list was already full by the time the module's failure was reported.
         var files = new Dictionary<string, string> { [$"{Host}failing"] = "open ''\npublic V = 1" };
-        var source = $"@@@\nA = load('{Host}failing')\nB = load('{Host}failing')\n1";
+        var source = $"open {Refused(3)}\nA = load('{Host}failing')\nB = load('{Host}failing')\n1";
 
         var (full, fullDownloads) = await ParseLoading(source, files, limits: null);
         var (bounded, boundedDownloads) = await ParseLoading(source, files, Limits(1));
 
         Assert.Equal(2, fullDownloads.Requests.Count);
         Assert.Equal(2, boundedDownloads.Requests.Count);
+        AssertMarker(bounded.Diagnostics[^1], 1);
         Assert.Equal(Tree(full.Root), Tree(bounded.Root));
     }
 
@@ -980,8 +981,8 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
             },
             SourceProcessingLimits = Limits(6),
         };
-        var first = $"@@@@\nM = load('{Host}one')\n1";
-        var second = $"$$$$$\nM = load('{Host}two')\n1";
+        var first = $"open {Refused(4)}\nM = load('{Host}one')\n1";
+        var second = $"open {Refused(5)}\nM = load('{Host}two')\n1";
 
         var results = await Task.WhenAll(
             Task.Run(() => KatLangEngine.RunAsync(first, options)),
@@ -999,6 +1000,7 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(Shape(await KatLangEngine.RunAsync(second, alone)), Shape(results[1]));
         Assert.Equal(7, Shape(results[0]).Count());
         Assert.Equal(7, Shape(results[1]).Count());
+        Assert.Equal(2, arrived);
     }
 
     [Fact]
@@ -1016,13 +1018,13 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         };
 
         var outer = Assert.IsType<RunResult.ParseFailure>(
-            await KatLangEngine.RunAsync($"@@\nM = load('{Host}reentrant')\n1", options));
+            await KatLangEngine.RunAsync($"open {Refused(2)}\nM = load('{Host}reentrant')\n1", options));
 
         var innerFailure = Assert.IsType<RunResult.ParseFailure>(inner);
         Assert.Equal(3, innerFailure.Errors.Count);
         Assert.All(innerFailure.Errors.Take(2), e => Assert.Equal(KatLangErrorCode.UnexpectedToken, e.Code));
         Assert.Equal(KatLangErrorCode.DiagnosticCountExceeded, innerFailure.Errors[^1].Code);
-        Assert.Equal([KatLangErrorCode.UnexpectedCharacter, KatLangErrorCode.UnexpectedCharacter], outer.Errors.Select(e => e.Code));
+        Assert.Equal([KatLangErrorCode.InvalidLoadUrl, KatLangErrorCode.InvalidLoadUrl], outer.Errors.Select(e => e.Code));
     }
 
     [Fact]
@@ -1042,7 +1044,7 @@ public class DiagnosticBudgetTests(Xunit.Abstractions.ITestOutputHelper output)
         };
 
         var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Parser.ParseAsync(new string('@', 5000) + $"\nM = load('{Host}cancel')\n1", options));
+            () => Parser.ParseAsync($"open {Refused(5000)}\nM = load('{Host}cancel')\n1", options));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 

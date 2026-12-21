@@ -967,6 +967,9 @@ public static class KatLangEngine
     /// Asynchronous counterpart of <see cref="Run(string, RunOptions?)"/> with identical
     /// result and error projection semantics — and the canonical entry point for source
     /// that loads modules.
+    /// <para>An error lexing or parsing the root prevents all module requests, as in
+    /// <see cref="Parser.ParseAsync"/>. Warnings alone permit loading. A later module failure
+    /// does not suppress independent requests.</para>
     ///
     /// <para>Parsing and front-end elaboration remain SYNCHRONOUS CPU work; module
     /// acquisition is ASYNC-ONLY. With <see cref="RunOptions.DownloadCode"/> configured,

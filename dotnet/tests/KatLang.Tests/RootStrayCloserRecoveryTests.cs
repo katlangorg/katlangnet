@@ -792,18 +792,22 @@ public class RootStrayCloserRecoveryTests(ITestOutputHelper testOutput)
         Assert.Equal(error.ToString(), Assert.Single(asyncFailure.Errors).ToString());
         Assert.Equal(0, calls);
 
-        // A simultaneous load error must not enable the additional-error
-        // evaluation path when the original syntax already contains an error.
+        // A valid directive recovered after the closer must never reach the downloader.
+        var requests = 0;
         var loadingOptions = new RunOptions
         {
             HostOperations = options.HostOperations,
             AllowedHosts = ["katlang.org"],
-            DownloadCode = (_, _) => throw new InvalidOperationException("Test download failure"),
+            DownloadCode = (_, _) =>
+            {
+                requests++;
+                throw new InvalidOperationException("Test download failure");
+            },
         };
         var loadingFailure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(
             source + "\nMissing = load('https://katlang.org/missing.kat')", loadingOptions));
-        Assert.Contains(loadingFailure.Errors, e => e.Code == KatLangErrorCode.UnexpectedToken);
-        Assert.Contains(loadingFailure.Errors, e => e.Message.Contains("load: failed to fetch"));
+        Assert.Equal(error.ToString(), Assert.Single(loadingFailure.Errors).ToString());
+        Assert.Equal(0, requests);
         Assert.Equal(0, calls);
     }
 

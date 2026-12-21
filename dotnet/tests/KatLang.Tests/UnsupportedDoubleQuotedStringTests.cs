@@ -386,19 +386,30 @@ public class UnsupportedDoubleQuotedStringTests
             },
         };
 
-        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
-        Assert.Contains(failure.Errors, error => error.Code == KatLangErrorCode.UnsupportedDoubleQuotedString);
+        // A carriage return ends the rejected token. A space leaves the URL inside it.
+        // Observe the recovered targets directly because neither root can download.
+        var opens = SourceProvenance.ParseAllowingDiagnostics(source).Root.Opens;
+        Assert.Equal(reachesTarget ? 2 : 1, opens.Count);
         if (reachesTarget)
-            Assert.Equal(good, Assert.Single(requests));
-        else
-            Assert.Empty(requests);
+        {
+            var call = Assert.IsType<Expr.Call>(opens[1]);
+            var target = Assert.IsType<Expr.StringLiteral>(Assert.Single(call.Args));
+            Assert.False(target.IsRecoveryLiteral);
+            Assert.Equal(good, target.Value);
+        }
+
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, options));
+        var error = Assert.Single(failure.Errors);
+        Assert.Equal(KatLangErrorCode.UnsupportedDoubleQuotedString, error.Code);
+        Assert.Equal(new SourceSpan(1, 6, 1, reachesTarget ? 8 : source.IndexOf('\n') + 1), error.Span);
+        Assert.Empty(requests);
     }
 
     [Fact]
-    public async Task TheRefusal_SurvivesDiagnosticOverflow_AndKeepsTheValidImports()
+    public async Task TheRefusal_SurvivesDiagnosticOverflow_AndSkipsTheOtherImports()
     {
         // One stored diagnostic: the `@` takes it, so the rejected run's own report is dropped —
-        // and the run is still no download target, while the valid import beside it still loads.
+        // the malformed root prevents either target from being requested.
         var requests = new List<string>();
         var parsed = await Parser.ParseAsync(
             "@\nopen \"https://katlang.org/bad.kat\", 'https://katlang.org/good.kat'\nV",
@@ -415,7 +426,7 @@ public class UnsupportedDoubleQuotedStringTests
         Assert.True(parsed.HasErrors);
         Assert.Contains(parsed.Diagnostics, d => d.Code == DiagnosticCode.DiagnosticCountExceeded);
         Assert.DoesNotContain(parsed.Diagnostics, d => d.Code == DiagnosticCode.UnsupportedDoubleQuotedString);
-        Assert.Equal(new[] { "https://katlang.org/good.kat" }, requests);
+        Assert.Empty(requests);
         _ = SemanticModelBuilder.Build(parsed);
     }
 

@@ -112,6 +112,10 @@ public class MaintainedDocumentationConsistencyTests
             @"\bcanonical\s+is\s+the\s+runtime\s+invariant\b|\bcanonicality\s+of\s+evaluated\s+slots\s+is\s+the\s+invariant\b|\bNOT\s+PROVED:\s+that\s+every\s+evaluated\s+value\s+is\s+canonical\b|\bcanonical\s+slots\s+are\s+the\s+intended\s+runtime\s+invariant\b|\bcanonical\s+values\s+the\s+runtime\s+invariant\s+promises\b|\bis\s+not\s+proved\s+canonical\b|\bcanonical-value\s+invariant\s+is\s+(?:asserted|assumed|unproved|not\s+proved)\b|\bone-item\s+sequence[^.;\r\n]{0,60}\bis\s+an\s+implementation\s+invariant\b",
             "canonical evaluated values as an assumed or unproved runtime invariant (superseded by Q-50: a language guarantee, proved for the Lean evaluator, ledger row E-25)"
         },
+        {
+            @"\b(?:root parse error still permits eager module downloads|other valid imports (?:keep|retain) their (?:ordinary (?:elaboration )?)?schedule|still elaborates a well-formed directive of a document that has)\b",
+            "downloads allowed despite root syntax errors (RUN-04)"
+        },
         // `load` is reserved for the module directive (Q-62): a source declaration that introduces a binding of
         // that name is ReservedLoadBinding. The former rule, that such a binding is ordinary, neither banned nor
         // warned about, and makes a bare `load` valid, survives only for a host-built tree.

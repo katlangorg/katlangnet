@@ -3006,6 +3006,8 @@ This program is rejected: `load` is reserved for module imports, and the error i
 
 Loading is off unless the program that runs your code allows it, and a module URL must use `https`. The playground allows `katlang.org` and its subdomains; the command-line tool, with `--allow-loading`, allows any host on the public internet, and refuses an address on your own computer or network.
 
+If the lexer or parser reports an error in your program, KatLang skips module downloads when you check or run it. Fix the error and check again to see the imported names and any further diagnostics. Warnings alone allow loading.
+
 ---
 
 ## Formulas and Aliases in Depth
