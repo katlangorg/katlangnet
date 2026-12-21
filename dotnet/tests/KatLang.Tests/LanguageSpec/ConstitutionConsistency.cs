@@ -1270,8 +1270,10 @@ internal sealed class ConstitutionAnalysis
 /// </summary>
 internal static class ConstitutionConsistency
 {
+    public const string ConstitutionDirectory = "docs/constitution";
     public const string ConstitutionFile = "constitution.md";
     public const string IndexFile = "constitution-summary.md";
+    public const string GuideFile = "reading-guide.md";
 
     /// <summary>A law identifier: <c>VAL-01</c>, <c>CR-1</c>, <c>FORMAL-08</c>. Families do not follow from it (REF holds CR laws, CALL holds PAR laws).</summary>
     public const string LawIdPattern = "[A-Z]+-[0-9]+";
@@ -1329,7 +1331,9 @@ internal static class ConstitutionConsistency
         ConstitutionDocument Constitution,
         ConstitutionIndex Index,
         ConstitutionMarkerExceptions Exceptions,
-        LinkTargets Links);
+        LinkTargets Links,
+        MarkdownLines? Guide,
+        IEnumerable<MarkdownLines> OtherDocuments);
 
     /// <summary>One entry of <see cref="StructuralChecks"/>: a category, what a finding of it means, and its checks.</summary>
     private sealed record StructuralCheck(string Category, string Summary, Func<StructuralInputs, IEnumerable<ConstitutionFinding>> Find);
@@ -1369,8 +1373,8 @@ internal static class ConstitutionConsistency
             static inputs => CheckHistoryAndSingleIndex(inputs.Constitution, inputs.Index)),
         new(
             "links",
-            "A relative link of a reading document does not resolve",
-            static inputs => CheckLinks(inputs.Constitution, inputs.Index, inputs.Links)),
+            "A relative link in a reading document or a link to the Constitution does not resolve",
+            CheckLinks),
     ];
 
     /// <summary>The categories of <see cref="StructuralChecks"/>, in registration order.</summary>
@@ -1383,19 +1387,30 @@ internal static class ConstitutionConsistency
     /// not hide the findings of the index, nor the reverse.
     /// <para>
     /// Nothing is remembered between calls. A pair is analyzed with its own <paramref name="exceptions"/> and its
-    /// own <paramref name="resolveLink"/>, which is asked once for each path the pair links to.
+    /// own <paramref name="resolveLink"/>, which is asked once for each path the reading documents link to.
+    /// The optional guide and incoming links participate only in the links category.
     /// </para>
     /// </summary>
     public static ConstitutionAnalysis Analyze(
         string constitutionText,
         string indexText,
         ConstitutionMarkerExceptions exceptions,
-        ConstitutionLinkResolver resolveLink)
+        ConstitutionLinkResolver resolveLink,
+        string? guideText = null,
+        IEnumerable<MarkdownLines>? otherDocuments = null)
     {
         var constitution = ConstitutionDocument.Read(ConstitutionFile, constitutionText);
         var index = ConstitutionIndex.Read(IndexFile, indexText);
-        var links = new LinkTargets(resolveLink, (constitutionText, constitution.Text), (indexText, index.Text));
-        var inputs = new StructuralInputs(constitution, index, exceptions, links);
+        var documents = new List<(string, MarkdownLines)> { (constitutionText, constitution.Text), (indexText, index.Text) };
+        MarkdownLines? guide = null;
+        if (guideText is not null)
+        {
+            guide = MarkdownLines.Read(GuideFile, guideText);
+            documents.Add((guideText, guide));
+        }
+
+        var links = new LinkTargets(resolveLink, documents);
+        var inputs = new StructuralInputs(constitution, index, exceptions, links, guide, otherDocuments ?? []);
         var categories = new ConstitutionCategoryFindings[StructuralChecks.Length];
         for (var position = 0; position < categories.Length; position++)
         {
@@ -1813,7 +1828,7 @@ internal static class ConstitutionConsistency
     }
 
     /// <summary>
-    /// Relative links of the two reading documents. A path is resolved against the documents' directory by the
+    /// Relative links of the Constitution, index and reading guide. A path is resolved against their directory by the
     /// analysis's <see cref="ConstitutionLinkResolver"/>; a link with a scheme (<c>https:</c>) is outside the scan. A
     /// fragment is resolved when its target is the reading document or another Markdown file: it must be an explicit
     /// <c>&lt;a id&gt;</c> anchor or the slug of a heading there (<see cref="HeadingSlug"/>).
@@ -1821,12 +1836,47 @@ internal static class ConstitutionConsistency
     /// Limits of fragment coverage: the slug rule approximates the renderer's, and a heading whose text carries
     /// emphasis underscores, or a setext heading, is not covered; a fragment on a file that is not Markdown is not
     /// interpreted (only the file must exist); reference-style definitions are reported rather than followed; links
-    /// from other documents into these two, and links inside the historical records, are not scanned.
+    /// from elsewhere in the repository are checked only for destinations ending in constitution.md#fragment.
     /// </para>
     /// </summary>
-    private static IEnumerable<ConstitutionFinding> CheckLinks(ConstitutionDocument constitution, ConstitutionIndex index, LinkTargets targets)
-        => CheckLinks(constitution.Text, targets, line => constitution.LawAt(line)?.Id)
-            .Concat(CheckLinks(index.Text, targets, index.EntryIdAt));
+    private static IEnumerable<ConstitutionFinding> CheckLinks(StructuralInputs inputs)
+    {
+        var findings = CheckLinks(inputs.Constitution.Text, inputs.Links, line => inputs.Constitution.LawAt(line)?.Id)
+            .Concat(CheckLinks(inputs.Index.Text, inputs.Links, inputs.Index.EntryIdAt));
+        if (inputs.Guide is { } guide)
+            findings = findings.Concat(guide.Findings).Concat(CheckLinks(guide, inputs.Links, static _ => null));
+
+        var fragments = inputs.Links.FragmentsOf(inputs.Constitution.Text);
+        return findings.Concat(inputs.OtherDocuments.SelectMany(lines => CheckIncomingLinks(lines, fragments)));
+    }
+
+    private static IEnumerable<ConstitutionFinding> CheckIncomingLinks(MarkdownLines lines, HashSet<string> fragments)
+    {
+        for (var index = 0; index < lines.Count; index++)
+        {
+            if (!lines.IsProse(index) || !lines[index].Contains(ConstitutionFile + "#", StringComparison.Ordinal))
+                continue;
+
+            var masked = MaskCodeSpans(lines[index]);
+            foreach (Match link in LinkPattern.Matches(masked).Concat(ReferenceDefinitionPattern.Matches(masked)))
+            {
+                var destination = link.Groups["destination"].Value;
+                var hash = destination.IndexOf('#');
+                if (hash < 0 || IsExternal(destination))
+                    continue;
+
+                var path = Uri.UnescapeDataString(destination[..hash]);
+                if (path != ConstitutionFile && !path.EndsWith("/" + ConstitutionFile, StringComparison.Ordinal))
+                    continue;
+
+                var target = Path.Combine(Path.GetDirectoryName(lines.File)!, path);
+                if (Path.GetRelativePath(ConstitutionDirectory, target) != ConstitutionFile)
+                    yield return new(lines.File, index + 1, null, ConstitutionProblem.MissingLinkTarget, ConstitutionDirectory + "/" + ConstitutionFile, path);
+                else if (!fragments.Contains(Uri.UnescapeDataString(destination[(hash + 1)..])))
+                    yield return new(lines.File, index + 1, null, ConstitutionProblem.BrokenFragment, "an anchor or heading of constitution.md", destination);
+            }
+        }
+    }
 
     private static IReadOnlyList<ConstitutionFinding> CheckLinks(MarkdownLines lines, LinkTargets targets, Func<int, string?> lawAt)
     {
@@ -1936,7 +1986,7 @@ internal static class ConstitutionConsistency
 
     /// <summary>
     /// What the relative links of one analysis lead to. A path is resolved once, whichever document writes it, and a
-    /// Markdown text is read for its fragments once: a target whose text is one of the two reading documents answers
+    /// Markdown text is read for its fragments once: a target whose text is one of the reading documents answers
     /// with the fragments of that document as the analysis read it. Nothing here outlives its analysis.
     /// </summary>
     private sealed class LinkTargets
@@ -1948,13 +1998,13 @@ internal static class ConstitutionConsistency
         // Markdown exist and have no fragments to resolve.
         private readonly Dictionary<string, (bool Exists, HashSet<string>? Fragments)> _targets = new(StringComparer.Ordinal);
 
-        public LinkTargets(ConstitutionLinkResolver resolveLink, params (string Text, MarkdownLines Lines)[] readingDocuments)
+        public LinkTargets(ConstitutionLinkResolver resolveLink, IEnumerable<(string Text, MarkdownLines Lines)> readingDocuments)
         {
             _resolveLink = resolveLink;
             _readingDocuments = [.. readingDocuments.Select(static document => (document.Text, document.Lines, Fragments(document.Lines)))];
         }
 
-        /// <summary>The fragments of one of the two reading documents.</summary>
+        /// <summary>The fragments of one of the reading documents.</summary>
         public HashSet<string> FragmentsOf(MarkdownLines lines)
             => _readingDocuments.First(document => ReferenceEquals(document.Lines, lines)).Fragments;
 

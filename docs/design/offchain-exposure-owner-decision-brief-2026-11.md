@@ -6,7 +6,7 @@
 
 If today's classifications must be preserved, retain A. B can recover component equations for a provably independent component, but the prototype's passing comparisons do not establish a general replacement for the guard. Neither the chain nor the branching terminal benefits from B.
 
-Reviewed on `main` at `22dd3dd4`, from the witnesses that `5d747bb8` preserved in `ExposureResidualReuseTests` (follow-up of the MODA task `aa12a242`). Production, Lean and the Constitution keep the current contract until the owner decides. [Current rule](language-rules/evaluator-and-hosting.md) (THE OFF-CHAIN GAP, THE OFF-CHAIN TERMINAL) · [Q1–Q3 check sites](language-rules/ownership-and-lookup.md) (EACH CHECK IS CHARGED WHERE THE EVALUATOR MAKES IT) · [RES-08](../constitution/constitution.md#res-08--visibility-selects-accessibility-is-checked-on-the-selected-member-afterwards-k1-08) · [Lean/C# alignment](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md)
+Reviewed on `main` at `22dd3dd4`, from the witnesses that `5d747bb8` preserved in `ExposureResidualReuseTests` (follow-up of the MODA task `aa12a242`). Production, Lean and the Constitution keep the current contract until the owner decides. [Current rule](language-rules/evaluator-and-hosting.md) (THE OFF-CHAIN GAP, THE OFF-CHAIN TERMINAL) · [Q1–Q3 check sites](language-rules/ownership-and-lookup.md) (EACH CHECK IS CHARGED WHERE THE EVALUATOR MAKES IT) · [RES-08](../constitution/constitution.md#law-res-08) · [Lean/C# alignment](../../dotnet/src/KatLang/SEMANTIC-ALIGNMENT.md)
 
 ## The current contract
 

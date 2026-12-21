@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace KatLang.Tests.LanguageSpec;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace KatLang.Tests.LanguageSpec;
 /// (<c>constitution-summary.md</c>) consistent with each other and with their own conventions. The checks are
 /// <see cref="ConstitutionConsistency"/>: functions over text that read nothing else and change nothing.
 /// <see cref="ConstitutionConsistency.Analyze"/> is the one structural analysis, and both halves of this class go
-/// through it. The first half asserts it on the two real documents, which <see cref="LiveDocuments"/> reads once
+/// through it. The first half asserts it on the live documents, which <see cref="LiveDocuments"/> reads once
 /// for the whole class; the second half proves on in-memory fixtures that each check reports a realistic mistake,
 /// one mistake at a time. This class lists no structural check of its own: the list is in
 /// <see cref="ConstitutionConsistency"/>.
@@ -30,23 +32,23 @@ namespace KatLang.Tests.LanguageSpec;
 /// <c>ArityMismatch</c> in VAL-08. It looks for two identifiers and one superseded formulation and cannot tell
 /// whether a sentence is true, so a small structural fixture needs neither VAL-08 nor NEED-04.
 /// <para>
-/// The historical records of <c>docs/constitution/</c> are not scanned. Nothing here counts laws, words or examples,
-/// runs a program or checks an outcome.
+/// The reading guide shares the relative link checks. Other Markdown, including historical records, is checked
+/// only for links to Constitution fragments. Nothing here counts laws, words or examples or checks program outcomes.
 /// </para>
 /// </summary>
 public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocuments live)
     : IClassFixture<ConstitutionConsistencyTests.LiveDocuments>
 {
-    private const string ConstitutionDirectory = "docs/constitution";
+    private const string ConstitutionDirectory = ConstitutionConsistency.ConstitutionDirectory;
 
     // ------------------------------------------------------------------------------------------------------------
     // The real documents
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// The live adapter, and the only code of this class that touches the file system. It reads the two documents
+    /// The live adapter, and the only code of this class that touches the file system. It reads the three documents
     /// once, when a fact first asks, and analyzes that one snapshot for every fact of the class: a fixture-only run
-    /// reads nothing. A link from one of the two documents to the other is answered from the snapshot, never from a
+    /// reads nothing. A link between reading documents is answered from the snapshot, never from a
     /// second read; any other path is resolved against <c>docs/constitution</c> and kept inside the repository.
     /// </summary>
     public sealed class LiveDocuments
@@ -65,8 +67,10 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
             var directory = Path.Combine(root, ConstitutionDirectory);
             var constitutionPath = Path.GetFullPath(Path.Combine(directory, ConstitutionConsistency.ConstitutionFile));
             var indexPath = Path.GetFullPath(Path.Combine(directory, ConstitutionConsistency.IndexFile));
+            var guidePath = Path.GetFullPath(Path.Combine(directory, ConstitutionConsistency.GuideFile));
             var constitution = File.ReadAllText(constitutionPath);
             var index = File.ReadAllText(indexPath);
+            var guide = File.ReadAllText(guidePath);
 
             ConstitutionLinkTarget? Resolve(string relativePath)
             {
@@ -87,6 +91,8 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
                     return new ConstitutionLinkTarget(constitution);
                 if (MatchesSnapshot(indexPath))
                     return new ConstitutionLinkTarget(index);
+                if (MatchesSnapshot(guidePath))
+                    return new ConstitutionLinkTarget(guide);
 
                 if (Directory.Exists(full))
                     return new ConstitutionLinkTarget(null);
@@ -97,7 +103,44 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
                 return new ConstitutionLinkTarget(full.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? File.ReadAllText(full) : null);
             }
 
-            return ConstitutionConsistency.Analyze(constitution, index, ConstitutionMarkerExceptions.Live, Resolve);
+            return ConstitutionConsistency.Analyze(constitution, index, ConstitutionMarkerExceptions.Live, Resolve, guide, OtherDocuments(root));
+        }
+
+        private static IEnumerable<MarkdownLines> OtherDocuments(string root)
+        {
+            // Include new documents while editing, but never scan ignored build output or backup checkouts.
+            var start = new ProcessStartInfo("git")
+            {
+                WorkingDirectory = root,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                StandardOutputEncoding = System.Text.Encoding.UTF8,
+                ArgumentList = { "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md" },
+            };
+            using var git = Process.Start(start) ?? throw new InvalidOperationException("Could not start git ls-files.");
+            var output = git.StandardOutput.ReadToEnd();
+            git.WaitForExit();
+            Assert.Equal(0, git.ExitCode);
+
+            var paths = output.Split('\0', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Contains("AGENTS.md", paths);
+            foreach (var path in paths)
+            {
+                if (path is ConstitutionDirectory + "/" + ConstitutionConsistency.ConstitutionFile
+                    or ConstitutionDirectory + "/" + ConstitutionConsistency.IndexFile
+                    or ConstitutionDirectory + "/" + ConstitutionConsistency.GuideFile)
+                    continue;
+
+                // --cached still lists a tracked file deleted from the working tree. It has no links to check.
+                var full = Path.Combine(root, path);
+                if (!File.Exists(full))
+                    continue;
+
+                var text = File.ReadAllText(full);
+                if (text.Contains(ConstitutionConsistency.ConstitutionFile + "#", StringComparison.Ordinal))
+                    yield return MarkdownLines.Read(path, text);
+            }
         }
     }
 
@@ -1612,6 +1655,34 @@ public class ConstitutionConsistencyTests(ConstitutionConsistencyTests.LiveDocum
     [InlineData("See [the ledger](ledger.md) first", "see-the-ledger-first")]
     public void HeadingSlug_FollowsTheRendererOnTheHeadingFormsTheseDocumentsLinkTo(string heading, string slug)
         => Assert.Equal(slug, ConstitutionConsistency.HeadingSlug(heading));
+
+    [Fact]
+    public void GuideAndIncomingLinks_ResolveAnchorsAndHeadingsAndReportBrokenTargetsOutsideCode()
+    {
+        const string guide = """
+            [Law](constitution.md#law-val-01) and [overview](constitution.md#how-to-read)
+            [Missing](missing.md)
+            """;
+        var notes = MarkdownLines.Read("docs/design/notes.md", """
+            [Law](../constitution/constitution.md#law-val-01) and [overview](../constitution/constitution.md#how-to-read)
+            `[Inline](constitution.md#wrong)`
+            ```
+            [Fenced](constitution.md#wrong)
+            ```
+            [Broken](../constitution/constitution.md#law-val-99)
+            [Wrong path](constitution.md#law-val-01)
+            """);
+
+        var analysis = ConstitutionConsistency.Analyze(ValidConstitution, ValidIndex, FixtureExceptions,
+            FixtureFiles(ValidConstitution, ValidIndex), guide, [notes]);
+        Assert.Equal(
+            [
+                (notes.File, 6, ConstitutionProblem.BrokenFragment, "../constitution/constitution.md#law-val-99"),
+                (notes.File, 7, ConstitutionProblem.MissingLinkTarget, "constitution.md"),
+                (ConstitutionConsistency.GuideFile, 2, ConstitutionProblem.MissingLinkTarget, "missing.md"),
+            ],
+            analysis.Findings.Select(static finding => (finding.File, finding.Line, finding.Problem, finding.Actual)));
+    }
 
     [Fact]
     public void ARepeatedHeading_AnswersToNumberedFragments_AndAnExplicitAnchorToItsId()

@@ -268,9 +268,10 @@ MetaParameter      = "meta" BindingIdentifier ;    (* CONTEXTUAL: "meta" is an o
                                                       error InvalidMetaParameter. *)
 SequencePattern    = "(" [ Pattern ] ")" ;          (* matches SEQUENCE values only, of exactly its
                                                       length (a collector: at least its fixed items);
-                                                      "()" is the empty sequence. Exactly ONE
-                                                      non-collecting item is the front-end error
-                                                      SingletonSequencePattern: there is no one-item
+                                                      "()" is the empty sequence. A pattern with exactly one
+                                                      item gives the front-end error
+                                                      SingletonSequencePattern unless that item
+                                                      is a collecting binder. There is no one-item
                                                       sequence value. "(*xs)" is valid. *)
 ListPattern        = "[" [ Pattern ] "]" ;          (* matches LIST values only, at every cardinality:
                                                       "[]" the empty list, "[x]" a one-element list,

@@ -32,6 +32,7 @@ public class MaintainedDocumentationConsistencyTests
         "README.md",
         "docs/dotnet.md",
         "docs/cli.md",
+        "docs/constitution/reading-guide.md",
         "tutorial.md",
         "KatLang.ebnf",
         ".github/agents/katlang-generator.agent.md",
