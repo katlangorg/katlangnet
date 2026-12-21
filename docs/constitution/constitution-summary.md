@@ -2,10 +2,10 @@
 
 This index lists every law by family in the order of the [KatLang Semantic Constitution](constitution.md). Follow an identifier to the law's obligations, qualifications and examples in the Constitution, the one maintained edition.
 
-**[Start with the fourteen principles](reading-guide.md)** for a first prediction about a program.
+**[Start with the fourteen principles](reading-guide.md)** for a first prediction about a program. Look up unfamiliar terms in the [glossary](constitution.md#glossary).
 
 - **Markers.** An entry's suffixes repeat the notes of its law, as [How to read](constitution.md#how-to-read) in the Constitution explains. Scope and *Open* status are independent, so an entry can carry either suffix, both or neither. An entry with neither is Current. A retired identifier keeps its entry, linked to its stub.
-  - *(C#-only)* means the law or the part named in its scope note has no Lean counterpart. Follow the link for the precise scope, even when the label is short. A retired stub can retain this label in the index alone. Absence of the label makes no claim about proof coverage.
+  - *(C#-only)* marks work performed only by C#. [Lean helpers](constitution.md#law-formal-02) can still specify individual decisions. Follow the link for the precise scope, even when the label is short. A retired stub can retain this label in the index alone. Absence of the label makes no claim about proof coverage.
   - *(Open)* limits uncertainty to the question named in the law. The stated current behavior still applies. Only a plain `Q-n` or `FD-Fn` identifier before a spaced em dash at the start of the question gives a numbered suffix such as *(Open Q-54)* or *(Open FD-F2)*. Other mentions are contextual.
   - The suffixes follow the exact Markdown title in the order of the law's notes.
 
