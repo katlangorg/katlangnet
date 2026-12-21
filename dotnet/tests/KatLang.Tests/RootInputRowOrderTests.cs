@@ -351,12 +351,13 @@ public class RootInputRowOrderTests
     [Fact]
     public async Task AnInputNoOutputRowRequires_IsStillReportedBeforeAnyRow_AtTheRowThatRequiresIt()
     {
-        // The unused deconstruction's right-hand side is a row of the root, but no OUTPUT row reads a
-        // target: the whole-root report stands, before any row, at that right-hand side.
-        await FailsAsync("a, b = x\ntrace(1)", KatLangErrorCode.UnresolvedImplicitParams, "[1:8, 1:9)");
+        // No output row needs a missing input. The report points to the unused assignment's source.
+        var observation = await FailsAsync("a, b = x\ntrace(1)", KatLangErrorCode.UnresolvedImplicitParams, "[1:8, 1:9)");
+        Assert.Contains("Identifier 'x'", Assert.Single(observation.Errors), StringComparison.Ordinal);
         await FailsAsync("a, b = A + 0\nA = x + 1\ntrace(1)", KatLangErrorCode.UnresolvedImplicitParams, "[1:8, 1:13)");
-        Assert.Null(SourceProvenance.ParseValid("a, b = x\n1").Root.RootRowInputs);
-        Assert.Equal(["x"], Names("a, b = x\n1"));
+        const string independent = "a, b = x\n5";
+        Assert.Null(SourceProvenance.ParseValid(independent).Root.RootRowInputs);
+        Assert.Equal(["x"], Names(independent));
     }
 
     private static Expr Trace(int value)

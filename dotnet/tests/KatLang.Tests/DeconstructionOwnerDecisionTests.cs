@@ -219,17 +219,16 @@ public sealed class DeconstructionOwnerDecisionTests
         }
     }
 
-    // ── Question 2: what R-B and R-C would change ───────────────────────────
+    // ── PAR-03 (R-A): no output row requires any missing input ─────────────
 
     [Theory]
-    // No output row requires `x`: the whole root is reported before any row, at the right-hand side that requires it.
-    // R-B runs the rows first (the trace happens, an earlier failing row wins); R-C returns the rows' value.
+    // Report the whole root at the first right-hand side that requires a root input.
     [InlineData("a, b = x\ntrace(1)", "err UnresolvedImplicitParams @ [1:8, 1:9)")]
     [InlineData("left, right = x\n1 / 0", "err UnresolvedImplicitParams @ [1:15, 1:16)")]
     [InlineData("a, b = x\nP = a + 1\ntrace(1)", "err UnresolvedImplicitParams @ [1:8, 1:9)")]
     [InlineData("a, b = x\nc, d = y\ntrace(1)", "err UnresolvedImplicitParams @ [1:8, 1:9)")]
     [InlineData("a, b = x / 0\ntrace(1)", "err UnresolvedImplicitParams @ [1:8, 1:13)")]
-    [InlineData("a, b = x\n7", "err UnresolvedImplicitParams @ [1:8, 1:9)")]
+    [InlineData("a, b = x\n5", "err UnresolvedImplicitParams @ [1:8, 1:9)")]
     public Task AnInputOnlyAnUnusedDeconstructionReads_IsReportedBeforeAnyRow(string source, string expected)
         => Expect(source, expected);
 
@@ -240,7 +239,7 @@ public sealed class DeconstructionOwnerDecisionTests
         Assert.Contains("Identifiers 'x' and 'y'", Assert.Single(observation.Errors), StringComparison.Ordinal);
     }
 
-    // ── Question 2: what no option changes ──────────────────────────────────
+    // ── Q-42 row order and property ownership ──────────────────────────────
 
     [Theory]
     // The demanded-target controls: a row that reads a target (directly or through a declaration) requires `x`.

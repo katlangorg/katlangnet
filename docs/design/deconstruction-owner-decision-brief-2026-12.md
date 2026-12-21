@@ -2,7 +2,7 @@
 
 **List demand resolved by Option E, 2026-12-20.** All three programs below now raise `DivisionByZero`. Assignment and structural matching require the complete list before allocation. The raw view still lets `a` return `1`. Its target `r` waits, then completes every element of its slice before any selection, count or re-supply. See [VAR-03](../constitution/constitution.md#law-var-03), [VAR-05](../constitution/constitution.md#law-var-05) and [the decision record](ordinary-data-option-e.md).
 
-**Missing root input.** When only an unused assignment needs an inferred input, should an independent output row run? This is a separate choice. The ordinary data decision leaves this question open.
+**Missing root input resolved by R-A, 2026-12-21.** [PAR-03](../constitution/constitution.md#law-par-03) retains the whole-root report before the first output row when no output row requires any missing input. This decision is independent of Option E.
 
 ## 1. When a collected list position is read
 
@@ -66,12 +66,20 @@ The assignment target is a property. Its first value demand evaluates the collec
 
 ## 2. A root input used only by an unused assignment
 
+**Decision R-A.** The free name `x` on the right-hand side below becomes an input of the root. Reporting it does not evaluate the unused assignment.
+
 ```katlang
 a, b = x
 trace(1)
 ```
 
-The test host's `trace(1)` records the call and returns `1`. For the CLI use `tick()` as the second row. The hoisted right-hand side makes `x` an input of the root. Today no output row requires it, so the run reports `UnresolvedImplicitParams` at `x` (line 1, column 8) before the trace.
+The test host's `trace(1)` records the call and returns `1`. For the CLI use `tick()` as the second row. Here no output row requires a missing input, so the run reports `UnresolvedImplicitParams` at `x` (line 1, column 8) with an empty host log. Inserting `c, d = y` before the trace makes the same report name both `x` and `y`. Replacing the assignment in the original program with `A = x + 1` gives the unused property its own input `x`. The host records one trace and the program returns `1`.
+
+Q-42 applies as soon as any output row requires a missing input. The [portable worksheets](../../conformance/features/root-input-row-order.json) both start with `left, right = x` followed by `1 / 0`. The case `root-input-no-output-row-requires-is-reported-first` ends there and reports `x`. The probe `root-input-deconstruction-target-requires-its-source-inputs@probe0` adds a final `left`. There the division runs first and raises `DivisionByZero`. Neither failure returns partial output.
+
+The [public-entry laws](../../lean/KatLangArityLaws/PublicRunBridge.lean) take the row requirements supplied by elaboration. The missing-input step cannot succeed for any such facts. With no facts it reports the whole root without evaluating rows. [Host-built roots](language-rules/evaluator-and-hosting.md#missing-root-inputs-follow-output-row-order-q-42-2026-11-28) that require an argument keep this fallback. A collecting-only root accepts empty supply and runs.
+
+**Historical comparison.** The owner retained R-A. R-B and R-C were alternatives only for an elaborated root with missing inputs and no requiring output row.
 
 | Source after the assignment | R-A · Keep | R-B · Run rows, then report | R-C · Ignore an input no row requires |
 | --- | --- | --- | --- |
@@ -80,14 +88,12 @@ The test host's `trace(1)` records the call and returns `1`. For the CLI use `ti
 | `trace(1)` then `a` | Trace once, report `x` at `a` | Same | Same |
 | `trace(1)` then `y + 1` | Trace once, report only `y` at that row | Same | Same |
 
-The second row of the table is the existing `root-input-no-output-row-requires-is-reported-first` case, which spells the targets `left, right`. The third is the demanded-target control. Q-42 already runs earlier independent rows when some output row requires an input. Both proposed changes apply only to an elaborated root with an unused input and no requiring row. A host-built root without classified row facts keeps its existing fallback. [Canonical cases](../../conformance/features/root-input-row-order.json) · [Root rule and host fallback](language-rules/evaluator-and-hosting.md#missing-root-inputs-follow-output-row-order-q-42-2026-11-28)
-
-R-B lets earlier effects and failures become observable, while every such root still fails. R-C additionally permits success with an inferred input still in the signature. Both require the front end to distinguish an examined root with no requiring row from a tree without applicable facts. R-C also changes PAR-03 and the premise of Lean's public-entry reasoning that a root requiring input cannot succeed. [Public-entry laws](../../lean/KatLangArityLaws/PublicRunBridge.lean)
+R-B would have made earlier effects and failures observable while every such root still failed. R-C would also have permitted success with an inferred input still in the signature, changing PAR-03 and the premise of Lean's public-entry reasoning that a root requiring input cannot succeed. Both would have required the front end to distinguish an examined root with no requiring row from a tree without applicable facts.
 
 ## Evidence and scope
 
-Baseline `main` at `db3b1e0b`. [The focused tests](../../dotnet/tests/KatLang.Tests/DeconstructionOwnerDecisionTests.cs) now pin Option E. The measurements below describe the historical comparison. Ordinary examples use six routes including engine, generic, optimized and forced async. The same-run failure probe uses those four. Run the tests from the repository root with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter FullyQualifiedName~DeconstructionOwnerDecisionTests`.
+Baseline `main` at `db3b1e0b`. [The focused tests](../../dotnet/tests/KatLang.Tests/DeconstructionOwnerDecisionTests.cs) now pin Option E and R-A. The measurements below describe the historical comparison. Ordinary examples use six routes including engine, generic, optimized and forced async. The same-run failure probe uses those four. Run the tests from the repository root with `dotnet test dotnet/tests/KatLang.Tests/KatLang.Tests.csproj --filter FullyQualifiedName~DeconstructionOwnerDecisionTests`.
 
 Lean observations use the actual elaborated trees. The original 59 modelled list witnesses agree on values or error category. The eight host-trace witnesses are C# observations. For the unused and demanded root controls, Lean leaves the tick counter at 0 and 1 respectively. The scratch R-B gate leaves it at 1 for both. [Lean list and view guards](../../lean/KatLangArityLaws/ArgumentViewUnpackingGuards.lean) · [Lean root guards](../../lean/CoreTests/RootInputRows.lean)
 
-In the C# prototype comparisons, L2 and L3 changed zero of 2,743 conformance cases and probes. R-B and R-C changed the one named canonical case. None changed the outcomes of 315 extracted documentation examples. A separate bounded scan of 18,406 pre-existing test literals found two complete programs affected by L2/L3 and two by R-B or three by R-C. That scan included fragments and excluded 127 nondeterministic or random-using entries. These counts describe the samples. They do not measure production usage. The prototypes ran outside the shipped evaluators, covered R-B/R-C for unedited source trees, and supplied no Lean implementation of L2, L2b, L3 or R-C. Only the independent root-input question remains open.
+In the C# prototype comparisons, L2 and L3 changed zero of 2,743 conformance cases and probes. R-B and R-C changed the one named canonical case. None changed the outcomes of 315 extracted documentation examples. A separate bounded scan of 18,406 pre-existing test literals found two complete programs affected by L2/L3 and two by R-B or three by R-C. That scan included fragments and excluded 127 nondeterministic or random-using entries. These counts describe the samples. They do not measure production usage. The prototypes ran outside the shipped evaluators, covered R-B/R-C for unedited source trees, and supplied no Lean implementation of L2, L2b, L3 or R-C.

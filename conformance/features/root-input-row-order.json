@@ -316,6 +316,6 @@
       "counts": []
     },
     "explanation": "No output row requires `x` here: the deconstruction that uses it is never read. The program still has an input that nothing supplies, and with no row to wait for, it is reported before any row runs. So the division by zero is not reached.",
-    "notes": "Q-42 leaves this case as it was: the decision times a missing input by the first output row that requires it, and this program has none. Whether such an input should stop being reported at all is a separate question."
+    "notes": "PAR-03 (R-A) retains the whole-root report when no output row requires any missing input. With a final row reading `left`, Q-42 lets the division fail first (root-input-deconstruction-target-requires-its-source-inputs@probe0)."
   }
 ]

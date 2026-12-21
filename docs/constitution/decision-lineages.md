@@ -17062,3 +17062,9 @@ The owner settled the unnumbered [Audit C](constitution-review-log.md#audit-c--2
 The owner resolved unnumbered [Audit C](constitution-review-log.md#audit-c--2026-12-19) finding C73. [OP-07](constitution.md#law-op-07) specifies domain results on evaluated inputs for every Decimal128 implementation. Libraries may choose how to approximate valid results within the existing accuracy and representation contracts. [FORMAL-04](constitution.md#law-formal-04) keeps native Math and specials outside Lean's integer model.
 
 The [member audit](../design/math-domain-audit-c73.md) identified one compatibility change. When the value is one and the base is either zero, `log` and `Math.Log` now give `NaN` in place of `-0`. The [implementation](../../dotnet/src/KatLang/Evaluator.Expressions.cs) applies the full invalid-base rule after argument checks. The [regressions](../../dotnet/tests/KatLang.Tests/Decimal128NearOneLogarithmTests.cs) preserve the valid negative zero in `log(1, 0.5)`.
+
+## Unused assignment at the root — 2026-12-21 (R-A)
+
+Q-42 settled the order when an output row requires a missing input. The owner chose [R-A](../design/deconstruction-owner-decision-brief-2026-12.md#2-a-root-input-used-only-by-an-unused-assignment) for the remaining case in [PAR-03](constitution.md#law-par-03). When no output row requires any missing input, the whole-root report precedes every output row. R-B would have exposed earlier effects and failures. R-C would also have allowed success with a required input missing.
+
+An assignment can introduce a root input even when its targets go unread. The right-hand side stays unevaluated. An unused property can own its own input instead. The [review log](constitution-review-log.md#par-03--unused-assignment-at-the-root--2026-12-21) records the controls. This decision preserves runtime behavior and is independent of Option E.

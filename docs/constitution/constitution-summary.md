@@ -71,7 +71,7 @@ This index lists every law by family in the order of the [KatLang Semantic Const
 - **[CALL-06](constitution.md#law-call-06)** Reading, sharing and invoking a supplied argument
 - **[PAR-01](constitution.md#law-par-01)** A parameter binds on the value channel, the algorithm channel, or both, and owns its name on every channel
 - **[PAR-02](constitution.md#law-par-02)** (retired: merged into RES-07)
-- **[PAR-03](constitution.md#law-par-03)** A promoted free name belongs to the outermost inferring level whose own rows use it *(C#-only: source inference and row analysis)* *(Open)*
+- **[PAR-03](constitution.md#law-par-03)** A promoted free name belongs to the outermost inferring level whose own rows use it *(C#-only: source inference and row analysis)*
 - **[PAR-04](constitution.md#law-par-04)** An explicit parameter list is closed for its own level: nothing is inferred there, and forwarding never adds a parameter to it *(C#-only)*
 - **[PAR-05](constitution.md#law-par-05)** An inferred signature lists the level's own names by first semantic occurrence, followed by the names it forwards *(C#-only)*
 - **[PAR-06](constitution.md#law-par-06)** Grace `~` moves the OWN inferred parameters of the owner whose rows contain it; saturation is never an error *(C#-only)*
