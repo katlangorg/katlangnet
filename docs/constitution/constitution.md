@@ -2611,7 +2611,7 @@ A [collecting binding](#law-var-01) (`*name`) gathers exactly the items allocate
 - The collected value always has emitted count 1, `[]` included.
 - A collector takes even a sequence, list, `()` or `[]` as one element under [SEQ-03](#law-seq-03). It neither normalizes nor inspects the item.
 - A collector counts supplied arguments, while `x.count` on a fixed parameter counts one value's elements.
-- `F(A)` and `F(A*)` coincide only when `A` is not a sequence or list value.
+- With `Coll(*xs) = xs`, `Coll(A)` collects an ordinary value `A` as one element. `Coll(A*)` collects the items of its [one-level view](#law-seq-03). A scalar gives the same collected list in both calls.
 - Count the items by [SUP-01](#law-sup-01) after elaboration. See [SUP-02](#law-sup-02) for `v*`.
 
 **Qualifications**
@@ -2629,6 +2629,8 @@ CntValue(x) = x.count
 Coll(), Coll(7), Coll(()), Coll((1, 2)), Coll([1, 2]), Coll((1, 2)*), Cnt((10, 7)), Cnt((10, 7)*), CntValue((10, 7))
 ```
 ⇒ `S[L[], L[7], L[S[]], L[S[1, 2]], L[L[1, 2]], L[1, 2], 1, 2, 2]`
+
+With `A = [7]`, `Coll(A)` gives `[[7]]` and `Coll(A*)` gives `[7]`, yet `Cnt(A)` and `Cnt(A*)` both return `1`. `Cnt` reads the length of the retained slice without demanding its elements ([NEED-07](#law-need-07)). With an empty list, `Coll([])` gives `[[]]` and `Coll([]*)` gives `[]`.
 
 <a id="law-var-02"></a>
 
@@ -8137,7 +8139,7 @@ Forms: `tick` is `IllegalInEval`; `T = tick` / `T(), T()` is `S[1, 2]`; `tick(1 
 *C#-only by design.*
 
 - `random`/`Math.Random` and `randomInt`/`Math.RandomInt`, in every spelling, draw from one mutable stream owned by the run (RUN-02). It belongs to no other run and to no configuration, and it is never duplicated or reset by nested calls, callbacks, loops, suspension, or the engine's `MinDecimalPlaces` and `MaxDecimalPlaces` reads.
-- Which random calls execute, and in what order, is decided entirely by the ordinary evaluation rules:
+- The ordinary evaluation rules govern which random calls execute and in what order, given the values computed so far:
   - supply formation ([SUP-02](#law-sup-02), [NEED-07](#law-need-07), [CR-11](#law-cr-11)), then the first demands in the order the callee makes them. An argument nothing demands never draws ([NEED-03](#law-need-03)).
   - the strictness law and its demand points (RUN-08), including lazy `if` branches (BOOL-05), the skipped right operand of `and` and `or` (BOOL-04), undemanded arguments (NEED-02) and the input, initial value and steps of `reduce` in order (HO-02);
   - the zero-argument property cache: a cache hit draws nothing, while `R()` draws afresh (PROP-04, PROP-06);
@@ -8162,7 +8164,7 @@ R, R, R(), S(0).while, count(filter(range(1, 8), P)), if(false, R(), randomInt(0
 
 An empty entry is established by a zero-supply call: `R = randomInt(0, 1000)` / `R(), R, R(), R` is `S[699, 699, 292, 699]`.
 
-Draw order, with the first two words `699` and `292`:
+With seed 42, two calls to `randomInt(0, 1000)` at the start of a run return `699` and `292` in draw order.
 - `if(randomInt(0, 1000) >= 0, randomInt(0, 1000)*, 0)` is `699`: the spread slot draws first, at supply formation, and the condition draws next.
 - `F(c, a, b) = if(c, a, b)` / `F(randomInt(0, 1000) >= 0, randomInt(0, 1000)*, 0)` is `699`, and without the spread `F(c, a, b) = if(c, a, b)` / `F(randomInt(0, 1000) >= 0, randomInt(0, 1000), 0)` is `292`: `c` is demanded first.
 - `F(x, y) = y * 10000 + x` / `F(randomInt(0, 1000), randomInt(0, 1000))` is `6990292`: `y` draws first.
@@ -8176,8 +8178,8 @@ Draw order, with the first two words `699` and `292`:
 *C#-only by design.*
 
 - A run is seeded only through host configuration ([.NET](../dotnet.md#reproducible-randomness), [CLI](../cli.md#reproducible-randomness)).
-- A seed names a stream. Every `long` is valid, and distinct seeds are distinct streams. For a given KatLang version the same program, seed and executed path must produce the same values on every platform.
-- A seed never decides which calls execute (RAND-01) and never memoizes results. A second call draws the next word, and removing an earlier random call generally changes every later value.
+- A seed selects the run's random stream. It neither changes the evaluation rules ([RAND-01](#law-rand-01)) nor memoizes results. A sampled value can determine which branch runs and therefore which later calls execute. Each new draw continues from the current stream position. Skipping a draw can change later results.
+- Every `long` is valid, and distinct seeds are distinct streams. For a given KatLang version the same program, seed and executed path must produce the same values on every platform.
 - There is no seeding syntax. A source property named `RandomSeed` is an ordinary property that seeds nothing.
 - An unseeded run is nondeterministic: it takes its entropy once at run start. Parsing ignores the seed.
 - The exact stream is not promised across KatLang versions.
@@ -8190,13 +8192,15 @@ Draw order, with the first two words `699` and `292`:
 
 **Examples**
 
-`randomInt(0, 1000), randomInt(0, 1000)` is `S[699, 292]`: the second call draws the next word. `RandomSeed = 7` / `randomInt(0, 1000), randomInt(0, 1000)` is `S[699, 292]` too: the declared property seeds nothing. A different host seed gives a different, equally reproducible stream.
+In `if(randomInt(0, 2) == 1, tick(), 0)`, a draw of `1` reaches `tick()` and a draw of `0` skips it. In both cases [`if`](#law-bool-05) demands only the selected branch after testing the condition.
+
+The two calls in `randomInt(0, 1000), randomInt(0, 1000)` make separate draws and give `S[699, 292]`. `RandomSeed = 7` / `randomInt(0, 1000), randomInt(0, 1000)` is `S[699, 292]` too because the declared property seeds nothing. A different host seed gives a different, equally reproducible stream.
 
 ```katlang
 Pair(x) = x, x
 Pair(randomInt(0, 1000)), Pair({ randomInt(0, 1000) })
 ```
-⇒ `S[S[699, 699], S[292, 292]]`: each spelling draws one word, however often the callee reads its parameter.
+⇒ `S[S[699, 699], S[292, 292]]` with one draw per spelling, however often the callee reads its parameter.
 
 <a id="law-rand-03"></a>
 
@@ -8208,7 +8212,7 @@ Pair(randomInt(0, 1000)), Pair({ randomInt(0, 1000) })
 - Once both pass, require `start < end` and, for `random` only, finite width `end − start`. Each numeric domain or interval failure gives `IllegalInEval`. Unlike these calls, [COLL-09](#law-coll-09)'s `range` includes both endpoints in either direction.
 - `random(start, end)` / `Math.Random` draws a unit fraction `u` uniformly from the lattice `{k·10^-34 | 0 ≤ k < 10^34}` and returns `start + u·(end − start)` in Decimal128 arithmetic. A result that rounds up to `end` folds back to `start`, so every result lies in `[start, end)`.
 - `randomInt(start, end)` / `Math.RandomInt` returns a uniform whole number in `[start, end)`.
-- An invalid call draws no word from the stream. Every valid call consumes at least one word, even when its interval has one member.
+- An invalid call draws no word from the stream. Every valid call consumes at least one word, even when its interval has one member. A single draw can consume several words.
 - The lowercase alias and the canonical `Math.` member are the same operation on the same stream (OP-11).
 
 **Qualifications**
@@ -8219,14 +8223,14 @@ Pair(randomInt(0, 1000)), Pair({ randomInt(0, 1000) })
 
 **Examples**
 
-`F(x, y) = y` / `F({randomInt(5, 1)}, randomInt(0, 1000))` is `699`, like `F(x, y) = y` / `F({1}, randomInt(0, 1000))`: `x` is never demanded, so the invalid call never executes (NEED-03). `F(x, y) = y` / `F({randomInt(0, 5)}, randomInt(0, 1000))` is `699` too: the valid call is never demanded either. When the callee demands `x` first, `G(x, y) = x * 0 + y` / `G({randomInt(0, 5)}, randomInt(0, 1000))` is `292`, because `randomInt(0, 5)` drew the first word, and `G(x, y) = x * 0 + y` / `G({randomInt(5, 1)}, randomInt(0, 1000))` is `IllegalInEval`, which ends the run.
+`F(x, y) = y` / `F({randomInt(5, 1)}, randomInt(0, 1000))` is `699`, like `F(x, y) = y` / `F({1}, randomInt(0, 1000))`: `x` is never demanded, so the invalid call never executes (NEED-03). `F(x, y) = y` / `F({randomInt(0, 5)}, randomInt(0, 1000))` is `699` too: the valid call is never demanded either. When the callee demands `x` first, `G(x, y) = x * 0 + y` / `G({randomInt(0, 5)}, randomInt(0, 1000))` is `292`, because `randomInt(0, 5)` made the first draw, and `G(x, y) = x * 0 + y` / `G({randomInt(5, 1)}, randomInt(0, 1000))` is `IllegalInEval`, which ends the run.
 
 `randomInt(5, 1)`, `randomInt(1.5, 3)` and `random(1, 1)` are `IllegalInEval`.
 
 ```katlang
 randomInt(0, 1), randomInt(-3, -2), Math.RandomInt(0, 1000), randomInt(0, 1000)
 ```
-⇒ `S[0, -3, 62, 708]`: the one-member intervals still consumed the two words `699` and `292` would have used.
+⇒ `S[0, -3, 62, 708]` because the one-member intervals still take the first two draws. Two calls to `randomInt(0, 1000)` in their place would give `699` and `292`.
 
 ## FORMAL — Lean/C# correspondence: authority, model coverage, and what is proved
 
