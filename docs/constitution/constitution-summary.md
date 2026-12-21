@@ -239,7 +239,7 @@ See [RUN-07(e)](constitution.md#law-run-07) for timing and [RUN-07(f)](constitut
 - **[OP-04](constitution.md#law-op-04)** Arithmetic operators and Math functions take numeric scalars only: no vectorization, no identity element, no concatenation, no coercion
 - **[OP-05](constitution.md#law-op-05)** A number is a 34-digit decimal floating-point value, and every arithmetic result is rounded once *(C#-only)*
 - **[OP-06](constitution.md#law-op-06)** Division, `div` and `mod` by an evaluated zero-valued divisor is an error, never an IEEE infinity or NaN
-- **[OP-07](constitution.md#law-op-07)** Special values are numbers and KatLang specifies Decimal128 domain results *(C#-only)*
+- **[OP-07](constitution.md#law-op-07)** Special values are numbers, overflow gives signed infinity and logarithms invert exact integral powers *(C#-only)*
 - **[OP-08](constitution.md#law-op-08)** `div` truncates the exact quotient toward zero, and `mod` is the matching remainder
 - **[OP-09](constitution.md#law-op-09)** `^`, `pow` and `Math.Pow` are one operation; a zero base with any negative exponent is an error
 - **[OP-10](constitution.md#law-op-10)** Numeric literals round to Decimal128 before the overflow and underflow checks *(C#-only)*

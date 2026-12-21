@@ -14,11 +14,11 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1085
+- specification surface cases: 1087
 - excluded parse-level cases (Lean has no surface parser): 189
-- other shared cases outside the Lean model (each carries an explicit reason in the corpus): 27
+- other shared cases outside the Lean model (each carries an explicit reason in the corpus): 29
 - Lean-guarded cases: 869
-- standalone probes: 1982, including 1865 Lean guards
+- standalone probes: 1992, including 1865 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);

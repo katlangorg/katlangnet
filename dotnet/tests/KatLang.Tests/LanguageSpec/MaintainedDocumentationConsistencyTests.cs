@@ -72,6 +72,11 @@ public class MaintainedDocumentationConsistencyTests
             "accepting a zero logarithm base when the value is one (OP-07)"
         },
         {
+            @"\blog\(1,\s*(?:\+?Infinity|exp\(20000\))\)`?\s+(?:is|gives|returns|=|→)\s+`?-?0\b"
+            + @"|\ba logarithm to the base `Infinity`",
+            "leaving an infinite logarithm base unspecified or accepting it at one (OP-07)"
+        },
+        {
             @"\bliteral whose magnitude exceeds the\s+Decimal128 range\b",
             "testing the written magnitude for overflow before rounding the literal (OP-10)"
         },

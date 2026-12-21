@@ -310,6 +310,19 @@ public class Decimal128NearOneLogarithmTests
     [InlineData("Math.Lg(1e100)", "1e2")]
     [InlineData("Math.Lg(1e-100)", "-1e2")]
     [InlineData("Math.Lg(1e-6176)", "-6176")]
+    [InlineData("lg(1e6144)", "6144")]
+    [InlineData("lg(0.001)", "-3")]
+    [InlineData("log(1000, 10)", "3")]
+    [InlineData("Math.Log(0.001, 10)", "-3")]
+    [InlineData("log(4, 0.5)", "-2")]
+    [InlineData("Math.Log(0.125, 0.5)", "3")]
+    [InlineData("log(2.25, 1.5)", "2")]
+    [InlineData("Math.Log(3.375, 1.5)", "3")]
+    [InlineData("log(0.64, 1.25)", "-2")]
+    [InlineData("open Math\nLog(0.512, 1.25)", "-3")]
+    [InlineData("log(2 ^ 112, 2)", "112")]
+    [InlineData("Math.Log(2 ^ -48, 2)", "-48")]
+    [InlineData("log(5 ^ -100, 5)", "-1e2")]
     [InlineData("Math.Log(100, 10)", "2")]
     [InlineData("Math.Log(8, 2)", "3")]
     [InlineData("Math.Log(1024, 2)", "1e1")]
@@ -319,6 +332,17 @@ public class Decimal128NearOneLogarithmTests
     [InlineData("Math.Log(1e-6176, 1e-6176)", "1")]
     public void ExactLogarithms_AreExactAtTheCanonicalQuantum(string source, string expected)
         => AssertSameBits(Decimal128.Parse(expected, CultureInfo.InvariantCulture), EvalSingle(source), source);
+
+    [Theory]
+    [InlineData("log(2.25 - 1e-33, 1.5)", "Math.Log(2.25 + 1e-33, 1.5)", 2)]
+    [InlineData("log(8 - 1e-30, 2)", "Math.Log(8 + 1e-30, 2)", 3)]
+    [InlineData("lg(1000 - 1e-29)", "Math.Lg(1000 + 1e-29)", 3)]
+    [InlineData("log(4 + 1e-31, 0.5)", "Math.Log(4 - 1e-31, 0.5)", -2)]
+    public void NearbyLogarithms_AreNotForcedToIntegers(string below, string above, int n)
+    {
+        Assert.True(EvalSingle(below) < n, below);
+        Assert.True(EvalSingle(above) > n, above);
+    }
 
     /// <summary>
     /// OP-07 domain results and the shared canonicalization of signed zeros.
@@ -367,6 +391,9 @@ public class Decimal128NearOneLogarithmTests
     [InlineData("Math.Log(-2, 2)", "NaN")]
     [InlineData("Math.Log(2, -2)", "NaN")]
     [InlineData("Math.Log(exp(20000), exp(20000))", "NaN")]
+    [InlineData("Math.Log(1, exp(20000))", "NaN")]
+    [InlineData("log(1.00, -exp(20000))", "NaN")]
+    [InlineData("Math.Log(1, sqrt(-1))", "NaN")]
     [InlineData("log(sqrt(-1), 2)", "NaN")]
     public void SpecialAndDegenerateArguments_RespectDomainAndZeroSign(string source, string expected)
     {
@@ -421,7 +448,7 @@ public class Decimal128NearOneLogarithmTests
             foreach (var b in arguments)
             {
                 var actual = ApplyMath("Log", x, b);
-                if (b <= 0 || b == 1)
+                if (!Decimal128.IsFinite(b) || b <= 0 || b == 1)
                     Assert.True(Decimal128.IsNaN(actual), $"Log({x}, {b}) gave {actual}");
                 else
                     AssertSameBits(Evaluator.CanonicalizeMathResult(Decimal128.Log(x, b)), actual, $"Log({x}, {b})");
@@ -459,8 +486,12 @@ public class Decimal128NearOneLogarithmTests
         var signaling = System.Runtime.CompilerServices.Unsafe.BitCast<UInt128, Decimal128>(
             new UInt128(0x7E00_0000_0000_0000, 1));
         Assert.True(Decimal128.IsNaN(signaling));
-        foreach (var b in new[] { Decimal128.Zero, Decimal128.NegativeZero, Decimal128.One, -Decimal128.Epsilon })
-            Assert.True(Decimal128.IsNaN(ApplyMath("Log", signaling, b)));
+        foreach (var b in new[] { Decimal128.Zero, Decimal128.NegativeZero, Decimal128.One, -Decimal128.Epsilon,
+            Decimal128.PositiveInfinity, Decimal128.NegativeInfinity, signaling, -Decimal128.NaN })
+            AssertSameBits(Decimal128.Log(signaling, b), ApplyMath("Log", signaling, b), $"Log(sNaN, {b})");
+        AssertSameBits(Decimal128.Log(1, signaling), ApplyMath("Log", 1, signaling), "Log(1, sNaN)");
+        AssertSameBits(Decimal128.NaN, ApplyMath("Log", 1, 0), "Log(1, 0)");
+        AssertSameBits(Decimal128.Log(2, 0), ApplyMath("Log", 2, 0), "Log(2, 0)");
     }
 
     [Fact]
@@ -474,13 +505,14 @@ public class Decimal128NearOneLogarithmTests
             + "A = LnInputs\nB = LgInputs\n"
             + "L(x) = log(x, 1 - 1e-33)\n"
             + "A.map(ln)\nB.map(Math.Lg)\nB.map(L)\n"
-            + "Step(x, a, b, c, d) = x + 0, ln(x), Math.Lg(x), log(x, 1 - 1e-33), log(1, x - x)\n"
-            + "Step(0.99999, 0, 0, 0, 0).repeat(2)";
+            + "Step(x, a, b, c, d, e) = x + 0, ln(x), Math.Lg(x), log(x, 1 - 1e-33), log(1, x - x), log(1, exp(20000))\n"
+            + "Step(0.99999, 0, 0, 0, 0, 0).repeat(2)";
         var program = new Expr.AlgorithmExpr(SourceProvenance.ParseValid(source).Root);
 
         var flat = Evaluator.RunFlat(program);
         Assert.True(flat.IsOk, flat.IsError ? flat.Error.ToString() : null);
-        Assert.Equal(20, flat.Value.Count);
+        Assert.Equal(21, flat.Value.Count);
+        Assert.True(Decimal128.IsNaN(flat.Value[^2]));
         Assert.True(Decimal128.IsNaN(flat.Value[^1]));
 
         var counted = Evaluator.RunCounted(program);

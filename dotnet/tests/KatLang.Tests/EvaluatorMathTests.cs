@@ -164,11 +164,11 @@ public class EvaluatorMathTests
 
     [Fact]
     public void Eval_MathLg()
-        => AssertEvalApprox("Math.Lg(1000)", 3, decimalPlaces: 32);
+        => AssertEval("Math.Lg(1000)", 3);
 
     [Fact]
     public void Eval_MathLog()
-        => AssertEvalApprox("Math.Log(8, 2)", 3, decimalPlaces: 32);
+        => AssertEval("Math.Log(8, 2)", 3);
 
     [Fact]
     public void Eval_MathSin()

@@ -591,6 +591,8 @@ public class LanguageSpecRunnerTests
             "division-decimal-quotient",
             "log-invalid-base-is-nan",
             "logarithm-domain-and-zero-signs",
+            "logarithms-invert-exact-integral-powers",
+            "atan2-ieee-special-cases",
             "math-domain-results",
             "nan-equality-vs-ordering",
             "negative-zero-display",
@@ -656,7 +658,7 @@ public class LanguageSpecRunnerTests
     {
         const int MinimumEncoderDerivedCases = 866;
         const int MaximumHandAuthoredOverrides = 0;
-        const int MaximumCSharpOnlyCases = 27;
+        const int MaximumCSharpOnlyCases = 29;
 
         var derived = Cases.Count(c => c.DerivedLeanProgram is not null);
         var overrides = Cases.Count(c => c.LeanProgramOverride is not null);
@@ -698,9 +700,9 @@ public class LanguageSpecRunnerTests
         var probes = Cases.SelectMany(c => c.Probes).ToArray();
         var excluded = probes.Where(p => p.LeanExclusionReason is not null).ToArray();
         Assert.All(excluded, p => Assert.False(string.IsNullOrWhiteSpace(p.LeanExclusionReason)));
-        // OP-07 adds eight native Math probes outside Lean's Int model.
+        // OP-07 adds ten probes for non-finite bases, exact logs, atan2 and overflow.
         var comparable = probes.Length - excluded.Length;
-        Assert.True(excluded.Length <= 117 && comparable >= 1854,
+        Assert.True(excluded.Length <= 127 && comparable >= 1854,
             $"LanguageSpec probes: {excluded.Length} excluded, {comparable} comparable.");
     }
 

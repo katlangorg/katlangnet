@@ -60,7 +60,7 @@ This document covers language semantics. The areas below are deliberately outsid
 3. **Mechanisms whose only law is transparency.** Planned loops and their eligibility gates, pipeline fusion, async twins and routing, operational counters, planning memos, cache-key representation, front-end sharing structures, binder duplication, lookup twins, and the front end's pass staging. *Residue:* RUN-01, RES-09, FORMAL-05.
 4. **Host-built shapes outside the source-reachable core.** Single-row and empty captures, a capture callee, a zero-link comparison chain, surviving Grace, a single-clause family with a binder head, the zero-arity family arm, runtime duplicate rechecks, host exposure metadata that contradicts a property's reads, and the evaluator kinds `UnknownProperty` and `NotPublicProperty`. *Residue:* FORMAL-08. The truth view's clause for a redundant singleton sequence around a Boolean also belongs here: no public run of the Lean evaluator hands it such an operand ([BOOL-02](#law-bool-02)).
 5. **API, packaging, CLI and process.** The public API layering and baseline, closed hierarchies, `RunResult` projections, host-level immutability, host-atom projections, host-operation API details, the downloader contract, CLI flags, release and CI workflows, validation levels and regeneration flags.
-6. **Library surface details.** The complete inventory of builtin and Math signatures and parameter names, transcendental accuracy, the accuracy of delegated powers (OP-09), the quantum of arithmetic results beyond OP-05, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which of several same-signed equal inputs `min`/`max` returns, the PRNG algorithm and cross-version stream stability. *Residue:* parameter names are observable in by-name forwarding and lifting ([FWD-02](#law-fwd-02), [PAR-07](#law-par-07)). `C(collection) = count` / `C([1, 2, 3])` gives `3` because `count` takes `collection` (COLL-01, COLL-02). The domain results in [OP-07](#law-op-07) bind every Decimal128 implementation. See also OP-05, OP-11, OP-13, COLL-09 and RAND-01 to RAND-03.
+6. **Library surface details.** The complete inventory of builtin and Math signatures and parameter names, transcendental accuracy except for the exact logarithms in [OP-07](#law-op-07), the accuracy of delegated powers (OP-09), the quantum of arithmetic results beyond OP-05, `round`'s digit rules, NaN placement in `order`, range-bound canonicalization, which of several same-signed equal inputs `min`/`max` returns, the PRNG algorithm and cross-version stream stability. *Residue:* parameter names are observable in by-name forwarding and lifting ([FWD-02](#law-fwd-02), [PAR-07](#law-par-07)). `C(collection) = count` / `C([1, 2, 3])` gives `3` because `count` takes `collection` (COLL-01, COLL-02). The results in [OP-07](#law-op-07) bind every Decimal128 implementation. See also OP-05, OP-11, OP-13, COLL-09 and RAND-01 to RAND-03.
 7. **Editor and tooling.** Hover, references, completion ranking, classification, module provenance collection, recovery binders, and the representation of scope-visibility views. *Residue:* RES-09.
 8. **Recovery.** Delimiter ownership, reported-character stand-ins, clause-head confinement, recovery of semicolons and collectors, refused loads kept as written, withheld provisional diagnostics. *Residue:* SYN-14, RUN-04, MOD-11.
 9. **Evidence artefacts.** `CoreArityAlgebra` definitions, Lean law names, tutorial result claims, spec-link and generator-prompt checks, harness encoding conventions, Lean's own message strings. *Residue:* FORMAL-01, FORMAL-06, FORMAL-07.
@@ -5531,18 +5531,32 @@ A + 1
 
 <a id="law-op-07"></a>
 
-### OP-07 — Special values are numbers and KatLang specifies Decimal128 domain results
+### OP-07 — Special values are numbers, overflow gives signed infinity and logarithms invert exact integral powers
 
 *C#-only by design.*
 
 Every implementation of the Decimal128 tier guarantees these results for every spelling (OP-11). Apply them to the evaluated numbers, including computed zeros and values rounded onto a boundary.
 
-- Arithmetic overflow gives infinity of the appropriate sign. Invalid arithmetic such as `Infinity - Infinity` gives `NaN`. Zero may carry either sign.
+- Every numeric operation, including Math, gives infinity of the appropriate sign when its exact result exceeds the finite Decimal128 range under the operation's rounding rule. This includes [OP-05](#law-op-05) arithmetic, powers and `exp`. Invalid arithmetic such as `Infinity - Infinity` gives `NaN`. Zero may carry either sign.
 - For negative inputs, `sqrt`, `ln` and `lg` give `NaN`. At either zero, `ln` and `lg` give `-Infinity`. Outside `[-1, 1]`, `asin` and `acos` give `NaN`.
-- In `log(x, b)`, if `b <= 0` or `b == 1`, the result is `NaN` for **every** numeric `x`, including one. This covers both zeros and every representation of one.
+- In `log(x, b)`, the base must be finite, positive and different from one. Every other base gives `NaN` for **every** numeric `x`, including one. This covers both infinities, NaN, both zeros, negative numbers and every representation of one.
 - For finite `b > 0` other than one, negative `x` gives `NaN`. With a finite `b > 1`, either zero gives `-Infinity` and one gives `0`. With `0 < b < 1`, either zero gives `Infinity` and one gives `-0`.
-- A finite negative base raised to a finite non-integral exponent gives `NaN` (OP-09). `sign` applied to NaN gives `NaN`. With two positive zeros, `atan2(0, 0)` gives positive zero by convention.
-- Apart from the errors under **Qualifications**, every other arithmetic or Math operation on numbers also gives a number. Where this law names no result, as for `sin` of an infinity or a logarithm to the base `Infinity`, it does not fix which number.
+- For a valid base, if `x` equals the exact, representable power `b ^ n` for an integer `n` ([OP-09](#law-op-09)), `log(x, b)` gives exactly `n`. This includes negative exponents and `lg(x)` with base ten. At `n = 0` the zero signs above apply. Equality to a rounded power alone does not establish exactness.
+- A finite negative base raised to a finite non-integral exponent gives `NaN` (OP-09). `sign` applied to NaN gives `NaN`.
+- `atan2(y, x)` follows the IEEE 754 special cases. Either NaN gives NaN. Otherwise the result has the sign of `y`, even at zero. The table gives its magnitude in radians. Angles involving π are approximations (Scope 6).
+
+  | `y` | `x` | Magnitude |
+  | --- | --- | --- |
+  | Either zero | Positive or positive zero | 0 |
+  | Either zero | Negative or negative zero | π |
+  | Finite nonzero | Either zero | π/2 |
+  | Finite | Positive infinity | 0 |
+  | Finite | Negative infinity | π |
+  | Either infinity | Finite | π/2 |
+  | Either infinity | Positive infinity | π/4 |
+  | Either infinity | Negative infinity | 3π/4 |
+
+- Apart from the errors under **Qualifications**, every other arithmetic or Math operation on numbers also gives a number. Where this law names no result, as for `sin` of an infinity, it does not fix which number.
 
 **Qualifications**
 - Argument demand, arity and type checks still apply. OP-06 governs zero divisors, OP-09 power identities, zero-base errors and certification limits, and RAND-03 random bounds. Invalid `round` digits (anything other than a nonnegative whole number) give `IllegalInEval`.
@@ -5557,7 +5571,11 @@ Big, -Big, Big - Big, sqrt(-1), ln(0), -0, 0 * -1, 1 / Big == 0
 ```
 ⇒ `S[Infinity, -Infinity, NaN, NaN, -Infinity, -0, -0, true]`
 
-`log(1, 0), Math.Log(1.00, 1 - 1), log(1, 0.5), sign(sqrt(-1))` gives `S[NaN, NaN, -0, NaN]`. As an illustration of sign sensitivity, `atan2(-0, -1)` and `atan2(0, -1)` approximate −π and π respectively.
+`log(1, 0), Math.Log(1.00, 1 - 1), log(1, 0.5), sign(sqrt(-1))` gives `S[NaN, NaN, -0, NaN]`.
+
+`exp(20000), log(1, exp(20000)), log(8, 2), lg(0.001), log(4, 0.5)` gives `S[Infinity, NaN, 3, -3, -2]`.
+
+`atan2(0, 0)` and `atan2(-0, 0)` give `0` and `-0`. With `-0` as the second argument they approximate π and −π respectively.
 
 <a id="law-op-08"></a>
 

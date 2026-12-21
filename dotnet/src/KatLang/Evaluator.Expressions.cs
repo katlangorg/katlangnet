@@ -1341,12 +1341,20 @@ public static partial class Evaluator
                 // exact integer-exponent path and the zero-base rule cannot drift.
                 return EvalPow(span: null, args[0], args[1]);
             case "Log":
-                // OP-07 applies even at value 1, where the platform can return -0
-                // for a zero base. Retain any NaN it already produced (VAL-11).
-                var invalidBase = args[1] <= 0 || args[1] == 1;
-                var logarithm = Decimal128.Log(args[0], args[1]);
-                result = CanonicalizeMathResult(invalidBase && !Decimal128.IsNaN(logarithm)
-                    ? Decimal128.NaN : logarithm);
+                // OP-07 rejects the base before taking a logarithm, even at x = 1.
+                var (x, b) = (args[0], args[1]);
+                if (!Decimal128.IsFinite(b) || b <= 0 || b == 1)
+                {
+                    // Preserve the host-visible NaN representations (VAL-11).
+                    // IEEE addition propagates and quiets an input NaN. For numeric
+                    // operands the old zero-base correction used Decimal128.NaN
+                    // at one, while platform domain NaNs have a positive sign.
+                    result = Decimal128.IsNaN(x) || Decimal128.IsNaN(b)
+                        ? x + b
+                        : x == 1 && b == 0 ? Decimal128.NaN : Decimal128.Abs(Decimal128.NaN);
+                    break;
+                }
+                result = CanonicalizeMathResult(Decimal128.Log(x, b));
                 break;
             case "Random":
             case "RandomInt":

@@ -250,9 +250,13 @@ exp(1)
 
 Write `exp(1)` for Euler's number. There is no separate constant for it.
 
-KatLang checks the numbers you actually pass, after arithmetic and rounding. A logarithm base of zero, one or any negative number gives `NaN`, even in `log(1, 0)` and `log(1, 1 - 1)`. With a finite positive base other than one, `log(1, 2)` gives `0` and `log(1, 0.5)` gives `-0`. At either sign of zero, `ln`, `lg` and logarithms with a finite base above one give `-Infinity`. A base between zero and one gives `Infinity` there.
+KatLang checks the numbers you actually pass, after arithmetic and rounding. Overflow gives infinity with the appropriate sign, including in Math. For example, `exp(20000)` gives `Infinity`. A logarithm base must be finite, positive and different from one. Otherwise the result is `NaN`, even in `log(1, 0)`, `log(1, 1 - 1)` and `log(1, exp(20000))`.
 
-Negative inputs to these logarithms or `sqrt`, inputs outside `[-1, 1]` to `asin` or `acos`, and a negative finite base raised to a finite non-integer power give `NaN`. You can pass that number on, so `sign(sqrt(-1))` also gives `NaN`. With two positive zeros, `atan2(0, 0)` gives `0`. Division by zero and raising zero to a negative power are errors.
+For a valid base, the logarithm of an exact integer power gives the exponent exactly. For example, `log(8, 2)` gives `3`, `lg(0.001)` gives `-3` and `log(4, 0.5)` gives `-2`. The base determines the sign of zero in `log(1, 2)` and `log(1, 0.5)`, which give `0` and `-0`. At either sign of zero, `ln`, `lg` and logarithms with a finite base above one give `-Infinity`. A base between zero and one gives `Infinity` there.
+
+Negative inputs to these logarithms or `sqrt`, inputs outside `[-1, 1]` to `asin` or `acos`, and a negative finite base raised to a finite non-integer power give `NaN`. You can pass that number on, so `sign(sqrt(-1))` also gives `NaN`. Division by zero and raising zero to a negative power are errors.
+
+`atan2(y, x)` follows IEEE 754 even at signed zeros and infinities. For example, `atan2(0, 0)` and `atan2(-0, 0)` give `0` and `-0`. Change the second argument to `-0` and they give approximately π and −π.
 
 Math uses 34-digit decimals. Transcendental results can be approximate. For example, `pi` is π rounded to 34 digits, so `sin(pi)` is a tiny number of about `-1.16e-34`. Compare such results with a tolerance, or `round` them.
 

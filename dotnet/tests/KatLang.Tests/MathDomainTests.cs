@@ -49,7 +49,18 @@ public class MathDomainTests
     [InlineData("L = Math.Log\nL(1, 0)")]
     [InlineData("reduce([1], log, 0)")]
     [InlineData("reduce([1], Math.Log, -0)")]
+    [InlineData("log(1, exp(20000))")]
+    [InlineData("Math.Log(1.00, Math.Exp(20000))")]
+    [InlineData("open Math\nLog(1, Exp(20000))")]
+    [InlineData("1.log(exp(20000))")]
+    [InlineData("L = Math.Log\nL(1, exp(20000))")]
+    [InlineData("reduce([1], log, exp(20000))")]
+    [InlineData("log(2, exp(20000))")]
+    [InlineData("log(0, exp(20000))")]
     [InlineData("log(1, -exp(20000))")]
+    [InlineData("log(1, sqrt(-1))")]
+    [InlineData("atan2(sqrt(-1), sqrt(-1))")]
+    [InlineData("Math.Atan2(sqrt(-1), sqrt(-1))")]
     [InlineData("log(-1, 0.5)")]
     [InlineData("log(-exp(20000), 2)")]
     [InlineData("sqrt(-1e-6176)")]
@@ -77,14 +88,11 @@ public class MathDomainTests
     [InlineData("exp(sqrt(-1))")]
     [InlineData("pow(-exp(20000), 0.5)")]
     [InlineData("lg(exp(20000))")]
-    [InlineData("log(1, exp(20000))")]
     [InlineData("log(exp(20000), 2)")]
     [InlineData("sin(exp(20000))")]
     [InlineData("Math.Cos(-exp(20000))")]
     [InlineData("tan(sqrt(-1))")]
     [InlineData("atan(-exp(20000))")]
-    [InlineData("atan2(exp(20000), -exp(20000))")]
-    [InlineData("Math.Atan2(sqrt(-1), 0)")]
     public void UnnamedSpecialResults_AreStillNumbers(string source)
         => _ = Number(source);
 
@@ -106,12 +114,31 @@ public class MathDomainTests
     [InlineData("log(-0, 2)", false)]
     [InlineData("1e6144 * 10", true)]
     [InlineData("-1e6144 * 10", false)]
+    [InlineData("9e6144 + 9e6144", true)]
+    [InlineData("-9e6144 - 9e6144", false)]
+    [InlineData("9e6144 / 0.1", true)]
+    [InlineData("-9e6144 div 0.1", false)]
+    [InlineData("sum([-9e6144, -9e6144])", false)]
+    [InlineData("exp(20000)", true)]
+    [InlineData("Math.Exp(20000)", true)]
+    [InlineData("(-10) ^ 6145", false)]
+    [InlineData("pow(-0.1, -6145)", false)]
+    [InlineData("Math.Pow(10, 6145.5)", true)]
+    [InlineData("(-2) ^ 10000000000000000001", false)]
+    [InlineData("pow(1.001, 1e30)", true)]
     public void PolesAndOverflow_KeepTheInfinitySign(string source, bool positive)
         => Assert.Equal(positive ? Decimal128.PositiveInfinity : Decimal128.NegativeInfinity, Number(source));
 
+    [Fact]
+    public void ArithmeticOverflow_RespectsTheSingleRoundingOfOp05()
+    {
+        const string max = "9.999999999999999999999999999999999e6144";
+        Assert.Equal(Decimal128.MaxValue, Number($"{max} + 1"));
+        Assert.Equal(Decimal128.PositiveInfinity, Number($"{max} + 5e6110"));
+        Assert.Equal(Decimal128.NegativeInfinity, Number($"-{max} - 5e6110"));
+    }
+
     [Theory]
-    [InlineData("atan2(0, 0)", false)]
-    [InlineData("atan2(-0, 0)", true)]
     [InlineData("log(1, 0.5)", true)]
     [InlineData("log(1, 2)", false)]
     [InlineData("sqrt(-0)", true)]
@@ -124,11 +151,36 @@ public class MathDomainTests
         Assert.Equal(negative, Decimal128.IsNegative(actual));
     }
 
-    [Fact]
-    public void Atan2_NegativeZeroAbscissa_SelectsTheSignedBranch()
+    // Columns are x = +0, -0, positive finite, negative finite, +∞, -∞.
+    // Magnitudes are in units of π/4. Both signs of y select the same
+    // magnitude and opposite signs, including for a zero result.
+    [Theory]
+    [InlineData("0", 0, 4, 0, 4, 0, 4)]
+    [InlineData("2", 2, 2, 1, 3, 0, 4)]
+    [InlineData("exp(20000)", 2, 2, 2, 2, 1, 3)]
+    public void Atan2_SignedQuadrants(string magnitude, params int[] quartersOfPi)
     {
-        AssertEvalApprox("atan2(0, -0)", KatPi, decimalPlaces: 32);
-        AssertEvalApprox("Math.Atan2(-0, -0)", -KatPi, decimalPlaces: 32);
+        string[] columns = ["0", "-0", "2", "-2", "exp(20000)", "-exp(20000)"];
+        Assert.Equal(columns.Length, quartersOfPi.Length);
+        foreach (var function in new[] { "atan2", "Math.Atan2" })
+        foreach (var negative in new[] { false, true })
+        {
+            var y = negative ? "-" + magnitude : magnitude;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                var source = $"{function}({y}, {columns[i]})";
+                if (quartersOfPi[i] == 0)
+                {
+                    var actual = Number(source);
+                    Assert.Equal(Decimal128.Zero, actual);
+                    Assert.Equal(negative, Decimal128.IsNegative(actual));
+                }
+                else
+                    AssertEvalApprox(source, (negative ? -KatPi : KatPi) * quartersOfPi[i] / 4, decimalPlaces: 32);
+            }
+            Assert.True(Decimal128.IsNaN(Number($"{function}({y}, sqrt(-1))")));
+            Assert.True(Decimal128.IsNaN(Number($"{function}(sqrt(-1), {y})")));
+        }
     }
 
     [Theory]

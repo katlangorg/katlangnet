@@ -81,11 +81,21 @@
   {
     "id": "log-invalid-base-is-nan",
     "category": "arithmetic",
-    "source": "log(1, 0), Math.Log(1, -0), log(1.00, 1 - 1), log(1, 1.00), log(1, -2), log(8, 0), log(0, 1)",
+    "source": "log(1, 0), Math.Log(1, -0), log(1.00, 1 - 1), log(1, 1.00), log(1, -2), log(8, 0), log(0, 1), log(1, exp(20000))",
     "outcome": "Evaluates",
-    "expectedRaw": "S[NaN, NaN, NaN, NaN, NaN, NaN, NaN]",
-    "expectedEmittedCount": 7,
+    "expectedRaw": "S[NaN, NaN, NaN, NaN, NaN, NaN, NaN, NaN]",
+    "expectedEmittedCount": 8,
     "probes": [
+      {
+        "source": "Math.Log(1.00, Math.Exp(20000)), log(2, exp(20000)), log(0, exp(20000))",
+        "expectedNeutral": "ok raw=S[NaN, NaN, NaN] n=3",
+        "leanExclusionReason": "Lean has no native Log or infinite base."
+      },
+      {
+        "source": "log(1, -exp(20000)), Math.Log(1, sqrt(-1)), log(-0, sqrt(-1))",
+        "expectedNeutral": "ok raw=S[NaN, NaN, NaN] n=3",
+        "leanExclusionReason": "Negative infinity and NaN bases are outside the Int model."
+      },
       {
         "source": "log(1, 0) == 0, log(1, 0) == sqrt(-1)",
         "expectedNeutral": "ok raw=S[false, true] n=2",
@@ -107,16 +117,16 @@
         "leanExclusionReason": "Lean has no native Log wrapper to check the first operand."
       }
     ],
-    "explanation": "After numeric argument checks, a nonpositive base or a base equal to one gives NaN for every value, including one.",
+    "explanation": "After numeric argument checks, the base must be finite, positive and different from one. Every other base gives NaN for every value, including one.",
     "leanExclusionReason": "Native Log and its Decimal128 NaN result are outside the Lean Int model."
   },
   {
     "id": "logarithm-domain-and-zero-signs",
     "category": "arithmetic",
-    "source": "log(1, 0.5), log(1, 2), log(8, 2), log(0, 0.5), log(-0, 2), log(-1, 2)",
+    "source": "log(1, 0.5), log(1, 2), log(0, 0.5), log(-0, 2), log(-1, 2)",
     "outcome": "Evaluates",
-    "expectedRaw": "S[-0, 0, 3, Infinity, -Infinity, NaN]",
-    "expectedEmittedCount": 6,
+    "expectedRaw": "S[-0, 0, Infinity, -Infinity, NaN]",
+    "expectedEmittedCount": 5,
     "probes": [
       {
         "source": "ln(0), Math.Ln(-0), lg(-0), Math.Lg(0), ln(-1), lg(-1)",
@@ -133,12 +143,66 @@
     "leanExclusionReason": "Lean models neither native logarithms nor Decimal128 signed zeros and infinities."
   },
   {
+    "id": "logarithms-invert-exact-integral-powers",
+    "category": "arithmetic",
+    "source": "log(8, 2), log(1000, 10), Math.Log(0.001, 10), log(4, 0.5), log(2.25, 1.5)",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[3, 3, -3, -2, 2]",
+    "expectedEmittedCount": 5,
+    "probes": [
+      {
+        "source": "lg(1000), Math.Lg(0.001), lg(1), Math.Lg(1e-6176)",
+        "expectedNeutral": "ok raw=S[3, -3, 0, -6176] n=4",
+        "leanExclusionReason": "The Int core has no base-ten logarithm or Decimal128 subnormals."
+      },
+      {
+        "source": "open Math\nLog(1.5 ^ 3, 1.5), log(1.25 ^ -2, 1.25), 0.125.log(2), log(0.125, 0.5)",
+        "expectedNeutral": "ok raw=S[3, -2, -3, 3] n=4",
+        "leanExclusionReason": "These logarithms of exact fractional powers require the runtime tier."
+      },
+      {
+        "source": "log(8 - 1e-10, 2) < 3, Math.Log(8 + 1e-10, 2) > 3, lg(1000 - 1e-10) < 3, Math.Lg(1000 + 1e-10) > 3",
+        "expectedNeutral": "ok raw=S[true, true, true, true] n=4",
+        "leanExclusionReason": "The Int model has no native logarithms or fractional neighbors."
+      }
+    ],
+    "explanation": "For a valid base, the logarithm of an exactly representable integral power gives the exponent exactly. This includes base ten in lg. Nearby values keep their approximations.",
+    "leanExclusionReason": "Lean does not evaluate native logarithms or model Decimal128 exactness."
+  },
+  {
+    "id": "atan2-ieee-special-cases",
+    "category": "arithmetic",
+    "source": "atan2(0, 0), Math.Atan2(-0, 0), 3 < atan2(0, -0) < 4, -4 < Math.Atan2(-0, -0) < -3",
+    "outcome": "Evaluates",
+    "expectedRaw": "S[0, -0, true, true]",
+    "expectedEmittedCount": 4,
+    "probes": [
+      {
+        "source": "atan2(-0, 2), 3 < atan2(0, -2) < 4, 1 < Math.Atan2(2, -0) < 2, -2 < atan2(-2, 0) < -1",
+        "expectedNeutral": "ok raw=S[-0, true, true, true] n=4",
+        "leanExclusionReason": "Lean has no signed zero or native Atan2."
+      },
+      {
+        "source": "atan2(-2, exp(20000)), -4 < atan2(-2, -exp(20000)) < -3, 1 < Math.Atan2(exp(20000), -2) < 2, atan2(sqrt(-1), 0), atan2(0, sqrt(-1))",
+        "expectedNeutral": "ok raw=S[-0, true, true, NaN, NaN] n=5",
+        "leanExclusionReason": "The Int model lacks infinity, NaN and signed zero."
+      },
+      {
+        "source": "0.7 < atan2(exp(20000), exp(20000)) < 0.9, 2 < atan2(exp(20000), -exp(20000)) < 2.5, -0.9 < Math.Atan2(-exp(20000), exp(20000)) < -0.7, -2.5 < atan2(-exp(20000), -exp(20000)) < -2",
+        "expectedNeutral": "ok raw=S[true, true, true, true] n=4",
+        "leanExclusionReason": "The Int model lacks infinite arguments and quadrant angles."
+      }
+    ],
+    "explanation": "IEEE 754 atan2(y, x) takes its sign from y. At signed zeros the sign of x selects zero or π in magnitude. Angle bounds check the quadrant without fixing the final digits of π.",
+    "leanExclusionReason": "Lean has neither signed zeros nor native inverse trigonometry."
+  },
+  {
     "id": "math-domain-results",
     "category": "arithmetic",
-    "source": "sqrt(-1), asin(2), Math.Acos(-2), sign(sqrt(-1)), atan2(0, 0), (-2) ^ 0.5, pow(-2, 0.5), Math.Pow(-2, 0.5)",
+    "source": "sqrt(-1), asin(2), Math.Acos(-2), sign(sqrt(-1)), (-2) ^ 0.5, pow(-2, 0.5), Math.Pow(-2, 0.5)",
     "outcome": "Evaluates",
-    "expectedRaw": "S[NaN, NaN, NaN, NaN, 0, NaN, NaN, NaN]",
-    "expectedEmittedCount": 8,
+    "expectedRaw": "S[NaN, NaN, NaN, NaN, NaN, NaN, NaN]",
+    "expectedEmittedCount": 7,
     "probes": [
       {
         "source": "map([-4, -1, 0, 1, 4], sqrt)",
@@ -146,12 +210,12 @@
         "leanExclusionReason": "Lean has no native Sqrt callback or Decimal128 NaN."
       },
       {
-        "source": "sqrt(-exp(20000)), asin(1 + 1e-33), acos(-1 - 1e-33), exp(20000)",
-        "expectedNeutral": "ok raw=S[NaN, NaN, NaN, Infinity] n=4",
+        "source": "sqrt(-exp(20000)), asin(1 + 1e-33), acos(-1 - 1e-33)",
+        "expectedNeutral": "ok raw=S[NaN, NaN, NaN] n=3",
         "leanExclusionReason": "Native Math, adjacent Decimal128 values and overflow are outside the Int model."
       }
     ],
-    "explanation": "Domain results are numbers. Negative finite bases with finite non-integral exponents give NaN through every spelling. Two positive zeros give positive zero in atan2.",
+    "explanation": "Domain results are numbers. Negative finite bases with finite non-integral exponents give NaN through every spelling.",
     "leanExclusionReason": "The Lean Int core has no native Math functions, fractional exponents or NaN."
   },
   {
@@ -221,6 +285,16 @@
     "expectedEmittedCount": 1,
     "probes": [
       {
+        "source": "exp(20000), Math.Exp(20000), (-10) ^ 6145, pow(-0.1, -6145), Math.Pow(10, 6145.5)",
+        "expectedNeutral": "ok raw=S[Infinity, Infinity, -Infinity, -Infinity, Infinity] n=5",
+        "leanExclusionReason": "Native Math and power overflow to signed infinity require Decimal128."
+      },
+      {
+        "source": "9e6144 + 9e6144, -9e6144 - 9e6144, 9e6144 / 0.1, -9e6144 div 0.1, sum([-9e6144, -9e6144])",
+        "expectedNeutral": "ok raw=S[Infinity, -Infinity, Infinity, -Infinity, -Infinity] n=5",
+        "leanExclusionReason": "Unbounded Int arithmetic cannot overflow to infinity."
+      },
+      {
         "source": "(0 - 9e6144) * 10",
         "expectedNeutral": "ok raw=-Infinity n=1",
         "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
@@ -236,7 +310,7 @@
         "leanExclusionReason": "This calculation depends on Decimal128 precision, rounding or exponent bounds."
       }
     ],
-    "explanation": "Arithmetic past Decimal128's finite range (about ±1e6145) produces `Infinity`/`-Infinity` instead of erroring or clamping to a finite boundary, and the infinities then behave by IEEE rules: `Infinity - Infinity` is `NaN`, and an infinity compares beyond every finite value.",
+    "explanation": "Overflow of any numeric operation, including Math, gives infinity of the appropriate sign. Infinity minus itself gives NaN. Positive infinity compares above every finite value.",
     "leanExclusionReason": "Lean's unbounded Int has no finite range and no Infinity value (`9e6144 * 10` is an ordinary integer there); Decimal128 overflow producing a signed infinity is runtime-only range behavior."
   },
   {
