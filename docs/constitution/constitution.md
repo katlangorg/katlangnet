@@ -4789,7 +4789,7 @@ All four uses share one evaluation of `Data`. `Data = randomInt(1, 10), randomIn
 - A qualifying call such as `A()` runs afresh. It can fill an empty entry only if it is the [owning evaluation](#law-prop-09) and succeeds.
 - A qualifying invocation never obtains its result from an established entry. A failing invocation propagates its own failure, even when an entry exists.
 - A call with supplied arguments, a builtin, host-operation or Math-member call, an anonymous calculation block, a computed callee and a callback invocation never establish an entry.
-- A loop consumes the step's rows to form state ([LOOP-03](#law-loop-03)). Invoking the step never establishes the callee's entry, even with no incoming state slots. Local properties inside the round keep their own entries under [LOOP-02](#law-loop-02).
+- A loop consumes the step's rows to form state ([LOOP-03](#law-loop-03)). The step invocation neither claims nor fills the callee's entry, even with no incoming state slots ([LOOP-07](#law-loop-07)). Local properties inside the round keep their own entries under [LOOP-02](#law-loop-02).
 - Freshness is local. `A()` invokes `A` afresh. Nested property reads follow their own keys and the ordinary rules for first demand, re-entry and reuse (PROP-08, PROP-09).
 - A fresh invocation of a property can create a new call reference even without a host operation, tick or random draw. With `R = Capture(F(1))` as in [CR-3](#law-cr-3), `R == R, R == R()` gives `S[true, false]`.
 
@@ -6025,16 +6025,18 @@ The callbacks take ticks 1 and 2. Each adds 1 for its single argument. The bare 
 
 ### HO-03 — A callback returns its ordinary call result: `map` stores it as one element, `reduce` passes it as the next accumulator; `filter` needs a Boolean
 
-- **`map` and `reduce`.** Each invocation returns ONE value at the call boundary (HO-02, VAL-06). Several written rows, or a spread row's several items, arrive as one sequence value, and `()` and `[]` are ordinary values. Every successful invocation is accepted: `map` stores the value as ONE element of its result list, and `reduce` passes it whole as the next accumulator, the last one being `reduce`'s result. No callback result is spread or opened, and no cardinality or non-empty check applies to it.
-- **Failure.** An invocation failure ends its stage or demanded fold step. This includes binding, dispatch, a failed value demand, output-less invocation (VAL-05) and a resource refusal. A later candidate or downstream reader never runs (RUN-03, RUN-07).
+- **Callback results.** Apply ordinary binding and dispatch to the ready values in [HO-02](#law-ho-02) for every callable, including a clause family ([PAT-11](#law-pat-11)), alias, builtin, Math member or host operation. The call boundary delivers one whole value ([VAL-06](#law-val-06)). If the rows supply several items, including through a spread, they form one sequence. `()` and `[]` are ordinary results. Neither `map` nor `reduce` opens the result or checks its cardinality.
+- **`map`.** After the input completes, invoke the transform once per completed element in order. Store each whole result as one list element.
+- **`reduce`.** Fold from left to right. After the input completes, evaluate `initial` once. Empty input returns that value without projecting the reducer. Otherwise project the reducer once. At each step pass two ready values, the completed item first and the previous completed accumulator second. The whole result becomes the next accumulator. Return the final accumulator.
+- **Failure.** The first failure ends the operation. This includes binding, dispatch, a failed value demand, output-less invocation (VAL-05) and a resource refusal. A later candidate or downstream reader never runs (RUN-03, RUN-07).
 - **`filter`.** A `filter` predicate result must be a Boolean (BOOL-02).
-- **Unfolding.** For pure, deterministic, total computations, `map(L, F)` has the same result value as `[F(L[0]), …, F(L[n-1])]`, and `reduce([a, b], R, i)` has the same result value as `R(b, R(a, i))`. This holds for a user algorithm, a clause family (its selected clause's ordinary call, PAT-11), an alias, a builtin, a Math member and a host operation alike. The `reduce` equation assumes the same element values and VALUE-only accumulator uses. A written argument in the nested calls can additionally carry a callable, a capturable invocation or a retained collector slice, capabilities the fold's accumulator does not carry.
+- **Written arguments.** Even for pure, deterministic, total computations, equal element values alone cannot justify rewriting a fold as nested source calls. A written argument can carry callable identity, a capturable invocation or a retained collector slice. Repeated names can distinguish a callable from its value ([NEED-04](#law-need-04), [NEED-05](#law-need-05)).
 
 **Qualifications**
-- Both equations compare only result values. Effect order, argument demand, random draws, resource consumption and error timing can differ. A map obtains its complete input before the first transform runs, while an expanded ordinary call can skip an unused argument: `L = [1 / 0, 2]` / `F(x) = 0` / `map(L, F)` is `DivisionByZero`, while `[F(L[0]), F(L[1])]` is `L[0, 0]`. With `R(x, acc) = x`, `reduce([1, 2], R, 1 / 0)` gives `DivisionByZero` and `R(2, R(1, 1 / 0))` gives `2`. With `Sub(x, acc) = x - acc`, `[tick(), tick()].reduce(Sub, 0), Sub(tick(), Sub(tick(), 0))` gives `S[1, -1]`.
+- Expanding callbacks into source calls can change argument demand, effect order, random draws, resource consumption and error timing. A map obtains its complete input before the first transform runs, while an expanded ordinary call can skip an unused argument: `L = [1 / 0, 2]` / `F(x) = 0` / `map(L, F)` is `DivisionByZero`, while `[F(L[0]), F(L[1])]` is `L[0, 0]`. With `R(x, acc) = x`, `reduce([1, 2], R, 1 / 0)` gives `DivisionByZero` and `R(2, R(1, 1 / 0))` gives `2`. With `Sub(x, acc) = x - acc`, `[tick(), tick()].reduce(Sub, 0), Sub(tick(), Sub(tick(), 0))` gives `S[1, -1]`.
 - `()` is an ordinary element and accumulator. It never means "skip this element" or "keep the previous accumulator", and `filter` is the way to omit elements.
 - A callback with an unintended extra output row is valid and yields a sequence value the author did not mean, exactly as its direct call would. An error, if any, arises where that value is used: `Net(x) = x, x * 2` / `sum(map([1, 2], Net))` is `TypeMismatch`.
-- `reduce`'s `initial` is a value slot evaluated after the collection ([HO-04](#law-ho-04), [HO-02](#law-ho-02)). For example, `Sub(e, acc) = acc - e` / `reduce([], Sub, 7)` is `7`.
+- `initial` follows the ordinary value-slot rules ([HO-04](#law-ho-04)). With `Sub(e, acc) = acc - e`, `reduce([], Sub, 7)` is `7`.
 - A loop step's rows are its next state, not a call result (LOOP-03): `Step(x) = x, x` / `Step(5).repeat(1), map([5], Step)` is `S[S[5, 5], L[S[5, 5]]]`.
 - A callback body whose row is a completed loop returns that loop's one value (LOOP-07), and so does its spread: `Fib(x, y) = y, x + y` / `[0, 1].map({ Fib(x, 1).repeat(2) }), [0, 1].map({ Fib(x, 1).repeat(2)* })` is `S[L[S[1, 2], S[2, 3]], L[S[1, 2], S[2, 3]]]`.
 
@@ -6049,6 +6051,8 @@ R(x, acc) = x, acc
 [D(1)], map([1], D), map([1], G), map([1], H), map([(), 1, [], 2], Id), reduce([1, 2], R, 0)
 ```
 ⇒ `S[L[S[1, 1]], L[S[1, 1]], L[S[1, 1]], L[S[1, 1]], L[S[], 1, L[], 2], S[2, S[1, 0]]]`
+
+With `A = 7` / `Same(x, x) = true` / `Same(x, y) = false` / `R(n, a) = Same(n, 7)`, `reduce([7, A], R, 0)` gives `true` because both list elements are completed sevens. `R(A, R(7, 0))` gives `false` because `n` passes on `A`'s callable identity. `R(A(), R(7, 0))` gives `true` because the call result matches `7`. With `R(n, a) = a + if(Same(n, 7), 1, 0)` the same three programs use every accumulator and give `2`, `1` and `2`.
 
 ```katlang
 R(x, acc) = tick() * x + acc
@@ -6070,7 +6074,7 @@ reduce([1, 2], R, 0)
 - **Loop steps.** The `meta` slot captures a written invocation ([CR-2](#law-cr-2)). The loop prepares its initial cells without demanding ordinary argument VALUE ([LOOP-01](#law-loop-01)) before `repeat` demands its count ([CR-9](#law-cr-9)). Only an iteration needs the captured callee's CALLABLE ([CR-13](#law-cr-13), [LOOP-08](#law-loop-08)). Completion can still demand initial values after zero rounds ([LOOP-07](#law-loop-07)).
 
 **Qualifications**
-- Each callback or step invocation is fresh and neither reads nor establishes the callee's entry. An explicit `f()` through a forwarded parameter can qualify for publication ([PROP-06](#law-prop-06)).
+- Each callback or step invocation is fresh and neither reads, claims nor fills the callee's entry. An explicit `f()` through a forwarded parameter can qualify for publication ([PROP-06](#law-prop-06), [LOOP-07](#law-loop-07)).
 - A forwarded clause family returns its ordinary call result as a callback, exactly as when it is passed directly ([HO-03](#law-ho-03), [PAT-11](#law-pat-11)).
 
 **Examples**
@@ -6896,7 +6900,7 @@ With `.repeat(2)` the second iteration is `NotAnAlgorithm`: the state is then `S
 
 <a id="law-loop-02"></a>
 
-### LOOP-02 — Each iteration invokes the step on the current state as the ordinary call
+### LOOP-02 — Each round uses ordinary binding and dispatch on the current state
 
 - Each round invokes the projected step exactly once in a fresh activation (HO-05, LOOP-08). Its ordered supply is the current state, one argument per slot. The loop passes those cells on without reopening, re-counting or demanding them.
 - The step binds the slots as in `Step(s1, …, sk)` with that supply ([NEED-05](#law-need-05)). For example, `S([a, b]) = [b, a]` / `S([3, 4]).repeat(1)` is `L[4, 3]` (PAT-06).
@@ -6905,7 +6909,7 @@ With `.repeat(2)` the second iteration is `NotAnAlgorithm`: the state is then `S
 - The step body uses its lexical environment (RES-07). Each round is an actual call with fresh step-local bindings, whether or not they depend on the state. A property runs on demand, and subsequent reads in that round reuse its published value ([PROP-08](#law-prop-08), PROP-09). A property declared outside the step keeps its own owner. A root property's entry lasts for the run.
 
 **Qualifications**
-- `Step(a1, …, ak).repeat(1)` binds and dispatches like `Step(a1, …, ak)` over the same supply. LOOP-01 and LOOP-08 govern setup and projection. LOOP-07 compares the results.
+- [LOOP-01](#law-loop-01) and [LOOP-08](#law-loop-08) govern setup and projection. Ordinary binding and dispatch on the prepared cells do not imply that a round can be replaced by a written call ([LOOP-07](#law-loop-07)).
 - A step is not a callback. A step receives k slots and may return any number of slots (HO-02, HO-03).
 - Inferred parameters are in first-occurrence order (PAR-05): `Step = b, a` has parameters `(b, a)` and is the identity; write `Step(a, b) = b, a` or `Step = b, ~a` to swap.
 
@@ -7078,7 +7082,8 @@ The state may change kind: `S(x) = if(x == true, 0, true), x != 0` / `S(true).wh
 - With no slots there is nothing to demand. `Z = false` / `Z().while` returns `()`. With `T = true` / `T().while`, the sole item is both flag and next state, so the next round supplies one item to a zero-parameter step and fails with `ArityMismatch`.
 - An unspread loop result contributes **one item at every receiver**, even when the value is `()`. This holds for root and body rows ([VAL-07](#law-val-07), [Root output-row counts](../design/language-rules/evaluator-and-hosting.md#root-output-row-counts-2026-11-20)), captures, lists and arguments ([SUP-01](#law-sup-01)) and step rows ([LOOP-03](#law-loop-03)). Only an explicit spread such as `repeat(…)*` supplies the value's immediate items, zero for `()` ([SUP-02](#law-sup-02)).
 - A callback returns its ordinary call result to `map` or `reduce` ([HO-03](#law-ho-03)). Thus `N(x) = ()` / `E(x) = repeat(N(x), 1)` / `map([1], E)` is `L[S[]]`.
-- For the same callable and supply, `Step(a…).repeat(1)` and `Step(a…)` give the same value and emitted count, whatever the step's head. A later property read can distinguish the two under [PROP-06](#law-prop-06).
+- In `Step(a…).repeat(1)`, bind and dispatch the projected step on the prepared cells ([LOOP-02](#law-loop-02)). Form its rows from left to right. Their complete supply is the final state ([LOOP-03](#law-loop-03)). Capture those slots and count the resulting value as above.
+- The step invocation neither claims nor fills the callee's property entry. A qualifying direct call that finds the entry empty and inactive owns it while its body runs ([PROP-06](#law-prop-06), [PROP-09](#law-prop-09)). This can change reads inside the body as well as later reads. Nested reads and calls follow the ordinary ownership rules, and step-local properties keep their per-round entries.
 - In `S(s…).repeat(2)` the second round receives the first round's slots ([LOOP-03](#law-loop-03)). For one slot, `S(S(s…))` supplies the same number of items, whether the row is a pair (`Pair(x) = (x, x)`), a list (`W(x) = [x, x]`) or `()`. For zero or several slots the corresponding spelling is `S(S(s…)*)` (`Fib(a, b) = b, a + b`). Both spellings supply one item for a scalar. Matching the count alone cannot justify a rewrite. A nested call can stay unevaluated or be captured by `meta` ([NEED-05](#law-need-05), [CR-2](#law-cr-2)).
 
 **Qualifications**
@@ -7093,6 +7098,8 @@ X = repeat(Fib(0, 1), 3)
 repeat(Fib(0, 1), 3).Coll, repeat(Fib(0, 1), 3)*.Coll, count(repeat(Fib(0, 1), 3)), X.Coll, repeat(Fib(0, 1), 3)[0]
 ```
 ⇒ `S[L[S[2, 3]], L[2, 3], 2, L[S[2, 3]], 2]`
+
+With `T = if(tick() == 1, T + T, tick())`, compare fresh runs. `T().repeat(1)` gives `6` because the first nested read publishes `3` and the second reuses it. `T()` gives `8` because the two re-entrant reads compute `3` and `5` independently. Only the outer call publishes `8`. Appending `, T, tick()` gives `S[6, 3, 4]` and `S[8, 8, 6]` respectively.
 
 `Fibonacci(a, b) = b, a + b` / `Fibonacci(0, 1).repeat(10)` is the one row `(55, 89)`; with a trailing `*` it is the two rows `55` and `89`; `Fibonacci(0, 1).repeat(10), 7` is `S[S[55, 89], 7]`.
 
@@ -7113,7 +7120,7 @@ The mismatched nestings `Pair(Pair(1)*)` and `Fib(Fib(0, 1))` are `ArityMismatch
 
 ### LOOP-08 — A loop step is an ordinary callable invoked over the current state supply
 
-- **Projection.** The first iteration projects CALLABLE from the canonical callee cell ([CR-13](#law-cr-13)). [CR-9](#law-cr-9) determines when the loop selects a member and checks access. Projection follows ordinary lookup through owners, the prelude and opens, structural paths ([DOT-09](#law-dot-09)), aliases ([FWD-03](#law-fwd-03)) and forwarded parameters ([HO-01](#law-ho-01)). It demands no VALUE of that cell ([NEED-06](#law-need-06)). A step invocation neither reads nor establishes the callee's property entry ([PROP-06](#law-prop-06)).
+- **Projection.** The first iteration projects CALLABLE from the canonical callee cell ([CR-13](#law-cr-13)). [CR-9](#law-cr-9) determines when the loop selects a member and checks access. Projection follows ordinary lookup through owners, the prelude and opens, structural paths ([DOT-09](#law-dot-09)), aliases ([FWD-03](#law-fwd-03)) and forwarded parameters ([HO-01](#law-ho-01)). It demands no VALUE of that cell ([NEED-06](#law-need-06)). A step invocation neither reads, claims nor fills the callee's property entry ([PROP-06](#law-prop-06), [LOOP-07](#law-loop-07)).
 - [LOOP-02](#law-loop-02) binds the current state afresh. [LOOP-03](#law-loop-03) determines each row's contribution and [LOOP-06](#law-loop-06) governs the flag and stopping rule for `while`. Effects, random draws, cancellation and failures follow the work actually performed ([NEED-03](#law-need-03), [RUN-03](#law-run-03)).
 - Every callable is a valid step: user algorithms and blocks, clause families, prelude builtins (`if`, `map`, `while` and `repeat` included), Math functions, host operations, aliases of any of these, opened, qualified and dotted members, and forwarded callables. Validity never depends on the callable's category or representation, its number of clauses or the spelling that reached it.
 - An absent CALLABLE identity gives `NotAnAlgorithm` only when an iteration needs the step. A projection failure keeps its kind ([NEED-06](#law-need-06)). A genuinely zero-parameter callable can be projected but rejects a nonempty state with the loop-state `ArityMismatch`.

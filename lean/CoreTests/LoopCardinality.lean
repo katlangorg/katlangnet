@@ -93,12 +93,11 @@ def lcForms (a b : KatLang.Expr) : List (List KatLang.Expr × Result) := [
     .sequenceValue [.atom 2, .atom 3, .atom 0])
 ]
 
-/-- Q-24: equal rows form an equal next state whatever the step's head. For
-    every head category and every output form, one iteration
-    `repeat(S(init), 1)` captures exactly the row supply the form defines, and
-    equals the direct call `S(init)` in value. A packed spread row (the retired
-    LOOP-04) would turn `(a, b)*, 0` into the two-slot state `((1, 2), 0)`
-    under the pattern-bound heads only. -/
+/-- Q-24: equal rows form an equal next state whatever the step's head.
+    For the heads and inputs below, `repeat(S(init), 1)` captures exactly
+    the row supply the form defines and agrees with `S(init)` in value.
+    The retired LOOP-04 packing would turn `(a, b)*, 0` into the two-slot
+    state `((1, 2), 0)` under the pattern-bound heads only. -/
 def stepRowsIgnorePatternCategory : Bool :=
   lcHeads.all fun head =>
     (lcForms head.a head.b).all fun (rows, expected) =>
@@ -196,10 +195,10 @@ def structuralStepRowsAreOrdinaryRows : Bool :=
 
 #guard structuralStepRowsAreOrdinaryRows
 
-/-- Q-26 with the LOOP-07 guard the investigation recommended: one iteration
-    equals the direct step call in value AND emitted count, for flat, patterned,
-    repeated-name, list-pattern and nested-loop steps (formerly the loop counted
-    its slots, and a patterned step's packed spread row made the values differ). -/
+/-- Q-26, LOOP-07. Compare value and emitted count for these flat, patterned,
+    repeated-name, list-pattern and nested-loop steps with nonempty supplies.
+    Formerly the loop counted its slots, and a patterned step's packed spread
+    row made the values differ. -/
 def oneIterationEqualsTheDirectCall : Bool :=
   let step := alg ["a", "b"] [] [] [.param "b", .binary .add (.param "a") (.param "b")]
   let history := algWithParameterPatterns [.sequenceValue [lcColl "h"], lcCap "n"] [] []

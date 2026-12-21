@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1083
+- specification surface cases: 1085
 - excluded parse-level cases (Lean has no surface parser): 189
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 27
-- Lean-guarded cases: 867
-- standalone probes: 1972, including 1855 Lean guards
+- Lean-guarded cases: 869
+- standalone probes: 1982, including 1865 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 852 programs have no cache observation, which is not an empty cache;
+  the other 854 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1001,6 +1001,11 @@ def case_loop_empty_state_step_does_not_publish_callee : Expr :=
   .algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.dotCall (.call (.resolve "T") []) "repeat" (some [.num 1])), .resolve "T"])
 #guard obs case_loop_empty_state_step_does_not_publish_callee == "ok raw=S[1, 2] n=2"
 
+-- loop-step-does-not-own-callee-entry [item-supply-vs-value]: T = if(tick() == 1, T + T, tick()) \n T().repeat(1)
+def case_loop_step_does_not_own_callee_entry : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.resolve "T")), (.call (.resolve "tick") [])])])] [(.dotCall (.call (.resolve "T") []) "repeat" (some [.num 1]))])
+#guard obs case_loop_step_does_not_own_callee_entry == "ok raw=6 n=1"
+
 -- loop-meta-spread-before-count [errors]: Inc(x) = x + 1 \n Inc([1][5]*).repeat(1 / 0)
 def case_loop_meta_spread_before_count : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.sequenceSpread (.index (.listLiteral [.num 1]) [.num 5]))]) "repeat" (some [(.binary .div (.num 1) (.num 0))]))])
@@ -1973,6 +1978,11 @@ def case_reduce_stops_at_first_failing_step : Expr :=
 def case_reduce_effects_follow_input_order : Expr :=
   .algorithmExpr (alg [] [] [privateProp "R" (alg ["item", "acc"] [] [] [(.binary .add (.binary .mul (.call (.resolve "tick") []) (.param "item")) (.param "acc"))])] [(.call (.resolve "reduce") [(.listLiteral [.num 1, .num 2]), .resolve "R", .num 0])])
 #guard obs case_reduce_effects_follow_input_order == "ok raw=5 n=1"
+
+-- reduce-passes-completed-items [collection-builtins]: A = 7 \n Same(x, x) = true \n Same(x, y) = false \n R(n, a) = Same(n, 7) \n reduce([7, A], R, 0)
+def case_reduce_passes_completed_items : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.call (.resolve "Same") [.param "n", .num 7])])] [(.call (.resolve "reduce") [(.listLiteral [.num 7, .resolve "A"]), .resolve "R", .num 0])])
+#guard obs case_reduce_passes_completed_items == "ok raw=true n=1"
 
 -- reduce-empty-collection-demands-initial-once [collection-builtins]: Pick(item, acc) = item \n reduce([], Pick, tick()), tick()
 def case_reduce_empty_collection_demands_initial_once : Expr :=
@@ -4758,7 +4768,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 867 canonical Lean-guarded specification cases.
+-- 869 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -4902,6 +4912,7 @@ def specCaseIds : List String := [
   "loop-meta-no-implicit-provenance",
   "loop-meta-zero-state",
   "loop-empty-state-step-does-not-publish-callee",
+  "loop-step-does-not-own-callee-entry",
   "loop-meta-spread-before-count",
   "loop-meta-qualified-step",
   "loop-meta-exact-arity",
@@ -5094,6 +5105,7 @@ def specCaseIds : List String := [
   "reduce-evaluates-initial-before-first-step",
   "reduce-stops-at-first-failing-step",
   "reduce-effects-follow-input-order",
+  "reduce-passes-completed-items",
   "reduce-empty-collection-demands-initial-once",
   "map-finishes-input-before-transform",
   "expanded-map-calls-may-skip-indexed-arguments",
@@ -5634,7 +5646,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 867
+#guard specCaseIds.length == 869
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -6313,6 +6325,21 @@ def cachePilotCaseIds : List String := [
 
 -- loop-empty-state-step-does-not-publish-callee@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "tick") [])])] [(.call (.resolve "T") []), .resolve "T"]) : Expr) == "ok raw=S[1, 1] n=2"
+
+-- loop-step-does-not-own-callee-entry@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.resolve "T")), (.call (.resolve "tick") [])])])] [(.call (.resolve "T") [])]) : Expr) == "ok raw=8 n=1"
+
+-- loop-step-does-not-own-callee-entry@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.resolve "T")), (.call (.resolve "tick") [])])])] [(.dotCall (.call (.resolve "T") []) "repeat" (some [.num 1])), .resolve "T", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[6, 3, 4] n=3"
+
+-- loop-step-does-not-own-callee-entry@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.resolve "T")), (.call (.resolve "tick") [])])])] [(.call (.resolve "T") []), .resolve "T", (.call (.resolve "tick") [])]) : Expr) == "ok raw=S[8, 8, 6] n=3"
+
+-- loop-step-does-not-own-callee-entry@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.num 0)), (.call (.resolve "tick") [])])])] [(.dotCall (.call (.resolve "T") []) "repeat" (some [.num 1]))]) : Expr) == "ok raw=3 n=1"
+
+-- loop-step-does-not-own-callee-entry@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "T" (alg [] [] [] [(.call (.resolve "if") [(.comparison (.call (.resolve "tick") []) [{ op := .eq, operand := (.num 1) }]), (.binary .add (.resolve "T") (.num 0)), (.call (.resolve "tick") [])])])] [(.call (.resolve "T") [])]) : Expr) == "ok raw=3 n=1"
 
 -- loop-meta-spread-before-count@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "P" (alg [] [] [] [.num 0]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [(.dotCall (.call (.resolve "Inc") [(.sequenceSpread (.resolve "P"))]) "repeat" (some [(.binary .div (.num 1) (.num 0))]))]) : Expr) == "err div0"
@@ -8611,6 +8638,21 @@ def cachePilotCaseIds : List String := [
 
 -- reduce-effects-follow-input-order@probe2
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Sub" (alg ["x", "acc"] [] [] [(.binary .sub (.param "x") (.param "acc"))])] [(.dotCall (.listLiteral [(.call (.resolve "tick") []), (.call (.resolve "tick") [])]) "reduce" (some [.resolve "Sub", .num 0])), (.call (.resolve "Sub") [(.call (.resolve "tick") []), (.call (.resolve "Sub") [(.call (.resolve "tick") []), .num 0])])]) : Expr) == "ok raw=S[1, -1] n=2"
+
+-- reduce-passes-completed-items@probe0
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.call (.resolve "Same") [.param "n", .num 7])])] [(.call (.resolve "R") [.resolve "A", (.call (.resolve "R") [.num 7, .num 0])])]) : Expr) == "ok raw=false n=1"
+
+-- reduce-passes-completed-items@probe1
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.call (.resolve "Same") [.param "n", .num 7])])] [(.call (.resolve "R") [(.call (.resolve "A") []), (.call (.resolve "R") [.num 7, .num 0])])]) : Expr) == "ok raw=true n=1"
+
+-- reduce-passes-completed-items@probe2
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.binary .add (.param "a") (.call (.resolve "if") [(.call (.resolve "Same") [.param "n", .num 7]), .num 1, .num 0]))])] [(.call (.resolve "reduce") [(.listLiteral [.num 7, .resolve "A"]), .resolve "R", .num 0])]) : Expr) == "ok raw=2 n=1"
+
+-- reduce-passes-completed-items@probe3
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.binary .add (.param "a") (.call (.resolve "if") [(.call (.resolve "Same") [.param "n", .num 7]), .num 1, .num 0]))])] [(.call (.resolve "R") [.resolve "A", (.call (.resolve "R") [.num 7, .num 0])])]) : Expr) == "ok raw=1 n=1"
+
+-- reduce-passes-completed-items@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "A" (alg [] [] [] [.num 7]), privateProp "Same" (.conditional none [] [⟨.sequenceValue [.bind "x", .bind "x"], (alg [] [] [] [.boolLiteral true])⟩, ⟨.sequenceValue [.bind "x", .bind "y"], (alg [] [] [] [.boolLiteral false])⟩]), privateProp "R" (alg ["n", "a"] [] [] [(.binary .add (.param "a") (.call (.resolve "if") [(.call (.resolve "Same") [.param "n", .num 7]), .num 1, .num 0]))])] [(.call (.resolve "R") [(.call (.resolve "A") []), (.call (.resolve "R") [.num 7, .num 0])])]) : Expr) == "ok raw=2 n=1"
 
 -- reduce-empty-collection-demands-initial-once@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Pick" (alg ["item", "acc"] [] [] [.param "item"])] [(.call (.resolve "reduce") [(.listLiteral []), .resolve "Pick", (.binary .div (.num 1) (.num 0))])]) : Expr) == "err div0"
@@ -11447,6 +11489,11 @@ def specProbeIds : List String := [
   "loop-meta-zero-state@probe0",
   "loop-meta-zero-state@probe1",
   "loop-empty-state-step-does-not-publish-callee@probe0",
+  "loop-step-does-not-own-callee-entry@probe0",
+  "loop-step-does-not-own-callee-entry@probe1",
+  "loop-step-does-not-own-callee-entry@probe2",
+  "loop-step-does-not-own-callee-entry@probe3",
+  "loop-step-does-not-own-callee-entry@probe4",
   "loop-meta-spread-before-count@probe0",
   "loop-meta-spread-before-count@probe1",
   "loop-meta-spread-before-count@probe2",
@@ -12213,6 +12260,11 @@ def specProbeIds : List String := [
   "reduce-effects-follow-input-order@probe0",
   "reduce-effects-follow-input-order@probe1",
   "reduce-effects-follow-input-order@probe2",
+  "reduce-passes-completed-items@probe0",
+  "reduce-passes-completed-items@probe1",
+  "reduce-passes-completed-items@probe2",
+  "reduce-passes-completed-items@probe3",
+  "reduce-passes-completed-items@probe4",
   "reduce-empty-collection-demands-initial-once@probe0",
   "reduce-empty-collection-demands-initial-once@probe1",
   "reduce-empty-collection-demands-initial-once@probe2",
@@ -13085,6 +13137,6 @@ def specProbeIds : List String := [
   "capitalized-load-is-an-ordinary-name@probe1",
   "capitalized-load-is-an-ordinary-name@probe2"
 ]
-#guard specProbeIds.length == 1855
+#guard specProbeIds.length == 1865
 
 end LanguageSpecCases

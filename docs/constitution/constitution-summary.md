@@ -285,7 +285,7 @@ See [RUN-07(e)](constitution.md#law-run-07) for timing and [RUN-07(f)](constitut
 ## LOOP — `repeat` and `while`: stepping an explicit multi-slot state
 
 - **[LOOP-01](constitution.md#law-loop-01)** The initial state is one state slot per supplied argument of the captured step call
-- **[LOOP-02](constitution.md#law-loop-02)** Each iteration invokes the step on the current state as the ordinary call
+- **[LOOP-02](constitution.md#law-loop-02)** Each round uses ordinary binding and dispatch on the current state
 - **[LOOP-03](constitution.md#law-loop-03)** The step's emitted row supply becomes the next state; patterns bind, they never produce
 - **[LOOP-04](constitution.md#law-loop-04)** (retired: merged into LOOP-03) *(C#-only)*
 - **[LOOP-05](constitution.md#law-loop-05)** `repeat` invokes the step exactly `count` times, and `count` is a non-negative whole number *(C#-only: non-integral count rejection)*

@@ -10,8 +10,8 @@ namespace KatLang.Tests;
 /// ordinary call-result boundary defines (VAL-06): several written rows arrive as one sequence value, <c>()</c>
 /// and <c>[]</c> are ordinary values, <c>map</c> stores the result whole as ONE list element and <c>reduce</c>
 /// passes it whole as the next accumulator; nothing is spread, and no cardinality or non-empty restriction is
-/// added. For pure, deterministic, total computations, <c>map(L, F)</c> is <c>[F(L[0]), F(L[1]), …]</c> and
-/// <c>reduce([a, b], R, i)</c> has the value of <c>R(b, R(a, i))</c>. A fold finishes the input,
+/// added. Callbacks receive ready values. A written argument can also carry callable identity
+/// (<c>reduce-passes-completed-items</c>). A fold finishes the input,
 /// the initial value and then every step in order (<see cref="EagerReduceTests"/>). Failures of
 /// the invocation propagate unchanged (an output-less algorithm is still
 /// <c>MissingOutput</c>, VAL-05); <c>filter</c> keeps its Boolean contract and loop steps their row protocol.
@@ -166,7 +166,7 @@ public sealed class CallbackResultBoundaryTests
         Assert.Equal(direct.Outcome, mapped.Outcome);
     }
 
-    // 3. Pure, deterministic, total computations: reduce and nested calls have the same result value.
+    // 3. Compare the fold and nested calls for these reducers and literal inputs.
 
     private const string Reducers =
         "Pair2(x, acc) = x, acc\nSnoc(x, acc) = acc, x\nCap(x, acc) = (acc, x)\nFlat(x, acc) = acc*, x\nKeep(x, acc) = acc\n"

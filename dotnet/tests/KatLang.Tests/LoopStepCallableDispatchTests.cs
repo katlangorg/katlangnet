@@ -924,14 +924,14 @@ public partial class LoopStepCallableDispatchTests
         Assert.Equal(expectedFetches, fetches);
     }
 
-    // ── 9. The one-iteration law (Lean `lsOneIterationEqualsTheCall`) ─────────────────────────────
+    // ── 9. One round with nonempty supply (Lean `lsOneIterationEqualsTheCall`) ───────────────────
 
     private const string OneIterationDefinitions =
         Step + Countdown + Gcd + Partial
         + "E(x, x) = 0, 0\nE(a, b) = a + 1, b\nSw((a, b)) = (b, a)\nSw([a, b]) = [b, a]\nTwo(0) = 9, 9\nTwo(n) = n, n\n"
         + "Ord(x) = 1\nOrd(0) = 2\nA = Step\nCnt = count\nC(c) = count(c)\nFi(c) = first(c)\n";
 
-    /// <summary>The Lean law's own case list: families, builtins, aliases and user wrappers, succeeding and failing.</summary>
+    /// <summary>The Lean guard's families, builtins, aliases and user wrappers, succeeding and failing.</summary>
     public static TheoryData<string, string> OneIterationCases() => new()
     {
         { "Step", "3" }, { "Step", "0" }, { "Countdown", "2" }, { "Gcd", "48, 18" },
@@ -944,10 +944,9 @@ public partial class LoopStepCallableDispatchTests
     };
 
     /// <summary>
-    /// THE ONE-ITERATION LAW: one iteration over any callable equals the ordinary call with the same supply
-    /// — the value, or each error's code and innermost kind, and the innermost error's whole payload (a
-    /// family's no-match names the written callee on both programs; only the enclosing frames differ, the
-    /// loop adding its own). LOOP-07: a one-iteration <c>repeat</c> equals the direct call in value and count.
+    /// Compare one round and a direct call on each nonempty supply above, including the innermost
+    /// error payload (a family's no-match names the written callee on both routes). For zero-supply
+    /// property ownership see <c>loop-step-does-not-own-callee-entry</c> (LOOP-07).
     /// </summary>
     [Theory]
     [MemberData(nameof(OneIterationCases))]

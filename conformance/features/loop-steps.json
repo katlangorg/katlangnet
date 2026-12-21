@@ -1108,6 +1108,37 @@
     "explanation": "One round and one ordinary call each return 1 as one item (LOOP-07). Only the ordinary call establishes T’s entry here (PROP-06, PROP-09). The later bare read therefore runs tick() again after the loop and reuses 1 after the call."
   },
   {
+    "id": "loop-step-does-not-own-callee-entry",
+    "category": "item-supply-vs-value",
+    "source": "T = if(tick() == 1, T + T, tick())\nT().repeat(1)",
+    "outcome": "Evaluates",
+    "expectedRaw": "6",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "T = if(tick() == 1, T + T, tick())\nT()",
+        "expectedNeutral": "ok raw=8 n=1"
+      },
+      {
+        "source": "T = if(tick() == 1, T + T, tick())\nT().repeat(1), T, tick()",
+        "expectedNeutral": "ok raw=S[6, 3, 4] n=3"
+      },
+      {
+        "source": "T = if(tick() == 1, T + T, tick())\nT(), T, tick()",
+        "expectedNeutral": "ok raw=S[8, 8, 6] n=3"
+      },
+      {
+        "source": "T = if(tick() == 1, T + 0, tick())\nT().repeat(1)",
+        "expectedNeutral": "ok raw=3 n=1"
+      },
+      {
+        "source": "T = if(tick() == 1, T + 0, tick())\nT()",
+        "expectedNeutral": "ok raw=3 n=1"
+      }
+    ],
+    "explanation": "The step leaves T’s entry unclaimed (LOOP-07). The first nested read publishes 3 and the second reuses it. The direct call owns the empty entry, so its re-entrant reads compute 3 and 5 independently and only the call publishes 8 (PROP-06, PROP-09). With just one nested read both forms give 3."
+  },
+  {
     "id": "loop-meta-spread-before-count",
     "category": "errors",
     "source": "Inc(x) = x + 1\nInc([1][5]*).repeat(1 / 0)",

@@ -978,7 +978,7 @@ Builtin-first pipeline preference:
 
 - The mapper's current item behaves like `S[i]` for the traversed sequence
 - The current item is ONE argument of the mapper, bound exactly as `mapper(item)`: open a sequence-value item with a nested pattern such as `Swap((a, b))`; nested sequence values stay intact
-- The mapper returns its ORDINARY call result, stored whole as ONE element: `map(L, F)` is `[F(L[0]), F(L[1]), …]`. Several output rows are ONE sequence value — with `D(x) = x, x`, `[1, 2].map(D)` is `[(1, 1), (2, 2)]`, exactly like `H(x) = (x, x)` or the wrapper `G(x) = D(x)` — and nothing is spread into the list
+- `map` invokes the mapper on each completed element in order and stores its ORDINARY call result whole as ONE element. Several output rows are ONE sequence value — with `D(x) = x, x`, `[1, 2].map(D)` is `[(1, 1), (2, 2)]`, exactly like `H(x) = (x, x)` or the wrapper `G(x) = D(x)` — and nothing is spread into the list
 - `()` and `[]` are ordinary results: a mapper returning `()` keeps a visible `()` element, and the identity mapper `Id(x) = x` maps `[(), 1, [], 2]` to itself. `()` never means "skip this element" — use `filter` to omit elements (filter first, or map and then filter with `NotEmpty(v) = v != ()`)
 - An unintended extra output row is NOT an error: it silently turns every mapped element into a sequence value. Give a mapper exactly the output rows you mean; put intermediate values in properties
 - Sequence-value mapped outputs stay whole
@@ -1056,7 +1056,7 @@ For `filter`, `map`, `order`, `orderDesc`, `count`, `contains`, `first`, `last`,
 - The reducer returns its ORDINARY call result, and that one value becomes the next accumulator whole: several output rows are ONE sequence accumulator (`R(x, acc) = x, acc` makes `reduce([1, 2], R, 0)` the nested `(2, (1, 0))`, which is `R(2, R(1, 0))` — never flattened), and `()` and `[]` are ordinary accumulators (`Keep(x, acc) = acc` over the initial `()` gives `()`). `()` never means "keep the previous accumulator". An unintended extra output row is valid and nests an unexpected sequence accumulator, so write exactly the state you mean, such as `(total + x, itemCount + 1)`
 - The accumulator is ONE ordinary argument, bound by the reducer's parameter pattern: a normal parameter receives the accumulator value whole, a structural pattern such as `(total, itemCount)` or `(*history)` opens it, and a top-level collecting accumulator parameter collects it as one item (`[accumulator]`)
 - Defining a list can wait. Calculating a list, capture or output finishes each reached item in order, recursively, before the next one. This includes spreads, lists used for patterns, and the current root row before the next. A map or filter completes its input, then processes every item in order before a downstream stage can consume its result. `[10, 1 / 0][0]`, `[1, 2].map{if(n == 1, 10, 1 / 0)}.first` and `[1, 0].filter{1 / n > 0}.take(1)` all fail with division by zero. Restrict inputs before mapping, for example `[1, 0].take(1).map{1 / n}`. Filtering the first k inputs may give fewer than k matches. For early search use a loop, for example `Search(i) = i + 1, i < Data.count and Data[i] <= 2` then `Search(0).while` for the index of the first value above 2 or the length if absent. This still calculates Data in full.
-- `reduce` completes its input, evaluates `initial` once and then calls the reducer from left to right. Each call receives two ready values and returns the whole next accumulator. A failure stops the fold, even when the reducer ignores its accumulator. Empty input returns `initial` without projecting the reducer. For pure, deterministic, total calculations the map and reduce unfolding equations compare result values. Written calls can skip unused computations and have different effects. For `R(x, acc) = tick() * x + acc`, `reduce([1, 2], R, 0)` gives `5` and `R(2, R(1, 0))` gives `4` in separate runs.
+- `reduce` completes its input, evaluates `initial` once and then calls the reducer from left to right. Each call receives the completed item first and the completed accumulator second. Its whole result becomes the next accumulator. A failure stops the fold, even when the reducer ignores its accumulator. Empty input returns `initial` without projecting the reducer. Keep the fold intact. Even in pure code a written argument can carry callable identity that a completed item lacks. Nested calls can also skip work or change effect order. For `R(x, acc) = tick() * x + acc`, `reduce([1, 2], R, 0)` gives `5` and `R(2, R(1, 0))` gives `4` in separate runs.
 - When the accumulator is a sequence-value state such as `(n, found)` or `(sum, count)`, the final result's fields are selected directly with `[0]` and `[1]`. Do not write `reduce(...)[0][1]` unless the first accumulator field is itself a sequence value and its second member is needed
 - A sequence value inside the opened collection contributes one fold step; the element is passed intact as one value, never opened or flattened
 - Prefer this over hand-written loops when the task is still just a fold
@@ -1727,7 +1727,7 @@ Many(), Many(()), Many((), 3), Many([(1, 2)]*)
 
 === BEGIN GENERATED: katlang-spec-examples (DO NOT EDIT BY HAND) ===
 
-Verified reference examples (196 of the 1083-case canonical language specification,
+Verified reference examples (196 of the 1085-case canonical language specification,
 conformance/cases.json). Every program and expected
 output below is executed against the KatLang engine and (where representable)
 guarded against the Lean model on every build. Treat these as ground truth for the
@@ -3095,7 +3095,7 @@ Regenerate this block from the repo root with:
   Displays:
     [(1, 2)]
 
-[callback-result-is-the-ordinary-call-result] A `map` transform or `reduce` step returns the result of an ordinary call (HO-03): several written rows arrive as ONE sequence value, `()` and `[]` are ordinary values, and the result is stored as one element (or passed as one accumulator), never spread. So `map(L, F)` is `[F(L[0]), F(L[1]), …]`, and two rows `x, x`, the capture `(x, x)` and the wrapper `G(x) = D(x)` all map to the same pairs. An extra output row written by mistake therefore produces a valid but unexpected sequence value.
+[callback-result-is-the-ordinary-call-result] A `map` transform or `reduce` step returns one whole value (HO-03). Several written rows give one sequence, and `()` and `[]` are ordinary values. `map` passes each completed element to the transform and stores its result whole. Here the two rows `x, x`, the capture `(x, x)` and the wrapper `G(x) = D(x)` all produce the same pairs. An extra output row written by mistake therefore produces a valid but unexpected sequence value.
 
     D(x) = x, x
     G(x) = D(x)

@@ -12352,8 +12352,8 @@ def EvalBody.algorithmIntrinsicRoute (rec : EvalRec) (receiver : Expr) (ctx : Ev
       Each transform result is its ORDINARY call result (HO-03, Q-25 resolved
       October 2026) — the one value the call boundary delivers: several rows
       arrive as one sequence value, `()` and `[]` are ordinary values — and
-      becomes ONE element of the list result, never flattened into it, so
-      `map(L, F)` is `[F(L[0]), …, F(L[n - 1])]`. Empty collections yield `[]`, and
+      becomes ONE element of the list result. Each call receives a ready value
+      from the completed input. Empty collections yield `[]`, and
       the output preserves the original element order and element count. -/
   def EvalBody.evalMapCounted (rec : EvalRec) (collection : List CountedResult) (transformAlg : Algorithm) (ctx : EvalCtx) (env : ValEnv) : EvalM CountedResult := do
     let rec mapLoop : List CountedResult -> EvalM (List Result)

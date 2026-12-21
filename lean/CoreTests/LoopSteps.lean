@@ -220,12 +220,10 @@ private def lsEmptyFlagRequired : Error -> Bool :=
     lsRepeat (resolve "F") 0 [.num 5]]
   (.sequenceValue [.atom 1, .atom 5, .atom 5])
 
-/-- THE ONE-ITERATION LAW: one iteration over any callable equals the ordinary
-    call with the same supply — value for value, and failure for failure down to
-    the innermost error's whole payload (a family's no-match names the written
-    callee on both routes; only the enclosing frames differ, the loop adding its
-    own) (LOOP-07: a one-iteration `repeat` equals the direct call in value and
-    emitted count). Families, builtins, aliases and user wrappers alike. -/
+/-- Compare one round and a direct call for the nonempty supplies below.
+    Check each value or innermost error payload, including the callee name
+    on a family's no-match. The loop adds its own error frame. The zero-supply
+    ownership distinction is covered by `loop-step-does-not-own-callee-entry`. -/
 def lsOneIterationEqualsTheCall : Bool :=
   let cases : List (String × List KatLang.Expr) := [
     ("Step", [.num 3]), ("Step", [.num 0]), ("Countdown", [.num 2]), ("Gcd", [.num 48, .num 18]),

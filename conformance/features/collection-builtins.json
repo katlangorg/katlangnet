@@ -330,7 +330,7 @@
         "expectedNeutral": "ok raw=L[] n=1"
       }
     ],
-    "explanation": "A `map` transform or `reduce` step returns the result of an ordinary call (HO-03): several written rows arrive as ONE sequence value, `()` and `[]` are ordinary values, and the result is stored as one element (or passed as one accumulator), never spread. So `map(L, F)` is `[F(L[0]), F(L[1]), …]`, and two rows `x, x`, the capture `(x, x)` and the wrapper `G(x) = D(x)` all map to the same pairs. An extra output row written by mistake therefore produces a valid but unexpected sequence value.",
+    "explanation": "A `map` transform or `reduce` step returns one whole value (HO-03). Several written rows give one sequence, and `()` and `[]` are ordinary values. `map` passes each completed element to the transform and stores its result whole. Here the two rows `x, x`, the capture `(x, x)` and the wrapper `G(x) = D(x)` all produce the same pairs. An extra output row written by mistake therefore produces a valid but unexpected sequence value.",
     "includeInGeneratorPrompt": true
   },
   {
@@ -905,6 +905,37 @@
     "includeInGeneratorPrompt": true
   },
   {
+    "id": "reduce-passes-completed-items",
+    "category": "collection-builtins",
+    "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = Same(n, 7)\nreduce([7, A], R, 0)",
+    "outcome": "Evaluates",
+    "expectedRaw": "true",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = Same(n, 7)\nR(A, R(7, 0))",
+        "expectedNeutral": "ok raw=false n=1"
+      },
+      {
+        "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = Same(n, 7)\nR(A(), R(7, 0))",
+        "expectedNeutral": "ok raw=true n=1"
+      },
+      {
+        "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = a + if(Same(n, 7), 1, 0)\nreduce([7, A], R, 0)",
+        "expectedNeutral": "ok raw=2 n=1"
+      },
+      {
+        "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = a + if(Same(n, 7), 1, 0)\nR(A, R(7, 0))",
+        "expectedNeutral": "ok raw=1 n=1"
+      },
+      {
+        "source": "A = 7\nSame(x, x) = true\nSame(x, y) = false\nR(n, a) = a + if(Same(n, 7), 1, 0)\nR(A(), R(7, 0))",
+        "expectedNeutral": "ok raw=2 n=1"
+      }
+    ],
+    "explanation": "The completed list supplies two value-only sevens to the fold (HO-03). In the written call, n retains A’s callable identity, so the repeated name in Same cannot match it with 7 (NEED-04). The result of A() matches 7. Counting matches uses every accumulator and preserves the distinction."
+  },
+  {
     "id": "reduce-empty-collection-demands-initial-once",
     "category": "collection-builtins",
     "source": "Pick(item, acc) = item\nreduce([], Pick, tick()), tick()",
@@ -975,7 +1006,7 @@
         "expectedNeutral": "err div0"
       }
     ],
-    "explanation": "Each ordinary call leaves its unused argument undemanded. Map's collection is a demanded VALUE slot. Q-25 preserves Model-C demand; its unfolding equation promises result-value equivalence only for pure, deterministic, total computations."
+    "explanation": "Each written call leaves its unused argument undemanded. `map` completes its input before invoking the transform, so the division fails even when the transform ignores the element (HO-02, HO-03)."
   },
   {
     "id": "map-identity-preserves-empty-elements",

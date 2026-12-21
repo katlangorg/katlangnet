@@ -11,12 +11,11 @@ A `map` transform or `reduce` step returns the ordinary result of calling its
 callback — the ONE value the call boundary delivers (VAL-06): several written
 rows arrive as one sequence value, `()` and `[]` are ordinary values, `map`
 stores the result whole as ONE list element and `reduce` passes it whole as the
-next accumulator, and nothing is spread. For pure, deterministic, total computations,
-`map(L, F)` has the result value `[F(L[0]), F(L[1]), …]`; `reduce([a, b], R, i)`
-has the same result value as the nested calls. The fold evaluates its initial
-value and each step in input order (§ 10), even if the reducer ignores its
-accumulator. Failures
-of the invocation propagate unchanged (an output-less algorithm is still
+next accumulator. Both operations invoke callbacks over ready values. A
+written argument can also carry callable identity (`reduce-passes-completed-items`).
+The fold evaluates its initial value and each step in input order (§ 10),
+even if the reducer ignores its accumulator. Failures of the invocation
+propagate unchanged (an output-less algorithm is still
 `missingOutput`), `filter` keeps its Boolean contract, and a loop step's ROWS
 are still its next state. C#: `CallbackResultBoundaryTests`,
 `ClauseFamilyCallbackCardinalityTests`; spec cases
@@ -110,7 +109,7 @@ def mapIsTheListOfOrdinaryCalls : Bool :=
 
 #guard mapIsTheListOfOrdinaryCalls
 
--- 3. Pure, deterministic, total computations: reduce and nested calls have the same result value.
+-- 3. Compare the fold and nested calls for these reducers and literal inputs.
 def reduceIsTheNestedOrdinaryCalls : Bool :=
   reducers.all fun (r, _) =>
     [.num 0, .emptySequence, .listLiteral [], .capture [.num 1, .num 2]].all fun initial =>

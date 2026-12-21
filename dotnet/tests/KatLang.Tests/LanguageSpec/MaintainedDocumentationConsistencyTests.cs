@@ -49,6 +49,14 @@ public class MaintainedDocumentationConsistencyTests
         "docs/design/formal-correspondence-ledger.md",
     ];
 
+    // Prepared cells and completed values do not justify substituting arbitrary source calls.
+    private const string OneRoundRewrite =
+        @"\bone (?:`?repeat`? )?iteration equals the direct call\b|one iteration over any callable equals\b|"
+        + @"give the same value and emitted count, whatever the step's head";
+    private const string CallbackRewrite =
+        @"reduce\(\[a, b\], R, i\)`? has the same result value as `?R\(b, R\(a, i\)\)|"
+        + @"map\(L, F\)`? (?:is|has the (?:same )?result value(?: as)?) `?\[F\(L\[0\]\)";
+
     /// <summary>
     /// Formulations that express a superseded rule. Each is narrow on purpose: it matches the
     /// shape the stale rule took, never a topic, so current prose about the same subject is
@@ -56,6 +64,8 @@ public class MaintainedDocumentationConsistencyTests
     /// </summary>
     public static TheoryData<string, string> StaleShapes() => new()
     {
+        { OneRoundRewrite, "replacing a loop round with a written call (LOOP-07)" },
+        { CallbackRewrite, "replacing ready callback arguments with written expressions (HO-03)" },
         {
             @"\blog\(1,\s*-?0\)`?\s+(?:is|gives|returns|=|→)\s+`?-0\b",
             "accepting a zero logarithm base when the value is one (OP-07)"
@@ -1006,6 +1016,8 @@ public class MaintainedDocumentationConsistencyTests
         ["VAR-06"] = @"x, y = \[1 / 0\] / 7 (?:is|returns) 7 with (?:the|a) (?:DeconstructionCountMismatch )?warning\b|"
             + @"x, y = \[1 / 0\] / (?:x|7 [^=]{0,180}with the final row x it) (?:is|raises) ArityMismatch\b",
         ["HO-02"] = @"map\(\[1, 2\], Only\), Only ⇒ S\[L\[3, 4\], 1\]|the bare Only takes the first tick\b",
+        ["HO-03"] = CallbackRewrite,
+        ["LOOP-07"] = OneRoundRewrite,
         ["PAT-07"] = @"P\((?:\[a\]|0)\) = 1 / P\(x\) = 2 / P\(\[1 / 0(?:, 2)?\]\) (?:is|gives?|returns?) 2\b|"
             + @"literal rejects the list by kind without reading it\b",
         ["PAT-08"] = @"P\(\[a, b\]\) = [ab] / P\(\[1 / 0(?:, 2)?\]\) (?:is|gives?|returns?|raises?) (?:2|ArityMismatch)\b|"
@@ -1044,6 +1056,12 @@ public class MaintainedDocumentationConsistencyTests
     [InlineData("VAR-06", "`x, y = [1 / 0]` / `7` is `7` without a warning. `x, y = Id(1)` / `7` is `7`. With the final row `x` it is `ArityMismatch`.", false)]
     [InlineData("HO-02", "map([1, 2], Only), Only\n```\n⇒ `S[L[3, 4], 1]`", true)]
     [InlineData("HO-02", "map([1, 2], Only), Only\n```\n⇒ `S[L[2, 3], 3]`", false)]
+    [InlineData("HO-03", "`reduce([a, b], R, i)` has the same result value as `R(b, R(a, i))`.", true)]
+    [InlineData("HO-03", "`map(L, F)` is `[F(L[0]), F(L[1]), …]`.", true)]
+    [InlineData("HO-03", "`map(L, F)` is `[3, 4]`, while `[F(L[0]), F(L[1])]` is `[1, 2]`.", false)]
+    [InlineData("LOOP-07", "They give the same value and emitted count, whatever the step's head.", true)]
+    [InlineData("LOOP-07", "One `repeat` iteration equals the direct call in value and count.", true)]
+    [InlineData("LOOP-07", "One round uses the direct call's binding and dispatch rules.", false)]
     [InlineData("PAT-07", "`P([a]) = 1` / `P(x) = 2` /\n`P([1 / 0, 2])` gives `2`.", true)]
     [InlineData("PAT-07", "`P(0) = 1` / `P(x) = 2` / `P([1 / 0])` gives `2`.", true)]
     [InlineData("PAT-07", "`P(x) = 2` / `P([1 / 0])` gives `2`.", false)]

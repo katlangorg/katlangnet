@@ -3667,15 +3667,13 @@ theorem loop_result_depends_only_on_the_final_value (left right : List Result)
 /-
 ## Loop steps are ordinary callables (Q-23, decided October 2026)
 
-A loop step is invoked as the ORDINARY call over the current state supply
-(`runNeedStepSlots`: the one binder for a user algorithm, the ordinary family
-dispatcher `selectNeedFamilyBranch`, the ordinary builtin argument roles
-`applyBuiltinCountedResolved`); only the receiver is the loop's. That dispatch is
-exercised by `CoreTests/LoopSteps.lean` (including the one-iteration law:
-`repeat(F(s…), 1)` equals `F(s…)` value for value and failure category for
-failure category, for families, builtins, aliases and wrappers). The laws below
-pin the one piece of new receiver arithmetic — how a builtin's result becomes the
-next state — as total facts.
+A loop step uses ordinary binding and dispatch on the current state cells
+(`runNeedStepSlots`, `selectNeedFamilyBranch` and `applyBuiltinCountedResolved`).
+The loop consumes rows without claiming the callee's property entry (LOOP-07).
+`CoreTests/LoopSteps.lean` compares a round with a direct call for specific
+nonempty supplies to families, builtins, aliases and wrappers. See E-15 for
+the premises of the comparison over prepared cells. The laws below describe
+how a builtin's result becomes the next state.
 -/
 
 /-- A builtin step supplies exactly ONE row, whatever its result. -/

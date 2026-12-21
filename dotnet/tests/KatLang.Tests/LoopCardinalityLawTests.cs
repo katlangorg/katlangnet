@@ -225,8 +225,8 @@ public class LoopCardinalityLawTests
 
     /// <summary>
     /// For equal emitted rows, the next state does not depend on the step's parameter-pattern
-    /// category: one iteration captures exactly the row supply the form defines under every head,
-    /// and equals the direct call <c>S(init)</c> in value and emitted count.
+    /// category. For these inputs the captured row supply and the direct call <c>S(init)</c>
+    /// agree in value and emitted count.
     /// </summary>
     [Theory]
     [MemberData(nameof(HeadsByForms))]
@@ -478,13 +478,12 @@ public class LoopCardinalityLawTests
         AssertOk(await OnEveryRouteAsync("S(a, b) = b, a + b\nrepeat(S(0, 1), 2)*, 997"), "S[1, 2, 997]", 3, "1", "2", "997");
     }
 
-    // ── One iteration equals the direct step call ──────────────────────────────
+    // ── One round with nonempty supply ────────────────────────────────────────
 
     /// <summary>
-    /// LOOP-07, strengthened by Q-24 + Q-26: for a <c>repeat</c> step, one iteration equals the
-    /// direct call on the same state in value AND root emitted count — for flat, patterned,
-    /// repeated-name, collecting, list-pattern and nested-loop steps alike. (This is a statement
-    /// about <c>repeat</c>: a <c>while</c> step's last row is its protocol flag, not state.)
+    /// LOOP-07, Q-24 and Q-26. Compare value and root emitted count for these nonempty supplies.
+    /// No call here can own the callee's property entry. See <c>loop-step-does-not-own-callee-entry</c>
+    /// for the distinction with an empty supply.
     /// </summary>
     [Theory]
     [InlineData("Step(a, b) = b, a + b", "3, 4")]
@@ -506,10 +505,8 @@ public class LoopCardinalityLawTests
     }
 
     /// <summary>
-    /// Iterating is not nesting calls: the next state is the step's row SUPPLY, while a call's result
-    /// is ONE value. So <c>repeat(S(s…), 2)</c> equals <c>S(S(s…))</c> when the first iteration supplies
-    /// exactly one item (whatever its value), and <c>S(S(s…)*)</c> when it supplies zero or several — and
-    /// the mismatched nestings are arity errors.
+    /// Match the next supply's size for these examples. Pair writes one row and Fib writes two,
+    /// so only the nested Fib result needs a spread. The other nestings fail the arity check.
     /// </summary>
     [Fact]
     public async Task IteratingIsNotNestingCalls()
