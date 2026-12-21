@@ -1106,9 +1106,11 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         async Task<EvaluationBudget> RunOnTheTwin(string source)
         {
             var program = new Expr.AlgorithmExpr((await SourceProvenance.ParseValidAsync(source, options)).Root);
-            // Awaited, not required to finish inline: a deep recursion may continue on a fresh stack.
             var (result, budget) = await Evaluator.RunCountedObservedAsync(program,
                 zeroArgPropertyResultCache: new Evaluation.Caching.RunScopedAsyncZeroArgPropertyResultCache());
+            // After a stack hop the await can resume deep on the completing thread. Give the
+            // next independent parse its own turn so it starts outside the stack reserve.
+            await Task.Yield();
             Assert.True(budget.IsAsynchronousRun);
             Assert.False(result.IsError, result.IsError ? result.Error.ToString() : null);
             Assert.Equal(new Result.Atom(6), result.Value.Value);
@@ -1120,8 +1122,10 @@ public class CallableAliasBindingIndirectionTests(ITestOutputHelper output)
         var deferred = await RunOnTheTwin(LoadingClause + recursion);
         Assert.Equal((depth + 1, depth), (deferred.ResolutionRetries, deferred.ParkedChaseResumes));
         Assert.InRange(deferred.AliasChaseVisits, depth, 4 * (depth + 1));
-        var run = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(LoadingClause + recursion, options));
-        Assert.Equal([6m], run.HostAtoms());
+        var run = await KatLangEngine.RunAsync(LoadingClause + recursion, options);
+        if (run is RunResult.ParseFailure failure)
+            Assert.Fail(string.Join('\n', failure.Errors.Select(error => $"{error.Code}: {error.Message}")));
+        Assert.Equal([6m], Assert.IsType<RunResult.Success>(run).HostAtoms());
     }
 
     /// <summary>

@@ -153,19 +153,21 @@ public sealed class StaticStructureDeferredConsumerTests
     [Fact]
     public async Task CancelledSelectionPublishesNothing_AndRetryUsesAFreshOperation()
     {
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // As in DeferredMaterializationCancellationTests, bound hangs on a busy runner.
+        var hangGuard = TimeSpan.FromSeconds(30);
+        var started = new TaskCompletionSource<Task<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var downloads = 0;
         var options = new RunOptions
         {
             AllowedHosts = ["mods.test"],
-            DownloadCode = async (_, token) =>
+            DownloadCode = (_, token) =>
             {
-                if (++downloads != 1) return "public V=42\n0";
-                started.SetResult();
-                try { await Task.Delay(Timeout.Infinite, token); }
-                finally { exited.SetResult(); }
-                return "public V=0";
+                if (Interlocked.Increment(ref downloads) != 1) return ValueTask.FromResult("public V=42\n0");
+                // Only the loader's token can end this request. Observe the task the loader
+                // receives directly, without queuing a separate continuation to signal exit.
+                var pending = new TaskCompletionSource<string>().Task.WaitAsync(token);
+                started.SetResult(pending);
+                return new ValueTask<string>(pending);
             },
         };
         var compiled = await FrontEndPipeline.ProcessAsync(
@@ -176,14 +178,19 @@ public sealed class StaticStructureDeferredConsumerTests
         using var cancellation = new CancellationTokenSource();
         var evaluation = Evaluator.RunCountedObservedAsync(new Expr.AlgorithmExpr(compiled.ElaboratedRoot), null,
             cancellationToken: cancellation.Token).AsTask();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var download = await started.Task.WaitAsync(hangGuard);
+        Assert.False(download.IsCompleted);
         cancellation.Cancel();
-        await exited.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluation);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download.WaitAsync(hangGuard));
+        var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluation.WaitAsync(hangGuard));
         Assert.Equal(cancellation.Token, error.CancellationToken);
+        // The last consumer can leave before the abandoned operation releases the loader.
+        Assert.True(await region.Loader.MaterializationGate.WaitAsync(hangGuard), "Cancelled load did not release its gate.");
+        region.Loader.MaterializationGate.Release();
         Assert.False(region.IsMaterialized);
         Assert.Same(before, region.Structure.Registry.StructuralContinuation);
-        var (retry, _) = await Evaluator.RunCountedObservedAsync(new Expr.AlgorithmExpr(compiled.ElaboratedRoot), null);
+        var (retry, _) = await Evaluator.RunCountedObservedAsync(new Expr.AlgorithmExpr(compiled.ElaboratedRoot), null)
+            .AsTask().WaitAsync(hangGuard);
         Assert.False(retry.IsError, retry.IsError ? retry.Error.ToString() : "");
         Assert.Equal((Decimal128)42, Assert.IsType<Result.Atom>(retry.Value.Value).Value);
         Assert.Equal(2, downloads);

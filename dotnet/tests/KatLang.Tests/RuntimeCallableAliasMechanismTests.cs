@@ -372,13 +372,16 @@ public class RuntimeCallableAliasMechanismTests
         foreach (var parent in new[] { ActivatedScope(ctx), new ScopeCtx(null, [], []), OwnedLevel(ctx, [], invoked: true) })
         {
             var wired = Wired(alias, parent);
-            using var start = new Barrier(16);
-            var cells = await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
+            // All readers must reach the blocking barrier together. Give them dedicated threads
+            // so they cannot starve the pool that runs other tests' cancellation continuations.
+            const int readers = 16;
+            using var start = new Barrier(readers);
+            var cells = await Task.WhenAll(Enumerable.Range(0, readers).Select(_ => Task.Factory.StartNew(() =>
             {
                 var reader = AnotherReader(ctx);
-                start.SignalAndWait();
+                Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(30)), "Readers did not reach the barrier.");
                 return Evaluator.AliasBindingCell(wired, reader);
-            })));
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
             Assert.All(cells, cell => Assert.Same(cells[0], cell));
         }
     }
