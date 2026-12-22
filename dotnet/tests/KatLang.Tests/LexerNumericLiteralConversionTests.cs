@@ -44,6 +44,9 @@ public class LexerNumericLiteralConversionTests
     /// <summary>
     /// The pre-optimization conversion, reproduced test-side: the token's source text with
     /// every separator removed, parsed by the STRING overload of Decimal128.TryParse.
+    /// It shares that method's two wrong results, which the lexer corrects: infinity for an
+    /// extreme negative exponent and Epsilon for a tie with trailing zeros (5.0e-6177). Pin
+    /// such literals in the tables below; never add them to the differential corpus.
     /// </summary>
     private static (Outcome Outcome, Decimal128 Value) LegacyConvert(string tokenText)
     {
@@ -224,6 +227,8 @@ public class LexerNumericLiteralConversionTests
         { "123", "123" },
         { "123.456", "123.456" },
         { "1.0", "1.0" },
+        { "1.50", "1.50" },
+        { "1.0e-0000000001", "0.10" },
         { "1.00", "1.00" },
         { "0.0", "0.0" },
         { "1e2", "1E+02" },
@@ -244,6 +249,9 @@ public class LexerNumericLiteralConversionTests
         { "1e-6176", "1E-6176" },       // smallest subnormal
         { "1e-6143", "1E-6143" },       // smallest normal
         { "6e-6177", "1E-6176" },       // rounds up to the smallest subnormal
+        { "5.0000000000000000000000000000000001e-6177", "1E-6176" },
+        { "0.00_51e-6_174", "1E-6176" },
+        { "0.0e-1000000000", "0E-6176" },
         { "0.0_0e-7_000", "0E-6176" },  // nonzero exponent digits on written zero
         { "0e99999999999", "0E+6111" }, // zero with a huge exponent clamps, finite
         // Separators in every legal position.
@@ -263,6 +271,9 @@ public class LexerNumericLiteralConversionTests
     [Theory]
     [MemberData(nameof(ValidLiterals))]
     public void ValidLiteral_LexesToTheExpectedValue_WithNoDiagnostic(string literal, string canonical)
+        => AssertValidLiteral(literal, canonical);
+
+    private static void AssertValidLiteral(string literal, string canonical)
     {
         var source = "X = " + literal;
         var (tokens, diagnostics) = Lexer.Tokenize(source);
@@ -292,8 +303,16 @@ public class LexerNumericLiteralConversionTests
     {
         { "1e-6177", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
         { "5e-6177", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage }, // midpoint rounds to even zero
+        { "5.0e-6177", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
+        { "0.00_5_0e-6_174", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
         { "1e-7000", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
         { "0.00_1e-7_000", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
+        { "1.0e-1000000000", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
+        { "1.0e-1_000_000_000", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
+        { "12.0e-2147483647", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage },
+        { "0.10e-2147483648", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage }, // exponent plus offset is below Int32
+        { "12e2147483647", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage },   // exponent plus offset is above Int32
+        { "1.0e+1000000000", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage },
         { "1e6145", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage },
         { "10e6144", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage },
         { "9999999999999999999999999999999999e6112", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage },
@@ -311,11 +330,16 @@ public class LexerNumericLiteralConversionTests
         { "0.\u0663e5", DiagnosticCode.InvalidNumberLiteral, InvalidMessage },
         { "\uFF11\uFF12", DiagnosticCode.InvalidNumberLiteral, InvalidMessage },    // FULLWIDTH DIGITS ONE TWO
         { "1\u0663e6145", DiagnosticCode.InvalidNumberLiteral, InvalidMessage },    // unparsable wins over magnitude
+        { "1\u0663e-1000000000", DiagnosticCode.InvalidNumberLiteral, InvalidMessage },
+        { "1.0e-1000000000\u0663", DiagnosticCode.InvalidNumberLiteral, InvalidMessage },
     };
 
     [Theory]
     [MemberData(nameof(FailingLiterals))]
     public void FailingLiteral_LexesAsOneZeroPlaceholder_WithOnePositionedDiagnostic(string literal, DiagnosticCode code, string message)
+        => AssertFailingLiteral(literal, code, message);
+
+    private static void AssertFailingLiteral(string literal, DiagnosticCode code, string message)
     {
         var source = "X = " + literal + "\nY";
         var (tokens, diagnostics) = Lexer.Tokenize(source);
@@ -327,15 +351,45 @@ public class LexerNumericLiteralConversionTests
         var token = tokens[2];
         Assert.Equal(4, token.Position);
         Assert.Equal(literal.Length, token.Length);
+        Assert.Equal(new SourceSpan(1, 5, 1, 5 + literal.Length), token.Span);
         Assert.True(token.NumValue.Equals(Decimal128.Zero));
-        Assert.Equal(2, tokens[3].Line);
+        Assert.Equal("Y", tokens[3].StringValue);
+        Assert.Equal(5 + literal.Length, tokens[3].Position);
+        Assert.Equal(1, tokens[3].Length);
+        Assert.Equal(new SourceSpan(2, 1, 2, 2), tokens[3].Span);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(code, diagnostic.Code);
         Assert.Equal(message, diagnostic.Message);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        // The diagnostic spans exactly the literal (columns 5 .. 4 + length), half-open.
-        Assert.Equal(new SourceSpan(1, 5, 1, 5 + literal.Length), diagnostic.Span);
+        Assert.Equal(token.Span, diagnostic.Span);
+    }
+
+    [Theory]
+    [InlineData("1.0e-1000000000")]
+    [InlineData("1.0e-1_000_000_000")]
+    public void ExtremeUnderflow_ReportsOnlyTheUnsignedLiteral_BeforeEvaluation(string literal)
+    {
+        AssertUnderflow(literal, new SourceSpan(1, 1, 1, 1 + literal.Length));
+        AssertUnderflow("-" + literal, new SourceSpan(1, 2, 1, 2 + literal.Length));
+        AssertUnderflow("X = " + literal + "\nY", new SourceSpan(1, 5, 1, 5 + literal.Length));
+        AssertUnderflow("1 / 0\n" + literal, new SourceSpan(2, 1, 2, 1 + literal.Length));
+
+        static void AssertUnderflow(string source, SourceSpan span)
+        {
+            var (_, diagnostics) = Lexer.Tokenize(source);
+            var diagnostic = Assert.Single(diagnostics);
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            Assert.Equal(DiagnosticCode.InvalidNumberLiteral, diagnostic.Code);
+            Assert.Equal(TooSmallMessage, diagnostic.Message);
+            Assert.Equal(span, diagnostic.Span);
+
+            var failure = Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source));
+            var error = Assert.Single(failure.Errors);
+            Assert.Equal(KatLangErrorCode.InvalidNumberLiteral, error.Code);
+            Assert.Equal(TooSmallMessage, error.Message);
+            Assert.Equal(span, error.Span);
+        }
     }
 
     [Theory]
@@ -477,6 +531,24 @@ public class LexerNumericLiteralConversionTests
     }
 
     // ── Hostile sizes ────────────────────────────────────────────────────────
+
+    [Fact]
+    public void VeryLongNegativeExponent_DistinguishesWrittenZeroFromUnderflow()
+    {
+        var exponent = "e-" + new string('9', 100_000);
+        AssertValidLiteral("0.0" + exponent, "0E-6176");
+        AssertFailingLiteral("1.0" + exponent, DiagnosticCode.InvalidNumberLiteral, TooSmallMessage);
+    }
+
+    [Fact]
+    public void LargeExponentOffsets_RoundAtTheAdjustedMagnitude()
+    {
+        var zeros = new string('0', 100_000);
+        AssertValidLiteral("0." + zeros + "1e100001", "1");
+        AssertValidLiteral("6" + zeros + "e-106177", "1E-6176");
+        AssertFailingLiteral("5" + zeros + "e-106177", DiagnosticCode.InvalidNumberLiteral, TooSmallMessage);
+        AssertFailingLiteral("1" + zeros + "e-90000", DiagnosticCode.NumberLiteralTooLarge, TooLargeMessage);
+    }
 
     [Fact]
     public void VeryLongLiterals_LexAsOneToken_WithoutThrowing()

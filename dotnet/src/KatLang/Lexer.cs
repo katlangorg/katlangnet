@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace KatLang;
@@ -290,8 +291,7 @@ public static class Lexer
                 { i = savedI; col = savedCol; } // no digit after 'e' — backtrack
             }
 
-            // Let Decimal128 do the rounding. Only a zero result needs a look
-            // back at the significand: digits in the exponent do not make it nonzero.
+            // Distinguish underflow from written zero using only the significand.
             DiagnosticCode code;
             string message;
             if (!TryParseNumberLiteral(source.AsSpan(start, i - start), out var value))
@@ -559,7 +559,7 @@ public static class Lexer
     {
         if (literal.Contains('_'))
         {
-            var stripped = string.Create(literal.Length - literal.Count('_'), literal, static (destination, source) =>
+            literal = string.Create(literal.Length - literal.Count('_'), literal, static (destination, source) =>
             {
                 var written = 0;
                 foreach (var c in source)
@@ -568,17 +568,48 @@ public static class Lexer
                         destination[written++] = c;
                 }
             });
-            return Decimal128.TryParse(
-                stripped,
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture,
-                out value);
         }
 
-        return Decimal128.TryParse(
-            literal,
-            System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out value);
+        if (!Decimal128.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+            return false;
+
+        // .NET 11 can return infinity for an extreme negative exponent, or Epsilon
+        // for an exact tie with trailing zeros (5.0e-6177). Check just these results
+        // against the written magnitude, after parsing has rejected non-ASCII digits.
+        if ((!Decimal128.IsFinite(value) || value == Decimal128.Epsilon) && RoundsToZero(literal))
+            value = Decimal128.Zero;
+        return true;
+    }
+
+    private static bool RoundsToZero(ReadOnlySpan<char> literal)
+    {
+        var exponent = 0;
+        var marker = literal.IndexOf('e');
+        if (marker >= 0)
+        {
+            var digits = literal[(marker + 1)..];
+            // The exponent is already well formed. If it exceeds Int32, even the
+            // entire source (at most MaxSupportedSourceLength digits) cannot offset it.
+            if (!int.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent))
+                return digits[0] == '-';
+            literal = literal[..marker];
+        }
+
+        // The first nonzero digit's place relative to the point gives the adjustment
+        // to the explicit exponent. Widen before adding even a one-digit offset.
+        var first = literal.IndexOfAnyInRange('1', '9');
+        if (first < 0)
+            return false;
+        var point = literal.IndexOf('.');
+        if (point < 0)
+            point = literal.Length;
+        var order = (long)exponent + point - first - (first < point ? 1 : 0);
+
+        // Half of the least subnormal is 5e-6177. The tie goes to even zero.
+        var halfOrder = Decimal128Numerics.MinQuantumExponent - 1;
+        if (order != halfOrder)
+            return order < halfOrder;
+        return literal[first] < '5'
+            || (literal[first] == '5' && !literal[(first + 1)..].ContainsAnyInRange('1', '9'));
     }
 }
