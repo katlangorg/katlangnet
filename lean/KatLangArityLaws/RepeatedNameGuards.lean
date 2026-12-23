@@ -19,7 +19,7 @@ namespace KatLang.RepeatedNameGuards
 
 /-! ## Value equality is structural and counts the emitted count -/
 
-/-- info: 'KatLang.Result.beq' depends on axioms: [propext] -/
+/-- info: 'KatLang.Result.beq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms Result.beq
 
 #guard (Result.listValue [.atom 1] == Result.listValue [.atom 1])

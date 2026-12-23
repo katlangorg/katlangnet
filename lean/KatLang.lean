@@ -3314,12 +3314,12 @@ namespace Algorithm
       (hab : duplicateNameOrder a b = true) (hbc : duplicateNameOrder b c = true) :
       duplicateNameOrder a c = true := by
     unfold duplicateNameOrder at *
-    exact decide_eq_true (String.le_trans (of_decide_eq_true hab) (of_decide_eq_true hbc))
+    exact decide_eq_true (Std.le_trans (of_decide_eq_true hab) (of_decide_eq_true hbc))
 
   theorem duplicateNameOrder_total (a b : Ident) :
       (duplicateNameOrder a b || duplicateNameOrder b a) = true := by
     unfold duplicateNameOrder
-    cases String.le_total a b with
+    cases Std.le_total (a := a) (b := b) with
     | inl h => rw [decide_eq_true h]; rfl
     | inr h => rw [decide_eq_true h, Bool.or_true]
 
@@ -3362,7 +3362,7 @@ namespace Algorithm
       | inr hrest =>
         have hba : b ≤ a :=
           of_decide_eq_true ((List.pairwise_cons.mp hsplit.2).1 a hrest : decide (b ≤ a) = true)
-        exact hadjacent.1 (String.le_antisymm hle hba)
+        exact hadjacent.1 (Std.le_antisymm hle hba)
 
   /-- `namesAreDistinct` is sound: a list it accepts holds no name twice. -/
   theorem nodup_of_namesAreDistinct (names : List Ident) (h : namesAreDistinct names = true) :

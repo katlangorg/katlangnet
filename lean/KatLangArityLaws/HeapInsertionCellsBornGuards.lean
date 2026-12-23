@@ -719,7 +719,7 @@ example : NonDescendingHop (evalFuel 50) 0 selfLoop 0 0 := by
 /-- info: 'KatLang.HeapInsertionCellsBorn.bindSequenceBuiltinArguments_keeps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.bindSequenceBuiltinArguments_keeps
 
-/-- info: 'KatLang.HeapInsertionCellsBorn.coveredB_sound' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.HeapInsertionCellsBorn.coveredB_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionCellsBorn.coveredB_sound
 
 /-- info: 'KatLang.HeapInsertionCellsBorn.covered_run_pre' depends on axioms: [propext, Classical.choice, Quot.sound] -/

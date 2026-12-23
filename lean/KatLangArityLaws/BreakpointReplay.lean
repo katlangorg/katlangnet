@@ -458,7 +458,7 @@ theorem openRunStops_firstStop (expr : Expr) (root : Algorithm) (stop : Stop)
 
 -- The plain public run over the pure admission check, and `runResultM` as that run (through its
 -- admission prefix `withAdmittedProgram`).
-/-- info: 'KatLang.BreakpointReplay.openNameRun_runState' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.BreakpointReplay.openNameRun_runState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms openNameRun_runState
 

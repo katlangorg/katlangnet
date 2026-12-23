@@ -437,7 +437,7 @@ theorem distinct_host_readers (ctx reader : EvalCtx) :
 /-- info: 'KatLang.RuntimeAliasLaws.invocation_returns_view' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms invocation_returns_view
 
-/-- info: 'KatLang.RuntimeAliasLaws.parameter_view' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.RuntimeAliasLaws.parameter_view' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms parameter_view
 
 /-- info: 'KatLang.RuntimeAliasLaws.reader_key' depends on axioms: [propext, Quot.sound] -/

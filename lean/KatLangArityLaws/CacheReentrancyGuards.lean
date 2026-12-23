@@ -243,7 +243,7 @@ def stall : EvalRec := fun _ => ⟨fun s => (.incomplete, s)⟩
 /-- info: 'KatLang.CacheReentrancy.established_entry_read_after' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.CacheReentrancy.established_entry_read_after
 
-/-- info: 'KatLang.CacheReentrancy.owner_incomplete_keeps_mark' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.CacheReentrancy.owner_incomplete_keeps_mark' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.CacheReentrancy.owner_incomplete_keeps_mark
 
 /-- info: 'KatLang.CacheReentrancy.lookup_insert_missing' depends on axioms: [propext, Classical.choice, Quot.sound] -/

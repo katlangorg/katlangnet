@@ -647,7 +647,7 @@ end Cases
 
 /-! ## 10. Axioms -/
 
-/-- info: 'KatLang.ParentPropertyOwnerAccess.access_runState_congr' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.ParentPropertyOwnerAccess.access_runState_congr' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms access_runState_congr
 
@@ -659,11 +659,11 @@ end Cases
 #guard_msgs (whitespace := lax) in
 #print axioms lookup_owner_access
 
-/-- info: 'KatLang.ParentPropertyOwnerAccess.static_alias_terminal_owner' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.ParentPropertyOwnerAccess.static_alias_terminal_owner' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms static_alias_terminal_owner
 
-/-- info: 'KatLang.ParentPropertyOwnerAccess.value_chase_parent_step' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.ParentPropertyOwnerAccess.value_chase_parent_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms value_chase_parent_step
 

@@ -330,7 +330,7 @@ example : CellsBorn EvalState.empty ∧
 /-- info: 'KatLang.HeapInsertionProbeSettles.retained_exit_settles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionProbeSettles.retained_exit_settles
 
-/-- info: 'KatLang.HeapInsertionProbeSettles.fuelStable_at_residual' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.HeapInsertionProbeSettles.fuelStable_at_residual' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionProbeSettles.fuelStable_at_residual
 
 end KatLang.HeapInsertionProbeSettlesGuards

@@ -337,7 +337,7 @@ def fuelRec : EvalRec := fun _ => ⟨fun s => (.incomplete, s)⟩
 /-- info: 'KatLang.HeapInsertionBinderExits.sim_retainedSliceWith' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionBinderExits.sim_retainedSliceWith
 
-/-- info: 'KatLang.HeapInsertionBinderExits.fuelStable_of_settles' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.HeapInsertionBinderExits.fuelStable_of_settles' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.HeapInsertionBinderExits.fuelStable_of_settles
 
 /-- info: 'KatLang.HeapInsertionBinderExitsGuards.not_bodyInsertedAt' depends on axioms: [propext, Classical.choice, Quot.sound] -/

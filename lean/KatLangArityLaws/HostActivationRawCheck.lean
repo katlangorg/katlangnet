@@ -439,7 +439,7 @@ def hostOnAlgorithm : Expr := .algorithmExpr ((alg [] [] [] [num 1]).withDeclara
 
 /-! ## 5. Axioms -/
 
-/-- info: 'KatLang.HostActivationRawCheck.checkProgramAdmission_of_holds' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.HostActivationRawCheck.checkProgramAdmission_of_holds' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms checkProgramAdmission_of_holds
 

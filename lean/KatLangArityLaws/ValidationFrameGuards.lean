@@ -1044,11 +1044,11 @@ open KatLang.DuplicateNameAdmission.Witness in
 
 /-! ## Axioms of the pure-run theorems -/
 
-/-- info: 'KatLang.ValidationFrame.runResultWith_split_pure' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.ValidationFrame.runResultWith_split_pure' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms runResultWith_split_pure
 
-/-- info: 'KatLang.ValidationFrame.withAdmittedProgram_runState' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.ValidationFrame.withAdmittedProgram_runState' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms withAdmittedProgram_runState
 

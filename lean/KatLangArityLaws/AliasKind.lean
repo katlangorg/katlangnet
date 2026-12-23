@@ -548,7 +548,7 @@ theorem forged_conflict (ctx : EvalCtx) :
 /-- info: 'KatLang.RuntimeAliasLaws.recorded_of_bounded' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms recorded_of_bounded
 
-/-- info: 'KatLang.RuntimeAliasLaws.parameter_keeps_table' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.RuntimeAliasLaws.parameter_keeps_table' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms parameter_keeps_table
 
 /-- info: 'KatLang.RuntimeAliasLaws.mixed_read_call' depends on axioms: [propext, Quot.sound] -/

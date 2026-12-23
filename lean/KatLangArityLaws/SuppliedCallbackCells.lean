@@ -868,7 +868,7 @@ end EmptyInput
 
 /-! ## Axiom footprints -/
 
-/-- info: 'KatLang.SuppliedCallbackCells.bind_controlsFrom' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.SuppliedCallbackCells.bind_controlsFrom' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms bind_controlsFrom
 
 /-- info: 'KatLang.SuppliedCallbackCells.source_entries' depends on axioms: [propext, Classical.choice, Quot.sound] -/

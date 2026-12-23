@@ -301,10 +301,10 @@ def inPlaceSettles (sys : System) (members : List Nat) : Bool :=
 /-- info: 'KatLang.SignatureCompletion.repetition_never_settles' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in #print axioms repetition_never_settles
 
-/-- info: 'KatLang.SignatureCompletion.composeFact_ordered' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.SignatureCompletion.composeFact_ordered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms composeFact_ordered
 
-/-- info: 'KatLang.SignatureCompletion.missingPattern_whole' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.SignatureCompletion.missingPattern_whole' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms missingPattern_whole
 
 end KatLang.SignatureCompletion.Guards

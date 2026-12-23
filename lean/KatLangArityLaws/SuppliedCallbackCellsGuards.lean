@@ -255,7 +255,7 @@ private def mappedStage : CountedResult → Bool
 
 /-! ## Axiom footprints -/
 
-/-- info: 'KatLang.SuppliedCallbackCells.bind_suppliedCell' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'KatLang.SuppliedCallbackCells.bind_suppliedCell' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in #print axioms KatLang.SuppliedCallbackCells.bind_suppliedCell
 
 /-- info: 'KatLang.SuppliedCallbackCellsGuards.staysInDomain_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
