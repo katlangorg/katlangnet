@@ -1,0 +1,32 @@
+[workspace]
+members = ["katlang-kernel", "katlang", "katlang-cli"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[profile.release]
+overflow-checks = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+wildcard_enum_match_arm = "warn"
+match_wildcard_for_single_variants = "warn"
+enum_glob_use = "warn"
+wildcard_imports = "warn"
+unused_result_ok = "warn"
+let_underscore_must_use = "warn"
+map_err_ignore = "warn"
+unwrap_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+indexing_slicing = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+cast_possible_wrap = "warn"
+allow_attributes_without_reason = "warn"

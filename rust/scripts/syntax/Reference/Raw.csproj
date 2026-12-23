@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Existing test-only friend. No changes to the production API. -->
+    <AssemblyName>KatLang.Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only for collecting literals and binding constant strings in routed test sources. -->
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildToolsPath)/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
+    <ProjectReference Include="../../../../dotnet/src/KatLang/KatLang.csproj" />
+  </ItemGroup>
+</Project>

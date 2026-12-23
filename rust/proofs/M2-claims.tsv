@@ -1,0 +1,425 @@
+previous	status	current	basis
+RustBinder.accepted_plan	replayed	RustBinder.accepted_plan	Same claim on the current definitions.
+RustBinder.accepts_eq	replayed	RustBinder.accepts_eq	Same claim on the current definitions.
+RustBinder.allocate_eq	replayed	RustBinder.allocate_eq	Same claim on the current definitions.
+RustBinder.allocation	replayed	RustBinder.allocation	Same claim on the current definitions.
+RustBinder.bind_level	replayed	RustBinder.bind_level	Same claim on the current definitions.
+RustBinder.collecting_gate	replayed	RustBinder.collecting_gate	Same claim on the current definitions.
+RustBinder.collecting_minimum_arity	replayed	RustBinder.collecting_minimum_arity	Same claim on the current definitions.
+RustBinder.every_slice	replayed	RustBinder.every_slice	Same claim on the current definitions.
+RustBinder.fixed_gate	replayed	RustBinder.fixed_gate	Same claim on the current definitions.
+RustBinder.gate_and_sources	replayed	RustBinder.gate_and_sources	Same claim on the current definitions.
+RustBinder.gate_eq	replayed	RustBinder.gate_eq	Same claim on the current definitions.
+RustBinder.invalid_layout	replayed	RustBinder.invalid_layout	Same claim on the current definitions.
+RustBinder.level_count	replayed	RustBinder.level_count	Same claim on the current definitions.
+RustBinder.level_sources	replayed	RustBinder.level_sources	Same claim on the current definitions.
+RustBinder.lone_collector	replayed	RustBinder.lone_collector	Same claim on the current definitions.
+RustBinder.none_fixed	replayed	RustBinder.none_fixed	Same claim on the current definitions.
+RustBinder.outside	replayed	RustBinder.outside	Same claim on the current definitions.
+RustBinder.parameter_count	replayed	RustBinder.parameter_count	Same claim on the current definitions.
+RustBinder.parameter_level	replayed	RustBinder.parameter_level	Same claim on the current definitions.
+RustBinder.plan_checked	replayed	RustBinder.plan_checked	Same claim on the current definitions.
+RustBinder.plan_total	replayed	RustBinder.plan_total	Same claim on the current definitions.
+RustBinder.plan_valid	replayed	RustBinder.plan_valid	Same claim on the current definitions.
+RustBinder.production_gate	replayed	RustBinder.production_gate	Same claim on the current definitions.
+RustBinder.rejected	replayed	RustBinder.rejected	Same claim on the current definitions.
+RustBinder.signature_bridge	replayed	RustBinder.signature_bridge	Same claim on the current definitions.
+RustBinder.signature_count	replayed	RustBinder.signature_count	Same claim on the current definitions.
+RustBinder.signature_gate	replayed	RustBinder.signature_gate	Same claim on the current definitions.
+RustBinder.some_collects	replayed	RustBinder.some_collects	Same claim on the current definitions.
+RustBinder.source_agrees	replayed	RustBinder.source_agrees	Same claim on the current definitions.
+RustBinder.source_at	replayed	RustBinder.source_at	Same claim on the current definitions.
+RustBinder.structural_heads	replayed	RustBinder.structural_heads	Same claim on the current definitions.
+RustBinder.total	replayed	RustBinder.total	Same claim on the current definitions.
+RustBinder.validate	replayed	RustBinder.validate	Same claim on the current definitions.
+RustBinder.zero_rejections	replayed	RustBinder.zero_rejections	Same claim on the current definitions.
+RustM2.Application.early_rejection	replayed	RustM2.Application.early_rejection	Same claim on the current definitions.
+RustM2.Application.failed_demand	replayed	RustM2.Application.failed_demand	Same claim on the current definitions.
+RustM2.Application.failed_spread	replayed	RustM2.Application.failed_spread	Same claim on the current definitions.
+RustM2.Application.forced_append	replayed	RustM2.Application.forced_append	Same claim on the current definitions.
+RustM2.Application.minimum	replayed	RustM2.Application.minimum	Same claim on the current definitions.
+RustM2.Application.once	replayed	RustM2.Application.once	Same claim on the current definitions.
+RustM2.Application.ordinary_forces	replayed	RustM2.Application.ordinary_forces	Same claim on the current definitions.
+RustM2.Application.ordinary_rejection	replayed	RustM2.Application.ordinary_rejection	Same claim on the current definitions.
+RustM2.Application.outer_absent	replayed	RustM2.Application.outer_absent	Same claim on the current definitions.
+RustM2.Application.separate	replayed	RustM2.Application.separate	Same claim on the current definitions.
+RustM2.Application.spread_forces	replayed	RustM2.Application.spread_forces	Same claim on the current definitions.
+RustM2.Application.successful	replayed	RustM2.Application.successful	Same claim on the current definitions.
+RustM2.Elab.Body.bound	replayed	RustM2.Elab.Body.bound	Same claim on the current definitions.
+RustM2.Elab.Body.supplied	replayed	RustM2.Elab.Body.supplied	Same claim on the current definitions.
+RustM2.Elab.Ids.first	replayed	RustM2.Elab.Ids.first	Same claim on the current definitions.
+RustM2.Elab.Ids.left	replayed	RustM2.Elab.Ids.left	Same claim on the current definitions.
+RustM2.Elab.Ids.right	replayed	RustM2.Elab.Ids.right	Same claim on the current definitions.
+RustM2.Elab.Ids.tail	replayed	RustM2.Elab.Ids.tail	Same claim on the current definitions.
+RustM2.Elab.arguments	replayed	RustM2.Elab.arguments	Same claim on the current definitions.
+RustM2.Elab.calls	replayed	RustM2.Elab.calls	Same claim on the current definitions.
+RustM2.Elab.checked	transport	RustM2.Elab.checked_call,RustM2.Front.checked,RustM2.integrated	Raw projection and checked application supply Prepared. Recovered records are refused before projection.
+RustM2.Elab.collect_count	replayed	RustM2.Elab.collect_count	Same claim on the current definitions.
+RustM2.Elab.collecting	replayed	RustM2.Elab.collecting	Same claim on the current definitions.
+RustM2.Elab.facts	replayed	RustM2.Elab.facts	Same claim on the current definitions.
+RustM2.Elab.heads	replayed	RustM2.Elab.heads	Same claim on the current definitions.
+RustM2.Elab.leaf	replayed	RustM2.Elab.leaf	Same claim on the current definitions.
+RustM2.Elab.lookup	replayed	RustM2.Elab.lookup	Same claim on the current definitions.
+RustM2.Elab.pattern_count	replayed	RustM2.Elab.pattern_count	Same claim on the current definitions.
+RustM2.Elab.resolve	replayed	RustM2.Elab.resolve	Same claim on the current definitions.
+RustM2.Elab.signature	replayed	RustM2.Elab.signature	Same claim on the current definitions.
+RustM2.Elab.slots	replayed	RustM2.Elab.slots	Same claim on the current definitions.
+RustM2.Elab.tag	replayed	RustM2.Elab.tag	Same claim on the current definitions.
+RustM2.Elab.valid	replayed	RustM2.Elab.valid	Same claim on the current definitions.
+RustM2.Encoding.complete_read	integrated	RustM2.Encoding.complete_read,RustM2.Encoding.represents,RustM2.Encoding.worksheet	Input still uses the entire string. The public UTF-16 read now retains up to 2097153 units.
+RustM2.Encoding.domain	retired	RustM3.Fragment.retired_dichotomy,RustM3.run_coverage,RustM3.Projection.classification,RustM3.Projection.exact_view,RustM2.Encoding.spelling_roundtrip,RustM2.Encoding.worksheet,RustM2.Encoding.limit_outside	The old outside-domain alternative is false. Roundtrip, input equivalence, locations and execution are retained on the M2 domain.
+RustM2.Encoding.low	replayed	RustM2.Encoding.low	Same claim on the current definitions.
+RustM2.Encoding.overlength	replaced	RustM2.Encoding.overlength,RustM2.Encoding.beyond_source	Execution limit for clean syntax, syntax error otherwise. Beyond the raw ceiling the root is absent.
+RustM2.Encoding.represents	integrated	RustM2.Encoding.complete_read,RustM2.Encoding.represents,RustM2.Encoding.worksheet	Input still uses the entire string. The public UTF-16 read now retains up to 2097153 units.
+RustM2.Encoding.scalar_roundtrip	replayed	RustM2.Encoding.scalar_roundtrip	Same claim on the current definitions.
+RustM2.Encoding.worksheet	integrated	RustM2.Encoding.complete_read,RustM2.Encoding.represents,RustM2.Encoding.worksheet	Input still uses the entire string. The public UTF-16 read now retains up to 2097153 units.
+RustM2.Examples.demanded	replayed	RustM2.Examples.demanded	Same claim on the current definitions.
+RustM2.Examples.empty_middle	replayed	RustM2.Examples.empty_middle	Same claim on the current definitions.
+RustM2.Examples.empty_spread	replayed	RustM2.Examples.empty_spread	Same claim on the current definitions.
+RustM2.Examples.empty_value	replayed	RustM2.Examples.empty_value	Same claim on the current definitions.
+RustM2.Examples.first_suffix	replayed	RustM2.Examples.first_suffix	Same claim on the current definitions.
+RustM2.Examples.formation	replayed	RustM2.Examples.formation	Same claim on the current definitions.
+RustM2.Examples.grouped_root	replayed	RustM2.Examples.grouped_root	Same claim on the current definitions.
+RustM2.Examples.identity	replayed	RustM2.Examples.identity	Same claim on the current definitions.
+RustM2.Examples.no_parameters	replayed	RustM2.Examples.no_parameters	Same claim on the current definitions.
+RustM2.Examples.rejected	replayed	RustM2.Examples.rejected	Same claim on the current definitions.
+RustM2.Examples.second_suffix	replayed	RustM2.Examples.second_suffix	Same claim on the current definitions.
+RustM2.Examples.several_collectors	replayed	RustM2.Examples.several_collectors	Same claim on the current definitions.
+RustM2.Examples.single_middle	replayed	RustM2.Examples.single_middle	Same claim on the current definitions.
+RustM2.Examples.trailing	replayed	RustM2.Examples.trailing	Same claim on the current definitions.
+RustM2.Examples.unused	replayed	RustM2.Examples.unused	Same claim on the current definitions.
+RustM2.Execution.Available.part	replayed	RustM2.Execution.Available.part	Same claim on the current definitions.
+RustM2.Execution.Available.tail	replayed	RustM2.Execution.Available.tail	Same claim on the current definitions.
+RustM2.Execution.Extends.completions	replayed	RustM2.Execution.Extends.completions	Same claim on the current definitions.
+RustM2.Execution.Extends.get	replayed	RustM2.Execution.Extends.get	Same claim on the current definitions.
+RustM2.Execution.Extends.refl	replayed	RustM2.Execution.Extends.refl	Same claim on the current definitions.
+RustM2.Execution.Extends.size	replayed	RustM2.Execution.Extends.size	Same claim on the current definitions.
+RustM2.Execution.Extends.tracks	replayed	RustM2.Execution.Extends.tracks	Same claim on the current definitions.
+RustM2.Execution.Extends.trans	replayed	RustM2.Execution.Extends.trans	Same claim on the current definitions.
+RustM2.Execution.Formed.available	replayed	RustM2.Execution.Formed.available	Same claim on the current definitions.
+RustM2.Execution.Formed.join	replayed	RustM2.Execution.Formed.join	Same claim on the current definitions.
+RustM2.Execution.Formed.none	replayed	RustM2.Execution.Formed.none	Same claim on the current definitions.
+RustM2.Execution.Formed.one	replayed	RustM2.Execution.Formed.one	Same claim on the current definitions.
+RustM2.Execution.Installs.after	replayed	RustM2.Execution.Installs.after	Same claim on the current definitions.
+RustM2.Execution.Installs.before	replayed	RustM2.Execution.Installs.before	Same claim on the current definitions.
+RustM2.Execution.Invocation.AtName.map	replayed	RustM2.Execution.Invocation.AtName.map	Same claim on the current definitions.
+RustM2.Execution.Invocation.AtName.original	replayed	RustM2.Execution.Invocation.AtName.original	Same claim on the current definitions.
+RustM2.Execution.Invocation.Coherent.observed	replayed	RustM2.Execution.Invocation.Coherent.observed	Same claim on the current definitions.
+RustM2.Execution.Invocation.Coherent.revise	replayed	RustM2.Execution.Invocation.Coherent.revise	Same claim on the current definitions.
+RustM2.Execution.Invocation.Coherent.silent	replayed	RustM2.Execution.Invocation.Coherent.silent	Same claim on the current definitions.
+RustM2.Execution.Invocation.accepted	replayed	RustM2.Execution.Invocation.accepted	Same claim on the current definitions.
+RustM2.Execution.Invocation.access_reject	replayed	RustM2.Execution.Invocation.access_reject	Same claim on the current definitions.
+RustM2.Execution.Invocation.access_success	replayed	RustM2.Execution.Invocation.access_success	Same claim on the current definitions.
+RustM2.Execution.Invocation.activate	replayed	RustM2.Execution.Invocation.activate	Same claim on the current definitions.
+RustM2.Execution.Invocation.admitted	replayed	RustM2.Execution.Invocation.admitted	Same claim on the current definitions.
+RustM2.Execution.Invocation.along	replayed	RustM2.Execution.Invocation.along	Same claim on the current definitions.
+RustM2.Execution.Invocation.applied	replayed	RustM2.Execution.Invocation.applied	Same claim on the current definitions.
+RustM2.Execution.Invocation.arity_preserved	replayed	RustM2.Execution.Invocation.arity_preserved	Same claim on the current definitions.
+RustM2.Execution.Invocation.as_operand	replayed	RustM2.Execution.Invocation.as_operand	Same claim on the current definitions.
+RustM2.Execution.Invocation.atom_read	replayed	RustM2.Execution.Invocation.atom_read	Same claim on the current definitions.
+RustM2.Execution.Invocation.attempts_unique	replayed	RustM2.Execution.Invocation.attempts_unique	Same claim on the current definitions.
+RustM2.Execution.Invocation.bind_accepted	replayed	RustM2.Execution.Invocation.bind_accepted	Same claim on the current definitions.
+RustM2.Execution.Invocation.bind_rejected	replayed	RustM2.Execution.Invocation.bind_rejected	Same claim on the current definitions.
+RustM2.Execution.Invocation.cacheable	replayed	RustM2.Execution.Invocation.cacheable	Same claim on the current definitions.
+RustM2.Execution.Invocation.call_bound	replayed	RustM2.Execution.Invocation.call_bound	Same claim on the current definitions.
+RustM2.Execution.Invocation.call_error	replayed	RustM2.Execution.Invocation.call_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.call_leaf	replayed	RustM2.Execution.Invocation.call_leaf	Same claim on the current definitions.
+RustM2.Execution.Invocation.call_leaf_error	replayed	RustM2.Execution.Invocation.call_leaf_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.call_ok	replayed	RustM2.Execution.Invocation.call_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.coherent_plan	replayed	RustM2.Execution.Invocation.coherent_plan	Same claim on the current definitions.
+RustM2.Execution.Invocation.collect	replayed	RustM2.Execution.Invocation.collect	Same claim on the current definitions.
+RustM2.Execution.Invocation.collect_loop	replayed	RustM2.Execution.Invocation.collect_loop	Same claim on the current definitions.
+RustM2.Execution.Invocation.defer	replayed	RustM2.Execution.Invocation.defer	Same claim on the current definitions.
+RustM2.Execution.Invocation.demand_trace	replayed	RustM2.Execution.Invocation.demand_trace	Same claim on the current definitions.
+RustM2.Execution.Invocation.direct	replayed	RustM2.Execution.Invocation.direct	Same claim on the current definitions.
+RustM2.Execution.Invocation.direct_leaf	replayed	RustM2.Execution.Invocation.direct_leaf	Same claim on the current definitions.
+RustM2.Execution.Invocation.dispatch_err	replayed	RustM2.Execution.Invocation.dispatch_err	Same claim on the current definitions.
+RustM2.Execution.Invocation.dispatch_ok	replayed	RustM2.Execution.Invocation.dispatch_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.empty_error	replayed	RustM2.Execution.Invocation.empty_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.empty_ok	replayed	RustM2.Execution.Invocation.empty_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.empty_reject	replayed	RustM2.Execution.Invocation.empty_reject	Same claim on the current definitions.
+RustM2.Execution.Invocation.empty_run	replayed	RustM2.Execution.Invocation.empty_run	Same claim on the current definitions.
+RustM2.Execution.Invocation.enter	replayed	RustM2.Execution.Invocation.enter	Same claim on the current definitions.
+RustM2.Execution.Invocation.error_result	replayed	RustM2.Execution.Invocation.error_result	Same claim on the current definitions.
+RustM2.Execution.Invocation.execution	replayed	RustM2.Execution.Invocation.execution	Same claim on the current definitions.
+RustM2.Execution.Invocation.export_entry	replayed	RustM2.Execution.Invocation.export_entry	Same claim on the current definitions.
+RustM2.Execution.Invocation.exported_invocation	replayed	RustM2.Execution.Invocation.exported_invocation	Same claim on the current definitions.
+RustM2.Execution.Invocation.fail_step	replayed	RustM2.Execution.Invocation.fail_step	Same claim on the current definitions.
+RustM2.Execution.Invocation.failed_formation	replayed	RustM2.Execution.Invocation.failed_formation	Same claim on the current definitions.
+RustM2.Execution.Invocation.failed_spread	replayed	RustM2.Execution.Invocation.failed_spread	Same claim on the current definitions.
+RustM2.Execution.Invocation.finish_call	replayed	RustM2.Execution.Invocation.finish_call	Same claim on the current definitions.
+RustM2.Execution.Invocation.form_cons	replayed	RustM2.Execution.Invocation.form_cons	Same claim on the current definitions.
+RustM2.Execution.Invocation.form_later	replayed	RustM2.Execution.Invocation.form_later	Same claim on the current definitions.
+RustM2.Execution.Invocation.form_loop	replayed	RustM2.Execution.Invocation.form_loop	Same claim on the current definitions.
+RustM2.Execution.Invocation.form_now	replayed	RustM2.Execution.Invocation.form_now	Same claim on the current definitions.
+RustM2.Execution.Invocation.form_step	replayed	RustM2.Execution.Invocation.form_step	Same claim on the current definitions.
+RustM2.Execution.Invocation.formal_eq	replayed	RustM2.Execution.Invocation.formal_eq	Same claim on the current definitions.
+RustM2.Execution.Invocation.formation	replayed	RustM2.Execution.Invocation.formation	Same claim on the current definitions.
+RustM2.Execution.Invocation.formation_error	replayed	RustM2.Execution.Invocation.formation_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.gate_trace	replayed	RustM2.Execution.Invocation.gate_trace	Same claim on the current definitions.
+RustM2.Execution.Invocation.initial	replayed	RustM2.Execution.Invocation.initial	Same claim on the current definitions.
+RustM2.Execution.Invocation.inner_blame	replayed	RustM2.Execution.Invocation.inner_blame	Same claim on the current definitions.
+RustM2.Execution.Invocation.inspect_eq	replayed	RustM2.Execution.Invocation.inspect_eq	Same claim on the current definitions.
+RustM2.Execution.Invocation.invoke_bound	replayed	RustM2.Execution.Invocation.invoke_bound	Same claim on the current definitions.
+RustM2.Execution.Invocation.key_of	replayed	RustM2.Execution.Invocation.key_of	Same claim on the current definitions.
+RustM2.Execution.Invocation.key_refl	replayed	RustM2.Execution.Invocation.key_refl	Same claim on the current definitions.
+RustM2.Execution.Invocation.later_step	replayed	RustM2.Execution.Invocation.later_step	Same claim on the current definitions.
+RustM2.Execution.Invocation.lookup_raw	replayed	RustM2.Execution.Invocation.lookup_raw	Same claim on the current definitions.
+RustM2.Execution.Invocation.loop_bad	replayed	RustM2.Execution.Invocation.loop_bad	Same claim on the current definitions.
+RustM2.Execution.Invocation.loop_one	replayed	RustM2.Execution.Invocation.loop_one	Same claim on the current definitions.
+RustM2.Execution.Invocation.map_error	replayed	RustM2.Execution.Invocation.map_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.map_ok	replayed	RustM2.Execution.Invocation.map_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.matches_head	replayed	RustM2.Execution.Invocation.matches_head	Same claim on the current definitions.
+RustM2.Execution.Invocation.materialize_error	replayed	RustM2.Execution.Invocation.materialize_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.materialized	replayed	RustM2.Execution.Invocation.materialized	Same claim on the current definitions.
+RustM2.Execution.Invocation.next_bound	replayed	RustM2.Execution.Invocation.next_bound	Same claim on the current definitions.
+RustM2.Execution.Invocation.no_slice	replayed	RustM2.Execution.Invocation.no_slice	Same claim on the current definitions.
+RustM2.Execution.Invocation.no_view	replayed	RustM2.Execution.Invocation.no_view	Same claim on the current definitions.
+RustM2.Execution.Invocation.nonempty_error	replayed	RustM2.Execution.Invocation.nonempty_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.nonempty_ok	replayed	RustM2.Execution.Invocation.nonempty_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.on_empty	replayed	RustM2.Execution.Invocation.on_empty	Same claim on the current definitions.
+RustM2.Execution.Invocation.once	replayed	RustM2.Execution.Invocation.once	Same claim on the current definitions.
+RustM2.Execution.Invocation.one	replayed	RustM2.Execution.Invocation.one	Same claim on the current definitions.
+RustM2.Execution.Invocation.open_error	replayed	RustM2.Execution.Invocation.open_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.open_ok	replayed	RustM2.Execution.Invocation.open_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.opening_length	replayed	RustM2.Execution.Invocation.opening_length	Same claim on the current definitions.
+RustM2.Execution.Invocation.operand_error	replayed	RustM2.Execution.Invocation.operand_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.operand_value	replayed	RustM2.Execution.Invocation.operand_value	Same claim on the current definitions.
+RustM2.Execution.Invocation.ordinary_body	replayed	RustM2.Execution.Invocation.ordinary_body	Same claim on the current definitions.
+RustM2.Execution.Invocation.outer_blame	replayed	RustM2.Execution.Invocation.outer_blame	Same claim on the current definitions.
+RustM2.Execution.Invocation.own	replayed	RustM2.Execution.Invocation.own	Same claim on the current definitions.
+RustM2.Execution.Invocation.param_bound	replayed	RustM2.Execution.Invocation.param_bound	Same claim on the current definitions.
+RustM2.Execution.Invocation.parameters	replayed	RustM2.Execution.Invocation.parameters	Same claim on the current definitions.
+RustM2.Execution.Invocation.peel	replayed	RustM2.Execution.Invocation.peel	Same claim on the current definitions.
+RustM2.Execution.Invocation.perform_eq	replayed	RustM2.Execution.Invocation.perform_eq	Same claim on the current definitions.
+RustM2.Execution.Invocation.plain_names	replayed	RustM2.Execution.Invocation.plain_names	Same claim on the current definitions.
+RustM2.Execution.Invocation.plan_done	replayed	RustM2.Execution.Invocation.plan_done	Same claim on the current definitions.
+RustM2.Execution.Invocation.plan_marks	replayed	RustM2.Execution.Invocation.plan_marks	Same claim on the current definitions.
+RustM2.Execution.Invocation.plan_normal	replayed	RustM2.Execution.Invocation.plan_normal	Same claim on the current definitions.
+RustM2.Execution.Invocation.planned_error	replayed	RustM2.Execution.Invocation.planned_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.planned_ok	replayed	RustM2.Execution.Invocation.planned_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.prepared_supply	replayed	RustM2.Execution.Invocation.prepared_supply	Same claim on the current definitions.
+RustM2.Execution.Invocation.property	replayed	RustM2.Execution.Invocation.property	Same claim on the current definitions.
+RustM2.Execution.Invocation.published_hit	replayed	RustM2.Execution.Invocation.published_hit	Same claim on the current definitions.
+RustM2.Execution.Invocation.published_miss	replayed	RustM2.Execution.Invocation.published_miss	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_bad	replayed	RustM2.Execution.Invocation.read_bad	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_error	replayed	RustM2.Execution.Invocation.read_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_here	replayed	RustM2.Execution.Invocation.read_here	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_next	replayed	RustM2.Execution.Invocation.read_next	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_ok	replayed	RustM2.Execution.Invocation.read_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.read_one	replayed	RustM2.Execution.Invocation.read_one	Same claim on the current definitions.
+RustM2.Execution.Invocation.ready_read	replayed	RustM2.Execution.Invocation.ready_read	Same claim on the current definitions.
+RustM2.Execution.Invocation.refused	replayed	RustM2.Execution.Invocation.refused	Same claim on the current definitions.
+RustM2.Execution.Invocation.reject	replayed	RustM2.Execution.Invocation.reject	Same claim on the current definitions.
+RustM2.Execution.Invocation.rejected	replayed	RustM2.Execution.Invocation.rejected	Same claim on the current definitions.
+RustM2.Execution.Invocation.requested_at	replayed	RustM2.Execution.Invocation.requested_at	Same claim on the current definitions.
+RustM2.Execution.Invocation.requested_empty	replayed	RustM2.Execution.Invocation.requested_empty	Same claim on the current definitions.
+RustM2.Execution.Invocation.requests_sublist	replayed	RustM2.Execution.Invocation.requests_sublist	Same claim on the current definitions.
+RustM2.Execution.Invocation.resolve	replayed	RustM2.Execution.Invocation.resolve	Same claim on the current definitions.
+RustM2.Execution.Invocation.resolve_callee	replayed	RustM2.Execution.Invocation.resolve_callee	Same claim on the current definitions.
+RustM2.Execution.Invocation.resolved_error	replayed	RustM2.Execution.Invocation.resolved_error	Same claim on the current definitions.
+RustM2.Execution.Invocation.resolved_ok	replayed	RustM2.Execution.Invocation.resolved_ok	Same claim on the current definitions.
+RustM2.Execution.Invocation.route_recorded	replayed	RustM2.Execution.Invocation.route_recorded	Same claim on the current definitions.
+RustM2.Execution.Invocation.run_spread	replayed	RustM2.Execution.Invocation.run_spread	Same claim on the current definitions.
+RustM2.Execution.Invocation.select	replayed	RustM2.Execution.Invocation.select	Same claim on the current definitions.
+RustM2.Execution.Invocation.silent_entry	replayed	RustM2.Execution.Invocation.silent_entry	Same claim on the current definitions.
+RustM2.Execution.Invocation.silent_fresh	replayed	RustM2.Execution.Invocation.silent_fresh	Same claim on the current definitions.
+RustM2.Execution.Invocation.site_of	replayed	RustM2.Execution.Invocation.site_of	Same claim on the current definitions.
+RustM2.Execution.Invocation.slice_empty	replayed	RustM2.Execution.Invocation.slice_empty	Same claim on the current definitions.
+RustM2.Execution.Invocation.suspended	replayed	RustM2.Execution.Invocation.suspended	Same claim on the current definitions.
+RustM2.Execution.Invocation.transport	replayed	RustM2.Execution.Invocation.transport	Same claim on the current definitions.
+RustM2.Execution.Invocation.unique	replayed	RustM2.Execution.Invocation.unique	Same claim on the current definitions.
+RustM2.Execution.Invocation.user_head	replayed	RustM2.Execution.Invocation.user_head	Same claim on the current definitions.
+RustM2.Execution.Invocation.valid	replayed	RustM2.Execution.Invocation.valid	Same claim on the current definitions.
+RustM2.Execution.Invocation.value_result	replayed	RustM2.Execution.Invocation.value_result	Same claim on the current definitions.
+RustM2.Execution.Invocation.written_origin	replayed	RustM2.Execution.Invocation.written_origin	Same claim on the current definitions.
+RustM2.Execution.Invocation.written_spread	replayed	RustM2.Execution.Invocation.written_spread	Same claim on the current definitions.
+RustM2.Execution.Quiet.initial	replayed	RustM2.Execution.Quiet.initial	Same claim on the current definitions.
+RustM2.Execution.Quiet.later	replayed	RustM2.Execution.Quiet.later	Same claim on the current definitions.
+RustM2.Execution.Silent.fresh_revision	replayed	RustM2.Execution.Silent.fresh_revision	Same claim on the current definitions.
+RustM2.Execution.Silent.refl	replayed	RustM2.Execution.Silent.refl	Same claim on the current definitions.
+RustM2.Execution.Silent.trans	replayed	RustM2.Execution.Silent.trans	Same claim on the current definitions.
+RustM2.Execution.Stored.size	replayed	RustM2.Execution.Stored.size	Same claim on the current definitions.
+RustM2.Execution.Stored.transport	replayed	RustM2.Execution.Stored.transport	Same claim on the current definitions.
+RustM2.Execution.Tracks.trans	replayed	RustM2.Execution.Tracks.trans	Same claim on the current definitions.
+RustM2.Execution.accepted	replayed	RustM2.Execution.accepted	Same claim on the current definitions.
+RustM2.Execution.admission	replayed	RustM2.Execution.admission	Same claim on the current definitions.
+RustM2.Execution.admitted_head	replayed	RustM2.Execution.admitted_head	Same claim on the current definitions.
+RustM2.Execution.allocate_get	replayed	RustM2.Execution.allocate_get	Same claim on the current definitions.
+RustM2.Execution.allocation	replayed	RustM2.Execution.allocation	Same claim on the current definitions.
+RustM2.Execution.atom_counted	replayed	RustM2.Execution.atom_counted	Same claim on the current definitions.
+RustM2.Execution.atom_ground	replayed	RustM2.Execution.atom_ground	Same claim on the current definitions.
+RustM2.Execution.atom_ordinary	replayed	RustM2.Execution.atom_ordinary	Same claim on the current definitions.
+RustM2.Execution.attempt_error	replayed	RustM2.Execution.attempt_error	Same claim on the current definitions.
+RustM2.Execution.attempt_ok	replayed	RustM2.Execution.attempt_ok	Same claim on the current definitions.
+RustM2.Execution.attempts_sublist	replayed	RustM2.Execution.attempts_sublist	Same claim on the current definitions.
+RustM2.Execution.bad_here	replayed	RustM2.Execution.bad_here	Same claim on the current definitions.
+RustM2.Execution.bad_next	replayed	RustM2.Execution.bad_next	Same claim on the current definitions.
+RustM2.Execution.bind_failure	replayed	RustM2.Execution.bind_failure	Same claim on the current definitions.
+RustM2.Execution.bind_value	replayed	RustM2.Execution.bind_value	Same claim on the current definitions.
+RustM2.Execution.body_error	replayed	RustM2.Execution.body_error	Same claim on the current definitions.
+RustM2.Execution.body_ok	replayed	RustM2.Execution.body_ok	Same claim on the current definitions.
+RustM2.Execution.call_admitted	replayed	RustM2.Execution.call_admitted	Same claim on the current definitions.
+RustM2.Execution.call_ground	replayed	RustM2.Execution.call_ground	Same claim on the current definitions.
+RustM2.Execution.call_ordinary	replayed	RustM2.Execution.call_ordinary	Same claim on the current definitions.
+RustM2.Execution.completed_view	replayed	RustM2.Execution.completed_view	Same claim on the current definitions.
+RustM2.Execution.context_error	replayed	RustM2.Execution.context_error	Same claim on the current definitions.
+RustM2.Execution.context_ok	replayed	RustM2.Execution.context_ok	Same claim on the current definitions.
+RustM2.Execution.counts	replayed	RustM2.Execution.counts	Same claim on the current definitions.
+RustM2.Execution.empty_collector	replayed	RustM2.Execution.empty_collector	Same claim on the current definitions.
+RustM2.Execution.empty_head	replayed	RustM2.Execution.empty_head	Same claim on the current definitions.
+RustM2.Execution.entered	replayed	RustM2.Execution.entered	Same claim on the current definitions.
+RustM2.Execution.export_ok	replayed	RustM2.Execution.export_ok	Same claim on the current definitions.
+RustM2.Execution.extension_of	replayed	RustM2.Execution.extension_of	Same claim on the current definitions.
+RustM2.Execution.formal_patterns	replayed	RustM2.Execution.formal_patterns	Same claim on the current definitions.
+RustM2.Execution.formals_cons	replayed	RustM2.Execution.formals_cons	Same claim on the current definitions.
+RustM2.Execution.formals_nil	replayed	RustM2.Execution.formals_nil	Same claim on the current definitions.
+RustM2.Execution.inspect_error	replayed	RustM2.Execution.inspect_error	Same claim on the current definitions.
+RustM2.Execution.inspect_ok	replayed	RustM2.Execution.inspect_ok	Same claim on the current definitions.
+RustM2.Execution.install	replayed	RustM2.Execution.install	Same claim on the current definitions.
+RustM2.Execution.literal_admitted	replayed	RustM2.Execution.literal_admitted	Same claim on the current definitions.
+RustM2.Execution.literal_count	replayed	RustM2.Execution.literal_count	Same claim on the current definitions.
+RustM2.Execution.literal_execution	replayed	RustM2.Execution.literal_execution	Same claim on the current definitions.
+RustM2.Execution.literal_value	replayed	RustM2.Execution.literal_value	Same claim on the current definitions.
+RustM2.Execution.nested_error	replayed	RustM2.Execution.nested_error	Same claim on the current definitions.
+RustM2.Execution.nested_ok	replayed	RustM2.Execution.nested_ok	Same claim on the current definitions.
+RustM2.Execution.no_attempts	replayed	RustM2.Execution.no_attempts	Same claim on the current definitions.
+RustM2.Execution.no_items	replayed	RustM2.Execution.no_items	Same claim on the current definitions.
+RustM2.Execution.no_visits	replayed	RustM2.Execution.no_visits	Same claim on the current definitions.
+RustM2.Execution.none_bad	replayed	RustM2.Execution.none_bad	Same claim on the current definitions.
+RustM2.Execution.occurrences	replayed	RustM2.Execution.occurrences	Same claim on the current definitions.
+RustM2.Execution.plain	replayed	RustM2.Execution.plain	Same claim on the current definitions.
+RustM2.Execution.production_error	replayed	RustM2.Execution.production_error	Same claim on the current definitions.
+RustM2.Execution.production_ok	replayed	RustM2.Execution.production_ok	Same claim on the current definitions.
+RustM2.Execution.public_error	replayed	RustM2.Execution.public_error	Same claim on the current definitions.
+RustM2.Execution.public_ok	replayed	RustM2.Execution.public_ok	Same claim on the current definitions.
+RustM2.Execution.rebind	replayed	RustM2.Execution.rebind	Same claim on the current definitions.
+RustM2.Execution.revised	replayed	RustM2.Execution.revised	Same claim on the current definitions.
+RustM2.Execution.revision_trace	replayed	RustM2.Execution.revision_trace	Same claim on the current definitions.
+RustM2.Execution.row_error	replayed	RustM2.Execution.row_error	Same claim on the current definitions.
+RustM2.Execution.row_ground	replayed	RustM2.Execution.row_ground	Same claim on the current definitions.
+RustM2.Execution.row_ok	replayed	RustM2.Execution.row_ok	Same claim on the current definitions.
+RustM2.Execution.silent_alloc	replayed	RustM2.Execution.silent_alloc	Same claim on the current definitions.
+RustM2.Execution.slot_ground	replayed	RustM2.Execution.slot_ground	Same claim on the current definitions.
+RustM2.Execution.started	replayed	RustM2.Execution.started	Same claim on the current definitions.
+RustM2.Execution.starting	replayed	RustM2.Execution.starting	Same claim on the current definitions.
+RustM2.Execution.term_ground	replayed	RustM2.Execution.term_ground	Same claim on the current definitions.
+RustM2.Execution.term_ordinary	replayed	RustM2.Execution.term_ordinary	Same claim on the current definitions.
+RustM2.Execution.try_here	replayed	RustM2.Execution.try_here	Same claim on the current definitions.
+RustM2.Execution.try_next	replayed	RustM2.Execution.try_next	Same claim on the current definitions.
+RustM2.Execution.untouched	replayed	RustM2.Execution.untouched	Same claim on the current definitions.
+RustM2.Execution.visit_length	replayed	RustM2.Execution.visit_length	Same claim on the current definitions.
+RustM2.Execution.visit_pure	replayed	RustM2.Execution.visit_pure	Same claim on the current definitions.
+RustM2.Execution.visits_here	replayed	RustM2.Execution.visits_here	Same claim on the current definitions.
+RustM2.Execution.visits_length	replayed	RustM2.Execution.visits_length	Same claim on the current definitions.
+RustM2.Execution.visits_next	replayed	RustM2.Execution.visits_next	Same claim on the current definitions.
+RustM2.Front.compose	integrated	RustM2.integrated,RustM3.Fragment.preservation,RustM2.source_observation	The raw image premise of the intermediate lemma is discharged from Input.
+RustM2.Front.domain	retired	RustM3.Fragment.retired_dichotomy,RustM3.run_coverage,RustM3.Projection.classification,RustM3.Projection.exact_view,RustM2.limit_outside,RustM3.Fragment.overExecutionLimit,RustM3.Fragment.overSourceLimit	Old universal exclusion is false. Syntax refusals have priority and the raw grammar admits additional execution forms. Every implementation limit is outside the old Input.
+RustM2.Front.exact_source	retired	RustM3.Fragment.retired_dichotomy,RustM3.run_coverage,RustM3.Projection.classification,RustM3.Projection.exact_view,RustM2.limit_outside,RustM3.Fragment.overExecutionLimit,RustM3.Fragment.overSourceLimit	Old universal exclusion is false. Syntax refusals have priority and the raw grammar admits additional execution forms. Every implementation limit is outside the old Input.
+RustM2.Front.front	integrated	RustM2.integrated,RustM3.Fragment.preservation,RustM2.source_observation	The raw image premise of the intermediate lemma is discharged from Input.
+RustM2.Front.malformed	integrated	RustM2.Front.refused,RustM2.malformed_source,RustM3.Fragment.preservation	Refusal is observed before evaluation for every original erroneous source.
+RustM2.Front.refused	integrated	RustM2.Front.refused,RustM2.malformed_source,RustM3.Fragment.preservation	Refusal is observed before evaluation for every original erroneous source.
+RustM2.Locations.Located.positions	replayed	RustM2.Locations.Located.positions	Same claim on the current definitions.
+RustM2.Locations.Valid.gap	replayed	RustM2.Locations.Valid.gap	Same claim on the current definitions.
+RustM2.Locations.Valid.left	replayed	RustM2.Locations.Valid.left	Same claim on the current definitions.
+RustM2.Locations.Valid.right	replayed	RustM2.Locations.Valid.right	Same claim on the current definitions.
+RustM2.Locations.Valid.sub	replayed	RustM2.Locations.Valid.sub	Same claim on the current definitions.
+RustM2.Locations.Valid.tail	replayed	RustM2.Locations.Valid.tail	Same claim on the current definitions.
+RustM2.Locations.application	replayed	RustM2.Locations.application	Same claim on the current definitions.
+RustM2.Locations.argument_spans	replayed	RustM2.Locations.argument_spans	Same claim on the current definitions.
+RustM2.Locations.arguments	replayed	RustM2.Locations.arguments	Same claim on the current definitions.
+RustM2.Locations.bad_mem	replayed	RustM2.Locations.bad_mem	Same claim on the current definitions.
+RustM2.Locations.in_call	replayed	RustM2.Locations.in_call	Same claim on the current definitions.
+RustM2.Locations.leaf	replayed	RustM2.Locations.leaf	Same claim on the current definitions.
+RustM2.Locations.on_literal	integrated	RustM2.Locations.on_refusal,RustM2.Locations.on_literal	Safe excludes general Source diagnostics on M2 Input, which uses only the two compact reports.
+RustM2.Locations.on_refusal	integrated	RustM2.Locations.on_refusal,RustM2.Locations.on_literal	Safe excludes general Source diagnostics on M2 Input, which uses only the two compact reports.
+RustM2.Locations.reported	replaced	RustM2.Locations.reported,RustM3.half_open	Safe for every old Input. The broader M3 diagnostic contract permits unlocated limits, non-ASCII names and empty spans.
+RustM2.Locations.requested	replayed	RustM2.Locations.requested	Same claim on the current definitions.
+RustM2.Locations.token_ranges	replayed	RustM2.Locations.token_ranges	Same claim on the current definitions.
+RustM2.Parsing.Cur.done	replaced	RustM3.Recovery.current,RustM3.Recovery.movement,RustM3.Fragment.Point.read	Filtered cursor with explicit EOF and one-step motion, including intervening bad tokens.
+RustM2.Parsing.Cur.either	replaced	RustM3.Recovery.current,RustM3.Recovery.movement,RustM3.Fragment.Point.read	Filtered cursor with explicit EOF and one-step motion, including intervening bad tokens.
+RustM2.Parsing.Cur.next	replaced	RustM3.Recovery.current,RustM3.Recovery.movement,RustM3.Fragment.Point.read	Filtered cursor with explicit EOF and one-step motion, including intervening bad tokens.
+RustM2.Parsing.Cur.open_total	replaced	RustM3.Fragment.At.begin,RustM3.Fragment.Point.expect,RustM3.Recovery.expect	Expected open, nesting and ownership now have distinct operations.
+RustM2.Parsing.Cur.size	replaced	RustM3.Fragment.prepared,RustM3.Layout.prepared	Boot, initial stack, significant view and size bound replace the token slice cursor.
+RustM2.Parsing.Cur.skipOpen	replaced	RustM3.Fragment.At.begin,RustM3.Fragment.Point.expect,RustM3.Recovery.expect	Expected open, nesting and ownership now have distinct operations.
+RustM2.Parsing.args_complete	transport	RustM3.Fragment.service,RustM3.Fragment.finishMissing,RustM3.Fragment.readApplication	Actual argument order and written sites, including the recovered missing last argument.
+RustM2.Parsing.args_total	replaced	RustM3.Fragment.readArg,RustM3.Fragment.service,RustM3.Fragment.Served.close	All old argument forms complete. Arbitrary expressions are now legal at the raw stage.
+RustM2.Parsing.argument_complete	transport	RustM3.Fragment.readArg,RustM3.Fragment.fullArg	One argument and its attached spread in the production arena.
+RustM2.Parsing.argument_first	replayed	RustM2.Parsing.leaf_first,RustM2.Parsing.argument_first	Logical facts moved to SourceFacts after removal of the parser-specific modules.
+RustM2.Parsing.argument_total	replaced	RustM3.Fragment.readArg,RustM3.Fragment.service,RustM3.Fragment.Served.close	All old argument forms complete. Arbitrary expressions are now legal at the raw stage.
+RustM2.Parsing.ascend	transport	RustM3.Fragment.finishSingle,RustM3.Fragment.Produced.group,RustM3.Fragment.readExpression	Redundant groups widen the written extent and leave reference identity unchanged.
+RustM2.Parsing.at_end	transport	RustM3.Fragment.service,RustM3.Fragment.finishMissing,RustM3.Fragment.readApplication	Actual argument order and written sites, including the recovered missing last argument.
+RustM2.Parsing.center_total	replaced	RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression,RustM3.Recovery.finish	The old stop-or-Leaf characterization of arbitrary tokens no longer holds. Completion on the old grammar is proved.
+RustM2.Parsing.close_total	replaced	RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression,RustM3.Recovery.finish	The old stop-or-Leaf characterization of arbitrary tokens no longer holds. Completion on the old grammar is proved.
+RustM2.Parsing.complete	transport	RustM3.Fragment.preservation,RustM3.Fragment.admittedLiteral,RustM3.Fragment.admittedCall	Quantifies over whole original inputs with scope conditions. Standalone token parser removed.
+RustM2.Parsing.conclude	transport	RustM3.Fragment.finishSingle,RustM3.Fragment.Produced.group,RustM3.Fragment.readExpression	Redundant groups widen the written extent and leave reference identity unchanged.
+RustM2.Parsing.descend	transport	RustM3.Machine.primary,RustM3.Fragment.enterRow,RustM3.Fragment.wrap	Frame reductions enter the nested expression and retain all pending work.
+RustM2.Parsing.expression_complete	transport	RustM3.Fragment.lead,RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression	For every old leaf in the given syntactic position the real parser returns the specified expression.
+RustM2.Parsing.expression_eq	transport	RustM3.Machine.primary,RustM3.Fragment.enterRow,RustM3.Fragment.wrap	Frame reductions enter the nested expression and retain all pending work.
+RustM2.Parsing.expression_total	replaced	RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression,RustM3.Recovery.finish	The old stop-or-Leaf characterization of arbitrary tokens no longer holds. Completion on the old grammar is proved.
+RustM2.Parsing.finish	replaced	RustM3.Fragment.script,RustM3.Fragment.certify	Terminal check after trailing trivia and preflight, without a separate newline token.
+RustM2.Parsing.first	replaced	RustM3.Fragment.prepared,RustM3.Layout.prepared	Boot, initial stack, significant view and size bound replace the token slice cursor.
+RustM2.Parsing.first_ne	transport	RustM3.Fragment.lead,RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression	For every old leaf in the given syntactic position the real parser returns the specified expression.
+RustM2.Parsing.head_complete	transport	RustM3.Fragment.bindList,RustM3.Fragment.params,RustM3.Fragment.readHead	Induction over comma-separated items, including an explicit empty list.
+RustM2.Parsing.head_total	replaced	RustM3.Fragment.readHead,RustM3.Fragment.finishParameters	Flat grammar total on its domain. Raw signatures also accept structural, literal and meta patterns.
+RustM2.Parsing.leaf_complete	transport	RustM3.Fragment.lead,RustM3.Fragment.readLeaf,RustM3.Fragment.readExpression	For every old leaf in the given syntactic position the real parser returns the specified expression.
+RustM2.Parsing.leaf_first	replayed	RustM2.Parsing.leaf_first,RustM2.Parsing.argument_first	Logical facts moved to SourceFacts after removal of the parser-specific modules.
+RustM2.Parsing.minusOne	replaced	RustM3.sub_val,RustM3.Fragment.Clean.left	The predecessor clamps at zero and the left boundary is read on the physical tape.
+RustM2.Parsing.parameter_complete	transport	RustM3.Fragment.startsParam,RustM3.Fragment.bindNext	Fixed or collecting pattern through the actual atom action and exit.
+RustM2.Parsing.parameter_first	transport	RustM3.Fragment.startsParam,RustM3.Fragment.bindNext	Fixed or collecting pattern through the actual atom action and exit.
+RustM2.Parsing.parameter_total	replaced	RustM3.Fragment.readHead,RustM3.Fragment.finishParameters	Flat grammar total on its domain. Raw signatures also accept structural, literal and meta patterns.
+RustM2.Parsing.parameters_complete	transport	RustM3.Fragment.bindList,RustM3.Fragment.params,RustM3.Fragment.readHead	Induction over comma-separated items, including an explicit empty list.
+RustM2.Parsing.parameters_total	replaced	RustM3.Fragment.readHead,RustM3.Fragment.finishParameters	Flat grammar total on its domain. Raw signatures also accept structural, literal and meta patterns.
+RustM2.Parsing.row	replaced	RustM3.Fragment.script,RustM3.Fragment.onNextLine,RustM3.Fragment.supplyRow	Strict physical line relation on the M2 domain. The full language permits further row forms.
+RustM2.Parsing.row_total	replaced	RustM3.Fragment.script,RustM3.Fragment.onNextLine,RustM3.Fragment.supplyRow	Strict physical line relation on the M2 domain. The full language permits further row forms.
+RustM2.Parsing.total	replaced	RustM3.Fragment.preservation,RustM3.Fragment.retired_dichotomy	Total on old Input. A successful raw parse of arbitrary tokens no longer implies the M2 grammar.
+RustM2.Scan.advance	replaced	RustM3.Lex.tokenize,RustM3.Lex.Spells.endpoints,RustM3.Fragment.tokenized	The iterator was replaced by a UTF-16 offset. Full partition includes one explicit EOF.
+RustM2.Scan.blank_step	transport	RustM3.Fragment.hspace,RustM3.Fragment.lfeed,RustM3.Fragment.transfer	Empty horizontal steps and LF stamps survive filtering.
+RustM2.Scan.boundary	transport	RustM3.Fragment.maximal,RustM3.Fragment.wholeWord,RustM3.Lex.nameEnd,RustM3.Lex.tokenize	Maximal name scanning replaces the pending identifier register.
+RustM2.Scan.complete	transport	RustM3.Fragment.transfer,RustM3.Fragment.tokenized,RustM3.Fragment.prepared	Old significant tokens and physical rows are the projection of the complete lexical partition.
+RustM2.Scan.converse	replaced	RustM3.Lex.tokenize,RustM3.Lex.unique	New total scanner has lexical diagnostics and accepts further tokens. Spells over the old alphabet is intentionally no longer its range.
+RustM2.Scan.done	replaced	RustM3.Lex.tokenize,RustM3.Lex.Spells.endpoints,RustM3.Fragment.tokenized	The iterator was replaced by a UTF-16 offset. Full partition includes one explicit EOF.
+RustM2.Scan.emitNone	transport	RustM3.Fragment.maximal,RustM3.Fragment.wholeWord,RustM3.Lex.nameEnd,RustM3.Lex.tokenize	Maximal name scanning replaces the pending identifier register.
+RustM2.Scan.finish	replaced	RustM3.Lex.tokenize,RustM3.Lex.Spells.endpoints,RustM3.Fragment.tokenized	The iterator was replaced by a UTF-16 offset. Full partition includes one explicit EOF.
+RustM2.Scan.mark_step	transport	RustM3.Lex.symbol_exact,RustM3.Fragment.prepend,RustM3.Fragment.transfer	The symbol decision uses the whole remaining text, including equality lookahead.
+RustM2.Scan.start	replaced	RustM3.Lex.tokenize,RustM3.Lex.Spells.endpoints,RustM3.Fragment.tokenized	The iterator was replaced by a UTF-16 offset. Full partition includes one explicit EOF.
+RustM2.Scan.word_step	transport	RustM3.Fragment.maximal,RustM3.Fragment.wholeWord,RustM3.Lex.nameEnd,RustM3.Lex.tokenize	Maximal name scanning replaces the pending identifier register.
+RustM2.Scan.word_tail	transport	RustM3.Fragment.maximal,RustM3.Fragment.wholeWord,RustM3.Lex.nameEnd,RustM3.Lex.tokenize	Maximal name scanning replaces the pending identifier register.
+RustM2.Spells.count	replayed	RustM2.Spells.count	Same claim on the current definitions.
+RustM2.Spells.distinct	replayed	RustM2.Spells.distinct	Same claim on the current definitions.
+RustM2.Spells.lower	replayed	RustM2.Spells.lower	Same claim on the current definitions.
+RustM2.Spells.name_at	replayed	RustM2.Spells.name_at	Same claim on the current definitions.
+RustM2.admitted_source	replayed	RustM2.admitted_source	Same claim on the current definitions.
+RustM2.coordinates	replayed	RustM2.coordinates	Same claim on the current definitions.
+RustM2.deref_val	replayed	RustM2.deref_val	Same claim on the current definitions.
+RustM2.eqval	replayed	RustM2.eqval	Same claim on the current definitions.
+RustM2.exact_domain	retired	RustM3.Fragment.retired_dichotomy,RustM3.run_coverage,RustM3.Projection.classification,RustM3.Projection.exact_view,RustM2.limit_outside,RustM3.Fragment.overExecutionLimit,RustM3.Fragment.overSourceLimit	Old universal exclusion is false. Syntax refusals have priority and the raw grammar admits additional execution forms. Every implementation limit is outside the old Input.
+RustM2.execution	replayed	RustM2.execution	Same claim on the current definitions.
+RustM2.exhausted	replayed	RustM2.exhausted	Same claim on the current definitions.
+RustM2.inWord	transport	RustM3.Fragment.asciiPart,RustM3.Fragment.firstUnit,RustM3.Lex.nameEnd	The old ASCII class is embedded in the full unit categories.
+RustM2.invalid_layout	replayed	RustM2.invalid_layout	Same claim on the current definitions.
+RustM2.keyword	transport	RustM3.Fragment.keyword,RustM3.Lex.keyword_exact	Reserved-word classification for the old alphabet and for the production keyword set.
+RustM2.lex_complete	transport	RustM3.Fragment.transfer,RustM3.Fragment.tokenized,RustM3.Fragment.prepared	Old significant tokens and physical rows are the projection of the complete lexical partition.
+RustM2.lex_total	replaced	RustM3.Lex.tokenize,RustM3.Lex.unique	New total scanner has lexical diagnostics and accepts further tokens. Spells over the old alphabet is intentionally no longer its range.
+RustM2.literal_source	replayed	RustM2.literal_source	Same claim on the current definitions.
+RustM2.malformed_source	integrated	RustM2.Front.refused,RustM2.malformed_source,RustM3.Fragment.preservation	Refusal is observed before evaluation for every original erroneous source.
+RustM2.more	replayed	RustM2.more	Same claim on the current definitions.
+RustM2.names_lexed	replayed	RustM2.names_lexed	Same claim on the current definitions.
+RustM2.new_val	replayed	RustM2.new_val	Same claim on the current definitions.
+RustM2.outside	retired	RustM3.Fragment.retired_dichotomy,RustM3.run_coverage,RustM3.Projection.classification,RustM3.Projection.exact_view,RustM2.limit_outside,RustM3.Fragment.overExecutionLimit,RustM3.Fragment.overSourceLimit	Old universal exclusion is false. Syntax refusals have priority and the raw grammar admits additional execution forms. Every implementation limit is outside the old Input.
+RustM2.plusOne	replayed	RustM2.plusOne	Same claim on the current definitions.
+RustM2.punctuation	transport	RustM3.Fragment.unit,RustM3.Lex.symbol_exact	Old single units with context for two-unit symbols. Equals lookahead is proved at the spelling boundary.
+RustM2.push	replayed	RustM2.push	Same claim on the current definitions.
+RustM2.readAt	replayed	RustM2.readAt	Same claim on the current definitions.
+RustM2.readRange	replayed	RustM2.readRange	Same claim on the current definitions.
+RustM2.rest_start	replayed	RustM2.rest_start	Same claim on the current definitions.
+RustM2.room	replayed	RustM2.room	Same claim on the current definitions.
+RustM2.same	replayed	RustM2.same	Same claim on the current definitions.
+RustM2.setting	replayed	RustM2.setting	Same claim on the current definitions.
+RustM2.source_observation	integrated	RustM2.source_observation,RustM3.Fragment.preservation,RustM2.execution	Same independent Input and observation, through the only parser and the live execution path.
+RustM2.space	replayed	RustM2.space	Same claim on the current definitions.
+RustM2.space_separate	replayed	RustM2.space_separate	Same claim on the current definitions.
+RustM2.supply_binding	replayed	RustM2.supply_binding	Same claim on the current definitions.
+RustM2.symbol_separate	replayed	RustM2.symbol_separate	Same claim on the current definitions.
+RustM2.symbol_unique	replayed	RustM2.symbol_unique	Same claim on the current definitions.
+RustM2.word_ascii	replayed	RustM2.word_ascii	Same claim on the current definitions.

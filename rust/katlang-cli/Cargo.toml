@@ -1,0 +1,15 @@
+[package]
+name = "katlang-cli"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "katlang"
+path = "src/main.rs"
+
+[dependencies]
+katlang = { path = "../katlang" }
+
+[lints]
+workspace = true

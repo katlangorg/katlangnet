@@ -1,0 +1,350 @@
+# KatLang for Rust
+
+The [library](katlang/src/lib.rs) and [`katlang eval`](katlang-cli/src/main.rs)
+use one [source parser](SYNTAX.md) for all KatLang syntax. The
+[execution contract](FRAGMENT.md) is smaller. For example, `1 + 2 * 3`
+parses with a product on the right, then reports an implementation limit.
+`1 2 3` reports a missing separator during parsing. Try a Boolean, the
+empty sequence or one closed declaration and a call to get a value.
+
+## Run a worksheet
+
+From `rust/`, use Cargo to select the binary in this workspace. The PowerShell
+example prints `[false]`.
+
+```powershell
+cargo run --locked -p katlang-cli -- eval "Middle(a, *xs, z) = xs`nMiddle(true, false, true)"
+```
+
+On a POSIX shell, a quoted argument can contain the line break itself.
+
+```sh
+cargo run --locked -p katlang-cli -- eval 'K(a) = true
+K(K())'
+```
+
+That prints `true`. The body never reads `a`. Changing the body to `a`
+demands `K()`, which fails with an arity error at line 2, column 3.
+An explicit `K()*` instead asks for the inner call during supply formation.
+The process accepts `eval [--] <source>`, writes a terminated result to
+stdout with status 0, or a terminated diagnostic to stderr with status 1.
+Before a bare `--`, an operand that starts with two dashes is an option
+and produces the short usage message. After `--` it is source. A single
+leading dash stays part of the source. The rest of the
+[reference CLI](../docs/cli.md) is outside this milestone.
+
+## Use the library
+
+Add `katlang` as a path dependency pointing to `rust/katlang/`. The library
+and binary build with stable Cargo alone. The following program uses only the
+[public interface](katlang/tests/consumer.rs). The library's documentation
+tests compile and run this example.
+
+```rust
+use katlang::{Outcome, View, eval};
+
+fn main() {
+    let observation = eval("F(a) = a\nF(())");
+    match observation.outcome {
+        Outcome::Success { value, emitted } => {
+            assert_eq!(emitted, 1);
+            assert_eq!(value.view(), View::EmptySequence);
+            assert_eq!(value.raw(), "S[]");
+            println!("{value}");
+        }
+        Outcome::SyntaxErrors(notices) => {
+            for notice in notices {
+                eprintln!("{notice:?}");
+            }
+        }
+        Outcome::ParseError(issue) => eprintln!("{:?}", issue),
+        Outcome::EvalError(error) => eprintln!("{:?}", error.inner),
+        Outcome::Unsupported { reason } => eprintln!("{reason}"),
+        Outcome::InternalFailure => panic!("engine invariant"),
+    }
+}
+```
+
+Each `eval` starts a new run. Inspect `observation.publication` even on
+failure. `Z()=true` followed by `Z(Z()*)` publishes `Z` during spread
+formation, then rejects the outer supply of one. `value.view()` borrows the
+structure. `value.raw()` gives its portable encoding and `Display` renders
+the same completion. No value can contain a deferred computation.
+
+The virtual workspace has one Cargo lock and three production packages.
+`katlang-cli` depends only on `katlang`, which calls the dependency-free
+[`katlang-kernel`](katlang-kernel/src/lib.rs). The kernel contains the
+sequential functions selected for extraction. The library provides source
+encoding, structured public observations and presentation. The JSON reader
+`serde_json` is a test-only dependency for the portable corpus and its reports.
+
+[Proof statements and trust boundary](../docs/design/formal-correspondence-ledger.md#rust-source-execution)
+are in the ledger. The [style guide](STYLE_GUIDE.md) sets the Rust rules.
+Its planning examples and toolchain comparison predate this workspace.
+Use the [pins below](#reference-and-tools) and the ledger for current status.
+
+## Calling the binder
+
+The engine has one route into [`plan_level`](katlang-kernel/src/binder.rs).
+[`enter`](katlang-kernel/src/evaluation.rs) takes the immutable supply after
+spreads, derives its length, asks for an ordinary plan and immediately
+selects a constant, an original cell or an original slice. It exposes no plan
+or integer index to its caller. The plan in the lower-level kernel remains
+a standalone calculation, so a separate caller must still keep its count
+and supply together. `FamilyAttempt` applies only to one clause attempt.
+Full family admission and dispatch are open.
+
+`Plan::source` uses zero-based positions and half-open cell ranges. For
+`F(first, *middle, last)` with two cells the plan is `0, 1..1, 1`. With three
+cells it is `0, 1..2, 2`. Iterate over the original level and keep the original
+supply. Construction scans the tags once and uses constant space. Queries take
+constant time. No cell is inspected, copied or forced.
+
+### Rules and integration cases
+
+- [Structural patterns](../docs/design/language-rules/sequences-lists-and-calls.md#structural-patterns)
+  and [collecting parameter lists](../docs/design/language-rules/sequences-lists-and-calls.md#collecting-parameter-lists-deconstruction-and-callbacks)
+  govern [`collecting-minimum-arity`](../conformance/features/collecting-parameters.json),
+  [`family-list-pattern-collects-tail`, `family-nested-collectors-keep-one-per-level`,
+  `literal-clause-sequence-pattern-collects-between-fixed-positions`](../conformance/features/clause-dispatch.json).
+- The [explicitly empty parameter list](../docs/design/language-rules/syntax.md#the-explicitly-empty-parameter-list-q-46)
+  gives [`empty-parameter-list-accepts-no-argument`](../conformance/features/explicit-empty-parameter-lists.json).
+  [Builtin META parameters](../docs/design/language-rules/call-by-need.md#builtin-meta-parameters-whilemeta-step-and-repeatmeta-step-count-meta-s3-3-2026-10-20)
+  count as fixed positions in [`loop-meta-exact-arity`](../conformance/features/loop-steps.json).
+- [Arity error payloads](../docs/design/language-rules/sequences-lists-and-calls.md#arity-error-payloads)
+  apply to [`fixed-empty-spread-zero-items`](../conformance/features/spread-and-empty-values.json).
+  [NEED-05](../docs/design/language-rules/call-by-need.md#need-05--whole-source-validation-then-runtime-demand-phases)
+  puts [`need-explicit-spread-precedes-arity` and `need-wrong-arity-precedes-cell-demand`](../conformance/features/call-by-need.json)
+  on opposite sides of this gate. A failing explicit spread prevents entry.
+
+The [lexer](katlang-kernel/src/lexer.rs) preserves the offsets of the two
+units in `-2` and the gap in `-\r2`. The [parser](katlang-kernel/src/parser.rs)
+leaves a misplaced closer for its owner.
+[`owed-closer-recovery-keeps-later-declarations`](../conformance/features/scope-and-syntax.json)
+checks that recovery preserves the next declaration in the root.
+[Elaboration](katlang-kernel/src/elaboration.rs) checks the total error count
+before the [fragment projection](katlang-kernel/src/syntax.rs). A refusal
+carries the compact diagnostic or the raw document. A clean tree can still
+need later elaboration. The binder checks the projected explicit signature.
+Only accepted programs can enter the evaluator. The one-collector rule is also exercised by
+[`family-nested-collectors-keep-one-per-level`](../conformance/features/clause-dispatch.json).
+The [single output and value boundaries](../docs/design/language-rules/sequences-lists-and-calls.md#value-boundaries)
+are pinned by [`empty-literal`](../conformance/features/grouping-and-output.json), `fixed-empty-arg-visible` and
+`fixed-empty-spread-zero-items` in the
+[empty and spread cases](../conformance/features/spread-and-empty-values.json).
+
+The [demand and identity tests](katlang-kernel/src/evaluation/tests.rs) and
+[public tests](katlang/tests/consumer.rs) use Boolean witnesses for three
+[call-by-need rules](../conformance/features/call-by-need.json).
+
+| Body and call | What distinguishes the rule | Canonical case |
+| --- | --- | --- |
+| `K(a)=true` then `K(K())` | No ordinary demand | `need-unused-ordinary-argument` |
+| `Id(a)=a` then `Id(Id(),false)` | Outer counts `[1,2]` before any ordinary demand | `need-wrong-arity-precedes-cell-demand` |
+| `Id(a)=a` then `Id(false,Id()*)` | Inner counts `[1,0]` during formation | `need-explicit-spread-precedes-arity` |
+
+The [fresh zero-supply rule](../docs/design/language-rules/evaluator-and-hosting.md#zero-argument-property-cache)
+is also covered by [`tick-property-is-cached-call-is-fresh`](../conformance/features/tick.json)
+and [`empty-parameter-list-read-is-cached-and-call-is-fresh`](../conformance/features/explicit-empty-parameter-lists.json).
+The original numeric programs still require later features. These witnesses
+do not count as passes for those programs. Only the JSON runner scores the
+shared corpus. The pointer identities, heap events, API fields, spans and
+[byte-level process tests](katlang-cli/tests/eval.rs) have additional checks
+because the portable schema does not record them.
+
+## Portable conformance
+
+[The Rust test target](katlang/tests/conformance/main.rs) reads the
+[version 3 manifest](../conformance/cases.json) and checks the physical
+file list and IDs. It runs each program, including every excluded case and
+probe, with fresh default state. A probe never inherits its parent's result.
+It checks raw structure, emitted count, innermost category and payload,
+diagnostic code and fragment, display on the same completed value and
+publications on success or error. Decimal settings cannot affect these values.
+
+Use a new report path for each run. These commands produce both verdicts from
+the same inventory. The second command is **expected to fail** while any
+worksheet or requested check is missing, unsupported or wrong.
+
+```powershell
+$env:KATLANG_CONFORMANCE_REPORT = Join-Path ([IO.Path]::GetTempPath()) ("katlang-" + [guid]::NewGuid() + ".json")
+cargo test --locked -p katlang --test conformance -- --show-output
+cargo test --locked -p katlang --test conformance strict_full_language -- --ignored --exact
+Remove-Item Env:KATLANG_CONFORMANCE_REPORT
+```
+
+Each file has separate totals and a row per stable case ID and zero-based
+probe index. Each row gives the source, observations and grades. An
+implementation limit counts as unsupported. Dependent
+display and publication checks without an observation count as unexecuted.
+Failures never become exemptions. The milestone checks the positive coverage
+list and all other available results. The strict gate checks every source
+and regrades the observations against the current corpus before recounting
+the rows and subchecks. The report belongs to the build that produced
+it. Across the 54 pinned files the runner accepts 58 of 1,088 cases,
+12 of 2,003 probes and 4 of 678 displays. Of those 58 cases, 53 require
+syntax errors. The five original case checks and all 11 original
+probes still pass. The additional probe is
+`dot-receiver-passes-a-value` at zero-based index 12. It uses a fluent
+spread that produces an empty argument supply for a collector.
+All 15 requested publication checks still need programs outside this fragment.
+The runner also tests publication comparisons on an in-fragment error.
+
+The [raw comparison](SYNTAX.md#comparing-the-raw-stage) uses all 3,091
+sources independently, including 136 cases which expect a later error after
+a clean parse. It does not award execution credit.
+
+## Reference and tools
+
+The extraction package imports the language model at
+[`572356ded0acf1957603f9c0c3dfc720b422ef79`](https://github.com/katlangorg/katlangnet/commit/572356ded0acf1957603f9c0c3dfc720b422ef79).
+The subsequent Q-56 change [`3db93d45`](https://github.com/katlangorg/katlangnet/commit/3db93d45781636cf946cc66d0ab10f64eb14dc04)
+affects the C# lexer and its numeric tests only. The raw comparison records
+both revisions. They share the Git tree for `lean/`, `0d10d75cddd3b5d7531e3a1c20927453dcff0d60`, and for `conformance/` it is
+`a3cc6ae33fe406ee91be2d87eb66881914b7e511`, including all feature files.
+
+| Git input at that revision | SHA-256 of LF bytes |
+| --- | --- |
+| `lean/KatLang.lean` | `560cce795281127b31bb3859971986282f2250401030386b24eed9e27b92b8d6` |
+| `lean/KatLangArityLaws.lean` | `3a173fb725e66d8056ca9d3b630a8d0b212b18ab2d9e0d96df65a6f2ab35f937` |
+| `conformance/cases.json` | `05f7119c0b5d6d747b4b14dc355371f4ddc4dcc14767f3ae974c3e902679cf4e` |
+
+The Git dependency cannot see local changes. At selection these were a toolchain
+change from 4.35.0 to 4.36.0 and three substitutions of `Std` lemmas for deprecated
+`String` order lemmas in duplicate-name proofs. There was no change to the binder
+or corpus. Expect those three deprecation warnings from the pinned KatLang
+dependency on Lean 4.36.0. The independent proof package treats its own warnings
+as errors. Leave the canonical Lean package on its own toolchain and dependency graph.
+
+| Component | Pin |
+| --- | --- |
+| Host | Native PowerShell 7.7.1 (7.4+ required), Git, MSVC, rustup, elan, `x86_64-pc-windows-msvc`, 64-bit |
+| Stable | Rust 1.100.1 (`20ddd01716a87c0fcf06ae4752d85a4abc15bcdf`), Cargo 1.100.1, Clippy 0.1.100, rustfmt 1.11.0 |
+| Extraction | Rust nightly-2026-11-25 (`739adecd444342128b4ef32cbbd8352856cb1651`), Cargo 1.102.0-nightly, Charon 0.1.329 |
+| [Windows Charon](https://github.com/kixel-ai/charon/tree/f8b1659f26417a745ee187003f862de338cf89a4) | `f8b1659f26417a745ee187003f862de338cf89a4` from the backend's `charon-pin` |
+| [Windows Aeneas and its Lean backend](https://github.com/kixel-ai/aeneas/tree/95baf674552ed4872d51d1ca54966d9a12cb8eaf) | `95baf674552ed4872d51d1ca54966d9a12cb8eaf`, tag `rind-nightly-2026.11.29-b434e6e` |
+| Lean | `leanprover/lean4:v4.36.0`, `611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9` |
+| Mathlib | `fc4f59e577feb1a4956671bc04ac18aaaf8cd842`, transitive pins in [lake-manifest.json](proofs/lake-manifest.json) |
+
+The upstream source pairs checked during selection were
+[`6aaefc2b`](https://github.com/AeneasVerif/aeneas/tree/6aaefc2be07fd1dc53a4074c383c29b33ff369fb)
+with [`bea3fcc2`](https://github.com/AeneasVerif/charon/tree/bea3fcc27f625ee05ffe2a1acd1d761e8d2f32b9)
+(Lean 4.36.0, nightly-2026-11-25) and
+[`5a392f4b`](https://github.com/AeneasVerif/aeneas/tree/5a392f4b80a4d0d05abc240eb2a7fa70622a9a35)
+with [`454586e9`](https://github.com/AeneasVerif/charon/tree/454586e9b770231e66d2062993e632dfc06463e2)
+(Lean 4.35.0, nightly-2026-09-17). Neither release provided native Windows binaries.
+The selected Windows build carries its own Charon path fixes.
+Its `backends/lean` Git tree `754a52464f0441ad984764c4631da904d82e6a0d` matches
+upstream `b434e6e83413c88a359dd15a2068885ccc4744c2`. Lake takes the **fork's** exact commit.
+Keep the archive together. [Extract.ps1](scripts/Extract.ps1) checks all five files
+and both compiler commits against [Pins.ps1](scripts/Pins.ps1).
+
+## Replay on Windows
+
+Run these commands from `rust/` in PowerShell 7. Use a short path on a drive
+with space for the separate Git dependencies and Mathlib cache. An existing
+matching bundle works. To retrieve a fresh one in a new directory, run
+
+```powershell
+$tools = [IO.Directory]::CreateTempSubdirectory('katlang-tools-').FullName
+$archive = Join-Path $tools 'aeneas-windows-x86_64.tar.gz'
+$release = 'https://github.com/kixel-ai/aeneas/releases/download/rind-nightly-2026.11.29-b434e6e'
+Invoke-WebRequest "$release/aeneas-windows-x86_64.tar.gz" -OutFile $archive
+if ((Get-FileHash $archive).Hash -ne '2065e97ff03f084ac54d532489bbe8d7785c51ae58bd14b2df57982eab16e3dd') {
+    throw 'Archive digest mismatch'
+}
+tar -xf $archive -C $tools
+```
+
+Check `rustup toolchain list` and `elan toolchain list` first. Where needed,
+install side by side, keeping your defaults. If `stable` is already 1.100.1,
+use it directly and omit the first two commands.
+
+```powershell
+rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+$env:KATLANG_RUST_STABLE = '1.100.1'
+rustup toolchain install nightly-2026-11-25 --profile minimal --component rustc-dev,llvm-tools,rust-src,miri
+elan toolchain install leanprover/lean4:v4.36.0
+```
+
+Prepare the isolated Git dependencies once. This reads the committed Lake lock.
+Leave the canonical `lean/.lake` alone. The helper uses the backend's CI mode
+to avoid precompiling the meta modules. It asks for only the Mathlib imports
+used by the pinned backend and their dependency closure.
+
+```powershell
+pwsh -NoProfile -File ./scripts/Prepare-Proofs.ps1
+```
+
+### Read-only verification
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = $env:KATLANG_RUST_STABLE ?? 'stable'
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo build --locked -p katlang-kernel
+cargo +nightly-2026-11-25 build --locked -p katlang-kernel
+cargo test --locked --workspace
+cargo test --locked --workspace --release
+pwsh -NoProfile -File ./scripts/Verify.ps1 -ToolDir $tools -Fresh
+```
+
+[`Verify.ps1`](scripts/Verify.ps1) runs the architecture and extraction checks, compares the generated
+bytes, checks all locked Git revisions and runs
+Lake from `proofs/` with `--no-cache --rehash build KatLangRust`. The `-Fresh`
+option adds only a temporary root build directory to the Lake configuration
+and checks for a newly compiled module for every local Lean file. The
+dependency lock and the canonical Lake project stay independent. The audit
+checks all local declarations for unexpected axioms, matches the public
+theorems to their source locations and traverses the actual computational
+definitions. Every public named proposition with no parameters in
+[`Relations`](proofs/Relations) requires a public theorem in `Proofs`
+with that exact conclusion. The audit checks the refutation of the historical
+`RustM2.ExactDomain` separately. The grammar-indexed obligations are
+instantiated explicitly at [the audit root](proofs/KatLangRust.lean).
+A fresh build also exercises a missing-obligation control on a disposable copy.
+The workspace check can also run alone with `pwsh -NoProfile -File ./scripts/Check-Workspace.ps1`.
+It reads `cargo metadata --format-version 1 --no-deps --locked` so inactive
+dependency declarations are included.
+
+The extraction helper runs Charon on the production library with the Aeneas
+preset and the distributed sysroot (`--preset=aeneas --sysroot default`).
+Aeneas translates the LLBC with `-backend lean -sequential -loops-to-rec`.
+The backend supplies the standard-library models.
+Debug and release each use a fresh target directory to force MIR
+translation. Both profiles enable overflow checks. Replay verifies the
+target, preset, local bodies and feature set and rejects conditional source
+or Cargo overrides. The kernel has no dependencies or features. Its
+out-of-line unit tests are excluded from both production translations. Default
+compiler settings still differ, including optimization, debug assertions and
+the nightly compiler's additional target features. Use an isolated
+`CARGO_HOME` if a user config would affect the build.
+
+### Intentional regeneration and mutation
+
+```powershell
+pwsh -NoProfile -File ./scripts/Extract.ps1 -ToolDir $tools -Regenerate
+```
+
+Only this mode replaces the generated file. Review the diff, update the
+relations or proofs if required, and rerun verification. The pinned KatLang corpus supplies
+the counted observer. No canonical artifacts are regenerated. After the
+successful proof build, run the four negative controls.
+
+```powershell
+pwsh -NoProfile -File ./scripts/Test-NegativeControl.ps1 -ToolDir $tools
+```
+
+Each control extracts a new disposable workspace. The first changes
+`>=` to `>` for a collecting supply. The two-cell Rust witness and
+`RustBinder.accepts_eq` must both fail at equality. The second keeps the
+binder intact and redirects the second cell read to the first. On
+`R(*m,s,t)=t` the mutant CLI must select the wrong suffix for two
+opposite, same-length supplies, and `RustM2.supply_binding` must fail at
+the read of that cell. The third compares adjacent minus with
+the CR gap after substituting column arithmetic for source adjacency.
+The fourth consumes a closer owned by an outer construct. It changes the
+diagnostics and the scope of a later declaration. Their respective proofs
+are `RustM3.adjacency` and `RustM3.Recovery.expect`. Each copied proof can import only its fresh
+translation and proofs and the pinned dependency packages. A tool failure
+or an unrelated Lean error fails the control.

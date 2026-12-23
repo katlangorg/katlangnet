@@ -1,0 +1,30 @@
+name = "KatLangRustProofs"
+defaultTargets = ["KatLangRust"]
+leanOptions = { warningAsError = true }
+
+[[require]]
+name = "katlang"
+git = "https://github.com/katlangorg/katlangnet.git"
+rev = "572356ded0acf1957603f9c0c3dfc720b422ef79"
+subDir = "lean"
+
+[[require]]
+name = "aeneas"
+git = "https://github.com/kixel-ai/aeneas.git"
+rev = "95baf674552ed4872d51d1ca54966d9a12cb8eaf"
+subDir = "backends/lean"
+
+[[lean_lib]]
+name = "Generated"
+globs = ["Generated.+"]
+
+[[lean_lib]]
+name = "Relations"
+globs = ["Relations.+"]
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
+
+[[lean_lib]]
+name = "KatLangRust"

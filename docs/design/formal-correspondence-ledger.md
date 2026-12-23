@@ -21,6 +21,184 @@ bridge from any C# source to any Lean term in this repository: no extraction, no
 that reaches C# is therefore tested correspondence over a trusted boundary. Universal verification of the C# compiler and
 runtime is not established and is not claimed by anything here.
 
+## Rust one-level binder
+
+**Evidence category for RS-1 through RS-8 — extracted Rust model.** Lean checks the
+[generated definitions](../../rust/proofs/Generated/KatlangKernel.lean) against the live
+[KatLang definitions](https://github.com/katlangorg/katlangnet/blob/572356ded0acf1957603f9c0c3dfc720b422ef79/lean/KatLang.lean#L8152)
+and [binder laws](https://github.com/katlangorg/katlangnet/blob/572356ded0acf1957603f9c0c3dfc720b422ef79/lean/KatLangArityLaws.lean#L4374)
+at `572356ded0acf1957603f9c0c3dfc720b422ef79`. The [Rust entries](../../rust/katlang-kernel/src/binder.rs)
+in `katlang_kernel::binder` have the corresponding names under `katlang_kernel.binder`
+in Lean. The links in the table give the formal statements in namespace `RustBinder`.
+
+**Domain shared by the rows.** A [level](../../rust/proofs/Relations/Level.lean) is a list of
+`NeedPattern`s represented by a slice of their immediate tags, in order. Only `.bind _ true`
+collects. Normal, META, literal, list, sequence and unpacking positions each count once.
+`Valid` means at most one collector here. Let `n` be any `Usize`, read as a natural number
+in KatLang. A [decision](../../rust/proofs/Relations/Gate.lean) uses ordinary mode or a single
+clause attempt. A [source](../../rust/proofs/Relations/Sources.lean) selects an index or a
+half-open interval in the original supply. Each stated Rust return includes an outer
+Aeneas `.ok`, ruling out `fail` and `div`. An inner Rust error is an ordinary return.
+
+| Id | Definition and exact claims | Premises and conclusions |
+| --- | --- | --- |
+| RS-1 | [`total`, `none_fixed`, `some_collects`, `validate`, `every_slice`](../../rust/proofs/Proofs/Layout.lean) · `Layout.new` and its generated loop | A total WP gives an `.ok` witness satisfying the postcondition. An absent collector index implies zero collectors, a present index lies in the level and implies a positive count. For every represented level the scan returns a layout with the exact length, `needMinimumSuppliedSlots` and first collector index iff valid. Otherwise it returns `Err MultipleCollectors`. Every tag slice represents some level. The shrinking suffix and slice bound discharge termination and each increment. |
+| RS-2 | [`signature_bridge`, `parameter_level`, `fixed_gate`, `collecting_gate`, `signature_gate`](../../rust/proofs/Proofs/Count.lean#L33) · live specifications | Mapping a signature through capture and `NeedPattern.ofParameter` preserves tags, collector count, required normal count (including META) and collector index. For every natural count, `needAcceptsCardinality` tests equality to the level length without a collector and the minimum lower bound with one. On the capture level it equals `CallableSignature.acceptsItemCount`. With at most one current-level collecting capture, the parameter level is valid and its minimum is `ParameterPattern.minimumSuppliedSlots` by `binder_minimum_is_the_signature_minimum`. |
+| RS-3 | [`accepts_eq`, `level_count`, `signature_count`, `parameter_count`](../../rust/proofs/Proofs/Count.lean#L89) · `Layout.minimum`, `Layout.accepts` | On a describing layout, acceptance equals `needAcceptsCardinality` for every `n`. Construction from any valid represented level gives that answer and its exact minimum. For signatures with `hasAtMostOneCollecting` the two answers are `requiredNormalParameterCount` and `acceptsItemCount`, regardless of names. For parameter lists with `signatureViolation? = none`, admission gives the collector bound and the answers use the parameter minimum and live patterned gate. |
+| RS-4 | [`allocate_eq`, `plan_checked`, `plan_total`, `plan_valid`](../../rust/proofs/Proofs/Gate.lean) · `Layout.allocate`, `plan_level` | A describing layout gives exactly `Decides` in either mode. Acceptance yields a plan with the level length, collector index and width `n - minimum` after establishing the lower bound. Refusal yields `ArityMismatch minimum n` or `NoMatch` respectively. The combined entry validates first, returns the separate layout error on invalid levels, and completes on **all** slices, counts and modes. |
+| RS-5 | [`gate_eq`, `production_gate`, `rejected`](../../rust/proofs/Proofs/Gate.lean#L71) · `plan_level` interpreted in the live gates | For any monad with KatLang errors, interpreting a correct decision equals `NeedBinder.cardinalityGate` if the continuation returns the accepted action on every allocating plan. The combined entry on valid levels specializes to `needCardinalityGate` for any accepted `EvalM` action. On refusal, **every** plan continuation and initial state give the same untouched state and either `Error.arityMismatch` with both exact counts or a successful `none`. No accepted continuation is needed on that path. |
+| RS-6 | [`outside`, `source_at`, `source_agrees`, `level_sources`](../../rust/proofs/Proofs/Sources.lean#L30) · `Plan.source` | Any index at or beyond the stored length returns `none`. On an allocating plan for a representable supply, every earlier index gives a bounded source. With no collector or before it, position `i` takes cell `i`. At collector `c` it takes `[c,c+w)`, then cell `i+w-1` for each later position, where `w = n+1-length` in **Nat**. Machine operations subtract before adding. Each located source reads as `needSourceAt`. Querying all positions for any corresponding list equals `needLevelSources`, with exactly the ordered prefix, possibly empty slice and suffix, no missing cells and flattened items equal to the original list. Uses `need_level_sources_without_collector`, `need_level_sources_around_the_collector` and `need_level_sources_conserve_the_supply`. |
+| RS-7 | [`accepted_plan`, `allocation`, `gate_and_sources`, `bind_level`](../../rust/proofs/Proofs/Composition.lean#L19) · `plan_level` followed by `Plan.source` | On acceptance one returned plan satisfies RS-6 simultaneously for every machine index, including counts without a materialized list. For either outcome on a valid level, given already formed cells of length `n`, interpreting the entry with any source continuation equals the generic gate applied to that continuation on the live sources. For natural-number addresses, arbitrary channels, repeated names and binding state, using the live `bindNeedSources` continuation gives exactly `bindNeedLevel` by `KatLang.BinderCore.bindNeedLevel_eq`. |
+| RS-8 | [`structural_heads`, `collecting_minimum_arity`, `zero_rejections`, `invalid_layout`, `lone_collector`](../../rust/proofs/Proofs/Witnesses.lean) · represented witnesses | Structural parameter children stay inside their tag. A clause's outer sequence maps its elements through `NeedPattern.ofClause`, including nested list, sequence and literal tags. The middle collector receives `[]` on cells `[1,2]` and `[2]` on `[1,2,3]`, retaining both ends. One fixed tag at zero gives `ArityMismatch 1 0` or the family non-match. Two collectors give the layout error in either mode at every count. A lone collector takes `[0,n)` for every `n`. |
+
+**Trusted base for RS-1 through RS-8.** The logical base is the Lean kernel with
+`propext`, `Quot.sound` and, except for `signature_bridge`, `parameter_level`,
+`collecting_gate`, `gate_eq` and `structural_heads`, `Classical.choice`.
+[The proof target](../../rust/proofs/KatLangRust.lean) prints transitive axioms per claim
+and separately walks computational bodies from the entries, relations and one-level specifications.
+The reviewed opaque primitives are `System.Platform.getNumBits` (32 or 64) and
+`String.Internal.append` on the unused `get!` panic-message path of the list dictionary.
+`needSourceAt` uses optional lookup. The generated header disables selected linters for generated code. No proof obligation is suppressed.
+The loop uses `partial_fixpoint` with termination proved in RS-1.
+
+Reaching the Rust source additionally trusts the [locked translation and build tools](../../rust/README.md#reference-and-tools),
+rustc MIR, Charon, Aeneas, the input and observation mappings, and the backend models of
+slices, iteration, `Option`, `Result`, machine comparisons and arithmetic. The cursor steps are
+proved from the model of `next`. There are no added external models. The replay check compares the dev and release
+translations byte for byte. Equivalence of the stable and nightly compilers, the tool binaries
+and their sources, and the correspondence of generated machine code with the model remain trusted.
+Native checks use 64-bit Windows. The arithmetic proofs use the platform bound without fixing it to 64 bits.
+
+**Scope of RS-1 through RS-8.** These results by themselves start with
+tags and counts. Their [tests](../../rust/katlang-kernel/tests/binder.rs)
+also exercise inputs beyond the source language. The following rows discharge
+the caller obligations for the M2 fragment. General family admission and
+dispatch, recursive patterns and the unrestricted continuation remain open.
+
+## Rust source execution
+
+**Evidence category.** These are theorems about the extracted model. They refer to
+the [same Git revision and toolchain](../../rust/README.md#reference-and-tools)
+as RS-1 through RS-8. The symbol links below give the exact Lean statements,
+including all local quantifiers, for each group of results in `RustM2`.
+All its supporting lemmas share the trusted base below. The
+[proof target](../../rust/proofs/KatLangRust.lean) lists public claims by
+module, fully qualified name and statement line with their actual transitive
+axioms. [Inventory checking](../../rust/scripts/ProofInventory.ps1) matches
+that list to the sources independently. All original binder claims remain
+required.
+
+**Domain.** [The grammar](../../rust/proofs/Relations/Fragment.lean) and
+[observation relations](../../rust/proofs/Relations/Observation.lean) define
+the domain and its observations independently of the algorithms. `Input t p`
+requires at most 4,096 UTF-16 units, a `Spells` partition, a `Rows` derivation
+and the lexical constraints in `scope`. The fragment's `Terminal` and `Tok`
+include LF. `Parsed` uses the extracted spans and worksheet as data carriers.
+Inductive constructors define the possible partitions, spans and trees. No hypothesis refers to the result of a parser, binder or execution.
+[The source contract](../../rust/FRAGMENT.md) gives the restrictions and the
+two malformed families. Eligibility of a head for zero arguments and its
+selected sources come from KatLang. Each outer Aeneas `.ok` excludes model
+failure and divergence, including arithmetic and indexing failures.
+`.Err limit` and `.Ok report` are ordinary Rust results inside that return.
+
+| Id | Definitions and statements | Premises and conclusions |
+| --- | --- | --- |
+| RS-9 | [`supply_binding`, `invalid_layout`, `readAt`, `readRange`](../../rust/proofs/Proofs/Binding.lean) · [`evaluation.enter`](../../rust/katlang-kernel/src/evaluation.rs) | For any valid level, matching procedure tags and an in-bounds body choice, the actual slice length is the count. The ordinary gate is `needAcceptsCardinality`. A constant selects its literal. A parameter selects the original cell or precisely the ordered half-open slice given by `needLevelSources` at that parameter. Refusal preserves `needMinimumSuppliedSlots`, actual length, site and the root or nested `CallLevel`. On matching tags an invalid layout instead returns `InvalidLayout`. There is one supply argument, with no count or plan parameter. |
+| RS-10 | [Primitives](../../rust/proofs/Proofs/Primitives.lean), [characters](../../rust/proofs/Proofs/Characters.lean), [spelling](../../rust/proofs/Proofs/Spelling.lean), [alphabet and line transfer](../../rust/proofs/Proofs/Fragment/Tokens.lean), [`Fragment.prepared`](../../rust/proofs/Proofs/Fragment/Tape.lean) | For every `Input t p`, the full lexer and layout pass supply a clean page with the fragment's spelling, significant tokens, offsets and LF line stamps. The proof uses the actual text, including skipped whitespace, and excludes accidental token fusion. |
+| RS-11 | [`admittedLiteral`](../../rust/proofs/Proofs/Fragment/Source.lean), [`admittedCall` and `preservation`](../../rust/proofs/Proofs/Admitted.lean) · [`parser.parse`](../../rust/katlang-kernel/src/parser.rs) | The same input yields a raw document satisfying [`Image`](../../rust/proofs/Relations/Embedding.lean) under the native policy. The proof follows the frame stack, argument grouping and declaration path, includes the missing item before a closer and repair of excess collectors, and checks the resulting tree against the structural budget. |
+| RS-12 | [Source facts](../../rust/proofs/Proofs/SourceFacts.lean), [lookup](../../rust/proofs/Proofs/Lookup.lean), [`Elab.checked_call`](../../rust/proofs/Proofs/Elaboration.lean), [`Front.front`, `checked` and `refused`](../../rust/proofs/Proofs/FrontEnd.lean) · [`elaboration.elaborate`](../../rust/katlang-kernel/src/elaboration.rs) | Inside `Input`, `issueFor` selects `InvalidCollectingBinding` on the declaration name or `UnexpectedToken` at the closer. `Front.refused` has no executable program. `Refusal` has no procedure, events or publication. Otherwise a prepared literal or call has the declared name, exact parameter order and tags, collector flag, resolved body and the original written arguments. |
+| RS-13 | [Production folds](../../rust/proofs/Proofs/Production.lean), [ground expressions](../../rust/proofs/Proofs/Ground.lean), [head admission](../../rust/proofs/Proofs/AdmissionHead.lean), [`admission`, `call_admitted`, `literal_admitted`](../../rust/proofs/Proofs/Admission.lean), [outputs](../../rust/proofs/Proofs/Output.lean), [`public_ok`, `public_error`, `literal_execution`](../../rust/proofs/Proofs/Root.lean) | For the specified `root`, live `withAdmittedProgram` accepts and identifies the declarations. The sole row requires no root inputs. Success and failure of the production counted row give the corresponding outcomes and exit state of both `runResultM e [[]]` and the corpus's `LanguageSpecCases.runCountedM e [[]]`, including export. The induction uses `EvaluatorCore.production_folds` for completed steps of the unbounded production evaluator. |
+| RS-14 | [Invocation](../../rust/proofs/Proofs/Invocation.lean), [heap](../../rust/proofs/Proofs/Heap.lean), [plain levels](../../rust/proofs/Proofs/Plain.lean), [entry](../../rust/proofs/Proofs/Enter.lean), [dispatch](../../rust/proofs/Proofs/Dispatch.lean), [publication](../../rust/proofs/Proofs/Publication.lean), [need cells](../../rust/proofs/Proofs/Demand.lean), [selection](../../rust/proofs/Proofs/Selection.lean), [empty calls](../../rust/proofs/Proofs/EmptyCall.lean) | Under the prepared signature, resolution reaches the declared member. Accepted binding installs the indicated addresses and any fresh collector. A failed gate supplies no activation. Empty calls invoke afresh, including on a publication hit. The live owner key, publication result, activation and cell revisions are related to the actual Rust choice and state. |
+| RS-15 | [Operands](../../rust/proofs/Proofs/Operand.lean), [events](../../rust/proofs/Proofs/Events.lean), [slots](../../rust/proofs/Proofs/Slots.lean), [spread](../../rust/proofs/Proofs/Spread.lean), [steps](../../rust/proofs/Proofs/FormationStep.lean), [`form_loop`, `formation`](../../rust/proofs/Proofs/Formation.lean) · `evaluation.form` | From a fresh state, every ordinary leaf contributes one suspended computation. Successful spreads contribute a ready Boolean or no positions. A common ordered sequence projects to the Rust cells and live supplied addresses. At the first failing spread both computations stop, preserving earlier effects and the failing expression's site. |
+| RS-16 | [Plans](../../rust/proofs/Proofs/Planning.lean), [reads](../../rust/proofs/Proofs/Reads.lean), [collector loop](../../rust/proofs/Proofs/CollectionLoop.lean), [materialization](../../rust/proofs/Proofs/Collect.lean), [continuation](../../rust/proofs/Proofs/Continuation.lean), [`applied`, `rejected`](../../rust/proofs/Proofs/Application.lean), [`Invocation.execution`](../../rust/proofs/Proofs/Answer.lean) · `evaluation.call` and `evaluation.execute` | For a prepared call, composition with RS-9 and the live gate, demand and user invocation gives `Live` for the real report. The choice follows the body's parameter name and selected index. Collection preserves order and stops at the first failing cell. The arity minimum is that of the live patterns. |
+| RS-17 | [`source_observation`, `integrated`, `limit_outside`, `malformed_source`, `admitted_source` and `literal_source`](../../rust/proofs/Proofs/Theorems.lean) · [`katlang_kernel.run`](../../rust/katlang-kernel/src/lib.rs) | Every `Input t p` returns the specified refusal or a `Live` observation through the production parser. Every implementation limit excludes `Input`. A literal emits one value even for `()`. The converse about all reports changed with the enlarged source language. See RS-29 and the [claim map](../../rust/proofs/M2-claims.tsv). |
+| RS-18 | [`Application.minimum`, `successful`, `ordinary_rejection`, `failed_spread`, `failed_demand`](../../rust/proofs/Proofs/Theorems.lean) and [`once`, `early_rejection`](../../rust/proofs/Proofs/EarlyExit.lean) | On a clean call, the independent formation, cardinality and selected-demand conditions distinguish success and all three refusal paths. `Live` requires exact result structure and count or the complete error with both counts and nested contexts. The first failing site, ordered events, ordinary completions in the returned heap, publications, tick count and cleared active claims agree. Every ordinary demand identity occurs at most once. A failed formation or gate has neither outer body entry nor ordinary demands or completions. |
+| RS-19 | [`coordinates`](../../rust/proofs/Proofs/Coordinates.lean), [`Locations.reported`](../../rust/proofs/Proofs/Locations.lean), [`Encoding.represents`, `overlength`, `beyond_source`, `worksheet`](../../rust/proofs/Proofs/Encoding.lean), [Examples](../../rust/proofs/Proofs/Examples.lean) | Inside `Input`, reports have the required names and position preconditions. On a string the adapter model takes at most 2,097,153 UTF-16 units. Fragment membership requires the whole spelling. Above 4,096 units a returned result is a length limit or a diagnostic refusal. Above the source ceiling it is a rootless source-length refusal. Fifteen constructive derivations include collector order, grouped literals and Unicode whitespace. |
+
+**Trusted base for RS-9 through RS-19.** The translation, compiler, host,
+machine-width and Lean assumptions of RS-1 through RS-8 apply here.
+The axiom ceiling is `propext`, `Quot.sound` and `Classical.choice`. There are no
+handwritten external function models. The extracted computations also use
+the locked Aeneas models of vectors, slice iteration, indexing, ranges,
+slice equality, checked operations, shared borrows and sequential mutation.
+The [definition audit](../../rust/proofs/KatLangRust.lean) follows logical
+bodies, types and opaque values. It lists the allowed Lean runtime primitives
+and compiler replacements separately. The additional opaque dependencies are
+the `Usize` and `U32` width and maximum equality wrappers, the general
+`UScalar.max` wrapper used by the source proofs below, Lean's internal
+string length, fold, emptiness and repeated push operations and the formatter
+`Std.Format.be`. This conservative walk includes dictionary methods and
+error rendering even where execution cannot reach them. No theorem uses
+native evaluation for a proof step.
+
+**Boundary.** The grammar, lexical binding relation, `root` map and UTF-16
+diagnostic conventions supplement KatLang's core model. `root` constructs a
+one-row algorithm, a private user declaration for a call, parameter uses
+by name and explicit spread expressions. The theorem quantifies over those
+specifications. Agreement of that interpretation with the wider language,
+the C# front end and diagnostics is supported by rules and tests. The
+observation of state compares the named projections in `Live` and `Traced`.
+The two Lean runs must return the same whole exit state. There is no claim
+of a Rust representation of every field of that state.
+
+Rust enforces the lifetime of the single immutable supply used in `enter`.
+Extraction represents references by their values. Original address identity
+is also checked by [pointer tests](../../rust/katlang-kernel/src/evaluation/tests.rs).
+The standard library's `str::encode_utf16` and name conversion, public enum
+and error-code adapters, message and value formatting (including the
+[512-unit diagnostic name bound](../../rust/FRAGMENT.md)), process encoding,
+streams and exit status have [executable evidence](../../rust/README.md#portable-conformance).
+They are outside extraction. Allocation availability, OS limits and
+toolchain correctness remain assumptions. The execution correspondence in
+RS-9 through RS-19 covers the fragment. General Decimal128 operations,
+evaluation of multiple declarations or rows, general recursion, clause
+dispatch, repeated binders, arbitrary effects and host-built trees remain
+outside that result. RS-20 through RS-29 cover source syntax and the
+boundary with execution.
+
+## Rust source syntax and recovery
+
+**Evidence category.** These theorems use the extracted production kernel
+in [the Rust proof package](../../rust/proofs/KatLangRust.lean). The
+inductive [grammar](../../rust/proofs/Relations/ScopeGrammar.lean),
+[layout](../../rust/proofs/Relations/Roles.lean) and
+[raw tree](../../rust/proofs/Relations/RawSyntax.lean) supplement the live
+core. A [derivation](../../rust/proofs/Relations/Inference.lean) consists
+of finite rule applications. It has no search bound. The only caller
+inputs to [`source_parser`](../../rust/proofs/Proofs/WholeSource.lean)
+are a slice of UTF-16 units, a representable diagnostic cap and a
+profile. The driver constructs the tokens and indices, runs from the
+root frame and proves the final observations. `Native` and `Reference`
+select the documented parser budgets. See [the decision inventory](../../rust/SYNTAX.md)
+for the rule owners and the limits used by the comparison.
+
+| Id | Definitions and statements in `RustM3` | Premises and conclusions |
+| --- | --- | --- |
+| RS-20 | [`byte_map`, `byte_boundary` and `interior`](../../rust/proofs/Proofs/Bytes.lean), [`half_open` and `adjacency`](../../rust/proofs/Proofs/Coordinates.lean), [`Location.aligned`](../../rust/proofs/Proofs/PagePosition.lean) | Within the source and offset limits, the byte mapper returns an index exactly for a complete UTF-16 scalar prefix. The index is its UTF-8 byte length. Malformed prefixes and the interior of a supplementary scalar have no byte boundary. Locations count UTF-16 columns with LF and CR rules. Attachment compares the actual exclusive end to the next start. |
+| RS-21 | [Unicode](../../rust/proofs/Proofs/Unicode.lean), [`Lex.tokenize`](../../rust/proofs/Proofs/Scanner.lean), [`Lex.unique`](../../rust/proofs/Proofs/Unique.lean), [`Origin.origins` and `recovered`](../../rust/proofs/Proofs/LiteralOrigin.lean) · [lexer](../../rust/katlang-kernel/src/lexer.rs) | Tokenization returns the unique specified partition, magnitudes and ordered lexical log, with the size refusal before scanning. The partition accounts for skipped units, faults, rejected literals and EOF. Through the rooted tree, numeric indices name real entries and quoted content has its exact source and delimiters. A recovered string expression precludes execution. Lookup uses a checked interval representation of the supplied unit categories. Their external provenance remains a trust boundary. |
+| RS-22 | [`Decimal.conversion`](../../rust/proofs/Proofs/DecimalConversion.lean), [`Decimal.equality`](../../rust/proofs/Proofs/DecimalComparison.lean), [`keyAgreement`](../../rust/proofs/Proofs/Driver/KeyProof.lean) | The decimal reader on the bounded domain agrees with the digit and exponent specification under rounding. Admitted literals satisfy the finite bounds. Pattern keys compare finite magnitudes at a common scale. This covers the syntax decisions that consume numeric values. General arithmetic and display remain separate. |
+| RS-23 | [`Layout.prepared`](../../rust/proofs/Proofs/Index.lean), [recovery](../../rust/proofs/Proofs/Finish.lean), [`allRows`](../../rust/proofs/Proofs/Driver/Recursion.lean) · [parser](../../rust/katlang-kernel/src/parser.rs) | Lookahead agrees with significant-word positions, balanced regions and declaration roles. The tracked closer obligations determine who consumes a mismatched closer. The driver simulation proves progress using the cursor and the offset of the last substituted bad unit, restores outstanding obligations and accounts for stack and arena growth. |
+| RS-24 | [`Depth.preflight`](../../rust/proofs/Proofs/Depth/Visit.lean), [`capturedCount`](../../rust/proofs/Proofs/Driver/CountLoop.lean), [`finalTree`](../../rust/proofs/Relations/SyntaxLanguage.lean) | Preflight consumes finite paths in order on the represented root with its binding anchors. It agrees on the height or the first over-depth blame site and on missing outputs. Written right-hand-side counts use the structural prediction, including unknown results. The parser supplies these representations. |
+| RS-25 | [`source_parser`, `source_complete`, `source_acceptance` and `source_rejection`](../../rust/proofs/Proofs/WholeSource.lean), [`sameOut`](../../rust/proofs/Proofs/Determinacy.lean), [`Storage.unique`](../../rust/proofs/Proofs/ReadUnique.lean) | For all inputs there is an outer `.ok` document with the [specified observations](../../rust/proofs/Relations/Contract.lean). Conversely every derivable partition and outcome is realized for every cap. A clean retained root is equivalent to acceptance. Rejection produces a positive error count. The raw tree, first reserved offset, height and ordered history are related structurally, independent of arena numbering. |
+| RS-26 | [`record` and `blocking`](../../rust/proofs/Proofs/Notices.lean), [`Host.reports`](../../rust/proofs/Proofs/Host.lean), [`report_positions`](../../rust/proofs/Proofs/TraceReports.lean), [`no_execution` and `omitted`](../../rust/proofs/Proofs/Blocking.lean) | Every reported primary endpoint in the lexical and parser history resolves to the same position as the UTF-16 prefix fold, before and after capping. Absent locations stay absent. The first `min(cap, 1000)` messages survive, with overflow state tracking omitted errors. The verdict and the four host-limit flags read the uncapped history. A missing root has exactly one flag and a stored root none. Only errors block. A rejected native input returns a refusal with no execution. There is no module request operation in this kernel. |
+| RS-27 | [`Clauses.fromSource`](../../rust/proofs/Proofs/FromSource.lean), [`Branch`](../../rust/proofs/Relations/Clauses.lean), [three source witnesses](../../rust/proofs/Proofs/ClauseWitness.lean) · `KatLang.Algorithm.elaborateClauseGroup` | Every reached clause group of a retained root has the specified tag. If a sequence of live branches corresponds to its written arms, the live classifier produces that kind with the corresponding parameters and bodies. Three closed instances use an explicit empty output row with no parameters, one empty sequence pattern or one empty string pattern. General lowering of bodies, unsupported literal kinds and later elaboration remain outside this theorem. |
+| RS-28 | [`Projection.exact_view`](../../rust/proofs/Proofs/Projection/Procedures.lean), [`project_total`](../../rust/proofs/Proofs/Projection/Total.lean), [`classification`](../../rust/proofs/Proofs/ExecutionCases.lean), [execution witnesses](../../rust/proofs/Proofs/ProjectionWitness.lean) | On an arbitrary document the fragment projection succeeds exactly for [`View`](../../rust/proofs/Relations/Projection.lean). A represented finite root suffices for total projection, including ordinary limits. Each returned result is classified by the corresponding raw parse, distinguishing rejection, implementation limits and admitted execution. |
+| RS-29 | [`run_coverage`](../../rust/proofs/Proofs/RunCoverage.lean), [`paidRoot`](../../rust/proofs/Proofs/Safety/FromSource.lean), [`retired_dichotomy`](../../rust/proofs/Proofs/AboveLimit.lean) | Every UTF-16 slice returns an [observed raw parse and a classified run](../../rust/proofs/Relations/TotalExecution.lean) without an invariant failure. Execution bounds follow from the parsed tree, the collector rule and the actual source length. A source-size refusal outside the old domain refutes `RustM2.ExactDomain`. The general semantic correspondence with the live evaluator is RS-9 through RS-19. In addition, the closed example `# c\n()` executes outside the old grammar with the same correspondence. The clean `[]+[]*[]` example returns an implementation limit. |
+
+**Trust and interpretation.** The assumptions of RS-9 through RS-19
+apply, including the host allocation and compiler assumptions. The
+[translation inventory](../../rust/scripts/KernelFunctions.txt) and
+[proof audit](../../rust/proofs/KatLangRust.lean) cover the production
+kernel. The proofs use the interval data as supplied. Unicode version,
+adapter encoding, terminal escaping, presentation of diagnostic payloads,
+stack sizes, allocator behavior, public library plumbing and CLI I/O have
+native checks. The [syntax comparison](../../rust/scripts/syntax/Compare.py)
+checks C# correspondence on the supplied corpus and generated inputs.
+Agreement with the language documents and C# beyond those observations
+requires an interpretation of the supplemental specifications. No full
+source grammar is assumed to exist in `KatLang.lean`. The proof of
+recovery and refusal gives no semantics to a recovered tree.
+
 ## Evaluator and heap
 
 | Id | Proposition, domain | Definition concerned | Result | Premises and their status | Category | Remaining bridge |
