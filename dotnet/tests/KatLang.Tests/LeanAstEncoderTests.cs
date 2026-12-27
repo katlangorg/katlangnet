@@ -585,7 +585,7 @@ public class LeanAstEncoderTests
     }
 
     // The one declaration rule compares a number written in an alias target or in an alias's own open target by its stored Decimal128
-    // representation (owner decision of 2026-12-08, option 2); Lean compares the printed Int, which has one representation
+    // representation (owner decision of 2026-12-08, option 2); Lean compares the encoded Int, which has one representation
     // per value. In those positions only the representation a number's digits parse to is encoded. Another representation
     // of an encodable value is refused, never normalized, and keeps its by-value encoding everywhere else.
     [Fact]
@@ -676,7 +676,7 @@ public class LeanAstEncoderTests
     }
 
     // The one declaration rule compares a clause family's branch patterns, and so their literal numbers, by stored Decimal128
-    // representation (owner decision of 2026-12-08, option 4); Lean compares the printed patterns, where an Int has one
+    // representation (owner decision of 2026-12-08, option 4); Lean compares the encoded patterns, where an Int has one
     // representation per value. In a branch pattern, at any depth, only the representation a number's digits parse to is
     // encoded: another representation is refused, never normalized. The static pattern encoding, which prints a head
     // outside any algorithm, keeps encoding it by value, and so does the exposure encoding.

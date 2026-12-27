@@ -24,6 +24,9 @@ slot holds an alias whose row `Pick(tick()).Algorithm` selects `Ten` on its firs
 owner reached twice with one declaration identity and shared slot identities, and numbers the own
 declarations of every occurrence of one written declaration alike; the generated corpora
 (`CoreTests/HostParentDifferential.lean`) run the encoder's actual output.
+
+§§ 9–11 read the rule's comparisons themselves: what they tell apart in written expressions, clause heads
+and parameter lists, which of several differences is reported, and both admission checks.
 -/
 
 namespace KatLangTests.DeclarationIdentityCoherence
@@ -317,5 +320,290 @@ def aliasing (block : Algorithm) : Algorithm := .alias none [.algorithmExpr bloc
 #guard verdict (.algorithmExpr (alg [] [] [privateProp "A" (opening (wiredBlock (some 0))),
     privateProp "B" ((alg [] [.algorithmExpr (wiredBlock (some 1))] [] [.num 0]).withDeclarationId (shared 5))]
     [.num 0])) == none
+
+/-! ## 9. The three structural decisions
+
+The rule compares two written expressions, two clause heads and two parameter lists by structure:
+constructor by constructor, every field, every list in order and of one length
+(`aliasTargetsAgree`, `clausePatternsAgree`, `parameterPatternListsAgree`).
+`KatLangArityLaws/WrittenDeclarationLaws.lean` proves what each decides for every input. The cases here
+run the rule on concrete trees. Each table lists written forms that differ pairwise, so a form beside
+itself is one written declaration, and beside any other form it is a conflict in the part that holds
+it. C#: `AliasDeclarationConflictAdmissionTests` (written expressions), `DeclarationAdmissionTests`
+(parameters, rows and branches). -/
+
+/-- The declaration `id` with the parameter patterns `ps` and the one row `truth`. -/
+def user (id : Nat) (truth : Bool) (ps : List ParameterPattern := []) : Algorithm :=
+  .mk none ps [] [] [.boolLiteral truth] (shared id)
+
+/-- Declaration 14, a clause family with the one head `head`, whose body is declaration 15. -/
+def family (head : Pattern) : Algorithm := .conditional none [] [⟨head, user 15 true⟩] (shared 14)
+
+/-- What the rule reports for a tree that writes `occurrences` in this order. -/
+def reported (occurrences : List Algorithm) : Option DeclarationField :=
+  declarationConflict? (.listLiteral (occurrences.map .algorithmExpr))
+
+def difference (a b : Algorithm) : Option DeclarationField := reported [a, b]
+
+/-- An ordinary, a collecting and a meta capture. -/
+def named (name : Ident) : ParameterPattern := .capture ⟨name, .normal⟩
+def collecting (name : Ident) : ParameterPattern := .capture ⟨name, .collecting⟩
+def metaNamed (name : Ident) : ParameterPattern := .capture ⟨name, .metaRef⟩
+
+-- One declaration written twice, two declarations, and one declaration with another row, another
+-- parameter name and another clause head.
+#guard difference (user 14 true) (user 14 true) == none
+#guard difference (user 14 true) (user 15 false) == none
+#guard difference (user 14 true) (user 14 false) == some .output
+#guard difference (user 14 true [named "x"]) (user 14 true [named "x"]) == none
+#guard difference (user 14 true [named "x"]) (user 14 true [named "y"]) == some .parameters
+#guard difference (family (.litInt 1)) (family (.litInt 1)) == none
+#guard difference (family (.litInt 1)) (family (.litInt 2)) == some .branches
+-- A shared and a module declaration of one number are two declarations.
+#guard difference (user 14 true) ((user 14 false).withDeclarationId (some (.module 14))) == none
+
+/-- Whether declaration 14, written by `occurrence` from two forms of the table, is one written
+    declaration exactly when the two are one entry, and is refused for `field` otherwise. -/
+def toldApart {α : Type} (forms : List α) (occurrence : α → Algorithm) (field : α → α → DeclarationField) : Bool :=
+  forms.zipIdx.all fun (a, i) => forms.zipIdx.all fun (b, j) =>
+    difference (occurrence a) (occurrence b) == if i == j then none else some (field a b)
+
+/-- Texts that a rendering would have to escape, and texts that look like one. -/
+def texts : List String :=
+  ["", " ", "a", "A", "a b", "\"", "\\", "\\\"", "\"a\"", "a\" \"b", "'", "\n", "\\n", "\r\n", "\t",
+    "é", "e\u0301", "→", "😀", "1", "true", "none", "[]", "KatLang.Expr.num 1"]
+
+-- Parameter lists: names and kinds at every depth, the delimiter, order, length and multiplicity.
+#guard toldApart
+  [[], [named "x"], [named "y"], [collecting "x"], [metaNamed "x"], [named "x", named "y"], [named "y", named "x"],
+    [named "x", named "x"], [named "x", collecting "y"], [.sequenceValue []], [.listValue []], [.unpacking []],
+    [.sequenceValue [named "x"]], [.sequenceValue [named "x", named "y"]], [.sequenceValue [named "y", named "x"]],
+    [.listValue [named "x", named "y"]], [.unpacking [named "x", named "y"]],
+    [.sequenceValue [named "x", collecting "y"]], [.sequenceValue [named "x", .listValue [named "y"]]],
+    [.sequenceValue [named "x", .listValue [collecting "y"]]], [.sequenceValue [named "x", .sequenceValue [named "y"]]],
+    [.sequenceValue [named "x"], .sequenceValue [named "y"]], [.sequenceValue [.sequenceValue [named "x", named "y"]]]]
+  (user 14 true ·) (fun _ _ => .parameters)
+#guard toldApart (texts.map fun text => [named text]) (user 14 true ·) (fun _ _ => .parameters)
+
+/-- Clause heads that differ in a literal's kind or value, a binder's name or marker, the delimiter, the
+    order or the length. -/
+def heads : List Pattern :=
+  [.litInt 0, .litInt 1, .litInt (-1), .litString "1", .litString "x", .litBool true, .litBool false, .litString "true",
+    .bind "x", .bind "y", .bind "x" true, .sequenceValue [], .listValue [], .sequenceValue [.bind "x"],
+    .sequenceValue [.bind "x", .bind "y"], .sequenceValue [.bind "y", .bind "x"], .sequenceValue [.bind "x", .bind "x"],
+    .listValue [.bind "x", .bind "y"], .sequenceValue [.bind "x", .bind "y" true], .sequenceValue [.bind "x", .litInt 1],
+    .sequenceValue [.bind "x", .listValue [.bind "y"]], .sequenceValue [.bind "x", .listValue [.bind "y" true]],
+    .sequenceValue [.bind "x", .sequenceValue [.bind "y"]], .listValue [.listValue [.litString "x"]]]
+#guard toldApart heads family (fun _ _ => .branches)
+#guard toldApart (texts.map .litString) family (fun _ _ => .branches)
+#guard toldApart (texts.map (.bind ·)) family (fun _ _ => .branches)
+-- Two heads that accept the same inputs under other names are two written heads.
+#guard Pattern.isMatchEquivalent (.sequenceValue [.bind "x", .bind "y"]) (.sequenceValue [.bind "a", .bind "b"])
+#guard difference (family (.sequenceValue [.bind "x", .bind "y"])) (family (.sequenceValue [.bind "a", .bind "b"])) ==
+  some .branches
+-- A branch list keeps its order, its length and the declaration of each body.
+#guard toldApart [[(1, 15), (2, 16)], [(2, 16), (1, 15)], [(1, 16), (2, 15)], [(1, 15), (2, 15)], [(1, 15)],
+    [(1, 15), (2, 16), (2, 16)], []]
+  (fun branches => .conditional none [] (branches.map fun (head, body) => ⟨.litInt head, user body true⟩) (shared 14))
+  (fun _ _ => .branches)
+
+/-- Written expressions that differ in one field: a constructor, a name, a literal, an operator, an
+    operand, a link, a selector, an argument, a stored fallback, a block's declaration, an order or a
+    length. -/
+def forms : List Expr :=
+  let x := Expr.resolve "x"; let y := Expr.resolve "y"; let z := Expr.resolve "z"
+  let m := Expr.resolve "m"
+  [x, y, .param "x", .stringLiteral "x", .num 0, .num 1, .num (-1), .stringLiteral "1", .boolLiteral true,
+    .boolLiteral false, .stringLiteral "true",
+    -- Operators and their operands, by position and by grouping.
+    .unary .minus x, .unary .not x, .unary .minus y, .unary .minus (.num 1), .unary .minus (.unary .minus x),
+    .binary .add x y, .binary .add y x, .binary .sub x y, .binary .add (.binary .add x y) z,
+    .binary .add x (.binary .add y z),
+    -- Comparison chains: the first operand, each link's operator and operand, their order and number.
+    .comparison x [], .comparison x [⟨.lt, y⟩], .comparison y [⟨.lt, x⟩], .comparison x [⟨.le, y⟩],
+    .comparison x [⟨.lt, z⟩], .comparison x [⟨.lt, y⟩, ⟨.lt, z⟩], .comparison x [⟨.lt, z⟩, ⟨.lt, y⟩],
+    .comparison x [⟨.lt, y⟩, ⟨.le, z⟩], .comparison (.comparison x [⟨.lt, y⟩]) [⟨.lt, z⟩],
+    -- Selection, lists, captures, spreads and the empty sequence.
+    .index x [], .index x [.num 0], .index x [.num 1], .index x [.num 0, .num 1], .index x [.num 1, .num 0],
+    .index y [.num 0], .emptySequence, .listLiteral [], .capture [], .listLiteral [x], .capture [x],
+    .listLiteral [x, y], .listLiteral [y, x], .listLiteral [x, x], .listLiteral [x, y, y], .capture [x, y],
+    .listLiteral [.listLiteral [x], y], .listLiteral [.listLiteral [x, y]], .sequenceSpread x,
+    .sequenceSpread (.sequenceSpread x), .capture [.sequenceSpread x],
+    -- Calls and dot edges: an absent argument bundle is not the empty one, and the stored fallback counts.
+    .call x [], .call x [y], .call y [x], .call x [y, z], .call x [z, y], .call (.call x [y]) [z],
+    .dotMember x "m" m none, .dotMember x "m" m (some []), .dotMember x "m" m (some [y]),
+    .dotMember x "m" m (some [y, z]), .dotMember x "m" m (some [z, y]), .dotMember x "m" (.param "m") none,
+    .dotMember x "m" (.resolve "n") none, .dotMember x "m" (.num 1) none, .dotMember x "n" m none,
+    .dotMember y "m" m none, .dotMember (.dotMember x "m" m none) "m" m none,
+    -- Blocks: a builtin is its tag, every other block its declaration, a module's or an unmarked one included.
+    .algorithmExpr (.builtin .tickBuiltin), .algorithmExpr (.builtin .countBuiltin), .algorithmExpr (user 15 true),
+    .algorithmExpr (user 16 true), .algorithmExpr ((user 15 true).withDeclarationId (some (.module 15))),
+    .algorithmExpr ((user 15 true).withDeclarationId (some (.syntax 15))),
+    .algorithmExpr ((user 15 true).withDeclarationId none), .call (.algorithmExpr (user 15 true)) [],
+    .dotMember (.algorithmExpr (user 15 true)) "m" m none]
+
+-- One comparison in every part that writes an expression: a row, an own `open` target, an alias's
+-- target and an alias's own `open` target.
+#guard toldApart forms (fun e => .mk none [] [] [] [e] (shared 14)) (fun _ _ => .output)
+#guard toldApart forms (fun e => .mk none [] [e] [] [] (shared 14)) (fun _ _ => .opens)
+#guard toldApart forms (fun e => .alias none [] [] e (shared 14))
+  (fun a b => .aliasTarget (aliasDeclarationTargetName a) (aliasDeclarationTargetName b))
+#guard toldApart forms (fun e => .alias none [e] [] (.resolve "T") (shared 14)) (fun _ _ => .aliasOpens "T")
+#guard toldApart (texts.map .stringLiteral ++ texts.map .resolve ++ texts.map .param)
+  (fun e => .mk none [] [] [] [e] (shared 14)) (fun _ _ => .output)
+#guard toldApart (texts.map fun name => .dotMember (.resolve "x") name (.resolve "m") none)
+  (fun e => .mk none [] [] [] [e] (shared 14)) (fun _ _ => .output)
+-- A row list keeps its order, its length and its repetitions.
+#guard toldApart [[], [.num 1], [.num 1, .num 2], [.num 2, .num 1], [.num 1, .num 1], [.num 1, .num 2, .num 2]]
+  (fun rows => .mk none [] [] [] rows (shared 14)) (fun _ _ => .output)
+
+/-! ## 10. Where a difference is found, and which one is reported -/
+
+/-- Declaration 14 with the one row `block`. -/
+def holdingBlock (block : Algorithm) : Algorithm := .mk none [] [] [] [.algorithmExpr block] (shared 14)
+
+-- An enclosing expression does not read a block's contents: two contents of declaration 15 leave the
+-- rows, the target and the branch that hold it equal, and the conflict is the block's own
+-- (`parameters`), at its own occurrence.
+#guard writtenExprsAgree (.algorithmExpr (user 15 true [named "x"])) (.algorithmExpr (user 15 true [named "y"]))
+#guard [holdingBlock, fun block => .conditional none [] [⟨.litInt 1, block⟩] (shared 14),
+    fun block => .alias none [] [] (.dotMember (.algorithmExpr block) "m" (.resolve "m") none) (shared 14),
+    fun block => .mk none [] [.algorithmExpr block] [] [] (shared 14)].all fun holder =>
+  difference (holder (user 15 true [named "x"])) (holder (user 15 true [named "y"])) == some .parameters &&
+    difference (holder (user 15 true [named "x"])) (holder (user 15 true [named "x"])) == none
+-- Two unmarked blocks project to one absent declaration in the tree as built. The identified tree, which
+-- admission judges, gives each its own, so the rows that hold them differ.
+def unmarkedBlocks : Expr :=
+  .listLiteral [.algorithmExpr (holdingBlock (alg [] [] [] [.num 1])), .algorithmExpr (holdingBlock (alg [] [] [] [.num 1]))]
+#guard declarationConflict? unmarkedBlocks == none
+#guard declarationConflict? (identified unmarkedBlocks) == some .output
+#guard refusedWith unmarkedBlocks (.declarationConflict .output)
+
+-- Two parts differ in one occurrence: the parameters are read before the rows.
+#guard difference (user 14 true [named "x"]) (user 14 false [named "y"]) == some .parameters
+-- Several occurrences differ: every one is compared with the first of its identity, in admission order.
+#guard declarationDifferences (.listLiteral ([user 14 true, user 24 true [named "x"], user 24 true [named "y"],
+    user 14 false, user 14 true, user 14 false [named "z"], family (.litInt 1)].map .algorithmExpr)) ==
+  [.parameters, .output, .parameters, .kind .algorithm .family]
+-- Within one rank the first in admission order is reported, in either order.
+#guard reported [user 14 true, user 14 false, user 24 true [named "x"], user 24 true [named "y"]] == some .output
+#guard reported [user 24 true [named "x"], user 24 true [named "y"], user 14 true, user 14 false] == some .parameters
+
+/-- Pairs that differ in one part each, by falling rank: rows, own `open` targets, own declarations, an
+    alias's kind and an alias's target. -/
+def conflictsByRank : List (List Algorithm × DeclarationField) :=
+  [([user 14 true, user 14 false], .output),
+    ([.mk none [] [.resolve "L"] [] [] (shared 50), .mk none [] [.resolve "M"] [] [] (shared 50)], .opens),
+    ([.mk none [] [] [privateProp "P" (ten 1)] [] (shared 51), .mk none [] [] [privateProp "Q" (ten 1)] [] (shared 51)],
+      .declarations),
+    ([.alias none [] [] (.resolve "T") (shared 52), .alias none [] [] (.resolve "T") (shared 52) false], .aliasKind "T" true),
+    ([.alias none [] [] (.resolve "T") (shared 53), .alias none [] [] (.resolve "U") (shared 53)], .aliasTarget "T" "U")]
+-- The lowest rank is reported wherever it stands, before or after the higher ones.
+#guard (List.range conflictsByRank.length).all fun n =>
+  let pairs := conflictsByRank.take (n + 1)
+  let expected := (pairs.getLast?).map (·.2)
+  reported (pairs.flatMap (·.1)) == expected && reported (pairs.reverse.flatMap (·.1)) == expected
+
+/-- An algorithm of the declaration 40 under a host-supplied level: the declaration `id` with the own
+    declarations `props`. -/
+def underLevel (id : Nat) (props : List PropDef) : Algorithm :=
+  .mk (some (.mk none [] [] props [] [] none (shared id))) [] [] [] [.num 0] (shared 40)
+
+-- SCOPE FIRST: a level that comes before the first algorithm of its declaration lends its lists, and
+-- the first algorithm is then the reference for the body of every later one.
+#guard reported [underLevel 14 [], user 14 true [named "x"], user 14 true [named "x"]] == none
+#guard reported [underLevel 14 [], user 14 true [named "x"], user 14 true [named "y"]] == some .parameters
+#guard reported [underLevel 14 [], user 14 true, user 14 false] == some .output
+#guard reported [underLevel 14 [privateProp "P" (ten 1)], user 14 true] == some .declarations
+-- A member of a host-supplied level is an occurrence of its declaration.
+#guard reported [underLevel 41 [privateProp "F" (user 14 true [named "x"])], user 14 true [named "x"]] == none
+#guard reported [underLevel 41 [privateProp "F" (user 14 true [named "x"])], user 14 true [named "y"]] == some .parameters
+-- An occurrence's own parent is its wiring: an unchanged copy under another host level is one
+-- declaration, and a changed one is refused for what changed.
+#guard difference ((user 14 true [named "x"]).withParent (some (hostLevel 0)))
+  ((user 14 true [named "x"]).withParent (some (hostLevel 1))) == none
+#guard difference ((user 14 true [named "x"]).withParent (some (hostLevel 0)))
+  ((user 14 true [named "y"]).withParent (some (hostLevel 1))) == some .parameters
+
+/-! ## 11. Both admission checks
+
+The program check and the algorithm check of the program's root report one first violation, each public
+entry translates it to `IllegalInEval` with the part's message and returns its state, and the public run
+stops there: the first row's `tick()` never runs. The four changed copies change what the copies of the
+C# rows B-T1p, B-T1, `branches: a branch pattern` and B-T2 change (`DeclarationAdmissionTests`). -/
+
+/-- `tick(), F(7), G(7)` over two occurrences `F` and `G`, beside `T(x) = x` and `U(x) = x + 1`. -/
+def calling (f g : Algorithm) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" f, privateProp "G" g, privateProp "T" (alg ["x"] [] [] [.param "x"]),
+      privateProp "U" (alg ["x"] [] [] [.binary .add (.param "x") (.num 1)])]
+    [.call (.resolve "tick") [], .call (.resolve "F") [.num 7], .call (.resolve "G") [.num 7]])
+
+/-- Check the error and the first row's counter directly on the validation entries and on the run. -/
+private def refusedAt {α : Type} (field : DeclarationField) : EvalOutcome α × EvalState → Bool
+  | (.error (.illegalInEval message), state) =>
+      message == declarationConflictMessage field && state.tickCounter == 0 &&
+        reprStr state == reprStr EvalState.empty
+  | _ => false
+
+/-- Refused for `field` by both checks, both entries and the public run, each leaving its state empty. -/
+def refusedByBoth (e : Expr) (field : DeclarationField) : Bool :=
+  verdict e == some (.declarationConflict field) &&
+    refusedAt field ((runResultM e []).runState EvalState.empty) &&
+    refusedAt field ((validateExplicitParamOutputInvariantExpr (identified e)).runState EvalState.empty) &&
+    match identified e with
+    | .algorithmExpr root =>
+        (match checkAlgorithmAdmission root with
+          | .error violation => violation == .declarationConflict field
+          | .ok () => false) &&
+        refusedAt field ((validateExplicitParamOutputInvariant root).runState EvalState.empty)
+    | _ => false
+
+/-- Both validation entries succeed before any tick. The run returns `value` and counts one tick. -/
+def admittedByBoth (e : Expr) (value : String) : Bool :=
+  let admittedAt : EvalOutcome Unit × EvalState → Bool
+    | (.ok (), state) => state.tickCounter == 0
+    | _ => false
+  verdict e == none &&
+    admittedAt ((validateExplicitParamOutputInvariantExpr (identified e)).runState EvalState.empty) &&
+    (match identified e with
+      | .algorithmExpr root =>
+          (checkAlgorithmAdmission root).isOk &&
+            admittedAt ((validateExplicitParamOutputInvariant root).runState EvalState.empty)
+      | _ => false) &&
+    match (runResultM e []).runState EvalState.empty with
+    | (.ok result, state) => neutral result == value && state.tickCounter == 1
+    | _ => false
+
+/-- Per part: the first occurrence, a changed copy, the part reported, and the value of the program
+    whose changed copy has a declaration of its own. -/
+def bodyCopies : List (Algorithm × Algorithm × DeclarationField × String) :=
+  let rows (x : Ident) (e : Expr) : Algorithm := .mk none [named x] [] [] [e] (shared 14)
+  let branches (n : Int) : Algorithm := .conditional none []
+    [⟨.litInt n, (alg [] [] [] [.num 10]).withDeclarationId (shared 15)⟩,
+      ⟨.bind "x", (alg [] [] [] [.param "x"]).withDeclarationId (shared 16)⟩] (shared 14)
+  [(rows "x" (.param "x"), rows "y" (.binary .add (.param "y") (.num 1)), .parameters, "S[1, 7, 8]"),
+    (rows "x" (.param "x"), rows "x" (.binary .add (.param "x") (.num 1)), .output, "S[1, 7, 8]"),
+    (branches 0, branches 7, .branches, "S[1, 7, 10]"),
+    (.alias none [] [] (.resolve "T") (shared 14), .alias none [] [] (.resolve "U") (shared 14),
+      .aliasTarget "T" "U", "S[1, 7, 8]")]
+
+#guard bodyCopies.all fun (first, changed, field, value) =>
+  refusedByBoth (calling first changed) field &&
+    admittedByBoth (calling first first) "S[1, 7, 7]" &&
+    admittedByBoth (calling first (changed.withDeclarationId (shared 60))) value
+
+/-- One violation of each rule, in the order of the admission check: a host token on two levels, a
+    declaration conflict, a repeated name, and the walk's (parameters without output). -/
+def ruleViolations : List (List PropDef × AdmissionViolation) :=
+  let under (props : List PropDef) := (alg [] [] [] [.num 0]).withParent (some (.mk none [] [] props [] [] none (some (.host 0))))
+  [([privateProp "H" (under []), privateProp "I" (under [privateProp "P" (ten 1)])], .hostIncoherent 0),
+    ([privateProp "A" (user 14 true), privateProp "B" (user 14 false)], .declarationConflict .output),
+    ([privateProp "D" (ten 1), privateProp "D" (ten 1)], .duplicateProperty "D"),
+    ([privateProp "W" (.mk none [named "x"] [] [] [])], .explicitParamsRequireOutput)]
+-- One tree holds all four, the first rule's violation last. Each rule is reported once the ones before
+-- it pass.
+#guard (List.range (ruleViolations.length + 1)).all fun n =>
+  let left := ruleViolations.drop n
+  verdict (.algorithmExpr (alg [] [] (left.reverse.flatMap (·.1)) [.num 0])) == left.head?.map (·.2)
 
 end KatLangTests.DeclarationIdentityCoherence

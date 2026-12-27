@@ -757,7 +757,7 @@ def ComparisonOp.symbol : ComparisonOp -> String
 
 inductive UnaryOp where
   | minus | not
-  deriving Repr
+  deriving Repr, DecidableEq
 
 inductive SequenceBuiltinSuffixArgKind where
   | algorithm
@@ -15127,7 +15127,8 @@ encoder marks everything under a repeated object). -/
 
 /-- A written expression — an alias target, an `open` target, an output row — with each block reduced
     to its declaration identity: the declaration part of the one declaration rule's comparison
-    (`writtenExprsAgree`, which also compares how the blocks are wired).
+    (`writtenExprsAgree`, which also compares how the blocks are wired). It says what
+    `aliasTargetsAgree` compares; the comparison itself builds no view.
     C#: `WrittenDeclarations.SameWritten`. -/
 def Expr.writtenTargetView : Expr → Expr
   | .algorithmExpr a => .algorithmExpr (match a with
@@ -15151,11 +15152,74 @@ def Expr.writtenTargetView : Expr → Expr
 termination_by e => sizeOf e
 decreasing_by validation_decreasing
 
-/-- Whether two written expressions print alike with every block reduced to its declaration
-    (`Expr.writtenTargetView`): the declaration part of ONE WRITTEN EXPRESSION (`writtenExprsAgree`,
-    which also compares how the blocks are wired). C#: `WrittenDeclarations.SameWritten`. -/
-def aliasTargetsAgree (left right : Expr) : Bool :=
-  reprStr left.writtenTargetView == reprStr right.writtenTargetView
+/-- Whether two blocks are ONE DECLARATION: one builtin, or two algorithms that carry one declaration
+    identity (two unmarked ones both carry none). Neither body nor parent takes part: how a block is
+    wired is `sameBlockWiring`. C#: the declaration part of `WrittenDeclarations.SameBlock`. -/
+def sameBlockDeclaration : Algorithm → Algorithm → Bool
+  | .builtin a, .builtin b => decide (a = b)
+  | .builtin _, _ | _, .builtin _ => false
+  | a, b => decide (a.declarationId = b.declarationId)
+
+/- THE DECLARATION PART OF ONE WRITTEN EXPRESSION (`writtenExprsAgree`, which also compares how the
+   blocks are wired): whether two expressions have one written view (`Expr.writtenTargetView`), compared
+   constructor by constructor. `WrittenTargetView.agree_iff` proves both directions for every two
+   expressions. C#: `WrittenDeclarations.SameWritten`.
+
+   Every field is read: a name with its constructor (`resolve` or `param`), a literal with its kind, an
+   operator, every operand, every list in order and of one length, an absent argument bundle apart from
+   an empty one, and a dot edge's stored fallback whether or not a run would reach it. The last arm
+   names each left constructor, so a new constructor does not compile until it is placed, and a field
+   left out fails `agree_iff`. The recursion is declared structural because Lean would otherwise fall
+   back, without a word, to well-founded recursion, which `rfl` and `decide` do not unfold. -/
+mutual
+  /-- Whether two written expressions are one, each block compared as its declaration. -/
+  def aliasTargetsAgree : Expr → Expr → Bool
+    | .param a, .param b => decide (a = b)
+    | .num a, .num b => decide (a = b)
+    | .stringLiteral a, .stringLiteral b => decide (a = b)
+    | .boolLiteral a, .boolLiteral b => decide (a = b)
+    | .unary op a, .unary op' b => decide (op = op') && aliasTargetsAgree a b
+    | .binary op a b, .binary op' c d => decide (op = op') && aliasTargetsAgree a c && aliasTargetsAgree b d
+    | .comparison first links, .comparison first' links' =>
+        aliasTargetsAgree first first' && aliasTargetLinksAgree links links'
+    | .index target selectors, .index target' selectors' =>
+        aliasTargetsAgree target target' && aliasTargetListsAgree selectors selectors'
+    | .emptySequence, .emptySequence => true
+    | .sequenceSpread a, .sequenceSpread b => aliasTargetsAgree a b
+    | .listLiteral items, .listLiteral items' => aliasTargetListsAgree items items'
+    | .resolve a, .resolve b => decide (a = b)
+    | .algorithmExpr a, .algorithmExpr b => sameBlockDeclaration a b
+    | .capture rows, .capture rows' => aliasTargetListsAgree rows rows'
+    | .call fn args, .call fn' args' => aliasTargetsAgree fn fn' && aliasTargetListsAgree args args'
+    | .dotMember target name fallback args?, .dotMember target' name' fallback' args?' =>
+        aliasTargetsAgree target target' && decide (name = name') && aliasTargetsAgree fallback fallback' &&
+          aliasTargetArgumentsAgree args? args?'
+    | .param _, _ | .num _, _ | .stringLiteral _, _ | .boolLiteral _, _ | .unary .., _ | .binary .., _
+    | .comparison .., _ | .index .., _ | .emptySequence, _ | .sequenceSpread _, _ | .listLiteral _, _
+    | .resolve _, _ | .algorithmExpr _, _ | .capture _, _ | .call .., _ | .dotMember .., _ => false
+  termination_by structural left => left
+
+  /-- `aliasTargetsAgree`, position by position: one length, one order. -/
+  def aliasTargetListsAgree : List Expr → List Expr → Bool
+    | [], [] => true
+    | a :: as, b :: bs => aliasTargetsAgree a b && aliasTargetListsAgree as bs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+
+  /-- The links of two comparison chains, position by position: each operator and each operand. -/
+  def aliasTargetLinksAgree : List ComparisonLink → List ComparisonLink → Bool
+    | [], [] => true
+    | ⟨op, a⟩ :: as, ⟨op', b⟩ :: bs => decide (op = op') && aliasTargetsAgree a b && aliasTargetLinksAgree as bs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+
+  /-- The argument bundles of two dot edges: both absent, or both present and one list. -/
+  def aliasTargetArgumentsAgree : Option (List Expr) → Option (List Expr) → Bool
+    | none, none => true
+    | some as, some bs => aliasTargetListsAgree as bs
+    | none, some _ | some _, none => false
+  termination_by structural left => left
+end
 
 /-- The message of two aliases of one declaration with different written targets
     (`DeclarationField.aliasTarget`), naming the first target and the conflicting one. -/
@@ -15199,14 +15263,60 @@ def PropertyIdentity.ownerDeclaration? : Option PropertyIdentity → Option Prop
   | some (.module n) => some (.module n)
   | _ => none
 
+/- THE WRITTEN PATTERNS of the one declaration rule: two clause heads (`clausePatternsAgree`) and two
+   parameter lists (`parameterPatternListsAgree`) are one exactly when they are equal: shape, names,
+   kinds, literals and every list in order. So two heads that match the same inputs under other names
+   (`Pattern.isMatchEquivalent`) are two written heads. Both are written out, as `Result.beq` is:
+   `deriving BEq` compiles a nested inductive to an opaque function, about which nothing can be proved.
+   `KatLangArityLaws/WrittenDeclarationLaws.lean` proves that each decides `=`.
+   C#: `SamePattern` and `SameParameterPatterns` of `WrittenDeclarations`. -/
+mutual
+  /-- Whether two clause heads are one written pattern. -/
+  def clausePatternsAgree : Pattern → Pattern → Bool
+    | .bind a collecting, .bind b collecting' => decide (a = b) && decide (collecting = collecting')
+    | .litInt a, .litInt b => decide (a = b)
+    | .litString a, .litString b => decide (a = b)
+    | .litBool a, .litBool b => decide (a = b)
+    | .sequenceValue ps, .sequenceValue qs => clausePatternListsAgree ps qs
+    | .listValue ps, .listValue qs => clausePatternListsAgree ps qs
+    | .bind .., _ | .litInt _, _ | .litString _, _ | .litBool _, _ | .sequenceValue _, _ | .listValue _, _ => false
+  termination_by structural left => left
+
+  /-- `clausePatternsAgree`, position by position: one length, one order. -/
+  def clausePatternListsAgree : List Pattern → List Pattern → Bool
+    | [], [] => true
+    | p :: ps, q :: qs => clausePatternsAgree p q && clausePatternListsAgree ps qs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+end
+
+mutual
+  /-- Whether two parameter patterns are one written pattern: the shape, and a capture's name and
+      kind. -/
+  def parameterPatternsAgree : ParameterPattern → ParameterPattern → Bool
+    | .capture ⟨a, kind⟩, .capture ⟨b, kind'⟩ => decide (a = b) && decide (kind = kind')
+    | .sequenceValue ps, .sequenceValue qs => parameterPatternListsAgree ps qs
+    | .listValue ps, .listValue qs => parameterPatternListsAgree ps qs
+    | .unpacking ps, .unpacking qs => parameterPatternListsAgree ps qs
+    | .capture _, _ | .sequenceValue _, _ | .listValue _, _ | .unpacking _, _ => false
+  termination_by structural left => left
+
+  /-- `parameterPatternsAgree`, position by position: one length, one order. -/
+  def parameterPatternListsAgree : List ParameterPattern → List ParameterPattern → Bool
+    | [], [] => true
+    | p :: ps, q :: qs => parameterPatternsAgree p q && parameterPatternListsAgree ps qs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+end
+
 /-- Whether two clause-family branch lists are one written branch list: position by position, one
-    pattern as written (`reprStr`) and a body that is the same declaration (`aliasTargetsAgree`, a
-    block written in a target). -/
+    pattern as written (`clausePatternsAgree`) and a body that is the same declaration
+    (`aliasTargetsAgree`, a block written in a target). -/
 def branchListsAgree : List CondBranch → List CondBranch → Bool
   | [], [] => true
   | b :: bs, c :: cs =>
       aliasTargetsAgree (.algorithmExpr b.body) (.algorithmExpr c.body) &&
-        reprStr b.pattern == reprStr c.pattern && branchListsAgree bs cs
+        clausePatternsAgree b.pattern c.pattern && branchListsAgree bs cs
   | _, _ => false
 
 /-- The blocks written in an expression, in the order of a left-to-right walk over the children
@@ -15370,8 +15480,9 @@ def Algorithm.declarationVariant : Algorithm → DeclarationVariant
 
 /-- THE BODY of a declaration: the first part in which the algorithm `b` differs from the algorithm
     `a` in its variant and the parts of that variant beside its own lists: two algorithms with output
-    rows by their parameter patterns (`reprStr`), then their output rows (`writtenExprListsAgree`); two
-    clause families by their branches (`declarationBranchesAgree`); two different variants by the variant.
+    rows by their parameter patterns (`parameterPatternListsAgree`), then their output rows
+    (`writtenExprListsAgree`); two clause families by their branches (`declarationBranchesAgree`); two
+    different variants by the variant.
     Two aliases compare by their own parts (`declarationDifference?`), and a builtin carries no
     declaration identity. -/
 def declarationBodyDifference? (a b : Algorithm) : Option DeclarationField :=
@@ -15379,7 +15490,7 @@ def declarationBodyDifference? (a b : Algorithm) : Option DeclarationField :=
   | .builtin _, _ | _, .builtin _ => none
   | .alias .., .alias .. => none
   | .mk _ ps _ _ rows _, .mk _ qs _ _ rows' _ =>
-      if reprStr ps != reprStr qs then some .parameters
+      if !parameterPatternListsAgree ps qs then some .parameters
       else if !writtenExprListsAgree rows rows' then some .output
       else none
   | .conditional _ _ bs _, .conditional _ _ cs _ =>

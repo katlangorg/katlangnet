@@ -1094,10 +1094,10 @@ internal sealed class LeanAstEncoding
     /// <summary>
     /// The one declaration rule compares a number written in a declaration by its stored Decimal128 representation, all
     /// 128 bits (<see cref="WrittenDeclarations.SameLiteralRepresentation"/>), while Lean's <c>aliasTargetsAgree</c> compares
-    /// printed <c>.num</c> literals, and an <c>Int</c> has one representation per value. So in these positions the
+    /// encoded <c>.num</c> literals, and an <c>Int</c> has one representation per value. So in these positions the
     /// encoder prints only the representation the number's own digits parse to (<c>1000</c>, never <c>1e3</c> or
     /// <c>10e2</c>; <c>0</c>, never <c>0e5</c>): on those the two comparisons agree. Any other representation is refused,
-    /// never normalized, because two literals C# keeps apart would print alike. Every number outside the Lean Int model
+    /// never normalized, because two literals C# keeps apart would encode alike. Every number outside the Lean Int model
     /// (a fraction, a quantum, negative zero, a NaN or an infinity) is already refused by <see cref="EncodeNumber"/> when
     /// the target is encoded. A block written in a target is compared by its declaration
     /// (<c>Expr.writtenTargetView</c>), so its body is not visited here: the numbers in it keep the ordinary
@@ -1145,7 +1145,7 @@ internal sealed class LeanAstEncoding
     /// The one declaration rule (<see cref="WrittenDeclarations"/>) compares a clause family's branch patterns, and so
     /// each literal number in them, by its stored Decimal128 representation
     /// (<see cref="WrittenDeclarations.SameLiteralRepresentation"/>), while Lean's <c>branchListsAgree</c>
-    /// compares the printed patterns, in which an <c>Int</c> has one representation per value. So in a branch pattern, at
+    /// compares the encoded patterns, in which an <c>Int</c> has one representation per value. So in a branch pattern, at
     /// any depth of its sequence and list patterns, the encoder prints only the representation a number's own digits
     /// parse to, as in an alias's target (<see cref="RequireParsedLiteralRepresentations"/>), and refuses any other, never
     /// normalizing it. Every number outside the Lean Int model is already refused when the pattern is encoded. The

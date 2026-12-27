@@ -18,7 +18,8 @@ The executable C# correspondence is HP-34, HP-36, HP-37 and HP-38 in the generat
 `CoreTests/HostParentDifferential.lean`; the C# tests are `DeclarationAdmissionTests`; the laws are
 § 5 of `KatLangArityLaws/AdmittedSet.lean`. § 4 covers an alias's other parts: kind, own `open`
 targets and own declarations. § 5 replays the copies of one declaration under the open walk, HP-38: a
-copy whose lists were rebuilt with the same contents is the same declaration and one open provider.
+copy whose lists were rebuilt with the same contents is the same declaration and one open provider. § 6
+compares targets in the parts no run reads, and orders the conflicts of an alias's parts.
 -/
 
 namespace KatLangTests.AliasDeclarationIdentity
@@ -441,5 +442,48 @@ def freshMemberCopy : Expr :=
 -- The aliases differ in their own declarations: each holder is one written declaration, and the two
 -- members are different declarations.
 #guard verdict freshMemberCopy == some (.declarationConflict (.aliasDeclarations "H.N"))
+
+/-! ## 6. A target is compared by its structure
+
+`aliasTargetsAgree` compares every written field of a target (`KatLangArityLaws/WrittenTargetView.lean`),
+including one no run reaches, and the rule is applied before the walk judges the target's form. The table
+of written forms is in `CoreTests/DeclarationIdentityCoherence.lean` § 9. -/
+
+/-- The level holding `R = { public m = 5 }` and two aliases of declaration 1, reading `A` and `B`. -/
+def targetPair (first second : Expr) : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" holder, privateProp "A" (.alias none [] [] first (some (.shared 1))),
+    privateProp "B" (.alias none [] [] second (some (.shared 1)))] [resolve "A", resolve "B"])
+/-- `R.m` with the stored fallback `fallback` and the argument bundle `args?`. -/
+def edge (fallback : Expr) (args? : Option (List Expr) := none) : Expr := .dotMember (resolve "R") "m" fallback args?
+
+-- `R` declares `m`, so no run reaches the fallback. Equal copies run whatever it is; two fallbacks are
+-- two targets with one name path (HP-36u, HP-36v).
+#guard returns (targetPair (edge (resolve "m")) (edge (resolve "m"))) (.sequenceValue [.atom 5, .atom 5])
+#guard returns (targetPair (edge (num 1)) (edge (num 1))) (.sequenceValue [.atom 5, .atom 5])
+#guard [Expr.param "m", num 1, resolve "n"].all fun fallback =>
+  refusedWith (targetPair (edge (resolve "m")) (edge fallback)) (aliasDeclarationConflictMessage "R.m" "R.m")
+-- An absent argument bundle is not the empty one. The conflict is reported before the walk refuses
+-- `R.m()` as a target, and a repeated `R.m()` is left to the walk.
+#guard verdict (targetPair (edge (resolve "m")) (edge (resolve "m") (some []))) ==
+  some (.declarationConflict (.aliasTarget "R.m" (aliasDeclarationTargetName (edge (resolve "m") (some [])))))
+#guard (match verdict (targetPair (edge (resolve "m") (some [])) (edge (resolve "m") (some []))) with
+  | some (.aliasTargetNotStaticPath _) => true
+  | _ => false)
+
+/-- What the rule reports for aliases written in this order. -/
+def reported (aliases : List Algorithm) : Option DeclarationField :=
+  declarationConflict? (.listLiteral (aliases.map .algorithmExpr))
+/-- Two aliases of one target that differ in their own `open` targets, two that differ in kind, and two
+    that differ in their targets. -/
+def openConflict : List Algorithm := [aliasG 60 true [resolve "L"], aliasG 60 true [resolve "M"]]
+def kindConflict : List Algorithm := [aliasG 61, aliasG 61 false]
+def targetConflict : List Algorithm := [aliasG 62, .alias none [] [] (resolve "H") (some (.shared 62))]
+-- The target outranks an alias's other parts wherever it stands; of those the first in admission order is
+-- reported, although one pair reads its kind before its `open` targets.
+#guard reported (openConflict ++ kindConflict) == some (.aliasOpens "G")
+#guard reported (kindConflict ++ openConflict) == some (.aliasKind "G" true)
+#guard reported (openConflict ++ kindConflict ++ targetConflict) == some (.aliasTarget "G" "H")
+#guard reported (targetConflict ++ kindConflict ++ openConflict) == some (.aliasTarget "G" "H")
+#guard reported [aliasG 60 true [resolve "L"], aliasG 60 false [resolve "M"]] == some (.aliasKind "G" true)
 
 end KatLangTests.AliasDeclarationIdentity
