@@ -39,6 +39,7 @@ public sealed class FixedVerdictTests
     /// <c>$MODULE</c> the module as one target of an <c>open</c> list, <c>$LOAD</c> a plain-value load of it, and
     /// <c>$HELD</c> a load the program itself performs (written last, so the eager twin keeps every position). A form
     /// beside a value load waits under an <c>open</c> of the module, which may supply a name its list reads (the controls).
+    /// The rows without a mark concern a body with its own inferred input (2026-12-27).
     /// </summary>
     private static readonly Dictionary<string, Witness> Witnesses = new()
     {
@@ -98,6 +99,20 @@ public sealed class FixedVerdictTests
             DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6)),
         ["(c): forwarding a lone inferred name beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = E\n    A\n}\nH(0)",
             DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6)),
+        ["opening a body with its own inferred input beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = x\n    B = { open A\n        1 }\n    B\n}\nH(0)",
+            DiagnosticCode.IllegalInOpen, new SourceSpan(5, 16, 5, 17)),
+        // The input settles the receiver, so a certain fallback on such a body is fixed whichever diagnostic its name gets,
+        // wherever the body is written, and through a reference no module can reach.
+        ["a missing fallback on a body with its own inferred input, beside a module open in another block"] = new("H(0) = 42\nH(n) = {\n    B = {\n        $OPEN\n        5\n    }\n    A = x\n    G() = A.foo\n    n\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(8, 13, 8, 16)),
+        ["a missing fallback on such a body written outside the clause, beside a read holder"] = new("A = x\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    U = Tmp.A\n    G() = A.foo\n    n\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 13, 6, 16)),
+        ["a missing fallback through a reference to such a body, beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = x\n    B = A\n    B.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 7, 6, 10)),
+        ["a fallback two written providers supply on such a body, beside an unread holder"] = new("open M1, M2\nM1 = { public foo(v) = v }\nM2 = { public foo(v) = v }\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = x\n    G() = A.foo\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(8, 13, 8, 16)),
+        ["a load fallback on such a body, beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = x\n    G() = A.load\n    n\n}\nH(0)",
+            DiagnosticCode.UnboundLoadReference, new SourceSpan(5, 13, 5, 17)),
         ["(c): opening a reference beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    L(x) = x\n    A = L\n    B = { open A\n        1 }\n    B\n}\nH(0)",
             DiagnosticCode.IllegalInOpen, new SourceSpan(6, 16, 6, 17)),
         ["(c): intrinsic Grace on a fixed inferred parameter"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    K = x.~string\n    K(5)\n}\nH(0)",
@@ -148,6 +163,9 @@ public sealed class FixedVerdictTests
         // The module's open level is nearer than the written one, so it may provide X first.
         ["6: two written providers farther out than the module"] = new("A1 = { public X = 1 }\nB1 = { public X = 2 }\nH(0) = 42\nH(n) = {\n    C = {\n        open A1, B1\n        D = {\n            $OPEN\n            X\n        }\n        D\n    }\n    C\n}\n$CALL",
             DiagnosticCode.AmbiguousOpen, new SourceSpan(9, 13, 9, 14), "public X = 3", "3"),
+        // A module that supplies `x` with a member `foo` makes `A` a reference to it, and no fallback is needed.
+        ["6: two written providers of a fallback whose receiver the module may change"] = new("open M1, M2\nM1 = { public foo(v) = v }\nM2 = { public foo(v) = v }\nH(0) = 42\nH(n) = {\n    $OPEN\n    A = x\n    G() = A.foo\n    G()\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(8, 13, 8, 16), "public x = { public foo = 7 }", "7"),
         ["7: a callee whose inferred list the module may empty"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = y * 2\n    G\n}\n$CALL",
             DiagnosticCode.UnforwardableParameter, new SourceSpan(5, 5, 5, 6), "public y = 3", "6"),
         ["8: a path through the clause's own load value"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Tmp.G.F(n)\n}\n$CALL",
@@ -203,6 +221,151 @@ public sealed class FixedVerdictTests
 
     private static (KatLangErrorCode Code, SourceSpan? Span, string Message)[] Reports(IEnumerable<KatLangError> errors)
         => [.. errors.Select(static error => (error.Code, error.Span, error.Message))];
+
+    [Theory]
+    [InlineData("x", 0)]
+    [InlineData("x", 1)]
+    [InlineData("~x", 0)]
+    [InlineData("~x", 1)]
+    [InlineData("x~", 0)]
+    [InlineData("x~", 1)]
+    [InlineData("x + 1", 0)]
+    [InlineData("x + 1", 1)]
+    [InlineData("item", 0, true)]
+    [InlineData("item", 1, true)]
+    public async Task FixedOwnInput_RequiresTheMissingFallbackBeforeSelection(string row, int call, bool reversed = false)
+    {
+        var declarations = reversed ? $"G() = A.foo\n    A = {row}" : $"A = {row}\n    G() = A.foo";
+        var (program, eager) = Forms($"H(0) = 42\nH(n) = {{\n    Tmp = $LOAD\n    {declarations}\n    n\n}}\nH({call})");
+        Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+        var expected = Parser.Parse(eager).Diagnostics;
+        MissingFoo(expected, reversed ? 4 : 5);
+
+        var fetched = new List<string>();
+        var parsed = await Parser.ParseAsync(program, Serving(fetched));
+        var family = Assert.IsType<Algorithm.Conditional>(Assert.Single(parsed.Root.Properties).Value);
+        var region = Assert.IsType<DeferredModuleRegion>(family.Branches[1].Body.DeferredRegion);
+        Assert.Equal(0, region.Loader.SourceBudget.ModuleCount);
+        Assert.Equal(program.Length, region.Loader.SourceBudget.AggregateSource);
+        Assert.Equal(expected, parsed.Diagnostics);
+        foreach (var force in new[] { false, true })
+        {
+            var run = await KatLangEngine.RunAsync(program, Serving(fetched, forceAsyncTwin: force));
+            Assert.Equal(Reports(expected), Reports(Assert.IsType<RunResult.ParseFailure>(run).Errors));
+        }
+        Assert.Empty(fetched);
+    }
+
+    private static Diagnostic MissingFoo(IReadOnlyList<Diagnostic> diagnostics, int line)
+    {
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error, new SourceSpan(line, 13, line, 16)),
+            (error.Code, error.Severity, error.Span));
+        Assert.Contains("'foo'", error.Message, StringComparison.Ordinal);
+        return error;
+    }
+
+    [Theory]
+    [InlineData("$OPEN\n    A = x", "public unrelated = 1", 5)]
+    [InlineData("$OPEN\n    A = x", "public foo(v) = v", null)]
+    [InlineData("$OPEN\n    A = x", "public x = { public foo = 7 }", null)]
+    [InlineData("A = $LOAD", "public unrelated = 1", 4)]
+    [InlineData("A = $LOAD", "public foo = 7", null)]
+    public async Task ModuleMayDecideTheFallbackOrReceiver(string declarations, string module, int? missingAtLine)
+    {
+        foreach (var call in new[] { 0, 1 })
+        {
+            var (program, eager) = Forms($"H(0) = 42\nH(n) = {{\n    {declarations}\n    G() = A.foo\n    n\n}}\nH({call})", module);
+            Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+            Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+            var expected = Parser.Parse(eager).Diagnostics;
+            var missing = missingAtLine is { } line ? MissingFoo(expected, line) : null;
+            if (missing is null) Assert.Empty(expected);
+
+            var fetched = new List<string>();
+            Assert.Empty((await Parser.ParseAsync(program, Serving(fetched, module))).Diagnostics);
+            Assert.Empty(fetched);
+            foreach (var force in new[] { false, true })
+            {
+                var run = await KatLangEngine.RunAsync(program, Serving(fetched, module, force));
+                if (missing is not null && call == 1)
+                {
+                    var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+                    Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, missing.Span), (refusal.Code, refusal.Span));
+                    Assert.EndsWith(missing.Message, refusal.Message, StringComparison.Ordinal);
+                }
+                else
+                    Assert.Equal(call == 0 ? "42" : "1", Assert.IsType<RunResult.Success>(run).ToDisplayString());
+                Assert.Equal(Enumerable.Repeat(ModuleUrl, call), fetched);
+                fetched.Clear();
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("foo(v) = v\n    A = x\n    G() = A.foo\n    n", "1")]
+    [InlineData("Box = { public foo = 7 }\n    A = Box\n    G() = A.foo\n    G()", "7")]
+    [InlineData("Box = { public foo = 7 }\n    G(p) = p.foo\n    G(Box)", "7")]
+    [InlineData("Box = { public foo = 7 }\n    G(p) = { A = p\n        A.foo }\n    G(Box)", "7")]
+    public async Task VisibleFallbackOrRuntimeMember_IsAdmitted(string body, string value)
+    {
+        var (program, eager) = Forms($"H(0) = 42\nH(n) = {{\n    Tmp = $LOAD\n    {body}\n}}\nH(1)");
+        Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+        Assert.Empty(Parser.Parse(eager).Diagnostics);
+        Assert.Equal(value, Assert.IsType<RunResult.Success>(KatLangEngine.Run(eager)).ToDisplayString());
+        var fetched = new List<string>();
+        Assert.Empty((await Parser.ParseAsync(program, Serving(fetched))).Diagnostics);
+        Assert.Empty(fetched);
+        foreach (var force in new[] { false, true })
+        {
+            var run = await KatLangEngine.RunAsync(program, Serving(fetched, forceAsyncTwin: force));
+            Assert.Equal(value, Assert.IsType<RunResult.Success>(run).ToDisplayString());
+            Assert.Equal([ModuleUrl], fetched);
+            fetched.Clear();
+        }
+    }
+
+    [Fact]
+    public async Task OnlyTheMissThatNeedsLifting_WaitsForSelection()
+    {
+        const string source = "H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Mk(t) = t + 1\n    F(z) = z\n    B = Mk(F + 0).Algorithm\n    A = x\n    G() = $ROW\n    n\n}\n";
+        // Only lifting F's z makes B a calculation. The detector already knows that A owns x.
+        var (program, eager) = Forms(source.Replace("$ROW", "First + B.bar + A.foo + Last", StringComparison.Ordinal) + "H(0)");
+        Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+        var all = Parser.Parse(eager).Diagnostics;
+        Assert.Equal([new SourceSpan(8, 11, 8, 16), new SourceSpan(8, 21, 8, 24),
+            new SourceSpan(8, 29, 8, 32), new SourceSpan(8, 35, 8, 39)], all.Select(d => d.Span));
+        Assert.All(all, d => Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error), (d.Code, d.Severity)));
+        var fetched = new List<string>();
+        var fixedErrors = (await Parser.ParseAsync(program, Serving(fetched))).Diagnostics;
+        Assert.Equal(new[] { all[0], all[2], all[3] }, fixedErrors);
+        foreach (var force in new[] { false, true })
+        {
+            var run = await KatLangEngine.RunAsync(program, Serving(fetched, forceAsyncTwin: force));
+            Assert.Equal(Reports(fixedErrors), Reports(Assert.IsType<RunResult.ParseFailure>(run).Errors));
+        }
+        Assert.Empty(fetched);
+
+        var (only, twin) = Forms(source.Replace("$ROW", "B.bar", StringComparison.Ordinal));
+        Assert.Empty(Parser.ParseSyntax(only + "H(0)").Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(only + "H(1)").Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(twin + "H(1)").Diagnostics);
+        var error = Assert.Single(Parser.Parse(twin + "H(1)").Diagnostics);
+        Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error, new SourceSpan(8, 13, 8, 16)),
+            (error.Code, error.Severity, error.Span));
+        Assert.Contains("'bar'", error.Message, StringComparison.Ordinal);
+        Assert.Empty((await Parser.ParseAsync(only + "H(1)", Serving(fetched))).Diagnostics);
+        Assert.Equal("42", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(only + "H(0)", Serving(fetched))).ToDisplayString());
+        Assert.Empty(fetched);
+        var failure = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(only + "H(1)", Serving(fetched)));
+        var selected = Assert.Single(failure.Errors);
+        Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, error.Span), (selected.Code, selected.Span));
+        Assert.EndsWith(error.Message, selected.Message, StringComparison.Ordinal);
+        Assert.Equal([ModuleUrl], fetched);
+    }
 
     [Theory]
     [MemberData(nameof(WitnessNames))]

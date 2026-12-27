@@ -578,7 +578,7 @@ internal sealed class FixedVerdicts
             (value, at) = (member.Property.Value, ElaboratedScopeLookup.BodyLevelOf(value, at));
         }
 
-        if (!WrittenProvider(ref value, ref at)) return false;
+        if (!WrittenProvider(ref value, ref at, dotReceiver: !openTarget)) return false;
         (end, endLevel) = (value, at);
         return true;
     }
@@ -591,12 +591,20 @@ internal sealed class FixedVerdicts
     // can depend on a name the module supplies elsewhere, and a chase that returns forms no alias, so `open Ref` provides
     // nothing). A body of the clause that may become a reference when a module supplies the name its one row reads waits
     // too (MayBecomeReference). A reference to an opened name, a member path, a load or a module waits.
-    private bool WrittenProvider(ref Algorithm value, ref ElaboratedPropertyScope at)
+    private bool WrittenProvider(ref Algorithm value, ref ElaboratedPropertyScope at, bool dotReceiver = false)
     {
         HashSet<Algorithm>? seen = null;
         while (!value.IsModuleRoot && !IsLoadValue(value))
         {
             if (ReferenceEquals(ElaboratedScopeLookup.StaticReceiverStructure(value), value)) return !MayBecomeReference(value, at);
+            // The scope-free view sees a possible reference in a raw row such as A = x. For a dot receiver,
+            // Q7 can already have settled A's own inputs, even before detection visits A. A fixed own input
+            // rules out a transparent reference. The caller still has to establish a certain fallback.
+            // An open target and a forwarded name do not ask this. They keep their own checks.
+            if (dotReceiver && value is Algorithm.User && at.StaticContext is { } context && FixesSignature(value, at)
+                && context.Operation.Read(StaticQueryKey.Inputs(context.Operation.ContextOf(context.Key, value)))
+                    is { Kind: StaticFactKind.Inputs, Data: string[] { Length: > 0 } })
+                return true;
             if (InClause(at) && !_clause.UnusedHoldersOnly || !(seen ??= new(ReferenceEqualityComparer.Instance)).Add(value)) return false;
             var target = value is Algorithm.Alias alias ? alias.Target : value.Output[0];
             // A name only the semantic prelude declares (`load`) is no provider a reference can reach (MOD-03).

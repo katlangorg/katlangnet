@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Missing dot fallback, 2026-12-27.** [Option 2](decision-lineages.md#missing-dot-fallback-before-selection--2026-12-27) resolves the unnumbered [MOD-10](constitution.md#law-mod-10) timing question. A closed body's fixed missing fallback blocks entry even in an unselected clause. Q-61 and Q-75 remain resolved. No numbered totals changed.
+
 > **Module requests, 2026-12-20.** [F-B](decision-lineages.md#module-requests-for-malformed-roots--2026-12-20-f-b) closes the unnumbered [RUN-04](constitution.md#law-run-04) question for execution and analysis. The [import diagnostic question](../design/malformed-source-loading-owner-decision-brief-2026-12.md#2-what-should-the-module-diagnostic-contain) closed on 2026-12-21 under [MOD-11](constitution.md#law-mod-11). No numbered status or total changed.
 
 > **Unused assignment, 2026-12-21.** [R-A](decision-lineages.md#unused-assignment-at-the-root--2026-12-21-r-a) settles the unnumbered [PAR-03](constitution.md#law-par-03) question. When no output row requires any missing input, report all missing root inputs before the first output row. Q-42 and all numbered totals remain unchanged.
