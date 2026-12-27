@@ -861,6 +861,34 @@ public class DeclarationOutputSpreadingTests
         },
         // A chain: the inner edge is the call, the outer edge keeps its own receiver-first order.
         { "H = A(x, y).F(3).G(4)\nH(Add3, 1, 2, Add)", "H = A(x, y)*.F(3).G(4)\nH(Add3, 1, 2, Add)", "H(F, x, y, G)", "ok 10" },
+        // The same chain where reading neither edge as the call and reading both as calls give ONE order, `H(F, M)`: only
+        // the settled reading, the inner edge alone, gives `H(M, F)`. `Pair` is declared beside `H`, reached by path,
+        // opened, called by extension, and followed by a third edge.
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F).M.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Lib = {\npublic Pair(x, f)* = x, f(x)\n}\nInc(v) = v + 1\nH = Lib.Pair(5, F).M.F\nH(Add, Inc)",
+            "Lib = {\npublic Pair(x, f) = x, f(x)\n}\nInc(v) = v + 1\nH = Lib.Pair(5, F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Lib = {\npublic Pair(x, f)* = x, f(x)\n}\nInc(v) = v + 1\nBox = {\nopen Lib\npublic H = Pair(5, F).M.F\n}\nBox.H(Add, Inc)",
+            "Lib = {\npublic Pair(x, f) = x, f(x)\n}\nInc(v) = v + 1\nBox = {\nopen Lib\npublic H = Pair(5, F)*.M.F\n}\nBox.H(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = 5.Pair(F).M.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = 5.Pair(F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F).M.F.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F)*.M.F.F\nH(Add, Inc)",
+            "H(M, F)", "ok 13"
+        },
         // A parenthesized receiver is the receiver.
         { "H = (A(x, y)).F(3)\nH(Add3, 1, 2)", "H = (A(x, y))*.F(3)\nH(Add3, 1, 2)", "H(F, x, y)", "ok 6" },
         // Grace: on the member (the callee occurrence's own) and on a name inside the receiver.
@@ -887,6 +915,69 @@ public class DeclarationOutputSpreadingTests
         await AssertOneProgram(explicitSource, markedSource);
     }
 
+    /// <summary>
+    /// Every chain of up to three dot steps — two inferred names, a marked and an unmarked declared callable — from a marked
+    /// and an unmarked receiver call. An edge is lowered exactly where its receiver is a call to a marked declaration, and
+    /// then its member comes before the receiver's names (D1): the order is computed here from the chain alone, and the
+    /// tree is the explicit counterpart's (SUP-08). Q7 meets a chain with every one of these verdicts still open, so the
+    /// order may be published only when every combination of them gives it. The chains counted last are those on which
+    /// "none lowered" and "all lowered" give one order that the settled verdicts do not.
+    /// </summary>
+    [Fact]
+    public void EveryChainOfReceivers_OrdersItsNamesAsItsLoweredCalls()
+    {
+        (string Text, string[] Member, string[] Arguments, bool Marked)[] steps =
+            [(".M", ["M"], [], false), (".F", ["F"], [], false), (".Dup(F)", [], ["F"], true), (".One(F)", [], ["F"], false)];
+        var chains = new List<int[]> { Array.Empty<int>() };
+        for (var from = 0; chains[from].Length < 3; from++)
+            chains.AddRange(Enumerable.Range(0, steps.Length).Select(step => chains[from].Append(step).ToArray()));
+
+        var (programs, neitherReading) = (0, 0);
+        foreach (var (start, startMarked) in new[] { ("Dup(5, F)", true), ("One(5, F)", false) })
+        {
+            foreach (var chain in chains)
+            {
+                var (written, explicitSpreads, call) = (start, start, startMarked);
+                foreach (var step in chain)
+                {
+                    written += steps[step].Text;
+                    explicitSpreads += (call ? "*" : "") + steps[step].Text;
+                    call = steps[step].Marked;
+                }
+
+                var marked = SourceProvenance.ParseValid($"Dup(x, f)* = x, f(x)\nOne(x, f) = x\nH = {written}\n0");
+                var counterpart = $"Dup(x, f) = x, f(x)\nOne(x, f) = x\nH = {explicitSpreads}{(call ? "*" : "")}\n0";
+                Assert.True(
+                    Order(chain, startMarked, static lowered => lowered).SequenceEqual(Assert.Single(marked.Root.Properties, static p => p.Name == "H").Value.Params),
+                    written);
+                Assert.True(Encoding(counterpart) == LeanAstEncoder.EncodeProgram(marked.Root), written);
+
+                programs++;
+                var noneLowered = Order(chain, startMarked, static _ => false);
+                if (noneLowered.SequenceEqual(Order(chain, startMarked, static _ => true))
+                    && !noneLowered.SequenceEqual(Order(chain, startMarked, static lowered => lowered)))
+                    neitherReading++;
+            }
+        }
+
+        Assert.Equal((170, 8), (programs, neitherReading));
+
+        // First occurrences, each edge read as the lowered call (its member before its receiver's names) or as written.
+        string[] Order(int[] chain, bool startMarked, Func<bool, bool> reads)
+        {
+            string[] names = ["F"];
+            var receiverIsMarkedCall = startMarked;
+            foreach (var step in chain)
+            {
+                var (_, member, arguments, isMarked) = steps[step];
+                names = reads(receiverIsMarkedCall) ? [.. member, .. names, .. arguments] : [.. names, .. member, .. arguments];
+                receiverIsMarkedCall = isMarked;
+            }
+
+            return names.Distinct().ToArray();
+        }
+    }
+
     [Theory]
     // An edge that is no marked extension edge keeps the receiver-first order of every dot edge.
     [InlineData("A(x, y) = x, y\nH = A(x, y).F(3)", "H(x, y, F)")]
@@ -894,6 +985,8 @@ public class DeclarationOutputSpreadingTests
     [InlineData("A(x, y)* = x, y\nH = A(x, y)[0].F(3)", "H(x, y, F)")]
     [InlineData("A(x, y)* = x, y\nW(x, y) = A(x, y)\nH = W(x, y).F(3)", "H(x, y, F)")]
     [InlineData("A(x, y)* = x, y\nB = { A }\nH = B(x, y).F(3)", "H(x, y, F)")]
+    // Nor is a chain on the call of an unmarked declaration, beside a marked one it does not use.
+    [InlineData("A(x, y)* = x, y\nPair(x, f) = x, f(x)\nH = Pair(5, F).M.F", "H(F, M)")]
     // An intrinsic edge is no extension edge: its receiver is one value.
     [InlineData("A(x, y)* = x, y\nH = A(x, y).string + t", "H(x, y, t)")]
     public void EveryOtherDotEdge_KeepsReceiverFirstOrder(string source, string signature)

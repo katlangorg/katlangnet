@@ -378,6 +378,7 @@ public class LanguageSpecRunnerTests
             // rule (F10): front-end rejections, parse-level by construction.
             "declaration-head-never-spans-lines",
             "grace-on-bound-name-rejected",
+            "grace-on-a-cyclic-path-head-rejected",
             "grace-under-explicit-list-rejected",
             // Clause-family arity agreement (pattern and output arity): front-end
             // rejections, parse-level by construction.
@@ -451,6 +452,9 @@ public class LanguageSpecRunnerTests
             // D2: a bare reference to a marked declaration whose lift only parameter inference decides, where a later
             // builtin slot's role depends on it, is a front-end rejection too.
             "output-spread-reference-needs-call",
+            // A marker beside another front-end refusal: a Grace marker on a cyclic path head, and a repeated name.
+            "output-spread-marker-beside-an-ineffective-grace-marker",
+            "output-spread-marked-reader-of-a-repeated-name",
             // EXPORTED-DETACHED exposure-shape family (November 2026): an inline block written directly as an open
             // target whose `Sub` reads `y` in its output row is a provider that takes a parameter — a front-end
             // rejection (IllegalInOpen), parse-level by construction.

@@ -14,19 +14,32 @@ public sealed class StaticStructurePermutationTests
         });
         var random = new Random(0xB320);
         foreach (var source in sources)
+            AssertEveryDemandOrderAgrees(source, random, outputSpreadMarkers: false);
+    }
+
+    [Theory]
+    // Q7 asks for the marked-receiver verdict of every edge of these chains (D1), and the demand order decides which of
+    // them are settled when it is first computed.
+    [InlineData("open Lib\nLib = { public q = B.M\n1 }\nB* = q.M\nB.M.item(1, 2).Algorithm.M")]
+    [InlineData("Pair(x, f)* = x, f(x)\nH = Pair(5, F).M.F\n0")]
+    [InlineData("Pair(x, f)* = x, f(x)\nKeep(x, f) = x\nH = Keep(5, F).Pair(G).M.F.Keep(M)\n0")]
+    [InlineData("A* = ~A.Algorithm\nz, A.M.item(1).A(z)")]
+    public void RandomizedPublicQueryDemands_AgreeInAProgramThatAdmittedAMarker(string source)
+        => AssertEveryDemandOrderAgrees(source, new Random(0xB320), outputSpreadMarkers: true);
+
+    private static void AssertEveryDemandOrderAgrees(string source, Random random, bool outputSpreadMarkers)
+    {
+        var root = SourceProvenance.ParseSyntaxValidRoot(source);
+        var declarations = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+        string[]? expected = null;
+        for (var profile = 0; profile < 32; profile++)
         {
-            var root = SourceProvenance.ParseSyntaxValidRoot(source);
-            var declarations = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
-            string[]? expected = null;
-            for (var profile = 0; profile < 32; profile++)
-            {
-                var q = new StaticStructureQueries(root, new(1_000_000, 4, 100_000, 4_000_000));
-                var requests = Requests(q);
-                foreach (var index in Enumerable.Range(0, requests.Count).OrderBy(_ => random.Next())) q.Get(requests[index]);
-                var actual = requests.Select(key => Describe(q, q.Get(key), declarations)).ToArray();
-                if (expected is not null) Assert.Equal(expected, actual);
-                expected = actual;
-            }
+            var q = new StaticStructureQueries(root, new(1_000_000, 4, 100_000, 4_000_000)) { AdmittedWithOutputSpreadMarkers = outputSpreadMarkers };
+            var requests = Requests(q);
+            foreach (var index in Enumerable.Range(0, requests.Count).OrderBy(_ => random.Next())) q.Get(requests[index]);
+            var actual = requests.Select(key => Describe(q, q.Get(key), declarations)).ToArray();
+            if (expected is not null) Assert.Equal(expected, actual);
+            expected = actual;
         }
     }
 

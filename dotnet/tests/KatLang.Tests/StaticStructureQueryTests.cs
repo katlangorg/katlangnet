@@ -83,6 +83,43 @@ public sealed class StaticStructureQueryTests
             StaticQueryProjection.TargetCycle, stratum: StaticCycleCheck.None)).Kind);
     }
 
+    /// <summary>
+    /// A Grace marker orders inferred names and never changes what a path denotes (PAR-06), so a marked head expands as the
+    /// unmarked one, also where detection refuses the marker. Both bodies wait for a member of the body that waits for
+    /// theirs: that return decides the cycle, and with it what each body transports and what a call of it invokes.
+    /// </summary>
+    [Theory]
+    [InlineData("A")]
+    [InlineData("~A")]
+    [InlineData("A~")]
+    [InlineData("(~A)")]
+    [InlineData("~~A~")]
+    public void AGraceMarkerOnAPathHead_ChangesNoFactOfAReferenceCycle(string head)
+    {
+        foreach (var (source, end, structure) in new[]
+        {
+            // The link's callable is known only at run time, and its own body is where both references end.
+            ($"B = {head}.Algorithm\nA = B\n0", "B", StaticFactKind.Runtime),
+            // `A` never gains the member, so it is an ordinary body and `B` a reference to it.
+            ($"A = {head}.B\nB = A\n0", "A", StaticFactKind.Structure),
+        })
+        {
+            var (_, q) = Model(source);
+            var target = Child(q, q.Root, end);
+            foreach (var body in new[] { Child(q, q.Root, "A"), Child(q, q.Root, "B") })
+            {
+                Assert.Equal(StaticFactKind.Refused, Fact(body, StaticQueryProjection.ReceiverExpansionCycle).Kind);
+                Assert.Equal((structure, target), Ending(Fact(body, StaticQueryProjection.Default)));
+                Assert.Equal((StaticFactKind.Structure, target), Ending(Fact(body, StaticQueryProjection.InvocationTarget)));
+            }
+
+            StaticFact Fact(StaticScopeKey body, StaticQueryProjection projection)
+                => q.Get(StaticQueryKey.Project(StaticQueryKind.TargetWalk, body, projection));
+        }
+
+        static (StaticFactKind, StaticScopeKey?) Ending(StaticFact fact) => (fact.Kind, fact.Scope);
+    }
+
     [Fact]
     public void OD_B_ParameterRootedMemberReferences_InferNoMemberNames()
     {

@@ -1094,13 +1094,15 @@ detection (23 lines resolve, one is ambiguous). On 2026-12-10 the control found 
 the owner decision of 2026-12-09 (Option B, ledger E-18.15): `open-local-only-through-capture-row-read-outside-refused` at
 `G`; `open-block-headed-reference-read-outside-refused`, `open-named-reference-read-outside-refused` and
 `never-passing-read-open-target-step-inside-owner` at `Q`; `never-passing-read-opened-name` at `R`. `lake build CoreTests`
-failed at exactly their five `afterExposureAt … == .resolved` guards while they were unlisted, and passes with them listed:
-the list holds 55 probes, refused on 53 lines. `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins what C# can
-check: 55 distinct entries (50 before 2026-12-10), 2 explorer and 53 LanguageSpec; each a guarded resolved probe over an encoded tree that holds no
+failed at exactly their five `afterExposureAt … == .resolved` guards while they were unlisted, and passes with them listed.
+On 2026-12-27 it found one more in the same way, in the new case `output-spread-marker-in-a-member-cycle` at `q`, which
+`B* = q.M` reads through `open Lib` and whose row `B.M` captures the root's `M`:
+the list holds 56 probes, refused on 54 lines. `Promotion_FindsDeclarationsBeforeExposureClassifiesThem` pins what C# can
+check: 56 distinct entries (50 before 2026-12-10, 55 before 2026-12-27), 2 explorer and 54 LanguageSpec; each a guarded resolved probe over an encoded tree that holds no
 local-only exposure, in a program whose complete tree, the one the control reads, does and prints differently; the two blocks
 that each name two listed programs (`open-local-only-through-reference` with
 `exposure-shape-member-open-of-reference-row-capture-outside`, `open-local-only-enclosing-level` with
-`exposure-shape-member-enclosing-open-row-capture-outside`); exactly 53 emitted `.refusedLocalOnly` lines (48 before 2026-12-10), each paired with a
+`exposure-shape-member-enclosing-open-row-capture-outside`); exactly 54 emitted `.refusedLocalOnly` lines (48 before 2026-12-10, 53 before 2026-12-27), each paired with a
 `promotesIn … == some false` guard at the same level and name and counted for every program in the block header; and
 no local-only exposure in any encoded tree the probes read. A listed program that leaves its corpus, is renamed or is no longer
 asked there fails that test. Since 2026-12-03, each corpus's coverage row also counts the programs the control reads and its

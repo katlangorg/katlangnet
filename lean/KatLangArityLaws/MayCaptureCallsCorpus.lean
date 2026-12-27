@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5281
-- guarded: 5033 (880 may capture calls, 4153 cannot)
-- excluded: 248
-  language-spec: 1088 programs, 870 guarded (182 may capture calls), 203 with a local-only member, 189 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 5286
+- guarded: 5035 (880 may capture calls, 4155 cannot)
+- excluded: 251
+  language-spec: 1093 programs, 872 guarded (182 may capture calls), 204 with a local-only member, 192 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -656,6 +656,8 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_lifted_call_ends_known_positions == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_reference_certainly_read == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_property_captures_range_items == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_chained_edges_order_their_names == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_output_spread_marker_in_a_member_cycle == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_inside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_inside == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_inside == false
@@ -1530,6 +1532,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_output_spread_lifted_call_ends_known_positions,
   LanguageSpecCases.case_output_spread_reference_certainly_read,
   LanguageSpecCases.case_output_spread_property_captures_range_items,
+  LanguageSpecCases.case_output_spread_chained_edges_order_their_names,
+  LanguageSpecCases.case_output_spread_marker_in_a_member_cycle,
   LanguageSpecCases.case_exposure_shape_member_dot_path_row_capture_inside,
   LanguageSpecCases.case_exposure_shape_member_dot_path_member_capture_inside,
   LanguageSpecCases.case_exposure_shape_member_dotted_open_row_capture_inside,
@@ -1800,11 +1804,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 870
+#guard languageSpecPrograms.length == 872
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 182
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 203
+def languageSpecProgramsWithLocalOnlyMember : Nat := 204
 
 /-! ## explorer -/
 
@@ -10207,5 +10211,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5033 gate guards over 5281 corpus programs.
+-- 5035 gate guards over 5286 corpus programs.
 end KatLang.MayCaptureCallsCorpus

@@ -30,6 +30,7 @@ internal sealed class StaticMembers
     // One index exists per admitted body, and most bodies (every constant row) declare nothing: each table is created by
     // its first entry, so an absent table is an empty one. Written only by the constructor.
     private readonly Dictionary<string, Property>? _declared;
+    private readonly Dictionary<string, Property>? _redeclared;
     private readonly Dictionary<string, Property>? _public;
     private readonly HashSet<string>? _branchOnly;
     private Property? _nullDeclared;
@@ -49,7 +50,8 @@ internal sealed class StaticMembers
             }
             else
             {
-                (_declared ??= new(StringComparer.Ordinal)).TryAdd(property.Name, property);
+                if (!(_declared ??= new(StringComparer.Ordinal)).TryAdd(property.Name, property))
+                    (_redeclared ??= new(StringComparer.Ordinal))[property.Name] = property;
                 if (property.IsPublic) (_public ??= new(StringComparer.Ordinal)).TryAdd(property.Name, property);
             }
         }
@@ -63,6 +65,15 @@ internal sealed class StaticMembers
     }
 
     internal Property? Declared(string name) => name is null ? _nullDeclared : _declared?.GetValueOrDefault(name);
+
+    /// <summary>
+    /// The LAST declaration of a name the body declares more than once, which only a program the parser has refused holds
+    /// (<see cref="DiagnosticCode.DuplicateProperty"/>); null for every other name. No query selects it: Q1 binds
+    /// <see cref="Declared"/>, the first one. Implicit-argument resolution's names keep the last one, so a static claim
+    /// about what its rewrite reads must hold for both.
+    /// </summary>
+    internal Property? Redeclared(string name) => _redeclared?.GetValueOrDefault(name);
+
     internal Property? Public(string name) => name is null ? _nullPublic : _public?.GetValueOrDefault(name);
     internal bool IsBranchOnly(string name) => _branchOnly?.Contains(name) == true;
     internal bool HasMembers => _declared is not null || _nullDeclared is not null || _branchOnly is not null;
@@ -209,6 +220,9 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
 
     private BodyContext ContextOf(StaticScopeKey key)
         => TryContext(key, out var context) ? context! : throw new KeyNotFoundException("The static scope was not admitted to this unit.");
+
+    /// <summary><see cref="StaticMembers.Redeclared"/> of an admitted level: a fact of its syntax index, never a query.</summary>
+    internal Property? Redeclared(StaticScopeKey level, string name) => ContextOf(level).Members.Redeclared(name);
 
     private BodySyntax SyntaxOf(Algorithm body)
     {
@@ -579,8 +593,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         // OD-B exempts a written path whose receiver is known only at run time: rooted at a parameter, or reaching
         // a runtime-target alias through a declared head (owner decision C2-1, 2026-12-10: `A = R.Inc` with
         // `R = y` is `A = y.Inc`, whatever the member's name). A receiver that is only an unbound name is none.
-        Expr head = edge.Target;
-        while (head is Expr.DotCall { Args: null } parent) head = parent.Target;
+        var head = MemberPathHead(edge);
         if (head is Expr.Param) return new(StaticFactKind.Runtime, context.Key);
         var root = head is Expr.Resolve resolve
             ? reader.Read(StaticQueryKey.Binding(context.Key, resolve.Name, stratum)) : StaticFact.Missing;
@@ -657,6 +670,14 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
     private static bool IsAlgorithmLink(Expr expression)
         => expression is Expr.DotCall { Args: null } edge && edge.UsesDotAlgorithmIntrinsic();
 
+    /// <summary>
+    /// What a member step of a written reference path reads its member from, past any Grace marker. A marker orders
+    /// inferred names and never changes what a path denotes (<see cref="AstHelpers.UnwrapGraceOperand"/>), so a marked path
+    /// expands exactly as the unmarked one, also where detection refuses the marker: a walk that stopped at the marker
+    /// would miss a pending-member return that <see cref="Receiver"/>, which looks through it, then waits for.
+    /// </summary>
+    private static Expr StepReceiver(Expr.DotCall step) => step.Target.UnwrapGraceOperand();
+
     // In the open stratum (direct) the expansions follow direct bindings only, like the open target itself (OD-C).
     private bool HasPendingReceiverReturn(BodyContext context, StaticCycleCheck stratum,
         StaticQueryReader<StaticQueryKey, StaticFact> reader, bool direct = false)
@@ -725,7 +746,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             Resources.Metadata(0, cancellationToken: _cancellationToken);
             storage.Add(1, _cancellationToken);
             members.Push(edge.Name);
-            head = edge.Target;
+            head = StepReceiver(edge);
         }
         StaticScopeKey target;
         var writtenIdentity = false;
@@ -825,7 +846,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
                 Resources.Metadata(0, cancellationToken: _cancellationToken);
                 storage.Add(1, _cancellationToken);
                 members.Push(edge.Name);
-                head = edge.Target;
+                head = StepReceiver(edge);
             }
             StaticScopeKey target;
             var writtenIdentity = false;
@@ -931,7 +952,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         if (noInputs.Kind == StaticFactKind.No) return StaticFact.No;
         var head = WrittenReferenceRow(context)!;
         var members = new Stack<string>();
-        while (head is Expr.DotCall { Args: null } edge) { members.Push(edge.Name); head = edge.Target; }
+        while (head is Expr.DotCall { Args: null } edge) { members.Push(edge.Name); head = StepReceiver(edge); }
         StaticScopeKey? target = null;
         var writtenIdentity = false;
         if (head is Expr.AlgorithmExpr(var block)) { target = BodyIn(context.Key, block); writtenIdentity = true; }
