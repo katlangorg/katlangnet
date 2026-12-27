@@ -163,7 +163,7 @@ public sealed partial class ClauseFamilyCallbackCardinalityTests
         { "structural clauses", "Swap((a, 0)) = (0, a)\nSwap((a, b)) = (b, a)\nmap([(1, 2), (3, 0)], Swap)", "L[S[2, 1], S[0, 3]]" },
         { "PAT-11's example", "Fact(0) = 1\nFact(n) = n * Fact(n - 1)\nIsZero(0) = true\nIsZero(n) = false\n"
             + "map([0, 3, 5], Fact), filter([0, 1, 0], IsZero), 5.Fact", "S[L[1, 6, 120], L[0, 0], 120]" },
-        { "HO-02's family example", "F(0) = 'z'\nF((a, b)) = a + b\nF(n) = n * 10\nmap([0, (1, 2), 3], F), F(0), F((1, 2)), F(3)",
+        { "literal, structural and binder clauses", "F(0) = 'z'\nF((a, b)) = a + b\nF(n) = n * 10\nmap([0, (1, 2), 3], F), F(0), F((1, 2)), F(3)",
             "S[L['z', 3, 30], 'z', 3, 30]" },
         { "qualified member", "Lib = {\n  public F(0) = 1\n  public F(n) = n * 2\n}\nmap([0, 3], Lib.F)", "L[1, 6]" },
         { "callable alias", Pair + "G = P\nmap([0], G)", "L[S[1, 2]]" },

@@ -98,7 +98,7 @@ public class ClauseFamilyCollectingPatternTests
         => Assert.Equal(expected, Category(await RunAsync(Payload + call)));
 
     /// <summary>
-    /// The evaluated examples of the Constitution's PAT-04 and VAR-02 as that document writes them
+    /// The evaluated examples that Q-47 added to the Constitution's PAT-04 and VAR-02, as that document writes them
     /// (<c>docs/constitution/constitution.md</c>; no test reads the document, so these rows are its pins).
     /// </summary>
     public static TheoryData<string, string> ConstitutionExamples => new()

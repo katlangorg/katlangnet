@@ -1036,9 +1036,9 @@ internal static class PropertyExposureResolver
     /// summarized as a declaration of the level is (<see cref="PropertyDependencyGraphBuilder.BuildRowSummaries"/>)
     /// and settled by the level's own solver over its FINAL summaries (<see cref="LevelSolver.EvaluateRow"/>), so the
     /// answer is the classification's: the row requires an input exactly when a property declared at the root with
-    /// that row as its body would be local-only on it, by owner identity, never by spelling. A requirement of another
-    /// owner (a nested block's own parameter, a branch binder) is discharged below the root and never reaches a row's
-    /// set. The names are reported in the root's signature order.
+    /// that elaborated row as its body would be local-only on it, by owner identity, never by spelling. A requirement
+    /// of another owner (a nested block's own parameter, a branch binder) is discharged below the root and never
+    /// reaches a row's set. The names are reported in the root's signature order.
     /// </summary>
     private static string[]?[]? RootRowInputsOf(
         Algorithm.User root,

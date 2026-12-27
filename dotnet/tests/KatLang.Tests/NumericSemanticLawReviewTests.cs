@@ -328,6 +328,8 @@ public class NumericSemanticLawReviewTests
     [Fact]
     public void QuantumTies_RetainFirstRepresentative_AndNumericEqualityHashesAgree()
     {
+        // OP-13 leaves open which of several same-signed equal values `min` and `max` return. The first loop pins
+        // what the current runtime does, as an observation and not as the law (see SignedZeroExtremaTests).
         foreach (var first in new[] { "1", "1.0", "1.00" })
         foreach (var second in new[] { "1", "1.0", "1.00" })
         foreach (var aggregate in new[] { "min", "max" })

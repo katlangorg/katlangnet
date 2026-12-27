@@ -40,7 +40,7 @@ Implementation behavior alone never settles intent, and neither does the oldest 
 
   - A note that names a C#-only part keeps its wording in the law. The index shows `*(C#-only)*` or a short qualified form such as `*(C#-only: non-integral count rejection)*`.
 - **Index.** When adding or retiring a law or changing its heading or either note, update the [law index](constitution-summary.md) in the same edit. Each law's anchor precedes its heading and uses `law-` followed by the identifier in lower case, as in `#law-val-11`. It stays the same when the title changes.
-- **Examples.** A fenced program is followed by `⇒` and its outcome on the public engine: `S[…]` for a sequence or several root rows, `L[…]` for a list, `'text'` for a string, or an error kind. In running text, ` / ` separates the lines of a program. `trace(x)` and `tock()` are host operations configured for these examples: `trace` records and returns `x`, and `tock` counts. Random examples run with seed 42.
+- **Examples.** A fenced program is followed by `⇒` and its outcome on the public engine: `S[…]` for a sequence or several root rows, `L[…]` for a list, `'text'` for a string, or an error kind. In running text, ` / ` separates the lines of a program. `trace(x)` and `tock()` are host operations configured for these examples: `trace` records and returns `x`, and `tock` counts. Random examples run with seed 42. Unless the text says otherwise, an example that loads a module runs with loading available (RUN-01): an asynchronous run, a host that admits the address and a downloader that returns the described text. Placeholders such as `u`, `r`, `'u'`, `'lib'`, `'…'` and `'…catalog.kat'` stand for such addresses.
 - **Error kinds** are the public `KatLangErrorCode` names, unless a law names a Lean constructor.
 - **Provenance.** Dated decision history is not repeated here. It is in `decision-lineages.md`, `issue-ledger.md` and `constitution-review-log.md`. The registry of open questions and past violations is `open-questions.md`.
 - **Change notes.** Add dated change notes for the Constitution and its index to the [review log](constitution-review-log.md).
@@ -210,7 +210,7 @@ E, count(E), (E, 5), (E*, 5), E == [], Coll(E), Coll(E*), [E]
 
 **Qualifications**
 - The split between `NoProgramOutput` and `MissingOutput` is host API (RUN-01 exception 3). The law is only that no output is not a success.
-- A clause family is outside the before-evaluation rejection. A branch whose body has no output parses, and selecting it is the run-time `MissingOutput`: `F(0) = { Q = 2 }` / `F(0)` is `MissingOutput`, while `F(x) = { Q = 2 }` / `5` is `ExplicitParametersRequireOutput`.
+- A clause family is outside the before-evaluation rejection. A branch whose body has no output parses when every clause of the family has none (PAT-03 (d)), and selecting it is the run-time `MissingOutput`: `F(0) = { Q = 2 }` / `F(0)` is `MissingOutput`, while `F(x) = { Q = 2 }` / `5` is `ExplicitParametersRequireOutput`.
 - An empty written parameter list declares no parameter (PAT-01), so the rejection does not apply to it: `F() = { Q = 2 }` / `5` gives `5` and `F() = { Q = 2 }` / `F.Q` gives `2`, as with `F = { Q = 2 }`, and reading `F` itself is `MissingOutput`.
 - A parameter rejects an output-less argument only when it demands it. `Coll(*xs) = 7` / `Coll({ X = 1 })` gives `7`, while `Coll(*xs) = xs` / `Coll({ X = 1 })` and `P((a, b)) = 7` / `P({ X = 1 })` are `MissingOutput`.
 
@@ -544,7 +544,7 @@ Nums[0], Nums[2], [[1, 2], [3, 4]][1][0], 7[0], 'ab'[0], trace(Nums)[trace(1)]
 ```
 ⇒ `S[10, 30, 3, 7, 'ab', 20]` with host log `[trace(S[10, 20, 30]), trace(1)]`
 
-`Nums[3]`, `Nums[1.5]` and `[][0]` are `BadIndex`; `A['x']`, `A[true]` and `A[()]` are `TypeMismatch`. `[10, 20][99, 1 / 0]` is `BadIndex` (`1 / 0` is never demanded) while `[10, 20][99, (1 / 0)*]` is `DivisionByZero`, because the spread runs during formation. `(1/0)[trace(0)]` is `DivisionByZero` and `trace(0)` never runs. With `Is = [2, 0]`, `Nums[Is*], Nums[1, Is*]` gives `S[30, 10]`, `S[20, 30, 10]`.
+`Nums[3]`, `Nums[1.5]` and `[][0]` are `BadIndex`; `Nums['x']`, `Nums[true]` and `Nums[()]` are `TypeMismatch`. `[10, 20][99, 1 / 0]` is `BadIndex` (`1 / 0` is never demanded) while `[10, 20][99, (1 / 0)*]` is `DivisionByZero`, because the spread runs during formation. `(1/0)[trace(0)]` is `DivisionByZero` and `trace(0)` never runs. With `Is = [2, 0]`, `Nums[Is*], Nums[1, Is*]` gives `S[30, 10]`, `S[20, 30, 10]`.
 
 ## SUP — Item supply: slots, spread, and capture
 
@@ -749,7 +749,7 @@ Coll(A*)
 ```
 ⇒ `S[S[1, 2, 3], S[4, 5, 6], S[1, 2, 3, 4, 5], 7, S[], S[L[1, 2, 3], S[4, 5]], L[1, 2, 3]]`
 
-The last two rows differ: `(A, B)` keeps both values whole, and the same spread becomes a sequence under capture (`(A*)`) but a list under collect (`Coll(A*)`). `(tick(), tick(), (), tock())` gives `(1, 2, (), 1)`: written order, the `()` slot visible, each slot evaluated once. With `A = x + 1`, `F = (x, 2)` / `F(5)` is `(5, 2)`: the capture's free `x` is `F`'s implicit parameter.
+The last two rows differ from those above: `(A, B)` keeps both values whole, and the same spread becomes a sequence under capture (`(A*)`) but a list under collect (`Coll(A*)`). `(tick(), tick(), (), tock())` gives `(1, 2, (), 1)`: written order, the `()` slot visible, each slot evaluated once. With `A = x + 1`, `F = (x, 2)` / `F(5)` is `(5, 2)`: the capture's free `x` is `F`'s implicit parameter.
 
 <a id="law-sup-07"></a>
 
@@ -998,7 +998,7 @@ Slot roles:
 
 **Qualifications**
 - A collecting parameter requires no item and a nested pattern requires one. VAR-01 and VAR-02 govern collector allocation.
-- `Add(1)` and `F(x, y) = x(y)` / `F(Inc)` both give `ArityMismatch`. `Inc` supplies one cell even if demanding its VALUE would fail. See [Arity error payloads](../design/language-rules/sequences-lists-and-calls.md#arity-error-payloads).
+- With `Add(x, y) = x + y` and `Inc(x) = x + 1`, `Add(1)` and `F(x, y) = x(y)` / `F(Inc)` both give `ArityMismatch`. `Inc` supplies one cell even if demanding its VALUE would fail. See [Arity error payloads](../design/language-rules/sequences-lists-and-calls.md#arity-error-payloads).
 
 **Examples**
 
@@ -1024,7 +1024,7 @@ Compare cardinality with spread formation ([NEED-05](#law-need-05), [SUP-02](#la
 - **Ordinary rejection report.** The callee body is never entered. The report depends on the demanded callable and on how the demand was written:
   - a user algorithm reached through a name, a parameter or a dot reference: `ArityMismatch` at the reference, reporting the true minimum supplied item count (a property reference also carries the property context);
   - a written brace block demanded as a value (`count({x + 1})`): `UnresolvedImplicitParams` over the block's own inferred parameters;
-  - a block whose one row is a bare reference (`{ F }`, a structural forwarding carrier, FWD-03) has no signature of its own. Its demand follows the target’s ordinary contract, including a user algorithm’s `ArityMismatch`, a family’s `NoMatchingBranch`, a member path’s bare arity (`{ Lib.F }`) and a builtin’s own arity error. It never gives `UnresolvedImplicitParams` for the target’s parameters. A named alias delegates in the same way (`A = Inc` / `count(A)`);
+  - a block whose one row is a bare reference (`{ F }`, a structural forwarding carrier, FWD-03) has no signature of its own. Its demand follows the target’s ordinary contract, including a user algorithm’s `ArityMismatch`, a family’s `NoMatchingBranch`, a member path’s bare arity (`{ Lib.F }`) and a builtin’s own arity error. It never gives `UnresolvedImplicitParams` for the target’s parameters. A named alias delegates in the same way: `Inc(x) = x + 1` / `A = Inc` / `K(z) = count(A)` / `K(1)` is `ArityMismatch`. At the root, `count(A)` is a formula that lifts `x` instead, so it is `UnresolvedImplicitParams` (PAR-07);
   - a clause family, whatever the source: `NoMatchingBranch`. Only a host-built single-branch flat-binder family keeps an arity error. Source never produces one, because a single literal-free clause elaborates to a user algorithm (PAT-01).
 - **Demanded `reduce` initializer.** After the input succeeds, `reduce` evaluates `initial` and reports `ArityMismatch` for the initial accumulator if this law rejects the zero-argument demand of a callable that declares at least one parameter name. Direct and dotted calls use the same rule.
   - Use the slot's original source, including after collector transfer. A written parameter's established failure takes precedence ([CALL-06](#law-call-06)). A transparent reference names its target. For an inline or named forwarding carrier, use its static VALUE target if available. Reporting never starts a runtime projection.
@@ -1187,7 +1187,7 @@ Apply(Inc)
 - **A missing root input.** The program root is never called, so an inferred root input has no value. A run with a missing root input fails without returning any output.
   - **If any output row requires a missing input**, run the preceding rows in written order (Q-42). Their effects stand and an earlier failure ends the run. On entry to the first requiring row, report `UnresolvedImplicitParams` for [that row's inputs](../design/language-rules/evaluator-and-hosting.md#missing-root-inputs-follow-output-row-order-q-42-2026-11-28) alone, before evaluating it.
   - **If no output row requires any missing input**, report `UnresolvedImplicitParams` for the whole root before the first output row. An assignment right-hand side counts for root inference (VAR-06) and contributes no output row. It stays unevaluated when unused. A host-built root supplies no row requirements and gets the same report if it requires an argument (FORMAL-08).
-  - **What a row requires.** A row requires a root input when its elaboration reads it. The row writes the name; formula lifting synthesized a call into the row whose argument is the input (PAR-07); a block written in the row captures it; or a declaration the row names captures it, directly or through other declarations. Such a declaration is a property that reads the root's input instead of owning one, a target of an assignment deconstruction whose right-hand side reads it (VAR-06), or a member reached by a path, an `open` or an alias. This is the requirement that makes a property local-only (RES-08): a row requires an input exactly when a property declared at the root with that row as its body would. It follows the binding, never the spelling, so a nested owner's own parameter of the same name is not a root input.
+  - **What a row requires.** A row requires a root input when its elaboration reads it. The row writes the name; formula lifting synthesized a call into the row whose argument is the input (PAR-07); a block written in the row captures it; or a declaration the row names captures it, directly or through other declarations. Such a declaration is a property that reads the root's input instead of owning one, a target of an assignment deconstruction whose right-hand side reads it (VAR-06), or a member reached by a path, an `open` or an alias. This is the requirement that makes a property local-only (RES-08): a row requires an input exactly when a property declared at the root with that elaborated row as its body would. It follows the binding, never the spelling, so a nested owner's own parameter of the same name is not a root input.
   - **The unit is the output row.** Each top-level output expression of the root is a row, whether rows share a line or not. Inside a row the requirement does not depend on what would be evaluated: a row that requires a missing input is refused on entry, even when it is the only row. So `(1 / 0) + x` reports `x`, and an unselected `if` branch, a short-circuited operand and an argument its callee never reads require their inputs all the same (PAR-07's laziness-blind role).
   - A root whose signature accepts the empty supply binds it and runs. A parameterized block in a row is not a root input: it fails at its own value demand, after earlier rows, with its own inferred parameters (CALL-05).
   - **Bare name and formula (Q-42).** Under [PAR-07](#law-par-07)'s root clause, `A = x + 1` / `A` reaches `A`'s own zero-argument demand and gives `ArityMismatch` (CALL-05). In `A = x + 1` / `A + 0` the formula lifts `x` into the root, so entry to that row gives `UnresolvedImplicitParams`. Earlier rows run in either case.
@@ -1267,7 +1267,7 @@ P = {
 **Qualifications**
 - Visible properties and enclosing parameters remain available. `x = 10` / `F(y) = y + x` / `F(2)` gives `12`. In `Invoice(amount) = { Total() = amount ⏎ Total() }` / `Invoice(7)`, `Total` takes no input of its own and reads `amount` from the enclosing call, giving `7`. In `P() = { Q = z + 1 ⏎ Q(5) }` / `P`, `Q` infers its own input and the result is `6`.
 - Grace on the closed level itself is an error (PAR-06).
-- No position statically rejects a blocked forwarding: `Speed = distance / time` / `Q(m) = m * Speed` / `1` gives `1`, `Speed = distance / time` / `Q(m) = abs(Speed)` / `1` gives `1`, and each fails only if its demand executes. Even an eager condition, `A = x + 1` / `K(y) = if(abs(A) > 0, 1, 2)` / `1`, gives `1` until `K` is called.
+- In a closed formula no position statically rejects a blocked lift: `Speed = distance / time` / `Q(m) = m * Speed` / `1` gives `1`, `Speed = distance / time` / `Q(m) = abs(Speed)` / `1` gives `1`, and each fails only if its demand executes. Even an eager condition, `A = x + 1` / `K(y) = if(abs(A) > 0, 1, 2)` / `1`, gives `1` until `K` is called.
 
 **Examples**
 
@@ -1408,7 +1408,7 @@ F(1, 2)
 - **No semantic effect otherwise.** Grace is stripped before evaluation and never changes resolution, selection, values, callability or evaluation. A graced name in redundant parentheses is the graced name.
 
 **Qualifications**
-- In a load-bearing branch (a deferred compilation unit, MOD-10) a marker is judged before selection when its verdict is fixed: `~n + 1` over the clause's binder `n` is refused before the clause is selected, nothing fetched (owner decision of 2026-12-14, option (c)). A marker on a name a module of the unit may supply (`G = ~y + 1` under the unit's `open`) is reported when the unit is selected, like every other verdict MOD-10 leaves to selection, and an unselected unit is never materialized to report it.
+- In a load-bearing branch (a deferred compilation unit, MOD-10) a marker is judged before selection when its verdict is fixed: `~n + 1` over the clause's binder `n` is refused before the clause is selected, nothing fetched (owner decision of 2026-12-14, option (c)). A marker on a name a module of the unit may supply (`G = ~y + 1` under the unit's `open`) is judged when the unit is selected, like every other verdict MOD-10 leaves to selection. It is an error only if a module supplies the name. An unselected unit is never materialized to judge it.
 - The Grace forms on dot edges are DOT-06's rule.
 
 **Examples**
@@ -2108,7 +2108,7 @@ F(4), meta, Alias(Inc(1)), Lifted(Inc(2)), Forward(Inc(3))
 
 **The route**
 - VALUE, `R.Invoke()`, reading the argument supply and obtaining a callee through `.Algorithm` when no callee is recorded classify the plan's route if needed. For loop setup and a callee established without a recorded route see [CR-9](#law-cr-9) and [CR-13](#law-cr-13). The first route established is never replaced. Capture, reference identity, obtaining or comparing the argument view and an empty selection need no route.
-- The route is the ordinary decision for the written form, through the one dot decision ordinary evaluation takes ([DOT-01](#law-dot-01)). A route failure is the failure of the operation that classified, never an absent callable. It is not retained: a later route-dependent operation classifies again while no route is established (owner decision of 2026-12-04). So when a classification re-enters the same plan, the inner attempt's failure does not replace the outer attempt's own: with `Cap(meta op) = op`, `R = Cap(T.count())`, `N = R.Arguments.count` and `T = N.Algorithm`, the row `N` is `DemandCycle` on re-entry. See [Invocation routes](../design/language-rules/call-by-need.md#generalized-capture-the-plan-route-meta-s3-4-october-2026).
+- The route is the ordinary decision for the written form, through the one dot decision ordinary evaluation takes ([DOT-01](#law-dot-01)). A route failure is the failure of the operation that classified, never an absent callable. It is not retained: a later route-dependent operation classifies again while no route is established (owner decision of 2026-12-04). So when a classification re-enters the same plan, the inner attempt's failure does not replace the outer attempt's own: with `Cap(meta op) = op`, `R = Cap(T.count())`, `N = R.Arguments.count` and `T = N.Algorithm`, the row `N` is `DemandCycle` either way. Only its context frames, which are presentation (Scope, item 1), show that the outer attempt's own failure is reported. See [Invocation routes](../design/language-rules/call-by-need.md#generalized-capture-the-plan-route-meta-s3-4-october-2026).
 - **Call route.** A call of a name, parameter or grouped path `(t.N)(args)` other than `(t.Algorithm)(args)` has this route by syntax. Reading its supply never navigates the path. For `(t.Algorithm)(args)` distinguish the intrinsic from the call route, which applies when `t` declares `Algorithm`. On the call route a refusal of the declared member is reported when the callee is used. Both grouped forms supply just `args`.
 - **Member route:** `t.N(args)` selecting a declared member. Classifying a dotted edge, including `t.Algorithm(args)`, checks the selected member's access even for a supply read. The callee is the argumentless path `t.N` and the supply is `args`.
 - **`.Algorithm` route:** `t.Algorithm(args)` or `(t.Algorithm)(args)` when [DOT-01](#law-dot-01) selects the intrinsic. The callee is the link `t.Algorithm` (CR-15).
@@ -2134,7 +2134,7 @@ Ignore(Start)
 ```
 ⇒ `NotAnAlgorithm`
 
-`F((a, b), meta op) = 0` / `Inc(x) = x` / `F(1 / 0, Inc(1))` is `DivisionByZero`, while `F(meta op, (a, b)) = 0` / `F(5, 1 / 0)` is `NotAnAlgorithm`.
+`F((a, b), meta op) = 0` / `F(1 / 0, 5)` is `DivisionByZero`, while `F(meta op, (a, b)) = 0` / `F(5, 1 / 0)` is `NotAnAlgorithm`.
 
 <a id="law-cr-3"></a>
 
@@ -2462,7 +2462,7 @@ H(F(10))
 - Where the captured route supplies a callable and an argument supply, `R.Algorithm(R.Arguments*)` reconstructs the invocation by calling that callee afresh over the original argument cells shared with `R.Invoke()`. Calling `R.Algorithm` with new arguments leaves the retained supply unchanged.
 - An intrinsic route (`.string`, `.Invoke` or `.Arguments` under [DOT-01](#law-dot-01), [CR-2](#law-cr-2), [CR-13](#law-cr-13)) has neither a callee nor an argument supply. Capture succeeds and the original VALUE keeps the intrinsic's behavior. `R.Algorithm`, `R.Algorithm(args)` and `R.Invoke()` each fail with `NotAnAlgorithm`. Obtaining `R.Arguments` alone is inert (CR-8). Reading its supply, as `R.Arguments.count` does, fails with `NotAnAlgorithm` (CR-9).
 - A written `R.Algorithm(args)` or `(R.Algorithm)(args)` is itself a written invocation. `meta` captures it as a new plan on the `.Algorithm` route, so `R.Algorithm(R.Arguments*).while` loops the captured step from its original arguments. Its original VALUE keeps this intrinsic's semantics and accounting.
-- `A = R.Algorithm` is a runtime reference to the captured callee, whatever its arity (FWD-04): `A(9)` is the fresh call `R.Algorithm(9)`, `A()` the fresh `R.Algorithm()`, `Apply(A, 9)` passes the callee, and bare `A` is the link's VALUE.
+- `A = R.Algorithm` is a runtime reference to the captured callee, whatever its arity (FWD-04). Where that callee has a CALLABLE identity, `A(9)` is the fresh call `R.Algorithm(9)`, `A()` the fresh `R.Algorithm()`, and `Apply(A, 9)` passes the callee. Without one, FWD-04's value view applies: with `Capture(meta op) = op`, `Mk(g) = Capture(g(1))` and `R = Mk(5)`, `A(9)` is `ArityMismatch`, while `R.Algorithm(9)` is `NotAnAlgorithm`. Bare `A` is the link's VALUE.
 
 **Qualifications**
 - **Member and alias uses (C2-1).** [DOT-01](#law-dot-01) applies in every position and to every receiver, including a static path, parameter, computed value, runtime-target alias or alias of one. A duplicate or inaccessible member cannot yield the intrinsic. In a callable alias's row with `R = y`, `A = R.Algorithm` is `A = y.Algorithm` ([FWD-04](#law-fwd-04)). For ordinary supply reads see [CR-2](#law-cr-2) and for loop timing see [CR-9](#law-cr-9). With `Box = { public Algorithm(z) = z * 10 ⏎ 0 }` and `F(Box)`, `F(y) = { R = y ⏎ A = R.Algorithm ⏎ A(1) }` is `10`, as are `(y.Algorithm)(1)`, `A = y.Algorithm ⏎ A(1)`, `(R.Algorithm)(1)` and `R.Algorithm(1)` (`runtime-alias-algorithm-member-*`).
@@ -2888,13 +2888,13 @@ Forward(), Forward(7), Forward((), [], (1, 2), [()]*), ForwardOne(1, 2)
 
 | Form | When supply is missing |
 | --- | --- |
-| Closed bare forwarding | A missing compatible fixed or structural parameter gives `UnforwardableParameter` even in unused code. A target without a named contract gives `UnforwardableCallable`. |
+| Closed bare forwarding | A missing compatible fixed or structural parameter gives `UnforwardableParameter` even in unused code, on RUN-04's schedule. A target without a named contract gives `UnforwardableCallable`. |
 | Bare forwarding to a collector | An absent collector name contributes zero arguments. A row forwarding nothing stays a bare read (CALL-05), cached where eligible. |
 | Closed formula | A blocked lift leaves a zero-supply VALUE demand that can fail when evaluated. |
 
-- **Which body?** A written list closes its level, even in `A() = F`. A clause branch is closed too ([PAR-04](#law-par-04)). Braces alone cannot make a closed body a carrier. `F(p) = p * 2` / `A(p) = { F }` / `A(5)` is `10`.
+- **Which body?** A written list closes its level, even in `A() = F`. A clause branch is closed too ([PAR-04](#law-par-04)). Braces alone cannot make a closed body a carrier. `F(q) = q * 2` / `A(p) = { F }` / `1` is `UnforwardableParameter`, as it is without the braces, while a carrier would accept it.
   - A deconstruction's right-hand side counts as a written row of its owner. Beside the bare callee it makes two rows, so the body is a formula. `P(x, x) = x` / `A = { a, b = 1, 2` / `P }` / `A(7)` is `7`, and `P(x, x) = x` / `A = { a, b = 1, 2` / `P }` / `A(7, 7)` is `ArityMismatch`.
-  - A bare root output row follows [PAR-07](#law-par-07)'s root clause (PROP-05). A target known only at run time follows [FWD-04](#law-fwd-04).
+  - A bare root output row follows [PAR-07](#law-par-07)'s root clause (PROP-04). A target known only at run time follows [FWD-04](#law-fwd-04).
 - **Compatibility for a closed lone row.** Follow the selected static identity through aliases to the target, whether local, prelude, opened, dotted or loaded. A parameter or runtime-target alias supplies no static target. PAR-03, PAR-04 and RES-03 govern unresolved names and ambiguous opens.
   - Check [PAR-07](#law-par-07)'s named contract for every builtin, Math member, host operation and clause family. An unnameable family lacks a contract even through an alias, but remains explicitly callable.
   - Check a user algorithm if it has at least one completed parameter pattern. This includes a collector-only target even though it accepts zero arguments. A zero-parameter user algorithm is simply read.
@@ -3308,7 +3308,7 @@ G.Sub.Q
 - **Static validity.** Where the fallback is statically certain (DOT-05), the dotted call also has the written call's static validity: under a closed list or in a branch body its fallback name is checked exactly like the written callee name.
 
 **Qualifications**
-- **An empty value is one argument.** `One(a) = 1` / `().One` is `1`. Only `()*` supplies nothing.
+- **An empty value is one argument.** `One(a) = 1` / `().One` is `1`. Only a spread of an empty value (`()*` or `[]*`) supplies nothing.
 - **A receiver that names a callable** is passed on both channels, exactly as the written argument would be: `Inc(x) = x + 1` / `Apply1(f) = f(1)` / `Inc.Apply1, Apply1(Inc)` is `S[2, 2]`.
 - **Both channels.** On extension fallback the result has the same value-only status as the written call ([ALG-02](#law-alg-02)). For a structural path or intrinsic `.Algorithm` projection see [DOT-09](#law-dot-09).
 - **A runtime-decided receiver** (a parameter) is projected for its callable identity only, never VALUE-demanded to choose the route (NEED-06). The fallback then supplies it unevaluated: `Ign(x) = 0` / `G(p) = p.Ign` / `G(trace(1))` is `0`, with no host event.
@@ -3343,7 +3343,7 @@ Sub(a, b) = a - b
 - `Second(a, b) = b` / `trace(1).Second(trace(2), trace(3))` is `ArityMismatch` with no host event: cardinality is checked before any demand, the receiver's included.
 - `Twice(a, b) = a + a + b` / `tick().Twice(10)` is `12` after one tick: demanded at most once.
 - `Third(a, b, c) = c` / `trace((1, 2))*.Third(trace(3))` is `3`, with host log `[trace(S[1, 2]), trace(3)]`: a spread receiver is formed with the supply.
-- `B = tick()` / `Ign(x, y) = y` / `B.Ign(5), B` is `S[5, 1]` after one tick, at the root read: an unused property receiver performs no access (NEED-10).
+- `B = tick()` / `Ign(x, y) = y` / `B.Ign(tick()), B` is `S[1, 2]`: the argument takes the first tick and the root read of `B` the second, so an unused property receiver performs no access (NEED-10).
 
 <a id="law-dot-04"></a>
 
@@ -3552,7 +3552,7 @@ There is one tick.
 - `Inc(x) = x + 1` / `Probe(u) = Inc.string` / `Probe(0)` is `ArityMismatch`: under a closed list the receiver is the zero-argument value demand.
 - `Inc(x) = x + 1` / `Inc.string` is `UnresolvedImplicitParams`: at the inferring root the receiver has a value role, so the root lifts `Inc` and gains a parameter (PAR-07).
 - `true.string` is `TypeMismatch`.
-- `trace(5).string(tick())` is `ArityMismatch` with no host event: cardinality rejects the call before the argument or the receiver is demanded.
+- `trace(5).string(trace(6))` is `ArityMismatch` with no host event: cardinality rejects the call before the argument or the receiver is demanded.
 - `trace(5).string([trace(6)]*)` is `ArityMismatch` after `[trace(6)]`: the explicit spread is formed first.
 - `trace(5).string(trace(())*)` is `'5'`, with host log `[trace(S[]), trace(5)]`: a supply of zero items is the intrinsic itself, and the receiver is demanded after formation.
 - `trace(5).string` and `trace(5).string()` each give `'5'` with host log `[trace(5)]`.
@@ -3797,7 +3797,7 @@ Replacing the row `X` by `5` makes the program valid. Adding a root `open C` wit
 open A
 A = { public X = 1 }
 B = { public X = 2 }
-Carrier = { A }
+Carrier = { B }
 Alias = A
 G = {
     open Alias, A, A
@@ -3809,13 +3809,13 @@ H = {
 }
 I = {
     open Carrier
-    Y
+    X
 }
-G, H, X, I(5)
+G, H, X, I
 ```
-⇒ `S[1, 2, 1, 5]`
+⇒ `S[1, 2, 1, 1]`
 
-`Alias` and the duplicate `A` are one provider, and the inner `open B` beats the root's `open A`. `Carrier` provides nothing of `A`.
+`Alias` and the duplicate `A` are one provider, and the inner `open B` beats the root's `open A`. `Carrier` provides nothing of `B`, so `X` in `I` is the one that the root's `open A` provides.
 
 <a id="law-res-04"></a>
 
@@ -4255,7 +4255,7 @@ The newline ended the list, so `Math.Pi` is one output row. `P(a) = a` / `open M
   - a string literal `'url'`, which is sugar for `load('url')` (MOD-07).
 - Every other shape, as the whole target or as the head of a dotted path, is `BadOpenForm`: a multi-slot group (a capture), a spread `A*`, a call `F(1)`, an argument-bearing dot edge `M.N()`, a literal, a list, an operator expression, and a Grace-marked target. The head alone disqualifies the path ([The `open` declaration](../design/language-rules/syntax.md#the-open-declaration)). For example, `open 5.N`, `open F(1).N`, `open (A, B).N`, `open [A].N` and `open ('url').N` fail like `open 5`, `open F(1)`, `open (A, B)`, `open [A]` and `open ('url')`.
 - A double-quoted target is the lexical error `UnsupportedDoubleQuotedString`: its recovery text is never an open target and starts no download (SYN-15).
-- Only a string written directly in the target list is load sugar, and it takes no dotted continuation: the dotted form is `open load('url').S`. A property whose value is a string is an ordinary algorithm with no members, not an alias.
+- Only a string written directly in the target list is load sugar, and it takes no continuation: `open 'url'.S` and `open 'url'*` are `InvalidOpenTargetList` (MOD-01). The dotted form is `open load('url').S`. A property whose value is a string is an ordinary algorithm with no members, not an alias.
 
 **Qualifications**
 - A `{ … }` block or a `load` module may head a dotted path. Its steps follow MOD-03.
@@ -4666,6 +4666,8 @@ H(0)
 
 **Examples**
 
+Without a downloader:
+
 ```katlang
 M = load('https://mods.test/nosuch.kat')
 trace(1)
@@ -4849,7 +4851,7 @@ A(), A, A(), A
 
 The first `A()` finds the entry empty and establishes `1`, both reads reuse it, and the second `A()` is fresh and replaces nothing. Grouping changes nothing ([DOT-09](#law-dot-09)): `Box = { public V = tick() }` / `(Box.V)(), Box.V` is `S[1, 1]`.
 
-Freshness is local, and a reference is its target: `A = tick()` / `B = A, A` / `B(), B(), A` is `S[S[1, 1], S[1, 1], 1]` after one tick. `A = tock + 0` / `A, A(), tock, tock()` is `S[1, 1, 1, 2]`: `A()` re-runs the formula, whose `tock` read hits that entry. `A = tock` / `A, A(), tock, tock()` is `S[1, 2, 1, 3]`: `A()` is `tock`'s own fresh call, which establishes nothing. Calls with arguments are never memoized: `F(x) = x + tick()` / `F(0), F(0)` is `S[1, 2]`.
+Freshness is local, and a reference is its target: `A = tick()` / `B = A, A` / `B(), B(), A` is `S[S[1, 1], S[1, 1], 1]` after one tick. `A = tock + 0` / `A, A(), tock, tock()` is `S[1, 1, 1, 2]`: `A()` re-runs the formula, whose `tock` read hits that entry. `A = tock` / `A(), A, tock` is `S[1, 2, 2]`: `A()` is `tock`'s own fresh call, which establishes nothing, and `A` and `tock` then share one read. Calls with arguments are never memoized: `F(x) = x + tick()` / `F(0), F(0)` is `S[1, 2]`.
 
 For an ordinary constant result the two forms give the same value. `A = 1, 2` / `Cnt(*xs) = xs.count` / `A, A(), Cnt(A), Cnt(A())` is `S[S[1, 2], S[1, 2], 1, 1]`.
 
@@ -4984,14 +4986,14 @@ Read from outside every call, each declaration has its own run-scoped entry. (In
 - An exported calculation inherits nothing from its reader (owner decision of 2026-12-12, option B with B1 (ii)): it starts with no inherited need cell, no value and a fresh binding context, minted as at every binding boundary, here one that binds nothing. A name no level of its chain binds therefore finds nothing (`UnknownName`), and a key computed inside it on a declaring chain with no activated level names that fresh context, never the reader's. Its call stack, head scope and lexical activations are the reader's: a captured parameter is read through the activation its lexical owner has on the chain that reached the property, and is `UnknownName` where that chain has none. The row of a run-owned forwarding carrier — named exported, inline or loaded module root — starts in the same way and inherits any declaring binding identity for its own member reads ([FWD-04](#law-fwd-04)).
 - A retained binding — a property entry or a runtime-alias binding cell — is reused by its key, whoever reads it. There is no record of a calculation's reads and no reuse judgment: no reuse is refused, no refusal names a property whose calculation was in progress, and a `LocalOnlyProperty` refusal carries no reason, so its exposure explains it (owner sub-decision B2; owner decision of 2026-12-14, option (b)). The cell of a local-only alias is established at its declaring level, whichever reader reaches it first.
 - Following a call result or a returned `.Algorithm` value adds no requirement and no refusal: the callable's own chain supplies its inputs, whoever calls it (RES-08). With `Cap(meta r) = r`, `Build(z) = { G(x) = x + z ⏎ Cap(G(0)) }`, `B = Build(5).Algorithm` and `Observe = B(1) + 0`, `B(2), Observe` gives `S[7, 6]` and `Observe, B(2)` gives `S[6, 7]`. Both calls read the retained `z = 5`. With the same `Cap`, `F(y) = { G(k) = if(k == 0, y, P) ⏎ P = B(0) + 0 ⏎ Cap(G(0)) }` and `B = F(1).Algorithm`, `B(1)` is `1`: `G(1)` demands `P` inside `F(1)`, and `P`'s call `B(0)` returns into that `F(1)` and reads its `y`; with the last row `F.P`, or with `C = F(2).Algorithm` and `C(1)`, the run returns `1` too. In the tracked replay `docs/design/experiments/receiver-head/`, whose root aliases `B = F(1).Algorithm` and `A = B(0).Algorithm` lead the exported `P` and `Q` back into `F(1)`, every source answers in both engines: its witness W is `(7, [6], [6], 1, 6)`, and its controls WC1 and WC4 are `(7, [6], [6], [6], 6)` and `(7, [6], 1, [6], 6)`.
-- A held member call `t.N(args)` selects `t.N` again at every execution — its value and each `Invoke()` — in the call's captured context, and a refusal there ends the call before its arguments are prepared (owner decision of 2026-12-05). No reader is detached, so every execution of one held call is decided alike: in W, `Q` executes the held `Box.Mk(5)` of `F(1)`, whose argument count `A(1)` read, and is admitted.
+- A held member call `t.N(args)` selects `t.N` again at every execution — its value and each `Invoke()` — in the call's captured context, and a refusal there ends the call before its arguments are prepared (owner decision of 2026-12-05). No reader is detached, so every execution of one held call is decided alike: in W, the row `A(0)` executes the held `Box.Mk(5)` of `F(1)` while it completes the list `[v]`, and is admitted. `A(1)` then reads only the held call's argument count, and `Q` reads the finished item.
 
 **Qualifications**
 - A forwarding carrier starts no owning invocation. Resolve its target at the carrier's declaring activation ([FWD-03](#law-fwd-03)).
 - No module member is local-only with respect to a load site ([MOD-08](#law-mod-08)): a site parameter reaches a member only as an argument, so such a dependency is a call, fresh per evaluation (PROP-06).
 - Loops follow the same law: each round owns fresh step-local bindings, even for properties that read no state. Undemanded properties do no work, and later reads share the published result (LOOP-02, PROP-09).
 - The accessibility of a local-only member from outside its owner is a separate rule (RES-08).
-- *Host contract (FORMAL-08).* A captured parameter read requires its own lexical activation: a host-built AST that declares a parameter-reading property exported is refused where its calculation reads, calls or transports the parameter on a chain where the parameter's owner has no activation (`UnknownName`; `LocalOnlyProperty` where it reaches a local-only member outside its owner), and inside the owner's call the read takes that call's binding. An exported calculation starts with empty inherited tiers and a fresh binding context, so an exported host property that reads a name no level binds is refused (`UnknownName`) whichever row reads it first, and a key computed inside the calculation on a chain with no activated level never names a reader's binding context. A free host parameter of a local-only property can otherwise read the caller's binding: a host-built local-only property that requires a name no enclosing level declares keeps the order-dependent outcomes measured on 2026-12-13 (`(7, 7)` or `(9, 9)`, by which reader comes first, in the evaluation-without-detachment report, § 9), a limit of this contract that no rule covers. The host supplies the exposure metadata, and the evaluator enforces it as supplied. A host level that names a parameter it never activates makes that parameter unavailable too. A property declared in an ownerless host-built scope follows PROP-04 to PROP-09, owned by the host scope object (PROP-07). A local-only host property has no declaring activation and keys on the access binding context.
+- *Host contract (FORMAL-08).* A captured parameter read requires its own lexical activation: a host-built AST that declares a parameter-reading property exported is refused where its calculation reads, calls or transports the parameter on a chain where the parameter's owner has no activation (`UnknownName`; `LocalOnlyProperty` where it reaches a local-only member outside its owner), and inside the owner's call the read takes that call's binding. An exported calculation starts with empty inherited tiers and a fresh binding context, so an exported host property that reads a name no level binds is refused (`UnknownName`) whichever row reads it first, and a key computed inside the calculation on a chain with no activated level never names a reader's binding context. A free host parameter of a local-only property can otherwise read the caller's binding: a host-built local-only property that requires a name no enclosing level declares keeps the order-dependent outcomes measured on 2026-12-13 (`(7, 7)` or `(9, 9)`, by which reader comes first), a limit of this contract that no rule covers. [Exported calculations](../design/language-rules/evaluator-and-hosting.md#exported-calculations) gives the program. The host supplies the exposure metadata, and the evaluator enforces it as supplied. A host level that names a parameter it never activates makes that parameter unavailable too. A property declared in an ownerless host-built scope follows PROP-04 to PROP-09, owned by the host scope object (PROP-07). A local-only host property has no declaring activation and keys on the access binding context.
 
 **Examples**
 
@@ -5447,7 +5449,7 @@ The body groups as `testMode or ((mainOn and mainHealthy) xor (backupOn and back
 *C#-only by design.*
 
 - `not` binds looser than every comparison, arithmetic and power operator, and tighter than `and`, `xor` and `or`: `not x > 3` is `not (x > 3)`, `not a < b < c` negates the whole chain, `not 0 ^ 0 == 1` is `not ((0 ^ 0) == 1)`, `not a and b` is `(not a) and b`, and `not not x` nests.
-- A `not` written where a comparison, arithmetic, power or prefix-minus operand is required is a front-end syntax error at the keyword (`1 + not x`, `a == not b`, `2 ^ not x`, `-not x`). It is never reinterpreted with another grouping, and the affected source unit never runs (RUN-04). The parser reports `UnexpectedToken`. The choice of diagnostic code is outside this law.
+- A `not` written where a comparison, arithmetic, power or prefix-minus operand is required is a front-end syntax error at the keyword (`1 + not x`, `a == not b`, `2 ^ not x`, `-not x`). It is never reinterpreted with another grouping, and the affected source unit never runs (RUN-04). The parser reports `UnexpectedToken`.
 - Written parentheses make the operand legal: `(not x) > 3` compares the negation itself.
 - What `not` accepts (Booleans only) is BOOL-02.
 
@@ -5751,7 +5753,7 @@ The two `avg` values agree, while the two `sum` values differ by order.
 
 **Qualifications**
 - `==` and the ordering operators still treat the two zeros as one value (CMP-05).
-- `order` is a different relation (COLL-06). On Decimal128 the `Int` identities `min = first ∘ order` and `max = last ∘ order` do not hold: `first(order((0, -0)))` is `0` while `min` gives `-0`, and with NaN present `max((N, 1))` is `NaN` while `last(order((2, N, 1)))` is `2`.
+- `order` is a different relation (COLL-06). On Decimal128 the `Int` identities `min = first ∘ order` and `max = last ∘ order` do not hold: `first(order((0, -0)))` is `0` while `min` gives `-0`, and with NaN present `max((2, N, 1))` is `NaN` while `last(order((2, N, 1)))` is `2`.
 - The current runtime picks the first of same-signed ties for non-negative values and the last for negative ones (`min((1, 1.0))` is `1`, `min((-1, -1.0))` is `-1.0`). This is observation, not law.
 
 **Examples**
@@ -5802,7 +5804,7 @@ With `MaxDecimalPlaces = 2`, `(1/3).string` stays `'0.33333333333333333333333333
 
 - A brace block `{ … }` written in any expression position (a call argument, an operand, an output row, a list element, a receiver) denotes one scope-owning user algorithm.
 - On the algorithm channel ([ALG-02](#law-alg-02)) it always provides that algorithm, whatever its parameter, declaration or output count.
-- In a value position it is demanded with zero supplied arguments. A block that accepts zero arguments yields its output. A block that has inferred parameters is `UnresolvedImplicitParams`.
+- In a value position it is demanded with zero supplied arguments. A block that accepts zero arguments yields its output. A block that has inferred parameters is `UnresolvedImplicitParams`, except where it is written as `reduce`'s `initial` (CALL-05).
 - A block whose one row is a bare reference to an algorithm of any arity is a structural forwarding carrier of that algorithm (FWD-03). The channel provides the carrier itself, with its own identity and members, and an explicit call of it forwards to the target. It has no parameters of its own: its bare value read delegates to the target, and a rejected demand reports as its written target reference reports it (CALL-05). `{ Inc }` with `Inc(x)` is Inc's `ArityMismatch`, never `UnresolvedImplicitParams`.
 - Declarations written inside the block are owned by the block and are never lexically visible outside it. No name lookup outside the block selects them, except through an `open` of the block (an inline `{ … }` target, or a name holding the block), which provides its public members to the opening body and its nested scopes (MOD-05, RES-02). Structural dot access is a different route: it reaches a block's declared members from outside, private ones included (DOT-01, SYN-05).
 - A name promoted under [RES-04](#law-res-04) that occurs only inside the block becomes the block's own implicit parameter, in first-appearance order. A name that resolves outside the block is captured, never re-parameterized: a visible property, a parameter of an enclosing owner, or a name promoted to the enclosing algorithm because it also occurs there, whatever the order (RES-07, PAR-03).
@@ -6089,7 +6091,7 @@ The callbacks take ticks 1 and 2. Each adds 1 for its single argument. The bare 
 - `()` is an ordinary element and accumulator. It never means "skip this element" or "keep the previous accumulator", and `filter` is the way to omit elements.
 - A callback with an unintended extra output row is valid and yields a sequence value the author did not mean, exactly as its direct call would. An error, if any, arises where that value is used: `Net(x) = x, x * 2` / `sum(map([1, 2], Net))` is `TypeMismatch`.
 - `initial` follows the ordinary value-slot rules ([HO-04](#law-ho-04)). With `Sub(e, acc) = acc - e`, `reduce([], Sub, 7)` is `7`.
-- A loop step's rows are its next state, not a call result (LOOP-03): `Step(x) = x, x` / `Step(5).repeat(1), map([5], Step)` is `S[S[5, 5], L[S[5, 5]]]`.
+- A loop step's rows are its next state, not a call result (LOOP-03). With `Step(x) = x, x`, `map([5], Step)` is `L[S[5, 5]]`, while `Step(5).repeat(2)` is `ArityMismatch`: the first round leaves two state slots, which the one-parameter step cannot bind.
 - A callback body whose row is a completed loop returns that loop's one value (LOOP-07), and so does its spread: `Fib(x, y) = y, x + y` / `[0, 1].map({ Fib(x, 1).repeat(2) }), [0, 1].map({ Fib(x, 1).repeat(2)* })` is `S[L[S[1, 2], S[2, 3]], L[S[1, 2], S[2, 3]]]`.
 
 **Examples**
@@ -6162,9 +6164,9 @@ R(Step, [1, 2], Init), Init, reduce([1, 2], Step, Init)
 - **Depth.** Recursion depth is bounded only by host policy (RUN-03). The language guarantees no particular depth.
 
 **Qualifications**
-- Runaway recursion such as `Loop(n) = Loop(n + 1)` ends in a structured resource error (`EvaluationDepthExceeded` or `EvaluationStackExhausted`, by route), never a crash. Which limit fires, and at what depth, is host policy (RUN-03, RUN-01).
+- Runaway recursion such as `Loop(n) = Loop(n + 1)` ends in a structured resource error (`EvaluationDepthExceeded` or `EvaluationStackExhausted`), never a crash. Which limit fires, and at what depth, is host policy (RUN-03, RUN-01).
 - An alias hop is no call, so it adds no activation (FWD-03).
-- Recursion through loop steps is outside the depth protocol (LOOP-02, RUN-03).
+- Recursion through loop steps is outside the depth protocol. The loop-nesting limit bounds it (`EvaluationLoopNestingExceeded`; LOOP-08, RUN-03).
 
 **Examples**
 
@@ -6655,7 +6657,7 @@ The named spelling agrees: `Apply(f) = f(1, 10)` / `F(0) = { B = y - ~x` / `Appl
 - **Classification.** A literal anywhere in a head makes its group a family ([PAT-01](#law-pat-01)). For literal equality use [VAL-11](#law-val-11) and for the outcome of inspection use [PAT-07](#law-pat-07).
 
 **Qualifications**
-- The decimal and signed-zero cases of the number clause are a reviewed C#-only instance of the value rule. Lean has integer literal patterns only, so `F(1.5)` beside `F(1.50)` being `DuplicateBranchPattern` is C#-only too (FORMAL-04).
+- The decimal and signed-zero cases of the number clause are a reviewed C#-only instance of the value rule. Lean's only number literal patterns are integers, so `F(1.5)` beside `F(1.50)` being `DuplicateBranchPattern` is C#-only too (FORMAL-04).
 - Inside a structural pattern, literals are matched element-wise.
 - The empty patterns `()` and `[]` are valid, distinct structural patterns, each matching only the empty value of its own kind (PAT-06): `F(()) = 1` / `F(x) = 2` / `F(()), F([])` gives `S[1, 2]`.
 
@@ -7000,7 +7002,7 @@ The step binds its own `n = 4`; reading the callback's `n = 3` would give 9.
   - A non-spread row contributes one state slot holding its value, including `()` and every call, property, selection or completed loop result ([LOOP-07](#law-loop-07)).
   - A spread row contributes its spread items, possibly none ([SUP-02](#law-sup-02)).
   - A builtin step has no written rows. Its one result counts as one non-spread row, including `()` and lists, just as in `W(p…) = builtin(p…)`.
-- Patterns constrain only the incoming state ([LOOP-02](#law-loop-02), NEED-04). The category or identity of the expression that produced a row never adds or removes slots. A structured value stays one slot only when the step writes it as one value: a capture `(h*, next)` or a list `[h*, next]`.
+- Patterns constrain only the incoming state ([LOOP-02](#law-loop-02), NEED-04). The category or identity of the expression that produced a row never adds or removes slots. A structured value stays one slot only when the step writes it as one value, for example a capture `(h*, next)` or a list `[h*, next]`.
 - Slot count and value kinds may change, and the next round binds whatever results, even zero slots. In `repeat`, replacing several step rows with one non-spread call returning their combined value gives the next round just one slot and can change whether it binds.
 
 **Qualifications**
@@ -7090,7 +7092,7 @@ With `S(x) = x + 1`: `repeat(S(0), -1)` and `repeat(S(0), 2.5)` are `IllegalInEv
 - The flag row's failure, or its non-Boolean value, is reported before any earlier row is formed.
 - The flag row's effects, host calls, random draws and lazy initial-cell demands precede the transition rows'; on the stopping round the transition rows do not happen. Writing the flag to read a local that holds the transition forces the transition first.
 - "While the condition holds" is exact when the flag is computed from the step's inputs. A flag computed from a candidate tests the candidate, and the returned state is still the one that entered the round.
-- A flag that never becomes `false` runs until a host limit (RUN).
+- A loop whose flag never becomes `false` never ends by itself. A failing step, a host limit or cancellation can stop it (LOOP-08, RUN-03).
 - A flag written as a capture that normalizes to a Boolean, such as `(x < 3, ()*)`, `([x < 3]*)` or `((x < 3))`, is accepted (BOOL-02).
 
 **Examples**
@@ -7121,7 +7123,7 @@ Step(1).while
 
 What the flag needs still runs: `Step(x) = 10 / (x - 1), 10 / (x - 1) > 0` / `Step(1).while` is `DivisionByZero`, as is the same step with a shared local `Q = 10 / (x - 1)`; `Pack(x) = 10 / (x - 1), x > 1` / `Step(x) = Pack(x)*` / `Step(1).while` is `DivisionByZero`.
 
-Flag failures: `S(x) = x + 1, 1`, `S(x) = 1 / 0, 5` and `S(x) = x + 1, 'a'` are `TypeMismatch`, the second before `1 / 0` is formed. `S(x) = x < 3` fails on its second iteration, when its state `true` reaches `x < 3`. `S(x) = { ()* }` is `ArityMismatch`.
+Flag failures: `S(x) = x + 1, 1`, `S(x) = 1 / 0, 5` and `S(x) = x + 1, 'a'` are `TypeMismatch`, the second before `1 / 0` is formed. From `S(0)`, `S(x) = x < 3` fails on its second iteration, when its state `true` reaches `x < 3`. `S(x) = { ()* }` is `ArityMismatch`.
 
 The state may change kind: `S(x) = if(x == true, 0, true), x != 0` / `S(true).while` is `0`.
 
@@ -7182,7 +7184,7 @@ The mismatched nestings `Pair(Pair(1)*)` and `Fib(Fib(0, 1))` are `ArityMismatch
 - An intrinsic-shaped invocation such as `5.string().repeat(1)` is captured, but loop setup refuses it with `NotAnAlgorithm` ([CR-2](#law-cr-2), [CR-9](#law-cr-9)).
 - A builtin's callback slot can invoke only a state slot that carries CALLABLE identity, an initial slot written as a callable: `repeat(map([1, 2], { x + 1 }), 1)` is `L[2, 3]`, `repeat(map([1, 2], 5), 1)` is `map`'s own `NotAnAlgorithm`, and `repeat(map([1, 2], { x + 1 }), 2)` is `map`'s own `ArityMismatch` at iteration 2, since results carry no callable identity.
 - Builtins keep their argument roles: `repeat(if(false, 1 / 0, 2), 1)` is `2`.
-- Loops are steps like any builtin: with `Step = { x + 1 }`, `repeat(repeat(Step(0), 2), 1)` is `2` (the inner call's original argument cell `Step(0)` is the outer `meta step`), a second iteration is `repeat`'s own `ArityMismatch`, and `while(repeat(Step(0), 1))` is a `TypeMismatch` flag.
+- Loops are steps like any builtin: with `Step = { x + 1 }`, `repeat(repeat(Step(0), 2), 1)` is `2` (in the first round the cell `Step(0)` of the captured call is the `meta step` of that inner `repeat`), a second iteration is `repeat`'s own `ArityMismatch`, and `while(repeat(Step(0), 1))` is a `TypeMismatch` flag.
 - [RUN-01](#law-run-01) applies to every kind of step. See [Loop execution](../design/language-rules/sequences-lists-and-calls.md#loops-patterns-bind-rows-produce-spread-opens) for planning and step diagnostics.
 - A loop-step invocation charges one step and no dynamic depth (Q-39, RUN-03). A step whose invocation starts a loop nests loops: the outer loop is still running while the inner one runs. A host bounds how many loops run at once instead (RUN-03, loop nesting). A loop counts from its first round until it has returned its value, however many rounds it runs. A `repeat` of zero rounds never counts (LOOP-05), and a `while` whose first flag is `false` counts, because reading the flag is a round (LOOP-06). The limit is host policy and changes nothing about what a step may be or what an admitted loop computes.
 
@@ -7216,10 +7218,10 @@ A builtin step is its one-row wrapper.
 
 - Multi-slot family: `Gcd(a, 0) = a, 0, false` / `Gcd(a, b) = b, a mod b, true` / `Gcd(48, 18).while[0]` is `6`.
 - Spellings: with `Inc = { x + 1 }` and `Swap = { b, a }`, `repeat(abs(-3), 2), repeat(Math.Abs(-4), 1), repeat(Inc(0), 3), repeat(Swap(5, 6), 1)` is `S[3, 4, 3, S[5, 6]]`. A brace block is not a callable reference, so it is named to be a step; `{ x + 1 }(0)` is `UnseparatedSameLineItem` (SYN-07A). A block reaches a loop unnamed through a parameter: `Apply(f, x) = repeat(f(x), 1)` / `Apply({x * 2}, 21)` is `42`.
-- Opened and qualified: `open Lib` / `Lib = { public Step(x) = x + 1 }` / `repeat(Step(0), 2)` is `2`; `open Math` / `repeat(Abs(-4), 1)` is `4`; with a family member `Lib.Step`, `repeat(Lib.Step(3), 2), Lib.Step(3).repeat(2)` is `S[1, 1]`, while the bare path `repeat(Lib.Step, 2)` is the META refusal.
+- Opened and qualified: `open Lib` / `Lib = { public Step(x) = x + 1 }` / `repeat(Step(0), 2)` is `2`; `open Math` / `repeat(Abs(-4), 1)` is `4`; with a family member, `Lib = { public Step(0) = 0 ⏎ public Step(n) = n - 1 }` / `repeat(Lib.Step(3), 2), Lib.Step(3).repeat(2)` is `S[1, 1]`, while the bare path `repeat(Lib.Step, 2)` is the META refusal.
 - Aliases and forwarding: with the family `Step` above, `A = Step` / `repeat(A(3), 2)` is `1`, and `Run(f, *s) = repeat(f(s*), 2)` / `Run(Step, 3)` is `1`. `Loop(g) = while(g(0))` / `Loop(SumWhile)` with `SumWhile(x) = x + 1, x < 2` is `2`.
 - Failures: `F(0) = 1` / `F(1) = 2` / `repeat(F(5), 1)` is `NoMatchingBranch` exactly as `F(5)`; `repeat(Step(1, 2), 1)` and `repeat(take([1, 2]), 1)` are the callee's `ArityMismatch`; `Run(f) = repeat(f(0), 1)` / `Run(5)` is `NotAnAlgorithm`; `Z = 5` / `repeat(Z(0), 1)` is the loop-state `ArityMismatch`.
-- A step as a forwarded reference: `W(step) = while(step)` forwards the original call, so `W(S(0))` loops; `W(meta step) = while(step)` hands on a captured reference, which the META binder refuses (REF CR-4).
+- A step as a forwarded reference: with `S(x) = x + 1, x < 3`, `W(step) = while(step)` forwards the original call, so `W(S(0))` loops and gives `3`; `W(meta step) = while(step)` hands on a captured reference, which the META binder refuses (REF CR-4).
 
 ## SYN — Syntax and layout: vocabulary, rows, delimiters, separators, lines, and markers
 
@@ -7561,7 +7563,7 @@ Add(A, x + y)
 
 The pattern list spans lines inside the open head, and `A`'s body begins on the line after `=`.
 
-- Split heads are `UnexpectedToken` (the stray `=`): `A` newline `= 1`; `Foo` newline `(x) = x + 1`; `Foo(x)` newline `= x + 1`; `x, y` newline `= 1, 2`; `Lib = { public` newline `A = 1 }`.
+- Split heads are `UnexpectedToken`. The stray token is the `=` in `A` newline `= 1`; `Foo` newline `(x) = x + 1`; `Foo(x)` newline `= x + 1`; and `x, y` newline `= 1, 2`. It is the `public` in `Lib = { public` newline `A = 1 }`, whose second line is a complete head.
 - A declaration after content on the same line is `UnseparatedSameLineItem`: `1 P = 3` and `x = 3 y = 4`.
 - A dangling line before a declaration is `UnexpectedToken` at the dangling token, and the declaration survives: `1 +` newline `Other = 2`, and `A =` newline `B = 1`.
 - `A = 1 +` newline `B` newline `B = 2` / `A` gives `3`: the next line `B` is not a head (no `=` follows on that line), so it is the operand.
@@ -7748,7 +7750,7 @@ A **route** is one way the C# runtime evaluates a program. A **run** is one top-
 
 **Qualifications**
 - The C# routes also agree on diagnostic presentation. [Limits observe a run](../design/language-rules/evaluator-and-hosting.md#limits-observe-a-run-host-stack-headroom-is-not-semantic) covers that engineering contract and the execution strategies.
-- Identical accounting includes work before an ordinary failure (Q-09b, Q-41). `Step(s) = if(s, 1, 2)` / `repeat(Step(0), 3)` gives `TypeMismatch` after the same charges on every strategy. A step limit reached first gives `EvaluationStepLimitExceeded` at the same point. Limits never select a strategy (RUN-03).
+- Identical accounting includes work before an ordinary failure (Q-09b, Q-41). `range(1, 10).filter({ 10 / (x - 4) > 0 }).count` gives `DivisionByZero` at the fourth candidate, after the same charges on every strategy. A step limit reached first gives `EvaluationStepLimitExceeded` at the same point. Limits never select a strategy (RUN-03).
 - The nearest look-alike is `A` versus `A()`. That is no route difference: `A()` is a different call shape with different semantics (PROP-06). Programs that differ only in spelling are other rules' laws: `(E)` and `E` (SYN-06), `x.F` and `F(x)` (DOT-03).
 - Passive observation reads only published root properties. It charges nothing, makes no draw and observes no cancellation. A call reference or argument view at any depth withholds the value (CR-6, CR-12). `Part = [1 + 1, 3]` / `Part.count` publishes `L[2, 3]`. Replacing `3` by `1 / 0` fails before publication. See [Passive root-property observations](../design/language-rules/evaluator-and-hosting.md#passive-root-property-observations-iv-1iv-2-2026-10-21).
 - A program without output is recognized from the root's own output rows (exception 3). `Rate = 7` is `NoProgramOutput`. `()` is a `Success` whose value is the empty sequence. `{}` is an `EvalFailure` with `MissingOutput`: the root has one output row, and it demands the empty body. `Settings = {` / `Rate = 7` / `}` / `Settings` is an `EvalFailure` with `MissingOutput` when that row demands `Settings` (VAL-05).
@@ -7759,10 +7761,10 @@ A **route** is one way the C# runtime evaluates a program. A **run** is one top-
 ```katlang
 A = tock()
 Step(i, acc) = i + 1, acc + trace(i) + A
-P(x) = traceA(x) > 2
+P(x) = trace(x) > 2
 repeat(Step(0, 0), 3), count(filter(range(1, 5), P)), A, A()
 ```
-⇒ `S[S[3, 6], 3, 1, 2]`, with host log `[trace(0), tock#1, trace(1), trace(2), traceA(1), traceA(2), traceA(3), traceA(4), traceA(5), tock#2]` on every route.
+⇒ `S[S[3, 6], 3, 1, 2]`, with host log `[trace(0), tock#1, trace(1), trace(2), trace(1), trace(2), trace(3), trace(4), trace(5), tock#2]` on every route.
 
 Each occurrence of a shared argument bundle draws and traces on its own:
 
@@ -7820,7 +7822,7 @@ A, A, R, R, randomInt(0, 1000)
 - **Scope.** The [hosting rules](../design/language-rules/evaluator-and-hosting.md#resource-limits-are-terminal-for-the-run) define the resource-limit kinds. Structural admission can refuse the initial tree or a required deferred body before it runs (MOD-10). Display overflow after evaluation leaves an existing success and its value intact. [Configuring a run](../dotnet.md#configuring-a-run) gives the host settings.
 - **Expanded supplies (C# only).** The effective `MaxCollectionItems` bounds the entire expanded supply, including written prefix and suffix slots. This covers call arguments, selectors, loop rows and list, capture and group accumulators. A purely written argument supply has no expansion to check. Detecting excess size switches formation to counting only, without a refusal or materialization charge at that point.
   - Apply the failure precedence of [NEED-05](#law-need-05) steps 2–3 in each construct's own formation order (including [LOOP-06](#law-loop-06)). Refuse before binding. Ordinary argument and selector slots stay suspended. Reached spreads retain their effects and their own charges.
-  - The terminal size refusal for a call, selection or loop round is `CollectionSizeLimitExceeded`, even for an ignored collector. Lists, captures, groups and joins report their own construction error. [Budgets and cancellation](../design/language-rules/evaluator-and-hosting.md#budgets-and-cancellation) gives the accounting for transient supplies.
+  - The terminal size refusal for a call, selection or loop round is `CollectionSizeLimitExceeded`, even for an ignored collector. A list, capture or group whose size passes the limit reports the same kind at its own reservation. [Budgets and cancellation](../design/language-rules/evaluator-and-hosting.md#budgets-and-cancellation) gives the accounting for transient supplies.
 - **Host returns.** A size refusal ends the run before a consumer or cache sees the value (RUN-05). Only what the run constructs counts toward cumulative materialization (Q-40).
 - **Structural work.** A comparison or hash can reach a limit or observe cancellation. Reference sharing can affect cost without changing completed values, hashes or demand order. Lean has no corresponding cost model.
   - A refused required comparison returns the retained resource error directly, never inequality, a repeated-name arity verdict or a clause non-match, and no later clause, demand or effect runs.
@@ -7846,7 +7848,7 @@ A, A, R, R, randomInt(0, 1000)
   - **Later projection.** A host’s request for flat numbers can fail independently of the completed run and observes its caller’s token (Q-40, RUN-06).
 
 **Qualifications**
-- These examples illustrate different amounts of stack headroom. For `A = A.string` / `A`, a synchronous route reaching the depth limit gives `EvaluationDepthExceeded`, while an asynchronous route reaching the stack backstop first gives `EvaluationStackExhausted`. For `F(x) = if(x < 40, F(x + 1), x)` / `F(0)`, a synchronous run with enough stack gives `40`, while a non-suspending asynchronous route can stop with `EvaluationStackExhausted`. Neither outcome is tied to a route.
+- These examples illustrate different amounts of stack headroom. For `A = A.string` / `A`, a run that reaches the depth limit gives `EvaluationDepthExceeded`, and a run whose host stack ends first gives `EvaluationStackExhausted`. For `F(x) = if(x < 40, F(x + 1), x)` / `F(0)`, a run with enough stack gives `40`, and a run whose host stack ends first gives `EvaluationStackExhausted`. Neither outcome is tied to a route.
 - **Incomplete evaluation in Lean is no failure.** Lean has no resource limit. One attempt of its evaluator core runs at a fuel, a proof index that no program or host can observe. Lean represents incomplete evaluation separately from language errors. A completed evaluation produces a value or an ordinary error. Incompletion means that the current evaluation attempt established neither. Increasing fuel preserves every completed outcome and its final state. Incompletion at a finite fuel establishes no claim of divergence. Lean fuel has no corresponding KatLang error or C# resource limit.
 - The per-collection limit also bounds the flat numeric projection a host requests from a successful result, and it can refuse only that request (Q-40, [RUN-06](#law-run-06)). A refused request is an answer to the host, like display overflow, and never an evaluation failure.
 - Source-processing limits are not among the resource-limit kinds. Per-source and aggregate length, module count, import depth and module-elaboration stack protection stay host and source policy, under the source-admission law above.
@@ -7949,9 +7951,9 @@ Recovery is never evaluated either ([SYN-14](#law-syn-14)).
 **Examples**
 
 ```katlang
-tock, tock(), tock, map([1, 2, 3], traceA)
+tock, tock(), tock, map([1, 2, 3], trace)
 ```
-⇒ `S[1, 2, 1, L[1, 2, 3]]`, with host log `[tock#1, tock#2, traceA(1), traceA(2), traceA(3)]`.
+⇒ `S[1, 2, 1, L[1, 2, 3]]`, with host log `[tock#1, tock#2, trace(1), trace(2), trace(3)]`.
 
 A nearer binding shadows an operation completely:
 
@@ -8031,7 +8033,7 @@ A / 3, A
 - **(e) Static versus dynamic errors.** Static errors apply regardless of demand, subject to [RUN-04](#law-run-04)'s schedule for load-bearing clauses ([MOD-10](#law-mod-10), [MOD-11](#law-mod-11)). The static errors are the following.
   - the RUN-04 front-end families, reported as `ParseFailure`: `DuplicateProperty` (PROP-01), `DuplicateBranchPattern`, `BranchArityMismatch` and `BranchOutputArityMismatch` (PAT-02, PAT-03), `ExplicitParametersRequireOutput` for written and inferred parameters (VAL-05), `ParameterPropertyCollision` (RES-05), `UnresolvedOpenTarget`, `OpenTargetIsParameter` and `IllegalInOpen` (MOD-03, MOD-04), `AmbiguousOpen` for a written name occurrence (RES-03), `UndeclaredIdentifier` (PAR-04) and `LocalOnlyProperty` for a provably impossible read (RES-08); and every other front-end error (RUN-04), among them `UnforwardableParameter` and `UnforwardableCallable` (FWD-02), `UnliftableClauseFamily` (PAR-07), `InvalidCollectingBinding` (VAR-02), `SingletonSequencePattern` (PAT-06), `SelfDependentInferredParameters` (PAR-08), `UnboundLoadReference` and `ReservedLoadBinding` (MOD-07) and `StaticStructureLimitExceeded` (RUN-03);
   - the evaluator's pre-evaluation gate, reported as `EvalFailure` before any row: `ExplicitParametersRequireOutput` and branch-arity violations of host-built trees, and, as `IllegalInEval`, a singleton sequence pattern, more than one collecting capture per pattern level, a repeated name that includes a collector, a collecting binder directly among a clause family's call arguments (PAT-04), a misplaced `meta` parameter, an alias target that is neither a static path nor a runtime row, and an alias cycle. Only C# can also refuse a `meta` clause-family binder here (`IllegalInEval`). The gate never judges a deferred unit that no call has selected (MOD-10), while an attached complete host-built parent scope is validated before evaluation;
-  - admission of a submitted tree, including declaration conflicts and duplicate names, before the gate’s walk ([FORMAL-08](#law-formal-08)). No row can fail earlier than admission. Over the host-built `Mid = { D = 1 / D = 2 / 0 }`, the rows `(1 / 0), Mid.D` give `duplicateProperty` before the division can raise `DivisionByZero`. A deferred body is checked when it joins a run, before it executes (MOD-10, MOD-11);
+  - admission of a submitted tree, including declaration conflicts and duplicate names, before the gate’s walk ([FORMAL-08](#law-formal-08)). No row can fail earlier than admission. Over the host-built `Mid = { D = 1 ⏎ D = 2 ⏎ 0 }`, the rows `(1 / 0), Mid.D` give `DuplicateProperty` before the division can raise `DivisionByZero`. A deferred body is checked when it joins a run, before it executes (MOD-10, MOD-11);
   - the root's `UnresolvedImplicitParams` report where no output row requires a root input, made before any row: a host-built root that requires a supplied argument, and an elaborated root whose missing input no output row requires (PAR-03).
 - Under [MOD-10](#law-mod-10), fixed impossible reads in a deferred unit are reported before selection. A check that must wait is made at materialization, before the body runs.
 - Every other evaluation-error kind is dynamic and is raised only when reached. `LocalOnlyProperty` can also arise dynamically, when a read of a runtime receiver or a read in a host-built tree fails its access check ([RES-08](#law-res-08)). `AmbiguousOpen` is also raised at run time for a lookup the front end cannot decide (a MAY-selected dot fallback, a host-built tree). A root's missing inferred input that some output row requires is dynamic too: `UnresolvedImplicitParams` is raised on entry to the first such row, after the earlier rows ran (PAR-03, Q-42).
@@ -8134,7 +8136,7 @@ F(3, trace(4)), if(true, 5, trace(6)), repeat(S(7), 0)
 ```
 ⇒ `S[3, 5, 7]`, with an empty host log. `Bad` and `Unused` never run, nor do the unread argument, the unselected branch and the zero-count step.
 
-The later demand points, each pinned on its own: `false and tick() == 1, true or tick() == 1, tick()` is `S[false, true, 1]` (BOOL-04); `[trace(1), trace(2)].first` is `1` after `[trace(1), trace(2)]`, and `[1, 2, 3].map{trace(x)}.last` is `3` after `[trace(1), trace(2), trace(3)]` (SEQ-02, COLL-04); `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `DivisionByZero` before the first reducer call (HO-02).
+The later demand points, each pinned on its own: `false and tick() == 1, true or tick() == 1, tick()` is `S[false, true, 1]` (BOOL-04); `[trace(1), trace(2)].first` is `1` after `[trace(1), trace(2)]`, and `[1, 2, 3].map{trace(x)}.last` is `3` after `[trace(1), trace(2), trace(3)]` (SEQ-02, COLL-04); `Pick(item, acc) = item` / `reduce([1, 2], Pick, 1 / 0)` is `DivisionByZero`, and so is `reduce([1], 42, 1 / 0)`: `initial` is demanded before the first reducer call, which would give `NotAnAlgorithm` for `42` (HO-02).
 
 ```katlang
 Bad = trace(1) / 0
@@ -8196,7 +8198,7 @@ Forms: `tick` is `IllegalInEval`; `T = tick` / `T(), T()` is `S[1, 2]`; `tick(1 
   - list slots and ordinary stage calls in order, followed by any downstream stage, along with fold demand and loop iteration order (COLL-04, HO-02),
   - whole output and its export check before the automatic read of `MinDecimalPlaces`, and that read before the automatic read of `MaxDecimalPlaces` (RUN-06).
 - Every execution route that completes without a resource-limit failure (RUN-01) must therefore consume the same draws in the same order. A route stopped by a limit may have executed only an initial part of that draw sequence. Optimizers are never disabled because a seed is present.
-- Under [RUN-03](#law-run-03) a resource refusal can prevent later draws but cannot change the draws of a successful run. Where a limit fires may still depend on the route (RUN-01 exception 2).
+- Under [RUN-03](#law-run-03) a resource refusal can prevent later draws but cannot change the draws of a successful run. Only the available host stack can make the point where a resource limit stops a run depend on the route (RUN-01 exception 2).
 
 **Qualifications**
 - Draw order follows evaluation order, which is not always written order. Every callee forms its supply the same way, and a demanded failing argument never draws again when its parameter is read (CALL-06): the slot's one evaluation consumed its draws, and every read reuses its outcome.
@@ -8312,7 +8314,7 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
   - four algorithm kinds: user, conditional (clause family), builtin, and alias, a transparent reference or a structural forwarding carrier (FWD-03);
   - the 22 prelude builtins;
   - parameter and branch patterns, and the semantic error kinds;
-  - run state: need cells with their invocation plans, routes and canonical callee and receiver cells, the zero-argument property cache and its active owners, runtime-alias binding cells, binding-context and lexical-activation identities, and declaration identities. View projections delay the demand of original addresses. Ordinary lists contain only completed values (E-24).
+  - run state: need cells with their invocation plans, routes and canonical callee and receiver cells, the zero-argument property cache and its active owners, runtime-alias binding cells, binding-context and lexical-activation identities, declaration identities, and the run's `tick()` counter (RUN-09). View projections delay the demand of original addresses. Ordinary lists contain only completed values (E-24).
 - Strings are modeled: exact equality only, no ordering or arithmetic, string literal patterns, and `.string` on canonical integer atoms. The string spelling and the rejection of a double quote are C#-only surface syntax (SYN-15): Lean has no lexer.
 - C#-only: lexing, parsing, layout, redundant-grouping erasure, recovery, and the front-end passes (implicit-parameter inference and its order, signature selection, Grace, forwarding and lifting, exposure classification, clause grouping, deconstruction lowering, load elaboration, every static diagnostic). Lean evaluates their output. The [scope marker](#how-to-read) applies to performing these passes. Lean has no front end. The C# front end issues exactly two warnings, `DeconstructionCountMismatch` (VAR-06) and `UnreachableClauseAfterCatchAll` (PAT-02). They are diagnostics of the parse, and no run result carries them. Some front-end decisions nonetheless have a normative Lean specification, which C# must implement. The next bullet names each one with its domain.
 - **How much Lean's front-end helpers govern** *(Q-35)*. *Normative* names the result C# must implement on the same admissible inputs. The evidence for that agreement may still be a finite comparison, and the [formal correspondence ledger](../design/formal-correspondence-ledger.md#front-end-decisions-fd) states each claim at the strength its evidence supports.
@@ -8329,7 +8331,7 @@ KatLang has two implementations of one meaning. The Lean model `lean/KatLang.lea
 - Some errors C# reports statically are also checked by Lean:
   - Before evaluation, with the same whole-program verdict: `explicitParamsRequireOutput`, `branchArityMismatch`, `branchOutputArityMismatch`, and the `illegalInEval` refusals of a singleton sequence pattern, more than one collector at a pattern level, a repeated name that includes a collector, a collecting binder directly among a clause family's call arguments, a misplaced `meta` parameter, and an alias target that is neither a static path nor a runtime row, or that closes a cycle. C#'s refusal of a `meta` clause-family binder has no Lean counterpart, because Lean's clause binder carries only its collecting flag. `duplicateProperty` belongs here too (owner decision of 2026-12-10, option A-1): both admission checks refuse a tree in which any level declares a name more than once (PROP-01, [FORMAL-08](#law-formal-08)).
   - During evaluation Lean checks `duplicateBranchPattern`, `badOpenForm`, `illegalInOpen`, and `OpenTargetIsParameter` as a run-time `badOpenForm`. The C# front end can reject a construct that evaluation never reaches. Such source programs fall outside the elaborated-program comparison.
-- A front-end mistake that yields a well-formed but wrong core tree is accepted by both evaluators. Only hand-written canonical expectations, the ownership table or — for the decisions the front-end decision differential covers (ledger FD-1..FD-5, FD-7..FD-11) — a `FrontEndDecisionCases` guard can catch it, and for exposure classification an `exposureAgrees` guard (Q-59).
+- A front-end mistake that yields a well-formed but wrong core tree is accepted by both evaluators. Checks of the front end itself can catch it, for example hand-written canonical expectations, the ownership table, a `FrontEndDecisionCases` guard for the decisions the front-end decision differential covers (ledger FD-1..FD-5, FD-7..FD-11), an `exposureAgrees` guard for exposure classification (Q-59) or the signature-completion bridge for selected signatures.
 - C# has two `Expr` variants Lean lacks: `Grace`, stripped by elaboration, and `NativeCall`, the body of Math and host wrappers (FORMAL-03). The encoder refuses both.
 
 *Evidence.* [Ledger rows FD-1 through FD-11](../design/formal-correspondence-ledger.md#front-end-decisions-fd) give the finite comparisons and the gaps, including alias formation in FD-6. See [SC-1](../design/formal-correspondence-ledger.md#signature-completion-sc-1) for signature selection, [E-18.12](../design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1) for exposure and [E-18.15](../design/formal-correspondence-ledger.md#e-1815-reads-that-can-never-pass) for reads that can never pass.
@@ -8434,7 +8436,7 @@ F(x) = x, x
   - on success, the raw value structure (atoms, strings, Booleans, sequences, lists, the empty sequence) and the root emitted count;
   - on failure, the innermost semantic error category. Context frames are discarded, and the arity kinds collapse into one `arity` category.
 - Outside this observation, and never required to match Lean: diagnostic wording, source spans, context frames, notes and suggestions, structured public codes; resource-limit outcomes; operational counters; display text.
-- Evaluation effects are semantic but are not part of this observation. The property-cache and evaluation-count laws are Lean-modeled and pinned on each side separately. The order of host-operation calls and random draws is C#-only (RUN, PROP).
+- Evaluation effects are semantic but are not part of this observation. The property-cache and evaluation-count laws are Lean-modeled. Selected corpora compare them directly ([Differential observations](../design/differential-observations.md)), and the rest is pinned on each side separately. The order of host-operation calls and random draws is C#-only (RUN, PROP).
 - **Constitutional status of error kinds, one policy for every family.**
   1. Invariance is constitutional. Lean and C# must agree on the error category of every failure within this observation. C# routes must also agree on the error kind under [RUN-01](#law-run-01). With the same inputs and configuration, deterministic limits give the same verdict at the same point unless environmental `EvaluationStackExhausted` intervenes first ([RUN-03](#law-run-03)).
   2. A specific category is constitutional only where a rule commits to it explicitly: for example `TypeMismatch` in a truth position (BOOL-02) and for a non-numeric ordering operand (CMP-04), `DivisionByZero` (OP-06), `NoMatchingBranch` (PAT-02), `AmbiguousOpen` (RES-03), `MissingOutput` and `SpreadMissingOutput` (VAL-05), and the evaluation-error taxonomy of RUN-07. NEED-04's repeated-name categories are that binder rule's own. Lazy and unused roles are not validated until execution demands their semantic role.
@@ -8498,7 +8500,7 @@ Add((1, 2))
   - (p) a `meta` capture is only a plain, fixed name written once at the top level of an ordinary explicit parameter list, never inside a structural pattern and never a clause-family binder (CR-1).
 - Every law in the other families is a law over such trees. The behavior of the low-level evaluator and of the Lean model on host-built shapes outside this core is evaluator or model totality. Lean guards and defensive-branch tests pin it, but it is not constitutional. Examples: a single-row or empty `capture`; a capture or number callee; a zero-link comparison chain; a surviving Grace, which is `IllegalInEval`; a hand-built single-branch conditional with an ordinary binder head; an unpacking receiver written by a host outside a deconstruction helper.
 - A host-built tree that violates (l) or (n), or that nests a `meta` capture in a structural pattern or repeats its name, is refused before evaluation as `IllegalInEval`, never given a meaning. In C# only, so is a `meta` clause-family binder.
-- **Admission covers compiled and host-built trees alike.** Successful elaboration preserves declaration identity, giving a changed elaboration its own identity linked to the written one (FWD-03), and rejects duplicate names (PROP-01). Refusal of the submitted tree precedes every row, `tick()`, host call and publication (RUN-07 (e)).
+- **Admission covers compiled and host-built trees alike.** Successful elaboration keeps the one-declaration rule (FWD-03) and rejects duplicate names (PROP-01). Refusal of the submitted tree precedes every row, `tick()`, host call and publication (RUN-07 (e)).
   - *Both engines* compare every occurrence of a declaration identity with the first as a whole written declaration. A conflict gives `IllegalInEval`. After the applicable host token and declaration checks, the first repeated name at the first offending level gives `DuplicateProperty`, even in unread bodies or host-supplied parents. These checks precede the validation walk.
   - *Lean only.* Before identification, the public entry refuses a scope with both a host token and a runtime activation. Either alone passes this incoming check. On the identified tree Lean checks token placement and consistency first. A host-token violation gives `illegalInEval` before declaration conflicts.
   - *C# only.* [Structural preflight](../design/language-rules/evaluator-and-hosting.md#structural-depth-and-parser-budgets) checks depth and cycles first. The consuming run checks a materialized deferred body when it joins that run, before it executes (MOD-10).
