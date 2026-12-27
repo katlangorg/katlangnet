@@ -766,7 +766,8 @@ public class FrontEndDecisionLeanArtifactTests(ITestOutputHelper output)
     // COLL-05 adds three Capture(meta op) groups for the reference, view item and whole view.
     // The three Option E argument-view cases each add one `Capture(meta r)` group.
     // `cache-collecting-exported-carrier` adds one `Capture(meta c)` group.
-    private const int ExpectedCorpusMetaBinderGroups = 108;
+    // The three `dot-*-ignores-enclosing-parameter` cases over a call reference each add one `Capture(meta op)` group.
+    private const int ExpectedCorpusMetaBinderGroups = 111;
 
     /// <summary>
     /// Coverage ratchet of the LanguageSpec groups: the counts may only be raised (or lowered in a reviewed diff that

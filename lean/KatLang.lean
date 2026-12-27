@@ -16072,9 +16072,16 @@ lookup reaches after every level's own declarations and BEFORE any `open` (`prel
     (`resolveAliasStructure`: a transparent reference is what its target selects in the reference's
     OWN scope by the full lookup, opens included — `staticPathSelectWith` — a carrier is itself, a
     runtime row has none), each step a DECLARED member (private included). The receiver's value is
-    not read when the path selects a declaration; an edge that selects none (a structural miss, a
-    parameter or computed receiver: the fallback MAY be selected) requires its receiver and its
-    fallback.
+    not read when the path selects a declaration.
+  - A dot edge that selects no declaration requires its receiver, and its stored lexical fallback
+    EXACTLY WHEN THE EDGE CAN DISPATCH TO IT (owner decision of 2026-12-24, extended 2026-12-26;
+    `dotRequirements`, the route decision of `selectDotEdge`). A structural miss, certain or possible
+    (a parameter or computed receiver), takes the miss route of the member's name
+    (`DotMiss.ofName`): an extension calls the fallback, so it counts; an intrinsic never does, even
+    when it fails. A path that production refuses at this step or an earlier one (`Sel.refused`: a
+    member declared only inside clause branches, an opened head two providers offer) reaches no miss
+    route, so neither that edge nor one above it counts a fallback. The fallback stays on the node
+    either way: only what it contributes is decided here.
   - An `open` target is resolved as `resolveOpen` does: a direct-lexical head (`resolveAlgForOpen`),
     PUBLIC steps, the provider read through `openStructure` (a reference's head direct-lexically; a
     carrier, a runtime row, an `.Algorithm` link: its own namespace); a block at the prelude; a
@@ -16110,8 +16117,9 @@ lookup reaches after every level's own declarations and BEFORE any `open` (`prel
   alias cycle production refuses (nothing is read), or, deciding the route of a row every failure
   of whose decision is runtime (`Expr.aliasFailureIsRuntime`), the runtime route (`aliasStepIsRuntime`). A selection the model cannot decide — the fuel `selFuel`
   (derived from the program) exhausted — is `Sel.stuck`, and makes the member's check FALSE, never
-  "requires nothing". The metadata is required to be closed under these rules (a post-fixed point),
-  never least.
+  "requires nothing", whatever the edge's miss route. The metadata is required to be closed under these rules (a post-fixed point),
+  never least. No route reads the metadata: selection never depends on exposure (K1-08), so a member
+  whose access check can never pass is still the selection of its edge.
 * THE EAGER OWN-OPEN CHARGE (`Mode.eager`, `eagerOpenRequirements`): the walk of each dotted,
   name-headed `open` target of a level the member's value enters, charged from that level whether
   or not a lookup consults it (E-18 I25, left by decision). The current rule charges it
@@ -16310,14 +16318,24 @@ def memberOf (R : Stack) (c : Located) (p : PropDef) : Located :=
   { name := some p.name, alg := p.alg, stack := c.ownScope.1, map := c.ownScope.2,
     self := insideIndex R c.self p.name, key := c.key ++ [propertySegment p.name], prop := some p }
 
-/-- The OUTCOME of a static selection. -/
+/-- The OUTCOME of a static selection. WHY a walk ended is kept, because a dot edge's route depends on
+    it (`dotRequirements`): a missing member takes the edge's miss route, a refused path takes none. -/
 inductive Sel (α : Type) where
   /-- The selection reaches this. -/
   | found (a : α)
-  /-- It selects nothing, as production: a structural miss, an undeclared name, a builtin, or a
-      production refusal (an ambiguous open level, a failing open target). `checked` holds the
-      declarations access-checked before it ended. -/
+  /-- It selects nothing: a structural miss, an undeclared name, a builtin, a failing open target, an
+      alias cycle. (Production refuses the last two where they are written. A reader keeps its miss
+      route here, as in C#: its own path was never decided.) `checked` holds the declarations
+      access-checked before it ended. -/
   | miss (checked : List Located)
+  /-- PRODUCTION REFUSES A VALUE PATH AT A STEP, whatever runs: the step's receiver, a clause family,
+      declares the member only inside its branches (`selectDotEdge`: `localOnlyProperty …
+      .localConditional`, before any miss route), or two or more providers of one open level offer the
+      path's head (`ambiguousOpen`). Nothing after that step is reached, so no edge at or above it
+      takes a route. A step that merely might fail when it runs is not one, and neither is a declared
+      member whose access check can never pass: selection never depends on exposure (K1-08).
+      `checked` as in `miss`. C#: `StaticStructuralMemberProviderKind.KnownFailure`. -/
+  | refused (checked : List Located)
   /-- Decided only at run time: a parameter or computed receiver, an `.Algorithm` link, a runtime
       reference row. The end contributes nothing statically; `checked` holds the declarations
       access-checked before it (the static prefix of `Lib.Sub.Algorithm` checks `Sub`). -/
@@ -16340,14 +16358,16 @@ structure Hit where
 def Sel.bind {α β : Type} : Sel α → (α → Sel β) → Sel β
   | .found a, f => f a
   | .miss checked, _ => .miss checked
+  | .refused checked, _ => .refused checked
   | .runtime checked, _ => .runtime checked
   | .stuck, _ => .stuck
 
 /-- A selection made AFTER `checked` was access-checked: its trail, or the checked prefix of its
-    missing or runtime end, starts with `checked`. -/
+    missing, refused or runtime end, starts with `checked`. -/
 def Sel.after (checked : List Located) : Sel Hit → Sel Hit
   | .found h => .found ⟨h.loc, checked ++ h.trail⟩
   | .miss later => .miss (checked ++ later)
+  | .refused later => .refused (checked ++ later)
   | .runtime later => .runtime (checked ++ later)
   | .stuck => .stuck
 
@@ -16368,6 +16388,7 @@ def Located.within (scope : List (Option Nat)) (L : Located) : Located :=
 def Sel.within (scope : List (Option Nat)) : Sel Hit → Sel Hit
   | .found h => .found ⟨h.loc, h.trail.map (Located.within scope)⟩
   | .miss checked => .miss (checked.map (Located.within scope))
+  | .refused checked => .refused (checked.map (Located.within scope))
   | .runtime checked => .runtime (checked.map (Located.within scope))
   | .stuck => .stuck
 
@@ -16459,7 +16480,10 @@ mutual
       nothing is restricted here. A runtime end in the open mode is the reference's own namespace,
       reached AFTER the checks of its static prefix, which stay on the trail. A key met twice on one
       chase is the alias cycle production refuses (`miss`), or — deciding the route of a row every
-      failure of whose decision is runtime (`Expr.aliasFailureIsRuntime`) — the runtime route. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
+      failure of whose decision is runtime (`Expr.aliasFailureIsRuntime`) — the runtime route. A refused
+      target walk refuses the path read through the reference too, whatever the row: production needs the
+      reference's structure or its value before the path's next step takes a route, and either is refused
+      there. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
       MODULE's root resolves its target on a chain ending at the prelude (`Algorithm.withParent`).
       Only the value route can consult the reference's own opens (`walkPath`). -/
   def structureOf (R : Stack) (opn : Bool) : Nat → List (List String) → Located → Sel Hit
@@ -16490,6 +16514,7 @@ mutual
                     | .found v => Sel.after v.trail (structureOf R opn fuel (c.key :: visited) v.loc)
                     | .runtime checked => if opn then .found ⟨c, checked⟩ else .runtime checked
                     | .miss checked => failed checked
+                    | .refused checked => .refused checked
                     | .stuck => .stuck
                   if opn then chased else chased.within own
         | _ => .found ⟨c, []⟩
@@ -16522,8 +16547,11 @@ mutual
   /-- The member steps of a static path, each receiver read through its structure (the open mode's
       for `reference` and `target`), each selected member on the trail after the target walks its
       receiver's structure crossed. A missing step `Algorithm` is the runtime link (the reference's
-      own namespace in the open mode); an open target's step must be public. A step that ends the
-      walk keeps the checks made before it. -/
+      own namespace in the open mode); an open target's step must be public. On a value path a step
+      the receiver declares only inside its clause branches is REFUSED before any miss route, the
+      `Algorithm` link's included (`selectDotEdge`); an open target takes no route, so there it is an
+      ordinary miss, after the link (`openNavigateWith`). A step that ends the walk keeps the checks
+      made before it, and the steps after it are never walked. -/
   def walkSteps (R : Stack) (w : Walk) : Nat → List (List String) → List Ident → Located → Sel Hit
     | _, _, [], c => .found ⟨c, []⟩
     | 0, _, _ :: _, _ => .stuck
@@ -16536,14 +16564,17 @@ mutual
                 else
                   let member := memberOf R container.loc p
                   Sel.after (container.trail ++ [member]) (walkSteps R w fuel visited rest member)
-            | none => if m == "Algorithm" && w != .target then .runtime container.trail else .miss container.trail
+            | none =>
+                if w = .value && container.loc.alg.conditionalBranchesDefineProperty m then .refused container.trail
+                else if m == "Algorithm" && w != .target then .runtime container.trail
+                else .miss container.trail
         | other => other
 
   /-- The member a name an `open` provides, searched from the levels `S` (at `M` on `R`) outward:
       at each level its targets' PROVIDERS, each once by static identity (`dedupKeys`: two reaches
       of one loaded module, or of one declaration of it, are one provider, the first reach); the first
       level some provider provides the name publicly decides — one provider selects its member, two
-      or more select nothing (`ambiguousOpen`) — and a target that fails fails the level. Every
+      or more select nothing and refuse the name (`ambiguousOpen`) — and a target that fails fails the level. Every
       provider's walk of every level consulted, up to and including the deciding one, is on the
       trail (`resolveAllOpens` resolves them all before the name is looked up — a repeated reach of
       a provider and a target that provides nothing included), then the member.
@@ -16562,7 +16593,7 @@ mutual
                   (memberOf R provider) with
             | [] => (openedAt R fuel name rest (M.drop 1)).bind fun h => .found ⟨h.loc, walks ++ h.trail⟩
             | [hit] => .found ⟨hit, walks ++ [hit]⟩
-            | _ => .miss []
+            | _ => .refused []
         | .stuck => .stuck
         | _ => .miss []
 
@@ -16668,6 +16699,7 @@ def Reqs.cat (a b : Reqs) : Reqs := (a.1 ++ b.1, a.2 && b.2)
 def Reqs.ofSel : Sel (List Requirement) → Reqs
   | .found requirements => (requirements, true)
   | .miss _ => ([], true)
+  | .refused _ => ([], true)
   | .runtime _ => ([], true)
   | .stuck => ([], false)
 
@@ -16678,7 +16710,7 @@ def trailRequirements (inner : Stack) (h : Hit) : List Requirement :=
 /-- What a static DOTTED path (value position, argumentless edge) requires of the reader: every
     declaration its selection access-checks — each member of the path, the target-walk selections
     of every reference it crosses, an opened head with the walks of the open levels consulted;
-    `miss`/`runtime` when it selects no declaration. -/
+    `miss`/`refused`/`runtime` when it selects no declaration. -/
 def dottedRequirements (outer inner : Stack) (e : Expr) : Sel (List Requirement) :=
   let R := inner ++ outer
   match Expr.staticAliasPath? e with
@@ -16694,13 +16726,23 @@ def openedRequirements (outer inner : Stack) (name : Ident) : Sel (List Requirem
   (openedAt R (selFuel R (.resolve name)) name R (readerMap R 0)).bind
     fun h => .found (trailRequirements inner h)
 
-/-- The requirements of a dot edge's selection (`full` mode): the selected declaration's only, or —
-    when the edge selects none — its receiver's and its fallback's (`receiverAndFallback`). -/
-def dotRequirements (outer inner : Stack) (e : Expr) (receiverAndFallback : Reqs) : Reqs :=
+/-- The requirements of the dot edge `e`, spelled `name`, over what its `receiver` and its stored lexical
+    `fallback` require (`full` mode): THE ROUTE DECISION of `selectDotEdge` (DOT-01) over the static
+    walk's outcome. A stored fallback counts exactly when the edge can dispatch to it.
+    * A selected declaration requires that selection only: the receiver is navigated, not read.
+    * A path that production refuses at this edge or an earlier one (`Sel.refused`) takes no route. Its
+      receiver keeps what it requires, the checks made before the refusal included.
+    * A structural miss, or a receiver only the run decides, takes the miss route of `name`
+      (`DotMiss.ofName`): an extension calls the fallback over the receiver, so both count; an
+      intrinsic reads the receiver and never the fallback, even when the intrinsic itself fails.
+    * An undecided walk is undecided whatever the name: it may select a declaration.
+    C#: `AstHelpers.LexicalFallbackMayBeSelected`. -/
+def dotRequirements (outer inner : Stack) (e : Expr) (name : Ident) (receiver fallback : Reqs) : Reqs :=
   match dottedRequirements outer inner e with
   | .found requirements => (requirements, true)
+  | .refused _ => receiver
+  | .miss _ | .runtime _ => if DotMiss.ofName name = .extension then Reqs.cat receiver fallback else receiver
   | .stuck => ([], false)
-  | _ => receiverAndFallback
 
 /-- THE EAGER OWN-OPEN CHARGE (E-18 I25: the current rule, left by decision). Each DOTTED,
     name-headed `open` target of a level the walk enters (`open Lib.Sub`) is walked as that level
@@ -16731,8 +16773,9 @@ mutual
       `full`, a name requires what the declaration the full lookup selects declares (an opened one
       included), and a dot edge whose static path selects a declaration requires that declaration
       ONLY — the evaluator reads the selected member, never the receiver's value — while an edge
-      selecting nothing (a miss, a runtime receiver: the fallback MAY be selected) requires its
-      receiver and its fallback. With `deep`, the open targets and the bodies of declared members
+      selecting nothing requires its receiver, and its fallback only where the edge can dispatch to it
+      (`dotRequirements`). Its written arguments count on every route. Without `full` every dot edge
+      requires its receiver and its fallback. With `deep`, the open targets and the bodies of declared members
       are walked too. A loaded module sees nothing outside itself. -/
   def collectExpr (mode : Mode) (outer inner : Stack) : Expr → Reqs
     | .param x =>
@@ -16758,14 +16801,16 @@ mutual
     | .algorithmExpr a => collectAlg mode outer inner none a
     | .call f args => Reqs.cat (collectExpr mode outer inner f) (collectExprs mode outer inner args)
     | .dotMember target n fallback none =>
-        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
-        if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
-        else receiverAndFallback
+        let receiver := collectExpr mode outer inner target
+        let lexical := collectExpr mode outer inner fallback
+        if mode.full then dotRequirements outer inner (.dotMember target n fallback none) n receiver lexical
+        else Reqs.cat receiver lexical
     | .dotMember target n fallback (some args) =>
-        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
+        let receiver := collectExpr mode outer inner target
+        let lexical := collectExpr mode outer inner fallback
         Reqs.cat
-          (if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
-          else receiverAndFallback)
+          (if mode.full then dotRequirements outer inner (.dotMember target n fallback none) n receiver lexical
+          else Reqs.cat receiver lexical)
           (collectExprs mode outer inner args)
 
   def collectExprs (mode : Mode) (outer inner : Stack) : List Expr → Reqs

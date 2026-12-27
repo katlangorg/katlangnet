@@ -1349,7 +1349,8 @@ inductive Selection where
   /-- One provider: the selected member's key, the keys of the declarations access-checked on the
       way, and the property each level of the member's declaring stack is the body of. -/
   | member (key : List String) (trail : List (List String)) (declaredIn : List (Option Ident))
-  /-- No selection: no provider, two or more (`ambiguousOpen`), or a failing target. -/
+  /-- No selection: no provider or a failing target (`Sel.miss`), or two or more providers (`ambiguousOpen`,
+      `Sel.refused`). -/
   | nothing
   /-- Not decided statically (`runtime`, `stuck`). -/
   | undecided
@@ -1362,7 +1363,7 @@ def rootSelection (program : Expr) : Selection :=
       let root := levelOf [] none a
       match openedAt [root] (selFuel [root] (.resolve "X")) "X" [root] (readerMap [root] 0) with
       | .found h => .member h.loc.key (h.trail.map (·.key)) (h.loc.stack.map (·.self))
-      | .miss _ => .nothing
+      | .miss _ | .refused _ => .nothing
       | _ => .undecided
   | _ => .undecided
 
@@ -1823,7 +1824,7 @@ def pathSelection (program : Expr) : Selection :=
       match walkPath [root] .value (selFuel [root] path) [] [root] (readerMap [root] 0) head steps
           (stackKey [root] ++ ["#block"]) with
       | .found h => .member h.loc.key (h.trail.map (·.key)) (h.loc.stack.map (·.self))
-      | .miss _ => .nothing
+      | .miss _ | .refused _ => .nothing
       | _ => .undecided
   | _, _ => .undecided
 

@@ -547,5 +547,95 @@
     "expectedEmittedCount": 1,
     "explanation": "`5` has no member `Foo`, so `5.Foo` takes the lexical extension `Foo(5)`: 99.",
     "notes": "The control of C-A3 in the rule-consolidation review; unchanged by Owner decision 2026-12-10 (C2-1)."
+  },
+  {
+    "id": "dot-string-ignores-enclosing-parameter",
+    "category": "access-boundaries",
+    "source": "F(string) = {\n    public V = 1.string\n    0\n}\nF.V",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "1"
+      }
+    ],
+    "expectedRaw": "'1'",
+    "expectedEmittedCount": 1,
+    "explanation": "`1` has no member `string`, so `1.string` converts the number to text. The intrinsic handles this miss and never calls the enclosing parameter `string`. `V` therefore needs no input of `F`, and `F.V` can be read outside any call of `F`: the text '1'.",
+    "notes": "Owner decision of 2026-12-24 (RES-08): a stored lexical fallback counts toward exposure exactly when the dot edge can dispatch to it. C# already had this result. The Lean exposure judgment formerly counted the unreachable parameter."
+  },
+  {
+    "id": "dot-invoke-ignores-enclosing-parameter",
+    "category": "access-boundaries",
+    "source": "Id(x) = x\nCapture(meta op) = op\nR = Capture(Id(7))\nF(Invoke) = {\n    public V = R.Invoke()\n    0\n}\nF.V",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "7"
+      }
+    ],
+    "expectedRaw": "7",
+    "expectedEmittedCount": 1,
+    "explanation": "`R` is the call reference `Id(7)`. It declares no member `Invoke`, so `R.Invoke()` runs that call and never calls the enclosing parameter `Invoke`. `V` therefore needs no input of `F`, and `F.V` can be read outside any call of `F`: 7.",
+    "notes": "Owner decision of 2026-12-24 (RES-08), as in `dot-string-ignores-enclosing-parameter`."
+  },
+  {
+    "id": "dot-arguments-ignores-enclosing-parameter",
+    "category": "access-boundaries",
+    "source": "Id(x) = x\nCapture(meta op) = op\nR = Capture(Id(7))\nF(Arguments) = {\n    public V = R.Arguments[0]\n    0\n}\nF.V",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "7"
+      }
+    ],
+    "expectedRaw": "7",
+    "expectedEmittedCount": 1,
+    "explanation": "`R` is the call reference `Id(7)`. It declares no member `Arguments`, so `R.Arguments[0]` reads the call's first argument and never calls the enclosing parameter `Arguments`. `V` therefore needs no input of `F`, and `F.V` can be read outside any call of `F`: 7.",
+    "notes": "Owner decision of 2026-12-24 (RES-08), as in `dot-string-ignores-enclosing-parameter`."
+  },
+  {
+    "id": "dot-algorithm-ignores-enclosing-parameter",
+    "category": "access-boundaries",
+    "source": "Id(x) = x\nCapture(meta op) = op\nR = Capture(Id(7))\nF(Algorithm) = {\n    public V = R.Algorithm(9)\n    0\n}\nF.V",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "9"
+      }
+    ],
+    "expectedRaw": "9",
+    "expectedEmittedCount": 1,
+    "explanation": "`R` is the call reference `Id(7)`. It declares no member `Algorithm`, so `R.Algorithm` is its callee `Id`, and `R.Algorithm(9)` calls it with the written argument 9, not with the captured 7. The enclosing parameter `Algorithm` is never called. `V` therefore needs no input of `F`, and `F.V` can be read outside any call of `F`: 9.",
+    "notes": "Owner decision of 2026-12-24 (RES-08), as in `dot-string-ignores-enclosing-parameter`."
+  },
+  {
+    "id": "dot-branch-only-member-stops-before-the-extension",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    Fam(1) = {\n        Q = 1\n        0\n    }\n    Q = x + 1\n    public P = Fam.Q + 0\n    0\n}\nG.P",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Q' on `Fam` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+    "explanation": "`Fam` declares `Q` only inside a clause, and a clause family exposes no members of its clauses, so `Fam.Q` is refused before the program runs. The read never falls back to the outer `Q`, which needs `G`'s `x`: `P` needs no input of `G`, and `G.P` is no second error.",
+    "notes": "Owner decision of 2026-12-26 (RES-08), extending that of 2026-12-24: a branch-only member stops the path, so no lexical fallback counts there. C# already had this result. The Lean exposure judgment formerly counted the outer `Q` and refused `G.P` as well."
+  },
+  {
+    "id": "dot-failed-receiver-stops-before-the-extension",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    Fam(1) = {\n        Hidden = 1\n        0\n    }\n    Q = x + 1\n    public P = Fam.Hidden.Q + 0\n    0\n}\nG.P",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'Hidden' on `Fam` is local-only because properties defined inside conditional algorithms are not publicly visible.",
+    "explanation": "`Fam` declares `Hidden` only inside a clause, so `Fam.Hidden` is refused before the program runs, and nothing written after that step is reached. `.Q` never falls back to the outer `Q`, which needs `G`'s `x`: `P` needs no input of `G`, and `G.P` is no second error.",
+    "notes": "Owner decision of 2026-12-26 (RES-08), as in `dot-branch-only-member-stops-before-the-extension`, for the step above the refused one."
+  },
+  {
+    "id": "dot-extension-requires-its-captured-parameter",
+    "category": "access-boundaries",
+    "source": "G(x) = {\n    Fam(1) = {\n        Hidden = 1\n        0\n    }\n    Q = x + 1\n    public P = 1.Q + 0\n    0\n}\nG.P",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "LocalOnlyProperty",
+    "expectedParseDiagnosticFragment": "Property 'P' on `G` is local-only because it depends on parameter 'x' of `G`, and no call of `G` can be active where this read is written.",
+    "explanation": "The number `1` has no member `Q`, so `1.Q` takes the lexical extension `Q`, which needs `G`'s `x`. `P` therefore needs `x` too, and the read `G.P`, written where no call of `G` can be active, is refused before the program runs.",
+    "notes": "The control of `dot-branch-only-member-stops-before-the-extension` and `dot-failed-receiver-stops-before-the-extension`: a reachable fallback counts."
   }
 ]

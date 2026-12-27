@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5286
-- guarded: 5035 (880 may capture calls, 4155 cannot)
-- excluded: 251
-  language-spec: 1093 programs, 872 guarded (182 may capture calls), 204 with a local-only member, 192 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 5293
+- guarded: 5039 (883 may capture calls, 4156 cannot)
+- excluded: 254
+  language-spec: 1100 programs, 876 guarded (185 may capture calls), 204 with a local-only member, 195 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -336,6 +336,10 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_miss_on_a_value_is_not_the_extension == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_callee_then_extension == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_ordinary_name_miss_takes_the_extension == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_string_ignores_enclosing_parameter == false
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_invoke_ignores_enclosing_parameter == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_arguments_ignores_enclosing_parameter == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_dot_algorithm_ignores_enclosing_parameter == true
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_inside_owner == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_block_headed_reference_keeps_requirement == false
@@ -1212,6 +1216,10 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_dot_algorithm_miss_on_a_value_is_not_the_extension,
   LanguageSpecCases.case_dot_algorithm_callee_then_extension,
   LanguageSpecCases.case_dot_ordinary_name_miss_takes_the_extension,
+  LanguageSpecCases.case_dot_string_ignores_enclosing_parameter,
+  LanguageSpecCases.case_dot_invoke_ignores_enclosing_parameter,
+  LanguageSpecCases.case_dot_arguments_ignores_enclosing_parameter,
+  LanguageSpecCases.case_dot_algorithm_ignores_enclosing_parameter,
   LanguageSpecCases.case_open_local_only_member_inside_owner,
   LanguageSpecCases.case_open_local_only_member_read_by_inferring_sibling,
   LanguageSpecCases.case_open_block_headed_reference_keeps_requirement,
@@ -1804,8 +1812,8 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 872
-#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 182
+#guard languageSpecPrograms.length == 876
+#guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 185
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def languageSpecProgramsWithLocalOnlyMember : Nat := 204
@@ -10211,5 +10219,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5035 gate guards over 5286 corpus programs.
+-- 5039 gate guards over 5293 corpus programs.
 end KatLang.MayCaptureCallsCorpus

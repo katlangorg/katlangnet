@@ -584,6 +584,11 @@ public class LanguageSpecRunnerTests
             "conditional-branch-local-library-read-outside-the-family-refused",
             "dot-string-branch-only-member-refused",
             "dot-chain-branch-only-member-is-not-a-fallback",
+            // RES-08 (owner decision of 2026-12-24, extended 2026-12-26): a path that stops at a branch-only member counts
+            // no lexical fallback, and a reachable one makes its reader local-only.
+            "dot-branch-only-member-stops-before-the-extension",
+            "dot-failed-receiver-stops-before-the-extension",
+            "dot-extension-requires-its-captured-parameter",
         ];
         string[] expectedModelDivergences =
         [

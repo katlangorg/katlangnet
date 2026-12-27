@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1093
-- excluded parse-level cases (Lean has no surface parser): 192
+- specification surface cases: 1100
+- excluded parse-level cases (Lean has no surface parser): 195
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 29
-- Lean-guarded cases: 872
+- Lean-guarded cases: 876
 - standalone probes: 2007, including 1880 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 857 programs have no cache observation, which is not an empty cache;
+  the other 861 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -1738,6 +1738,26 @@ def case_dot_algorithm_callee_then_extension : Expr :=
 def case_dot_ordinary_name_miss_takes_the_extension : Expr :=
   .algorithmExpr (alg [] [] [privateProp "Foo" (alg ["x"] [] [] [.num 99])] [(.dotCall (.num 5) "Foo" none)])
 #guard obs case_dot_ordinary_name_miss_takes_the_extension == "ok raw=99 n=1"
+
+-- dot-string-ignores-enclosing-parameter [access-boundaries]: F(string) = { \n     public V = 1.string \n     0 \n } \n F.V
+def case_dot_string_ignores_enclosing_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "F" (alg ["string"] [] [publicProp "V" (alg [] [] [] [(.dotMember (.num 1) "string" (.param "string") none)])] [.num 0])] [(.dotCall (.resolve "F") "V" none)])
+#guard obs case_dot_string_ignores_enclosing_parameter == "ok raw='1' n=1"
+
+-- dot-invoke-ignores-enclosing-parameter [access-boundaries]: Id(x) = x \n Capture(meta op) = op \n R = Capture(Id(7)) \n F(Invoke) = { \n     public V = R.Invoke() \n     0 \n } \n F.V
+def case_dot_invoke_ignores_enclosing_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Id") [.num 7])])]), privateProp "Id" (alg ["x"] [] [] [.param "x"]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["Invoke"] [] [publicProp "V" (alg [] [] [] [(.dotMember (.resolve "R") "Invoke" (.param "Invoke") (some []))])] [.num 0])] [(.dotCall (.resolve "F") "V" none)])
+#guard obs case_dot_invoke_ignores_enclosing_parameter == "ok raw=7 n=1"
+
+-- dot-arguments-ignores-enclosing-parameter [access-boundaries]: Id(x) = x \n Capture(meta op) = op \n R = Capture(Id(7)) \n F(Arguments) = { \n     public V = R.Arguments[0] \n     0 \n } \n F.V
+def case_dot_arguments_ignores_enclosing_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Id") [.num 7])])]), privateProp "Id" (alg ["x"] [] [] [.param "x"]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["Arguments"] [] [publicProp "V" (alg [] [] [] [(.index (.dotMember (.resolve "R") "Arguments" (.param "Arguments") none) [.num 0])])] [.num 0])] [(.dotCall (.resolve "F") "V" none)])
+#guard obs case_dot_arguments_ignores_enclosing_parameter == "ok raw=7 n=1"
+
+-- dot-algorithm-ignores-enclosing-parameter [access-boundaries]: Id(x) = x \n Capture(meta op) = op \n R = Capture(Id(7)) \n F(Algorithm) = { \n     public V = R.Algorithm(9) \n     0 \n } \n F.V
+def case_dot_algorithm_ignores_enclosing_parameter : Expr :=
+  .algorithmExpr (alg [] [] [privateProp "R" (alg [] [] [] [(.call (.resolve "Capture") [(.call (.resolve "Id") [.num 7])])]), privateProp "Id" (alg ["x"] [] [] [.param "x"]), privateProp "Capture" (algWithParameters [{ name := "op", kind := .metaRef }] [] [] [.param "op"]), privateProp "F" (alg ["Algorithm"] [] [publicProp "V" (alg [] [] [] [(.dotMember (.resolve "R") "Algorithm" (.param "Algorithm") (some [.num 9]))])] [.num 0])] [(.dotCall (.resolve "F") "V" none)])
+#guard obs case_dot_algorithm_ignores_enclosing_parameter == "ok raw=9 n=1"
 
 -- open-local-only-member-inside-owner [access-boundaries]: Outer(n) = { \n     open Inner \n     Inner = { \n         public X = n \n     } \n     X + 0 \n } \n Outer(5)
 def case_open_local_only_member_inside_owner : Expr :=
@@ -4784,7 +4804,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 872 canonical Lean-guarded specification cases.
+-- 876 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -5073,6 +5093,10 @@ def specCaseIds : List String := [
   "dot-algorithm-miss-on-a-value-is-not-the-extension",
   "dot-algorithm-callee-then-extension",
   "dot-ordinary-name-miss-takes-the-extension",
+  "dot-string-ignores-enclosing-parameter",
+  "dot-invoke-ignores-enclosing-parameter",
+  "dot-arguments-ignores-enclosing-parameter",
+  "dot-algorithm-ignores-enclosing-parameter",
   "open-local-only-member-inside-owner",
   "open-local-only-member-read-by-inferring-sibling",
   "open-block-headed-reference-keeps-requirement",
@@ -5665,7 +5689,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 872
+#guard specCaseIds.length == 876
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards

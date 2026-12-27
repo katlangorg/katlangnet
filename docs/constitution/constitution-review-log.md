@@ -3731,3 +3731,25 @@ The new evidence concerns the receiver, so the other diagnostics of a fallback n
 The change was compared with `22bda1c9` on 34,993 test programs in nine loading shapes. It altered 184 outcomes, all in the four shapes that load a value. Every added error is in the eager twin's list in the same order, and no generated module text removes one. Of 18,465 random clauses, 3,026 gained an early error on the same terms, and no other result changed. In seven of these the added error replaced an impossible-read report, as it does in eager source. Where Grace is valid, both spellings now give the same early fallback errors.
 
 `open` targets and bare forwarding kept their timing. One older difference remains. Beside a read holder, `K() = A` is refused before selection with `A = ~x` but only at selection with `A = x`.
+
+## RES-08 — Stored dot fallbacks — 2026-12-27
+
+Applied the [owner decision](decision-lineages.md#stored-dot-fallbacks-in-exposure--2026-12-27) over `793dce9c` with Lean 4.36.0 and .NET SDK 11.0.101. [RES-08](constitution.md#law-res-08) now says when a stored fallback counts and leaves the list of intrinsics to [DOT-01](constitution.md#law-dot-01). It gains one example. Its title, anchor, scope and selected-member rule are unchanged, so the [index](constitution-summary.md) needed no edit. DOT-02, DOT-03, DOT-05 and DOT-07 already agreed.
+
+Seven programs were measured on the unchanged model first. In the first four, `F` has a parameter named like the member and `F.V` is read outside any call. In the last three, `G(x)` declares `Q = x + 1` beside a family `Fam`, and `G.P` is read outside any call.
+
+| Edge | C# | Lean before | Lean now |
+| --- | --- | --- | --- |
+| `1.string` | `V` requires nothing and gives `'1'` | `V` requires `string`, `F.V` refused | as C# |
+| `R.Invoke()` | `V` requires nothing and gives `7` | `V` requires `Invoke`, `F.V` refused | as C# |
+| `R.Arguments[0]` | `V` requires nothing and gives `7` | `V` requires `Arguments`, `F.V` refused | as C# |
+| `R.Algorithm(9)` | `V` requires nothing and gives `9` | `V` requires `Algorithm`, `F.V` refused | as C# |
+| `Fam.Q` | `P` requires nothing, `Q` refused | `P` requires `x`, `Q` and `P` refused | as C# |
+| `Fam.Hidden.Q` | `P` requires nothing, `Hidden` refused | `P` requires `x`, `Hidden` and `P` refused | as C# |
+| `1.Q` | `P` requires `x`, `P` refused | as C# | as C# |
+
+The [Lean collector](../../lean/KatLang.lean) counted the receiver and the fallback of every edge that selects no declaration. It asked neither which route the member's name takes on a miss nor why the walk had ended. The walk now separates a refused path from a miss (`Sel.refused`), and `dotRequirements` makes the one route decision. An opened head that two providers offer is a refused path too.
+
+The witness `impossibleCheck` pins the distinction between structural failure and access refusal. With `Outer(p) = { public A = p + 1 ⏎ 0 }`, structural selection in `Outer.A.Q` finds `A`. C# and Lean both count the extension `Q` above it. The access check uses the resulting classification ([RES-08](constitution.md#law-res-08), K1-08). Outside `Outer`, that check refuses `Outer.A` and ends lookup. The witness also refuses the read of `G.P` because `Q` captures `G`'s `x`. Using the access verdict to choose the route would make selection depend on exposure.
+
+[ExposureJudgmentTests](../../dotnet/tests/KatLang.Tests/ExposureJudgmentTests.cs) pins the elaborated trees, stored bindings, classifications, refusal spans and results. [CoreTests/ExposureJudgment.lean](../../lean/CoreTests/ExposureJudgment.lean) states the expected classifications and refusals by hand. [DotFallbackExposure.lean](../../lean/KatLangArityLaws/DotFallbackExposure.lean) proves the route facts about the live collector. Seven [shared cases](../../conformance/features/dot-calls.json) cover the public outcomes. Ledger records [E-18.12](../design/formal-correspondence-ledger.md#e-1812-the-static-exposure-model-f1) and [E-18.15](../design/formal-correspondence-ledger.md#e-1815-reads-that-can-never-pass) give the premises. Agreement between C# and the judgment remains a finite comparison. Q-59 stays resolved, and no question or violation changed status.

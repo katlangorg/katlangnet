@@ -4007,7 +4007,7 @@ Scope
   - At each level its value enters, count the walk of every dotted `open` target written there that starts from a name, even if no lookup reaches it (Q-59). This extra charge excludes a lone name and a block head.
   - For a name provided by an `open`, count the provided member and the walk of every target at every consulted level, including the deciding level. An ambiguous lookup contributes nothing. A name found by the owner walk or in the prelude consults no opens. The separate charge for the level's own dotted targets still applies.
   - For a dot path that selects a member, count the members its steps select and the target walks of the transparent references it crosses. Navigation alone adds nothing for a head found by the owner walk or written as a block. A head provided by an `open` counts as a selected member.
-  - On a miss or possible fallback, count the receiver and fallback expressions. A call counts the callee and arguments. Following the runtime value adds no further static requirement.
+  - When a dot edge misses or may miss at runtime, count the receiver's requirements. Count the lexical fallback's requirements only if the edge can select an extension under [DOT-01](#law-dot-01). A miss handled by an intrinsic cannot select that fallback, even if the intrinsic fails. A branch-only member stops navigation. Neither that step nor a later step whose receiver is already known to have failed can select a lexical fallback. Determine this failure from structural selection, before checking access. Calls count their callee and written arguments. Following the runtime value adds no further static requirement.
   - If a required owner lies outside the check site's static ancestry, the check can never pass. Charge the error to the path. That check contributes no requirement to the surrounding declaration or to any reader, even one inside the owner. This holds however the reader reaches the declaration, including when a fallback needs its value.
 - **Access.** Check each uniquely selected member once. An exported member is accessible everywhere. A local-only member requires the declaration and matching activation of **every** required owner on the site's lexical chain. A same-named binding elsewhere cannot satisfy it.
   - **Matching activation.** Start with the selected member's container. Keep its own activation if it has one. Otherwise use the nearest matching declaration on the reading site's lexical chain if it agrees with every activation the container already carries. In either case keep the entire chain above that level.
@@ -4077,6 +4077,17 @@ F(5), F.A
 ⇒ `S[1, 1]`
 
 `B.Q` selects `Q` without reading `B`'s output. In contrast, with `Lib = { public Sub = { public Q = 1 ⏎ y } ⏎ 0 }` and `A = Lib.Sub.Q + 0`, the path selects `Sub` too. Its requirement for `y` makes `F.A` a `LocalOnlyProperty` refusal before evaluation.
+
+```katlang
+F(string) = {
+    public V = 1.string
+    0
+}
+F.V
+```
+⇒ `'1'`
+
+The miss runs the intrinsic, so `V` does not require the parameter `string`. With `F(ext)` and `1.ext`, the edge calls `ext(1)`, so `V` requires `ext` and `F.V` gives `LocalOnlyProperty` before evaluation.
 
 ```katlang
 F(y) = {
