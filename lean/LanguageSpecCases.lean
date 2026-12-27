@@ -14,15 +14,15 @@ This is bounded differential validation over the Lean-guarded partition,
 not a formal verification of the evaluators.
 
 Partition (machine-checked by the `specCaseIds.length` guard below):
-- specification surface cases: 1100
-- excluded parse-level cases (Lean has no surface parser): 195
+- specification surface cases: 1102
+- excluded parse-level cases (Lean has no surface parser): 196
 - other shared cases outside the Lean model (each carries an explicit reason in the corpus): 29
-- Lean-guarded cases: 876
-- standalone probes: 2007, including 1880 Lean guards
+- Lean-guarded cases: 877
+- standalone probes: 2012, including 1885 Lean guards
   (each excluded probe carries its own reason)
 - cache-publication pilot (KL-06): 15 cases guard their published zero-argument cache entries
   (12 with entries, 3 with an empty cache; 2 of them fail);
-  the other 861 programs have no cache observation, which is not an empty cache;
+  the other 862 programs have no cache observation, which is not an empty cache;
   each expectation is HAND-WRITTEN in the corpus (`ExpectedCachePublications`), and the
   C# runner requires the same entries of C#
 
@@ -3291,6 +3291,12 @@ def case_open_runtime_link_provides_its_own_namespace : Expr :=
   .algorithmExpr (alg [] [] [privateProp "L" (.alias none [] [] ((.dotCall (.call (.resolve "Cap") [(.call (.resolve "Inc") [.num 1])]) "Algorithm" none))), privateProp "K" (alg [] [.resolve "L"] [] [.num 5]), privateProp "Cap" (algWithParameters [{ name := "r", kind := .metaRef }] [] [] [.param "r"]), privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))])] [.resolve "K"])
 #guard obs case_open_runtime_link_provides_its_own_namespace == "ok raw=5 n=1"
 
+-- open-reference-to-a-root-input-demands-nothing [name-resolution]: R = p \n Use() = { \n     open R \n     0 \n } \n 1, p
+def case_open_reference_to_a_root_input_demands_nothing : Expr :=
+  .algorithmExpr (alg ["p"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "R"] [] [.num 0])] [.num 1, .param "p"])
+#guard obs (withRootRows case_open_reference_to_a_root_input_demands_nothing [[], ["p"]]) == "err unresolvedImplicitParams"
+
+#guard errorObs (withRootRows case_open_reference_to_a_root_input_demands_nothing [[], ["p"]]) == .matched (some { kind := "unresolvedImplicitParams", names := ["p"], counts := [] })
 -- open-of-a-link-over-a-cyclic-head-compiles-in-every-order [name-resolution]: P5 = { \n     open P3 \n     Z \n } \n P6 = P6 \n P3 = P6.Algorithm \n P5(1)
 def case_open_of_a_link_over_a_cyclic_head_compiles_in_every_order : Expr :=
   .algorithmExpr (alg [] [] [privateProp "P5" (alg ["Z"] [.resolve "P3"] [] [.param "Z"]), privateProp "P6" (alg [] [] [] [.resolve "P6"]), privateProp "P3" (.alias none [] [] ((.dotCall (.resolve "P6") "Algorithm" none)))] [(.call (.resolve "P5") [.num 1])])
@@ -4804,7 +4810,7 @@ def case_never_passing_read_in_member_body_inside_owner : Expr :=
   .algorithmExpr (alg [] [] [privateProp "G" (alg ["x"] [] [publicProp "Box" (alg [] [] [{ (publicLocalProp "R" (.localCapturedAncestorParams ["x"]) (alg [] [] [] [(.dotCall (.resolve "G") "F" (some [.num 1]))])) with requiredOwnerDepths := some [("x", some 1)] }] []), { (publicLocalProp "F" (.localCapturedAncestorParams ["x"]) (alg ["z"] [] [] [(.binary .add (.param "z") (.param "x"))])) with requiredOwnerDepths := some [("x", some 0)] }] [(.dotCall (.resolve "Box") "R" none)])] [(.call (.resolve "G") [.num 5])])
 #guard obs case_never_passing_read_in_member_body_inside_owner == "ok raw=6 n=1"
 
--- 876 canonical Lean-guarded specification cases.
+-- 877 canonical Lean-guarded specification cases.
 
 /--
 Machine-checked Lean-guarded partition count: the id list is built by the
@@ -5394,6 +5400,7 @@ def specCaseIds : List String := [
   "grouped-runtime-member-value-arity",
   "open-reference-private-member-provides-public-names",
   "open-runtime-link-provides-its-own-namespace",
+  "open-reference-to-a-root-input-demands-nothing",
   "open-of-a-link-over-a-cyclic-head-compiles-in-every-order",
   "receiver-expansion-return-through-a-reference",
   "receiver-expansion-return-through-a-reference-link",
@@ -5689,7 +5696,7 @@ def specCaseIds : List String := [
   "never-passing-read-in-deconstruction-source-inside-owner",
   "never-passing-read-in-member-body-inside-owner"
 ]
-#guard specCaseIds.length == 876
+#guard specCaseIds.length == 877
 
 /--
 Machine-checked KL-06 cache-publication pilot count: one id per case whose cache guards
@@ -10941,6 +10948,21 @@ def cachePilotCaseIds : List String := [
 -- grouped-runtime-member-value-call@probe1
 #guard obs (.algorithmExpr (alg [] [] [privateProp "Inc" (alg ["x"] [] [] [(.binary .add (.param "x") (.num 1))]), privateProp "Use" (alg ["v"] [] [privateProp "Box" (alg [] [] [{ (publicLocalProp "A" (.localCapturedAncestorParams ["v"]) (.alias none [] [] (.param "v"))) with requiredOwnerDepths := some [("v", some 1)] }] [.num 0])] [(.call (.dotCall (.resolve "Box") "A" none) [.num 2])])] [(.call (.resolve "Use") [.resolve "Inc"])]) : Expr) == "ok raw=3 n=1"
 
+-- open-reference-to-a-root-input-demands-nothing@probe0
+#guard obs (withRootRows (.algorithmExpr (alg ["p"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "R"] [] [.num 0])] [(.call (.resolve "Use") []), (.binary .div (.num 1) (.num 0)), .param "p"]) : Expr) [[], [], ["p"]]) == "err div0"
+
+-- open-reference-to-a-root-input-demands-nothing@probe1
+#guard obs (withRootRows (.algorithmExpr (alg ["p"] [] [{ (privateLocalProp "S" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.resolve "R"))) with requiredOwnerDepths := some [("p", some 0)] }, { (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "S"] [] [.num 0])] [(.call (.resolve "Use") []), (.binary .div (.num 1) (.num 0)), .param "p"]) : Expr) [[], [], ["p"]]) == "err div0"
+
+-- open-reference-to-a-root-input-demands-nothing@probe2
+#guard obs (withRootRows (.algorithmExpr (alg ["p"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] ((.dotCall (.param "p") "M" none)))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "R"] [] [.num 0])] [(.call (.resolve "Use") []), (.binary .div (.num 1) (.num 0)), .param "p"]) : Expr) [[], [], ["p"]]) == "err div0"
+
+-- open-reference-to-a-root-input-demands-nothing@probe3
+#guard obs (withRootRows (.algorithmExpr (alg ["p"] [] [privateProp "Lib" (alg [] [] [publicProp "X" (alg [] [] [] [.num 7])] []), { (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "R", .resolve "Lib"] [] [.resolve "X"])] [(.binary .div (.num 1) (.binary .sub (.call (.resolve "Use") []) (.num 7))), .param "p"]) : Expr) [[], ["p"]]) == "err div0"
+
+-- open-reference-to-a-root-input-demands-nothing@probe4
+#guard obs (.algorithmExpr (alg [] [] [privateProp "F" (alg ["p"] [] [{ (privateLocalProp "R" (.localCapturedAncestorParams ["p"]) (.alias none [] [] (.param "p"))) with requiredOwnerDepths := some [("p", some 0)] }, privateProp "Use" (alg [] [.resolve "R"] [] [.num 0])] [(.call (.resolve "Use") [])])] [(.call (.resolve "F") [.num 1])]) : Expr) == "ok raw=0 n=1"
+
 -- output-spread-chained-edges-order-their-names@probe0
 #guard obs (.algorithmExpr (alg [] [] [privateProp "H" (alg ["M", "F"] [] [] [(.dotMember (.call (.param "M") [(.sequenceSpread (.call (.resolve "Pair") [.num 5, .param "F"]))]) "F" (.param "F") none)]), privateProp "Pair" (alg ["x", "f"] [] [] [.param "x", (.call (.param "f") [.param "x"])]), privateProp "Add" (alg ["a", "b"] [] [] [(.binary .add (.param "a") (.param "b"))]), privateProp "Inc" (alg ["v"] [] [] [(.binary .add (.param "v") (.num 1))])] [(.call (.resolve "H") [.resolve "Add", .resolve "Inc"])]) : Expr) == "ok raw=12 n=1"
 
@@ -13101,6 +13123,11 @@ def specProbeIds : List String := [
   "tick-argument-is-an-arity-error@probe0",
   "grouped-runtime-member-value-call@probe0",
   "grouped-runtime-member-value-call@probe1",
+  "open-reference-to-a-root-input-demands-nothing@probe0",
+  "open-reference-to-a-root-input-demands-nothing@probe1",
+  "open-reference-to-a-root-input-demands-nothing@probe2",
+  "open-reference-to-a-root-input-demands-nothing@probe3",
+  "open-reference-to-a-root-input-demands-nothing@probe4",
   "output-spread-chained-edges-order-their-names@probe0",
   "output-spread-chained-edges-order-their-names@probe1",
   "output-spread-marker-in-a-member-cycle@probe0",
@@ -13240,6 +13267,6 @@ def specProbeIds : List String := [
   "capitalized-load-is-an-ordinary-name@probe1",
   "capitalized-load-is-an-ordinary-name@probe2"
 ]
-#guard specProbeIds.length == 1880
+#guard specProbeIds.length == 1885
 
 end LanguageSpecCases

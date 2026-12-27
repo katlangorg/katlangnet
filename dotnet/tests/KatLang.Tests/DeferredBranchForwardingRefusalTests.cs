@@ -48,12 +48,16 @@ public class DeferredBranchForwardingRefusalTests
         ["m2"] = "public X2 = y * 10 + z\n",
         // A self-contained member named like one an enclosing open provides (the known limitation).
         ["m3"] = "public X = 3\n",
+        // Members whose calls the front end builds in another way: a marked one is spread, a collector takes what is left.
+        ["w"] = "public Xw* = y * 10, 1\n",
+        ["c"] = "public Xc(y, *ys) = y + ys.count\n",
         // Self-contained members named like two callables an enclosing open provides.
         ["xy"] = "public X = 1\npublic Y = 2\n",
         // Callables named like those members, each with a written parameter.
         ["cb"] = "public X(x) = x\npublic Y(y) = y\n",
         // A load-bearing family written inside module text: its references carry no location.
         ["outer"] = "public Outer(y) = {\n  F(0) = 0\n  F(n) = { open '" + Url("m") + "'\n    X }\n  F(1)\n}\n",
+        ["outer2"] = "public Outer(y) = {\n  F(0) = 0\n  F(n) = { open '" + Url("m") + "'\n    N = X(y)\n    K = X\n    K }\n  F(1)\n}\n",
     };
 
     /// <summary>The in-memory host of one run: download counts per module and the recorded <c>trace</c> arguments.</summary>
@@ -1306,9 +1310,20 @@ public class DeferredBranchForwardingRefusalTests
         "}\n" +
         "G(1), G(2)\n";
 
+    private const string BlockHeadedAfterAWrittenCall =
+        "G(y) = {\n" +
+        "  F(0) = 0\n" +
+        "  F(n) = { " + OpenM + "\n" +
+        "    N = X(y)\n" +
+        "    { public K = X }.K }\n" +
+        "  F(1)\n" +
+        "}\n" +
+        "G(1), G(2)\n";
+
     [Theory]
     [InlineData(BlockHeadedLoneRow, "    { public K = X }.K }")]
     [InlineData(BlockHeadedFormula, "    { public K = X }.K + 0 }")]
+    [InlineData(BlockHeadedAfterAWrittenCall, "    { public K = X }.K }")]
     public async Task ReferenceWithNoSpellingAsANamePath_IsRefusedAtItsOwnPosition_WithoutBeingNamed(string source, string line)
     {
         // The reference that receives the binding is headed by a block: it keeps its position, and the
@@ -1318,6 +1333,115 @@ public class DeferredBranchForwardingRefusalTests
 
         var (eager, _) = await Run(EagerTwin(source));
         AssertValue(eager, 10, 20);
+    }
+
+    // ── The site is a forwarding the front end made, never a call the program writes ──
+
+    /// <summary>
+    /// A selected clause that also WRITES the parameter as an argument. A written argument passes it explicitly and forwards
+    /// nothing, wherever it stands, so the refusal names the first reference that the front end completed with the parameter:
+    /// pointing at a written call would ask for an edit the program already has. <paramref name="Line"/> and
+    /// <paramref name="Reference"/> locate that reference, <paramref name="Repaired"/> is the clause with every such reference
+    /// written as its call, and <paramref name="Value"/> is what it then gives.
+    /// </summary>
+    public sealed record WrittenCallCase(string Name, string Rows, string Line, string Reference, string Repair, string Repaired, int[] Value, string Open = OpenM, string Owner = "G(y)", string Calls = "G(1), G(2)")
+    {
+        /// <summary>The program with the clause's rows, whose family is called with <paramref name="argument"/>.</summary>
+        public string Program(string rows, string argument)
+            => $"{Owner} = {{\n    F(0) = 0\n    F(n) = {{ {Open}\n{rows} }}\n    R = F({argument})\n    R\n}}\n{Calls}\nW = y + 1\nL = {{ public X = y * 100 }}\n";
+
+        public override string ToString() => Name;
+    }
+
+    public static TheoryData<WrittenCallCase> WrittenCalls => Rows<WrittenCallCase>(
+    [
+        new("unread call, then the bare reference", "        N = X(y)\n        X", "        X }", "X", "X(y)", "        N = X(y)\n        X(y)", [10, 20]),
+        new("calls around an alias of the member", "        N = X(y)\n        K = X\n        N2 = X([y])\n        K", "        K }", "K", "K(y)",
+            "        N = X(y)\n        K = X\n        N2 = X([y])\n        K(y)", [10, 20]),
+        new("formulas", "        N = X(y) + 1\n        X + n", "        X + n }", "X", "X(y)", "        N = X(y) + 1\n        X(y) + n", [11, 21]),
+        new("call in a nested block", "        N = { X(y) }\n        X", "        X }", "X", "X(y)", "        N = { X(y) }\n        X(y)", [10, 20]),
+        new("written argument of a dot call", "        P(a, b) = a\n        N = 5.P(y)\n        X", "        X }", "X", "X(y)", "        P(a, b) = a\n        N = 5.P(y)\n        X(y)", [10, 20]),
+        new("written spread argument", "        C(*xs) = xs.count\n        N = C(y*, y)\n        X", "        X }", "X", "X(y)", "        C(*xs) = xs.count\n        N = C(y*, y)\n        X(y)", [10, 20]),
+        new("arguments of a builtin", "        N = if(true, X(y), y)\n        if(true, X, 0)", "        if(true, X, 0) }", "X", "X(y)", "        N = if(true, X(y), y)\n        if(true, X(y), 0)", [10, 20]),
+        // The nested clause binds `y` itself, so its forwarding is another binding's.
+        new("a nested callable with its own parameter of that name", "        H(y) = X\n        N = X(y)\n        X", "        X }", "X", "X(y)", "        H(y) = X\n        N = X(y)\n        X(y)", [10, 20]),
+        // Of several forwardings the first in the source, whether or not anything reads its declaration.
+        new("two references", "        N = X(y)\n        A = X + 1\n        B = X + 2\n        A + B", "        A = X + 1", "X", "X(y)", "        N = X(y)\n        A = X(y) + 1\n        B = X(y) + 2\n        A + B", [23, 43]),
+        new("an unread forwarding between them", "        N = X(y)\n        A = X + 1\n        X", "        A = X + 1", "X", "X(y)", "        N = X(y)\n        A = X(y) + 1\n        X(y)", [10, 20]),
+        // The member of a holder; a marked member, whose built call is spread; a member with a collector.
+        new("a member path", "        N = M.X(y)\n        M.X", "        M.X }", "M.X", "M.X(y)", "        N = M.X(y)\n        M.X(y)", [10, 20], "M = " + LoadM),
+        new("a marked member", "        N = Xw(y)\n        Xw", "        Xw }", "Xw", "Xw(y)", "        N = Xw(y)\n        Xw(y)", [10, 1, 20, 1], "open 'https://modules.example/w.kat'"),
+        new("a member with a collector", "        N = Xc(y, ys*)\n        Xc", "        Xc }", "Xc", "Xc(y, ys*)", "        N = Xc(y, ys*)\n        Xc(y, ys*)", [3, 5], "open 'https://modules.example/c.kat'", "G(y, *ys)", "G(1, 2, 3), G(4, 5)"),
+    ]);
+
+    [Theory]
+    [MemberData(nameof(WrittenCalls))]
+    public async Task WrittenCall_IsNeverTheReportedSite_OfALaterForwarding(WrittenCallCase program)
+    {
+        // The parse accepts the program and downloads nothing.
+        var source = program.Program(program.Rows, "1");
+        var parsing = new RunHost();
+        var parsed = await SourceProvenance.ParseValidAsync(source, parsing.Options);
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Equal(0, parsing.TotalFetches);
+
+        // The selection fails, once, at the reference that forwards, with the call it needs.
+        var (refused, host) = await Run(source);
+        AssertRefused(refused, program.Reference, "y", program.Repair, SpanOf(source, program.Line, program.Reference));
+        Assert.Equal(1, host.TotalFetches);
+
+        // Not selected, the clause is neither loaded nor judged.
+        var (unselected, idle) = await Run(program.Program(program.Rows, "0"));
+        AssertValue(unselected, 0, 0);
+        Assert.Equal(0, idle.TotalFetches);
+
+        // Written as its call, the reference is what the eager twin makes of it.
+        var repaired = program.Program(program.Repaired, "1");
+        var (accepted, _) = await Run(repaired);
+        AssertValue(accepted, program.Value);
+        var holder = Assert.Single(Library.Keys, name => program.Open.Contains(Url(name), StringComparison.Ordinal));
+        var (eager, _) = await Run(program.Open.StartsWith("open ", StringComparison.Ordinal)
+            ? EagerTwin(repaired)
+            : $"M = load('{Url(holder)}')\n" + repaired.Replace(program.Open, "", StringComparison.Ordinal));
+        Assert.Equal(accepted.ToDisplayString(), eager.ToDisplayString());
+    }
+
+    [Fact]
+    public async Task EveryMissingBinding_IsReportedAtTheLaterForwarding_BesideAWrittenCallOfBoth()
+    {
+        var source = TwoMissingBindings.Replace("    T = X2 + 1\n", "    N = X2(y, z)\n    T = X2 + 1\n", StringComparison.Ordinal);
+        var host = new RunHost();
+        var parsed = await SourceProvenance.ParseValidAsync(source, host.Options);
+        var failure = AssertMaterializationRefused(
+            await Evaluator.RunFlatAsync(new Expr.AlgorithmExpr(parsed.Root), host.Operations, null, null, CancellationToken.None));
+        Assert.Equal(
+            [DeferredModuleRegion.ForwardedEnclosingParameterMessage("y", "X2", "X2(y, z)"),
+             DeferredModuleRegion.ForwardedEnclosingParameterMessage("z", "X2", "X2(y, z)")],
+            failure.Diagnostics.Select(static diagnostic => diagnostic.Message));
+        Assert.All(failure.Diagnostics, diagnostic => Assert.Equal(SpanOf(source, "    T = X2 + 1", "X2"), diagnostic.Span));
+    }
+
+    [Fact]
+    public async Task WrittenCallInANestedRegion_IsNeverTheSite_AndEachRegionIsLoadedOnce()
+    {
+        const string source =
+            "G(y) = {\n    F(0) = 0\n    F(n) = { " + OpenA + "\n        H(0) = 0\n        H(k) = { " + OpenM + "\n            N = X(y)\n            X }\n"
+            + "        Q = H(A0)\n        Q }\n    F(1)\n}\nG(1), G(2)\n";
+        var (refused, host) = await Run(source);
+        AssertRefused(refused, "X", "y", "X(y)", SpanOf(source, "            X }", "X"));
+        Assert.Equal((1, 1), (host["a"], host["m"]));
+        var (accepted, _) = await Run(source.Replace("            X }", "            X(y) }", StringComparison.Ordinal));
+        AssertValue(accepted, 10, 20);
+    }
+
+    [Fact]
+    public async Task WrittenCallInModuleText_LeavesTheReferenceNamed_AtTheImportSite()
+    {
+        // Nothing in module text has a place in this document, so the site is the import; the reference named is the forwarding one.
+        var source = $"open '{Url("outer2")}'\nOuter(1)\n";
+        var (result, _) = await Run(source);
+        var quoted = $"'{Url("outer2")}'";
+        AssertRefused(result, "K", "y", "K(y)", SpanOf(source, $"open {quoted}", quoted));
     }
 
     [Fact]

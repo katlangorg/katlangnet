@@ -62,13 +62,17 @@ Fourteen review rounds found those superseded authorities disagreeing:
 - answers that depend on declaration order;
 - the self-dependent class (owner question (b)), which has no consistent or affordable answer.
 
-B3 computes every structural fact once, by demand, in one engine. Both passes, and the editor, read the same answer.
+B3 computes each structural fact on demand. Both passes and the editor read the same answer.
+For a Grace marker on a body's lone row, a second instance determines whether the marked name is already bound
+([the query contracts](static-structure-query-contracts-2026-10.md), "the unmarked reading").
 
 ## 3. The engine (stage B3-0)
 
-`StaticQueryEngine<TKey, TValue>` solves pure equations over a pointed information order. One engine serves one
-front-end operation; keys preserve declaration/body identity. This is an implementation protocol, not an additional
-language rule. It does not decide X-04 sibling lifting cycles.
+`StaticQueryEngine<TKey, TValue>` solves pure equations over a pointed information order. Each reading has its own
+graph. The keys preserve declaration and body identity. All graphs of one operation share a `StaticQueryResourceBudget`
+for work, reads, entries and storage. A suspended callback's live records still count against both the entry and
+storage bounds while the second reading runs (`StaticQueryEngineTests.TwoReadings_ShareTheOperationsReadAndEntryBounds`,
+`HeldCallback_CountsAgainstTheSecondReadingsEntryBound`). Signature selection decides X-04 sibling lifting cycles separately.
 
 **Ordinary equations.** `reader.Read(k)` always returns the current lower bound, initially `Initial(k)`, and subscribes
 the running query to changes of that key. `Complete(value)` publishes its ordinary equation's answer. Every strict
@@ -339,7 +343,9 @@ is shared.
 lexical level. Q6 tests a candidate's outer ownership through `InferenceBinding`. The detector and
 lookup adapters use `OwnedBinding` for parameter/property selection. Open heads use
 `OpenHeadBinding`, which excludes the program root's phantom parameters and the semantic prelude's
-placeholders. Aliases and receivers consume the selected declaring scope and property in Q3.
+placeholders. Since 2026-12-27 the head of a transparent reference's own row, read while an open structure
+is followed, uses `OpenReferenceHeadBinding`, which keeps those parameters. Aliases and receivers consume the
+selected declaring scope and property in Q3.
 Completed facts retain those identities when a deferred unit imports them. The earlier
 `DeferredOpenPresence` change shares provider evidence at a level.
 
@@ -521,7 +527,9 @@ trees die before the result). Logs: `artifacts/validation/small-follow-ups-2026-
 beside its resolution run, as the eager entry did before the trim above:
 `ImplicitArgumentResolver.ElaborateStructuralDeferredBranch` held the run in a local across
 `CompleteLookups`, and a materialization runs that method once, unoptimized. The run now ends in
-`ResolveDeferredBranchInRun` first (the calls and their order are unchanged). Measured on an
+`ResolveDeferredBranchInRun` first (the calls and their order are unchanged). Since 2026-12-27 that method also
+returns references to the argument bundles its run built, which the resolved tree holds, so that a refused
+materialization can name the forwarding reference. The run itself is still not retained. Measured on an
 instrumented copy of the engine (a hook at the start and end of the unit's `CompleteLookups`, a weak
 reference to the run, a forced full blocking collection at each hook; Release, .NET 11.0.0,
 non-concurrent workstation collector) for a clause branch that opens a one-member module and holds
@@ -793,7 +801,8 @@ So **{Q1, Q2, Q3, Q5, Q6} is one strongly connected capability**; Q4 and Q7 hang
    own-namespace fact for a row that is no reference (Lean `openStructure`), keeps a miss's terminal in the fact so
    completion can tell a reference (unresolved) from a body that is its own namespace (`CompletedMiss`), and makes the
    open stratum's receiver expansion follow direct bindings (`OpenReceiverExpansionCycle`/`Step`/`Nav`/`End`/`Verdict`
-   read `OpenHeadBinding`). Agreement argument: whenever the direct guard will become true, the non-pending branch
+   read `OpenHeadBinding`; since 2026-12-27 `OpenReferenceHeadBinding`, the direct binding of a reference's own row, as
+   `WrittenRowTarget` does). Agreement argument: whenever the direct guard will become true, the non-pending branch
    answers Unknown or exactly the pending arm's own-namespace fact (a row that is no static path names no expansion
    target; a direct miss stops the direct chain, which then cannot return; a hit on every step passes only declared
    members, which a returning lone row does not have). This is still an argument, not a proof; the evidence is the

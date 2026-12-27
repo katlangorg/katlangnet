@@ -8,7 +8,8 @@ internal sealed partial class StaticStructureQueries
     /// ceiling (<see cref="StaticQueryBoundKind.CertificateStorage"/>) that neither the program's size nor the envelope
     /// moves. The ceiling is a guard that is never reached: a certificate charges every count to the callback graph's
     /// entry bound (<see cref="StaticQueryReader{TKey, TValue}.ChargeAuxiliary"/>) before it adds a record, and that
-    /// bound, <see cref="StaticQueryLimits.MaxEntries"/> less the engine's own entries (at least the running one), is
+    /// bound, <see cref="StaticQueryLimits.MaxEntries"/> less the operation's entries (at least the running one)
+    /// and any suspended callback's records, is
     /// below it: under 1,048,576 on an admitted operation (one entry per KiB of the 1-GiB envelope at most), and at most
     /// <see cref="int.MaxValue"/> − 1 for any limits, so a certificate never holds more records than that and its next
     /// count is at most <see cref="int.MaxValue"/>.
@@ -290,12 +291,12 @@ internal sealed partial class StaticStructureQueries
             }
             if (fact.Kind is StaticFactKind.Parameter or StaticFactKind.Missing) { result.Runtime = true; return result; }
             if (fact.Kind == StaticFactKind.Ambiguous) { result.Failure = true; return result; }
-            var direct = key.Projection == StaticQueryProjection.OpenHeadBinding;
+            var direct = key.Projection is StaticQueryProjection.OpenHeadBinding or StaticQueryProjection.OpenReferenceHeadBinding;
             for (var at = key.Scope; at is not null; at = queries.ContextOf(at).Parent)
             {
                 Work();
                 var context = queries.ContextOf(at);
-                var phantom = direct && ReferenceEquals(at, queries.Root);
+                var phantom = key.Projection == StaticQueryProjection.OpenHeadBinding && ReferenceEquals(at, queries.Root);
                 if (!phantom && context.WrittenParameters.Contains(key.Name!)) { result.Runtime = true; return result; }
                 if (context.Members.Declared(key.Name!) is { } property)
                 {
@@ -353,10 +354,10 @@ internal sealed partial class StaticStructureQueries
                 result.Unresolved = true;
                 return result;
             }
-            if (!IsExpandable(context)) return result; // carriers/modules/closed bodies never inherit members
+            if (!queries.IsExpandable(context)) return result; // carriers/modules/closed bodies never inherit members
             var inputs = queries.NoInputs(context, reader);
             if (inputs.Kind == StaticFactKind.No) return result;
-            var row = WrittenReferenceRow(context)!;
+            var row = queries.WrittenReferenceRow(context)!;
             var targets = Read(open ? ReferencePath(key.Scope, row, key.Stratum) : Expression(key.Scope, row, key.Stratum, direct: false));
             result.Unresolved |= targets.Unresolved;
             if (!open) result.Runtime |= targets.Runtime;
@@ -404,7 +405,8 @@ internal sealed partial class StaticStructureQueries
             var direct = referencePath || key.Projection == StaticQueryProjection.OpenRowTarget;
             if (expression is Expr.Resolve(var name))
                 return Read(Project(StaticQueryKind.Binding, key.Scope,
-                    direct ? StaticQueryProjection.OpenHeadBinding : StaticQueryProjection.Default, name, key.Stratum));
+                    referencePath ? StaticQueryProjection.OpenReferenceHeadBinding
+                        : direct ? StaticQueryProjection.OpenHeadBinding : StaticQueryProjection.Default, name, key.Stratum));
             var result = NewOutcomes();
             if (expression is Expr.Param) { result.Runtime = true; return result; }
             if (expression is Expr.AlgorithmExpr(var body))

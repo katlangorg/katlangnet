@@ -24,10 +24,10 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5293
-- guarded: 5039 (883 may capture calls, 4156 cannot)
-- excluded: 254
-  language-spec: 1100 programs, 876 guarded (185 may capture calls), 204 with a local-only member, 195 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
+- corpus programs: 5295
+- guarded: 5040 (883 may capture calls, 4157 cannot)
+- excluded: 255
+  language-spec: 1102 programs, 877 guarded (185 may capture calls), 205 with a local-only member, 196 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
@@ -637,6 +637,7 @@ open KatLang
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_grouped_runtime_member_value_arity == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_reference_private_member_provides_public_names == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_runtime_link_provides_its_own_namespace == true
+#guard Expr.mayCaptureCalls LanguageSpecCases.case_open_reference_to_a_root_input_demands_nothing == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_open_of_a_link_over_a_cyclic_head_compiles_in_every_order == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_receiver_expansion_return_through_a_reference == false
 #guard Expr.mayCaptureCalls LanguageSpecCases.case_receiver_expansion_return_through_a_reference_link == false
@@ -1517,6 +1518,7 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_grouped_runtime_member_value_arity,
   LanguageSpecCases.case_open_reference_private_member_provides_public_names,
   LanguageSpecCases.case_open_runtime_link_provides_its_own_namespace,
+  LanguageSpecCases.case_open_reference_to_a_root_input_demands_nothing,
   LanguageSpecCases.case_open_of_a_link_over_a_cyclic_head_compiles_in_every_order,
   LanguageSpecCases.case_receiver_expansion_return_through_a_reference,
   LanguageSpecCases.case_receiver_expansion_return_through_a_reference_link,
@@ -1812,11 +1814,11 @@ def languageSpecPrograms : List Expr := [
   LanguageSpecCases.case_never_passing_read_in_deconstruction_source_inside_owner,
   LanguageSpecCases.case_never_passing_read_in_member_body_inside_owner
 ]
-#guard languageSpecPrograms.length == 876
+#guard languageSpecPrograms.length == 877
 #guard (languageSpecPrograms.filter Expr.mayCaptureCalls).length == 185
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def languageSpecProgramsWithLocalOnlyMember : Nat := 204
+def languageSpecProgramsWithLocalOnlyMember : Nat := 205
 
 /-! ## explorer -/
 
@@ -10219,5 +10221,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5039 gate guards over 5293 corpus programs.
+-- 5040 gate guards over 5295 corpus programs.
 end KatLang.MayCaptureCallsCorpus

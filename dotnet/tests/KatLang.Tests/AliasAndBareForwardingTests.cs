@@ -1170,6 +1170,31 @@ public class AliasAndBareForwardingTests
         Assert.Equal(expected, await Outcome("F(x) = x * 2\n" + program));
     }
 
+    /// <summary>
+    /// A reference to an input of the root is a RUNTIME reference, as one to an enclosing parameter is: the run supplies its
+    /// target, it has no static structure, and a reference to it is the same reference, while braces make a carrier. An
+    /// algorithm that opens one of them is accepted and changes none of that.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("Use() = { open R\n0 }\n")]
+    [InlineData("Use() = { open S\n0 }\n")]
+    [InlineData("Use() = { open C\n0 }\n")]
+    public void AReferenceToARootInput_IsARuntimeReference_WhoeverOpensIt(string opener)
+    {
+        const string Aliases = "S = R\nR = p\nC = { R }\n";
+        var root = SourceProvenance.ParseValid(Aliases + opener + "p").Root;
+        var enclosing = Owner(SourceProvenance.ParseValid("F(p) = {\n" + Aliases + opener + "p }\nF(1)").Root, "F");
+        foreach (var body in new[] { root, enclosing })
+        {
+            var (r, s, c) = (AliasOf(body, "R"), AliasOf(body, "S"), AliasOf(body, "C"));
+            Assert.Equal("p", Assert.IsType<Expr.Param>(r.Target).Name);
+            Assert.Equal(("R", "R"), (Assert.IsType<Expr.Resolve>(s.Target).Name, Assert.IsType<Expr.Resolve>(c.Target).Name));
+            Assert.Equal((true, true, false), (r.IsReference, s.IsReference, c.IsReference));
+            Assert.All(new[] { r, s, c }, static alias => Assert.Equal((true, null, null), (alias.HasRuntimeTarget, alias.ResolvedTarget, alias.ResolvedStructure)));
+        }
+    }
+
     [Theory]
     [InlineData("map([[1], [2]], A)", "map([[1], [2]], Single)")]
     [InlineData("map([[1], [2]], B)", "map([[1], [2]], Single)")]

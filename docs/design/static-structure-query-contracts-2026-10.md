@@ -71,7 +71,7 @@ their existing diagnostics. Cancellation and resource failures remain terminal o
 | Q1 Binding | Context + ordinal name + OD-D stratum. Direct open heads share their stratum-independent owner walk. Result identifies the owning parameter or original property at its declaring scope. A partial Bound fact proves promotion impossible while selection is unresolved. Reads Q6 on the owner walk, then Q2 for opens. | Bound refines to a selected parameter/property or ambiguity. Partial provider matches retain known presence and a pending flag; two distinct known providers establish ambiguity. All owners precede every open. Inference availability excludes the candidate's own inferred binding, while retaining its own properties/written bindings and every ancestor's inferred bindings. No `Follow`. |
 | Q2 OpenProviders | Level + stratum; ordered, deduplicated contextual provider identities. Reads direct owner bindings for written heads, Q3 for reference structures and eligibility. | A partly known provider set cannot publish a single-provider binding prematurely. Unknown is distinct from a definitively invalid open. Open heads never resolve through opens. No `Follow`. |
 | Q3 TargetWalk | Body context + stratum. A bare open row's immediate target uses the same direct head and input gate in every stratum, so open structure demands one shared row target. Structures preserve exact terminal/carrier identity; refusal is interpreted at the queried body, never at a union-find representative. Reads Q1/Q6, Q4 and lower-stratum walks. | A reference successor is committed only after all binding/parameter/member conditions selecting it are definite. Unknown alternatives remain ordinary dependencies. Carriers terminate member-structure projection but remain edges in OD-D target-cycle projection. |
-| Q4 Members | Structure context. Immutable first-declaration map, public-member map and conditional branch-only marks. | Syntax-only total fact; any visibility blocks fallback. No dependencies, no `Follow`. The index also keeps the last declaration of a name the parser refused as repeated (`Redeclared`). No query reads it: implicit-argument resolution checks its own claims against it. |
+| Q4 Members | Structure context. Immutable first-declaration map, public-member map and conditional branch-only marks. | Syntax-only total fact; any visibility blocks fallback. No dependencies, no `Follow`. The index also keeps the last declaration of a name the parser refused as repeated (`Redeclared`). No query reads it: implicit-argument resolution checks its own claims against it. Exposure gives a repeated name the requirements of its level's last declaration too, without reading this index ([Repeated names](language-rules/evaluator-and-hosting.md#repeated-names-in-recovery-metadata-2026-12-27)). |
 | Q5 MissSelection | Written edge reference + context. Reads receiver Q3/Q4 and the written binding of its receiver. | Unknown static knowledge is bottom; a decided runtime-dependent MAY is a definite value, distinct from bottom. Existing post-detection Q8 MAY→MUST refinement remains a later consumer projection, not feedback into Q1–Q7. No `Follow`. |
 | Q6 IsInput | Body context + candidate name; Yes/No/Unknown. Reads Q1 inference availability and Q5 for conditional occurrences. | Negation/AND/OR use the three-valued information order and branch agreement. A definite binding or impossible occurrence yields No even if another dependency is Unknown. A lone member path through an enclosing parameter or a transparent runtime alias infers no member names (OD-B). For a lone member path, Q6 reads one per-body fact (`RuntimeMemberReference`) for every name it has not ruled out, even while the name's candidacy is open. That fact checks the head's inference binding and reads Q3's receiver; while the body would infer some name, a runtime or undecided receiver defers to `NonRuntimeReceiver`. A carrier keeps its own namespace. No `Follow`. |
 | Q7 Inputs | Body context. Membership, first semantic occurrence and exact Grace movement. Reads Q6 and Q5 for participating occurrences. | Publish the ordered signature only when every relevant classification/occurrence is decided. In a program that admitted an output-spreading marker, a dot edge also waits for its marked-receiver verdict (D1), unless every combination of the undecided verdicts gives one order: they settle independently, so comparing "none lowered" with "all lowered" is not enough. Unresolved Q6 names are reported separately in first-occurrence order at the A1 boundary, once per body. No `Follow`. |
@@ -91,6 +91,12 @@ The original seven-family key catalog is too coarse to name distinct equations t
 - Q1's `OpenHeadBinding` is the owner walk for callable open heads. It excludes the never-called program root's
   phantom bindings while retaining its properties and the prelude. Ordinary binding/reference classification keeps
   those inputs. This preserves the established `ParameterOwnership.CallableBindings` rule; it is not a new exception.
+- Q1's `OpenReferenceHeadBinding` (December 2026) is the same direct walk for the head of a transparent reference's OWN
+  row, read while an open structure is followed. It keeps the root's inputs, because the exclusion belongs to the written
+  head of an `open` and this head is an ordinary occurrence of the reference's row. With `R = p` beside a root row that
+  reads `p`, `R` is a runtime reference, so `open R` opens R's own namespace. Reading the row with `OpenHeadBinding`
+  looked past the input for a declaration of `p` and refused the target. Like a written head, this one never resolves to
+  a signature-only prelude name. Both projections have one key per scope and name in every stratum.
 - Q3's `MemberSelection` identifies the declared member before chasing that member's structure. It is distinct from
   `Receiver`, which answers the resulting structural capability. A selected runtime member still has a declaration;
   treating its unknown namespace as a missing declaration loses Q8's refinement candidate.
@@ -118,6 +124,23 @@ The original seven-family key catalog is too coarse to name distinct equations t
   all look through it (`StepReceiver`), also where detection refuses the marker. In `B = ~A.Algorithm; A = B` a recipe
   that stopped at the marker would never see the return that `Receiver` waits for, and the target facts of both bodies
   would stay Unknown in an admitted unit.
+- A marker on a body's LONE ROW (`A = ~P`, `A = ~Lib.Sub`) is no part of the row where detection refuses it: A is then
+  the reference `A = P` is, for every declaration that reads A, and the refusal is its only error. A valid marker orders
+  an own input, so its row stays a calculation. Which of the two it is depends on whether the name is bound, and that can
+  depend on this very row: in `R = C; C = { b = 1 ⏎ Cb }; Cb = ~b; R.b` an outer level supplies `b` or not according to
+  where the chain through Cb leads. So no equation of this instance asks it. `ReadsPastMarker`
+  (`StaticStructureMarkedRows.cs`) asks the UNMARKED READING, a second instance over the same admitted source and on the
+  same ledger that reads every such marker as a space: does Q1's inference binding there find the name bound? The facts
+  of a program whose markers are all valid also solve that reading's equations, so its least solution calls none of the
+  marked names bound and no marker is read past: such a program keeps every fact. A row the unmarked reading leaves
+  undecided stays as written.
+- In the text of a loading clause that is not selected yet, only a marker whose refusal is already fixed is read past:
+  the text itself declares the name or binds it in a written list (`IsRefusedBeforeSelection`). Every other marker is
+  judged at the selection (MOD-10), and its row stays a calculation until then. A block written as an `open` target is
+  keyed at the prelude. Admission records the blocks inside loading clauses (`BlocksInDeferredText`) so an unrelated
+  clause cannot change recovery in an eager block. A shared body with several sites or a deferred unit without that
+  index keeps the provisional treatment. `GraceEffectivenessTests.IneffectiveMarkerWhereAModuleTakesPart_LeavesTheTreeOfItsUnmarkedTwin`
+  and `WaitingMarkerOfAnUnselectedClause_ChangesNothingBeforeTheSelection` cover both placements.
 - The first-expansion recipe is incomplete on its own (S-10 N1, November 2026). It stops at the first transparent body
   with members pending and asks that body's own expansion question, which omits the continuation below it. In
   `A = B; B = { public M = C ⏎ 0 }; C = A.M.abs`, A's own expansion finishes at the carrier B (recipe cycle No) while
@@ -143,7 +166,7 @@ The original seven-family key catalog is too coarse to name distinct equations t
     every continuation of that expansion. An Unknown End alone establishes neither a blocker nor a return.
   - The verdict answers the same question the recipe answers: a pending-member return makes the row a calculation
     (or, ending at `.Algorithm`, a runtime link), and both binding modes keep their own head lookup (ordinary
-    binding; direct `OpenHeadBinding` in the open stratum, OD-C). Bare reference transport, carrier identity, the
+    binding; direct `OpenReferenceHeadBinding` in the open stratum, OD-C). Bare reference transport, carrier identity, the
     recipe's returns (W1, W2, `X = Y.abs; Y = X.abs`) and target cycles stay distinct: the recipe's own returns
     never create the summaries.
 - Receiver/open-target projections name written expression nodes by reference. They keep dotted navigation work
@@ -176,7 +199,8 @@ hygienic module-root identity but must never be used to freeze inference or bypa
 
 ## Resource and acceptance obligations
 
-One engine serves each admitted operation/unit boundary. Supply finite operation-scaled work/read/entry/refinement
+One engine serves each admitted operation/unit boundary, and a second one on the same ledger serves its unmarked reading
+where a lone row holds a Grace marker. Supply finite operation-scaled work/read/entry/refinement
 limits. Share syntax/member indexes, scope contexts and expression projections by identity. Large fan-in must use
 shared aggregation or demonstrate a bound on total callback reads; merely batching a wide scan does not prove FE-1.
 Grace effects on shared DAGs retain occurrence multiplicity without expanding root-to-node paths. Modules and deferred

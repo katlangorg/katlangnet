@@ -471,7 +471,9 @@ internal sealed class CompletedBodyRegion : IEquatable<CompletedBodyRegion>
 /// <summary>
 /// What a body's free names mean from one declaring context: for every name, its owned, opened and open-head bindings in the
 /// Q1 facts of the declaring scope. An inner lookup consults these three projections of the enclosing chain and nothing else
-/// of it, so two contexts with equal footprints give one body one elaboration. Compared by binding identity (declaring scope
+/// of it, so two contexts with equal footprints give one body one elaboration. (The head of a reference's own row inside an
+/// open structure, <see cref="StaticQueryProjection.OpenReferenceHeadBinding"/>, reads the owned binding, without the
+/// prelude's signature-only names, so the owned binding decides it.) Compared by binding identity (declaring scope
 /// key and property object), never by displayed value or signature; null when a binding is not conclusive.
 /// </summary>
 internal sealed class BindingFootprint : IEquatable<BindingFootprint>

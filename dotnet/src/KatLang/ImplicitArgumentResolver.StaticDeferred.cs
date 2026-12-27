@@ -2,12 +2,17 @@ namespace KatLang;
 
 internal static partial class ImplicitArgumentResolver
 {
-    /// <summary>Rebuilds Q8's physical views over final eager publications; no eager loop, map or operation is retained.</summary>
+    /// <summary>
+    /// Rebuilds Q8's physical views over final eager publications; no eager loop, map or operation is retained.
+    /// <paramref name="implicitArguments"/> are the argument bundles of the calls it synthesized
+    /// (<see cref="FindEnclosingForwards"/>).
+    /// </summary>
     internal static Algorithm ElaborateStructuralDeferredBranch(Algorithm detectedBody, StaticStructureDeferredContext context,
         StaticStructureOperation operation, DiagnosticBag diagnostics, FrontEndTraversalObservations? observations,
-        SourceSpan? importSite, ModuleUnits modules)
+        SourceSpan? importSite, ModuleUnits modules, out IReadOnlyCollection<OutputBundle> implicitArguments)
     {
-        if (ResolveDeferredBranchInRun(detectedBody, context, operation, diagnostics, observations, importSite, modules) is not { } resolved)
+        if (ResolveDeferredBranchInRun(detectedBody, context, operation, diagnostics, observations, importSite, modules,
+                out implicitArguments) is not { } resolved)
             return detectedBody;
         operation.CompleteLookups(resolved);
         return resolved;
@@ -21,10 +26,13 @@ internal static partial class ImplicitArgumentResolver
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static Algorithm? ResolveDeferredBranchInRun(Algorithm detectedBody, StaticStructureDeferredContext context,
         StaticStructureOperation operation, DiagnosticBag diagnostics, FrontEndTraversalObservations? observations,
-        SourceSpan? importSite, ModuleUnits modules)
+        SourceSpan? importSite, ModuleUnits modules, out IReadOnlyCollection<OutputBundle> implicitArguments)
     {
+        var built = new List<OutputBundle>();
+        implicitArguments = built;
         var run = new ResolutionRun(operation, importSite)
         {
+            ImplicitArgumentBundles = built,
             Observations = observations,
             Prelude = PreludeContext.For(null, (Algorithm.User)operation.SourceOf(operation.Queries.Keys.Root)),
             Owners = operation.OwnersOf(context.Declaring),
@@ -297,24 +305,29 @@ internal static partial class ImplicitArgumentResolver
     /// order whose call passes a binding of that name from OUTSIDE the branch's family, whatever the callee. A POSITION
     /// ONLY: the refusal is decided before this is asked, by the comparison of the body's contribution with its family's
     /// (<c>PropertyExposureResolver.UnchargedByFamily</c>), and a name this finds no reference for is reported at the
-    /// region's site instead. It re-encodes no lookup: it reads the calls this pass just synthesized, with no table kept
-    /// on the tree or by the run. Every such call keeps its reference's own call node and span
+    /// region's site instead. It re-encodes no lookup: it reads the calls this materialization's own resolution
+    /// synthesized, which are exactly those whose argument bundle that run built (<paramref name="implicitArguments"/>,
+    /// <see cref="ResolutionRun.ImplicitArgumentBundles"/>). Every such call keeps its reference's own call node and span
     /// (<see cref="RewriteBareReference"/>, the structural-member arm of <see cref="RewriteDotCall"/>, bare forwarding in
     /// <see cref="TryCompleteLoneCalleeRow"/>), and its synthesized arguments are plain reads of the bindings it forwards.
+    /// <para>A WRITTEN CALL IS NEVER THE SITE, whatever its arguments read. The body can hold a written read of a binding
+    /// its family never charged: the family is charged what its output reaches, and a declaration nothing reads
+    /// (<c>N = X(y)</c>) contributes nothing. That call already passes the binding explicitly, so naming it would ask for
+    /// the repair it contains; and a module body has no spans, so nothing but the resolution itself tells the two
+    /// apart.</para>
     /// <para>A name is OUTSIDE the family where no owner between the reference and the body's root rebinds it: the
     /// branch's pattern binders (<paramref name="branchPattern"/>), and the parameters and declared properties of every
-    /// body on the way, bind the nearer declaration (Q-04, ownership first). The caller asks only for names the family's
-    /// eager classification never charged, so no WRITTEN read of such a binding exists in the body (the provisional body
-    /// would have charged it): every free argument read found is a forwarded one.</para>
+    /// body on the way, bind the nearer declaration (Q-04, ownership first).</para>
     /// <para>Called only for a refused materialization, so every other program pays nothing. Iterative and
     /// reference-deduplicated: work is linear in the body's distinct nodes. A loaded module's root is not entered (it is
     /// hygienic, Q-31: no site binding reaches it), nor a nested branch that still waits for its own modules (its body
     /// is provisional and is judged when it loads).</para>
     /// </summary>
     internal static Dictionary<string, EnclosingForward> FindEnclosingForwards(
-        Algorithm resolvedBody, Pattern branchPattern, IReadOnlySet<string> parameters)
+        Algorithm resolvedBody, Pattern branchPattern, IReadOnlySet<string> parameters, IReadOnlyCollection<OutputBundle> implicitArguments)
     {
         var found = new Dictionary<string, EnclosingForward>(StringComparer.Ordinal);
+        var synthesized = new HashSet<OutputBundle>(implicitArguments, ReferenceEqualityComparer.Instance);
         var visited = new HashSet<object>(ReferenceEqualityComparer.Instance);
         var pending = new Stack<(object Node, BodyLevel? Level)>();
         var binders = branchPattern.BoundNames();
@@ -358,11 +371,11 @@ internal static partial class ImplicitArgumentResolver
                     continue;
                 }
 
-                case Expr.Call call:
+                case Expr.Call call when synthesized.Contains(call.Args):
                     NoteForwards(call, call.Function, call.Args, level, parameters, found);
                     break;
 
-                case Expr.DotCall { Args: { } arguments } edge:
+                case Expr.DotCall { Args: { } arguments } edge when synthesized.Contains(arguments):
                     NoteForwards(edge, edge, arguments, level, parameters, found);
                     break;
             }
@@ -394,9 +407,9 @@ internal static partial class ImplicitArgumentResolver
         private IReadOnlySet<string> Names => names;
     }
 
-    // Records the call as the first forward of every wanted name one of its arguments reads free: an argument that is
-    // the binding itself, its re-spread, or a structure rebuilt around it (FWD-02: BuildPatternArgument). A callee with
-    // no spelling as a name path still positions the report; only its wording names no reference.
+    // Records the synthesized call as the first forward of every wanted name one of its arguments reads free: an argument
+    // that is the binding itself, its re-spread, or a structure rebuilt around it (FWD-02: BuildPatternArgument). A callee
+    // with no spelling as a name path still positions the report; only its wording names no reference.
     private static void NoteForwards(Expr call, Expr callee, OutputBundle arguments, BodyLevel? level,
         IReadOnlySet<string> parameters, Dictionary<string, EnclosingForward> found)
     {

@@ -4597,6 +4597,8 @@ internal static class PropertyExposureResolver
                             found = found.Parent;
                         if (found is not null && TryLookupSummary(found, pending.Head, out _, out _, out var summary))
                             self.Result = sets.Adopt(summary);
+                        else if (RepeatsAName(facts, declaringKey))
+                            AddPublishedCharge(facts, declaringKey, pending.Head, level, parts, site);
                         // The head's VALUE, read where no level of the chain holds its summary: its body is checked
                         // in its own scope, so it is settled from the part of the declaring chain the site shares.
                         else parts.Add(CheckedIn(AnchorPublishedSeed(facts,
@@ -4843,6 +4845,11 @@ internal static class PropertyExposureResolver
                 found = found.Parent;
             if (found is not null && TryLookupSummary(found, terminal.Name, out var at, out _, out var summary) && ReferenceEquals(at, found))
                 return sets.Adopt(summary);
+            if (RepeatsAName(facts, terminal.Declaring))
+            {
+                AddPublishedCharge(facts, terminal.Declaring, terminal.Name, opening, parts, site);
+                return default;
+            }
             // Q2: a value crossing is checked in the reference's OWN scope (the alias chase pushes the reference), so a
             // reference declared off the chain is resolved from the part of its declaring chain the site shares.
             parts.Add(AnchorPublishedSeed(facts,
@@ -5020,6 +5027,7 @@ internal static class PropertyExposureResolver
             bool firstIsNamespace = false)
         {
             var current = declaration;
+            StaticScopeKey? declaring = null;
             for (var i = 0; i < members.Count; i++)
             {
                 var owner = i == 0 && firstIsNamespace ? current : facts.Facts(current)?.Receiver.Target;
@@ -5029,18 +5037,33 @@ internal static class PropertyExposureResolver
                     // Preserve the existing later-member miss law: the lexical fallback demands
                     // the reached receiver's VALUE, so its output requirement seed is charged. That value is the
                     // reached member's own body, evaluated in the scope that declares it: it is checked from the
-                    // same site as the member's selection.
-                    if (i > 0 && facts.Facts(current)?.Body is { } reached)
+                    // same site as the member's selection. Where its level repeats a name, the member's own charge
+                    // above already is its equation's (RepeatsAName).
+                    if (i > 0 && facts.Facts(current)?.Body is { } reached && !RepeatsAName(facts, declaring!))
                         parts.Add(CheckedIn(AnchorPublishedSeed(facts,
                             PropertyDependencyGraphBuilder.GetAlgorithmSummary(reached, memos, facts.Context(current)).OutputSeed,
                             current.Parent, opening), site, current.Parent));
                     return i;
                 }
                 AddPublishedCharge(facts, owner, members[i], opening, parts, site);
-                current = next;
+                (current, declaring) = (next, owner);
             }
             return members.Count;
         }
+
+        /// <summary>
+        /// REPEATED NAMES (recovery metadata only: a program that declares a name twice is refused, <c>DuplicateProperty</c>,
+        /// and never evaluated). Whether the level <paramref name="declaring"/> declares some name more than once: its
+        /// published member keys hold one key per name, the FIRST declaration's, which Q1 selects.
+        /// <para>A name has one requirement equation at its level, its LAST declaration's (<see cref="LevelSolver"/>, the
+        /// level's member seeds), and every reader whose chain holds the level takes that summary. A reader outside the
+        /// level must take it too, or the level's readers and the declarations above them would publish the requirements of
+        /// different declarations: so where no level of the chain holds the summary, a VALUE such a level declares is
+        /// charged by its name's equation (<see cref="AddPublishedCharge"/>), never by the body of the key Q1 selects.
+        /// Only the requirement follows the last declaration. What a name, a path or an <c>open</c> selects stays Q1's.</para>
+        /// </summary>
+        private static bool RepeatsAName(StaticLookupFacts facts, StaticScopeKey declaring)
+            => facts.Facts(declaring) is { Body: { } body } level && level.Members.Count < body.Properties.Count;
 
         /// <summary>
         /// The members of a reference's target path walked while an open target is resolved

@@ -15,10 +15,10 @@ public sealed class StaticStructureQueryTests
         Assert.Null(operation.StructureCell(b));
     }
     private static readonly StaticQueryLimits Limits = new(1_000_000, 4, 200_000, 4_000_000);
-    private static (Algorithm Root, StaticStructureQueries Queries) Model(string source)
+    private static (Algorithm Root, StaticStructureQueries Queries) Model(string source, StaticQueryLimits? limits = null)
     {
         var root = SourceProvenance.ParseSyntaxValidRoot(source);
-        return (root, new(root, Limits));
+        return (root, new(root, limits ?? Limits));
     }
     private static StaticScopeKey Child(StaticStructureQueries queries, StaticScopeKey parent, string name)
         => queries.BodyIn(parent, queries.BodyOf(parent).Properties.Single(p => p.Name == name).Value);
@@ -118,6 +118,69 @@ public sealed class StaticStructureQueryTests
         }
 
         static (StaticFactKind, StaticScopeKey?) Ending(StaticFact fact) => (fact.Kind, fact.Scope);
+    }
+
+    /// <summary>
+    /// The marker of a body's lone row is no part of the row either. Where the name is bound the marker will be refused,
+    /// and the body denotes, invokes and opens as its unmarked twin; on a name the body infers it is valid, and the row
+    /// is the calculation it is without it.
+    /// </summary>
+    [Theory]
+    [InlineData("P = { public M = 1 }\nA = ~P\n0", "root.P")]
+    [InlineData("P = { public M = 1 }\nA = P~\n0", "root.P")]
+    [InlineData("P = { public M = 1 }\nA = {~P}\n0", "root.A")]
+    [InlineData("P = { public M = { public N = 1 } }\nA = ~P.M\n0", "root.P.M")]
+    [InlineData("P(x) = x\nA = ~P\n0", "root.P")]
+    [InlineData("A = ~p\n0", "root.A")]
+    public void AGraceMarkerOnALoneRow_ChangesNoFactOfTheBody(string source, string denoted)
+    {
+        var marked = Facts(source);
+        Assert.Equal(Facts(source.Replace('~', ' ')), marked);
+        Assert.Equal($"Default: Structure {denoted}", marked[0]);
+
+        static string[] Facts(string source)
+        {
+            var (_, q) = Model(source);
+            var names = new Dictionary<StaticScopeKey, string>();
+            Name(q.Root, "root");
+            var a = Child(q, q.Root, "A");
+            var facts = new[] { StaticQueryProjection.Default, StaticQueryProjection.InvocationTarget, StaticQueryProjection.OpenStructure }.Select(projection =>
+            {
+                var fact = q.Get(StaticQueryKey.Project(StaticQueryKind.TargetWalk, a, projection));
+                return $"{projection}: {fact.Kind} {(fact.Scope is { } scope ? names[scope] : "-")}";
+            });
+            return [.. facts, $"Inputs: {string.Join(',', Inputs(q, a))}"];
+
+            void Name(StaticScopeKey scope, string path)
+            {
+                names.Add(scope, path);
+                foreach (var property in q.BodyOf(scope).Properties)
+                    Name(Child(q, scope, property.Name), $"{path}.{property.Name}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A second instance over the same source answers whether a marked name is bound. That is work of the same operation:
+    /// one ledger counts both, its bound stops them alike, and the cost is linear in the marked rows.
+    /// </summary>
+    [Fact]
+    public void MarkedLoneRows_AreDecidedOnTheLedgerOfTheirOperation()
+    {
+        static long Work(int rows, char marker, long bound = 1_000_000)
+        {
+            var (_, q) = Model("P(x) = x\n" + string.Concat(Enumerable.Range(0, rows).Select(row => $"A{row} = {marker}P\n")) + "0",
+                Limits with { MaxEvaluations = bound });
+            for (var row = 0; row < rows; row++)
+                Assert.Same(Child(q, q.Root, "P"), q.Get(StaticQueryKey.TargetWalk(Child(q, q.Root, $"A{row}"), StaticCycleCheck.Formation)).Scope);
+            return q.Resources.WorkCharged;
+        }
+
+        var marked = Work(100, '~');
+        Assert.True(Work(100, ' ') < marked);
+        Assert.InRange(Work(200, '~'), marked, 2 * marked);
+        Assert.Equal(marked, Work(100, '~', marked));
+        Assert.Equal(StaticQueryBoundKind.Work, Assert.Throws<StaticQueryLimitExceededException>(() => Work(100, '~', marked - 1)).Bound);
     }
 
     [Fact]

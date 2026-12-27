@@ -617,6 +617,43 @@ public class DeferredSharedOpenTargetBlockTests
         AssertAgreesWithTheSource(shared, await RunSource(source));
     }
 
+    /// <summary>
+    /// A clause whose text holds ONE body at two places has no verdict before its selection, not even on a marker over a
+    /// name it declares, so until then the marked row stays the calculation it is written as: read as a reference, `A`
+    /// would charge the family with `p` and refuse the read `F.G(0)` of a clause nobody selected.
+    /// </summary>
+    [Fact]
+    public async Task ClauseHoldingOneBodyTwice_KeepsAMarkedRowACalculation_UntilTheSelection()
+    {
+        const string source = "F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        M = " + Load + "\n        P(p) = p\n        A = ~P\n"
+            + "        X = 5\n        Y = 5\n        A + 1\n    }\n    0\n}\nF.G(0)\n";
+        static Algorithm.User OneBodyTwice(Algorithm.User raw)
+        {
+            var owner = Assert.IsType<Algorithm.User>(raw.Properties.Single(static property => property.Name == "F").Value);
+            return WithProperty(raw, "F", WithSecondBranch(owner, "G",
+                static clause => WithProperty(clause, "Y", clause.Properties.Single(static property => property.Name == "X").Value)));
+        }
+
+        var host = new ModuleHost();
+        var unshared = await StageAndRun(source, static raw => raw, host);
+        Assert.StartsWith(BeforeSelection + "InvalidGraceMarker:", unshared.Text, StringComparison.Ordinal);
+        Assert.Equal(new StagedOutcome("value 1"), await StageAndRun(source, OneBodyTwice, host));
+        Assert.Equal(0, host.Fetches);
+
+        var selected = await StageAndRun(source.Replace("F.G(0)", "F.G(1)", StringComparison.Ordinal), OneBodyTwice, host);
+        Assert.StartsWith("refused InvalidGraceMarker:", selected.Text, StringComparison.Ordinal);
+        Assert.Equal((new SourceSpan(6, 13, 6, 15), 1), (selected.Span, host.Fetches));
+
+        // The same text as a clause of a selected one, itself not selected: still nothing charges `p`.
+        const string nested = "F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        M = " + Load + "\n        K(0) = 2\n        K(m) = {\n            M = " + Load
+            + "\n            P(p) = p\n            A = ~P\n            X = 5\n            Y = 5\n            A + 1\n        }\n        K(0)\n    }\n    0\n}\nF.G(1)\n";
+        var outer = new ModuleHost();
+        Assert.Equal(new StagedOutcome("value 2"), await StageAndRun(nested, static raw => WithProperty(raw, "F",
+            WithSecondBranch(Assert.IsType<Algorithm.User>(raw.Properties.Single(static property => property.Name == "F").Value), "G",
+                static clause => WithSecondBranch(clause, "K", static inner => WithProperty(inner, "Y", inner.Properties.Single(static property => property.Name == "X").Value)))), outer));
+        Assert.Equal(1, outer.Fetches);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

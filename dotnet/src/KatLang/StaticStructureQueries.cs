@@ -146,8 +146,16 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         internal bool AllowsReferenceFormation { get; init; } = true;
         internal bool Infers => AllowsInference && branchBinders is null && Body is Algorithm.User { HasExplicitParameterList: false };
         internal StaticInputGraph Syntax => syntax.Graph(resourceBudget, cancellationToken);
-        internal BodyContext Retokenize(StaticQueryResourceBudget? budget, CancellationToken token) => new(Key, syntax, Parent, branchBinders, budget, token) { HasOpens = HasOpens, AllowsInference = AllowsInference, AllowsReferenceFormation = AllowsReferenceFormation };
+        internal BodyContext Retokenize(StaticQueryResourceBudget? budget, CancellationToken token) => new(Key, syntax, Parent, branchBinders, budget, token)
+        {
+            HasOpens = HasOpens, AllowsInference = AllowsInference, AllowsReferenceFormation = AllowsReferenceFormation,
+            IsProvisional = IsProvisional,
+        };
         internal bool HasOpens { get; init; }
+        /// <summary>The body is a loading clause that is not selected yet, or is written inside one.</summary>
+        internal bool IsProvisional { get; init; }
+        /// <summary>The answer of <see cref="StaticStructureQueries.ReadsPastMarker"/>; null until it is asked.</summary>
+        internal bool? ReadsPastMarker;
     }
 
     private readonly Dictionary<StaticScopeKey, BodyContext> _contexts = new(ReferenceEqualityComparer.Instance);
@@ -259,7 +267,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         {
             var parent = body.IsModuleRoot ? Keys.Root : declaring;
             Resources.Metadata(8, cancellationToken: _cancellationToken);
-            _contexts.Add(key, new(key, SyntaxOf(body), parent, resourceBudget: Resources, cancellationToken: _cancellationToken) { HasOpens = body.Opens.Count != 0 || ContextOf(parent).HasOpens, AllowsInference = _phase == StaticAstPhase.RawSource, AllowsReferenceFormation = _phase != StaticAstPhase.Resolved });
+            _contexts.Add(key, NewContext(key, body, ContextOf(parent), branchBinders: null));
         }
         else if (!ReferenceEquals(existing!.Body, body))
             throw new InvalidOperationException("A static query context cannot change its source definition.");
@@ -282,12 +290,23 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
                 _branchNames.Add(pattern, names = set);
             }
             Resources.Metadata(8, cancellationToken: _cancellationToken);
-            _contexts.Add(key, new(key, SyntaxOf(body), declaring, names, Resources, _cancellationToken) { HasOpens = body.Opens.Count != 0 || ContextOf(declaring).HasOpens, AllowsInference = _phase == StaticAstPhase.RawSource, AllowsReferenceFormation = _phase != StaticAstPhase.Resolved });
+            _contexts.Add(key, NewContext(key, body, ContextOf(declaring), names));
         }
         else if (!ReferenceEquals(existing!.Body, body))
             throw new InvalidOperationException("A branch query context cannot change its source definition.");
         return key;
     }
+
+    private BodyContext NewContext(StaticScopeKey key, Algorithm body, BodyContext parent, IReadOnlySet<string>? branchBinders)
+        => new(key, SyntaxOf(body), parent.Key, branchBinders, Resources, _cancellationToken)
+        {
+            HasOpens = body.Opens.Count != 0 || parent.HasOpens,
+            AllowsInference = _phase == StaticAstPhase.RawSource,
+            AllowsReferenceFormation = _phase != StaticAstPhase.Resolved,
+            IsProvisional = body.DeferredRegion is not null || parent.IsProvisional
+                || ReferenceEquals(parent.Key, Keys.Root) && !body.IsModuleRoot && Root is { } program
+                    && !ReferenceEquals(key, program) && IsProvisionalOpenBlock(body),
+        };
 
     public bool IsClosureObserver(StaticQueryKey key) => key.Projection is StaticQueryProjection.OpenMemberAbsence
         or StaticQueryProjection.EmptyOpenNamespace or StaticQueryProjection.FallbackParticipation or StaticQueryProjection.PreservedOpenPresence
@@ -401,12 +420,15 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
     private StaticFact Binding(BodyContext context, string name, StaticCycleCheck stratum, StaticQueryProjection projection,
         StaticQueryReader<StaticQueryKey, StaticFact> reader)
     {
-        if (projection is StaticQueryProjection.OwnedBinding or StaticQueryProjection.OpenHeadBinding)
+        if (projection is StaticQueryProjection.OwnedBinding or StaticQueryProjection.OpenHeadBinding or StaticQueryProjection.OpenReferenceHeadBinding)
         {
+            // Only a WRITTEN open head passes over the never-called root's inferred names (MOD-03). The head of a
+            // transparent reference's own row is owned as that row elaborates, so a root input owns it as any enclosing
+            // parameter does: `R = p` is a runtime reference, a namespace of its own (OD-C), and opening it reads no `p`.
             var phantomRoot = projection == StaticQueryProjection.OpenHeadBinding && ReferenceEquals(context.Key, Root);
             if (!phantomRoot && context.WrittenParameters.Contains(name)) return new(StaticFactKind.Parameter, context.Key);
             // An open head resolves as at run time: a signature-only prelude placeholder is no provider.
-            var property = projection == StaticQueryProjection.OpenHeadBinding && ReferenceEquals(context.Key, Keys.Root) && BuiltinRegistry.IsSemanticPreludeOnlyName(name)
+            var property = projection != StaticQueryProjection.OwnedBinding && ReferenceEquals(context.Key, Keys.Root) && BuiltinRegistry.IsSemanticPreludeOnlyName(name)
                 ? null : context.Members.Declared(name);
             if (property is not null) return new(StaticFactKind.Declaration, context.Key, property);
             var input = !phantomRoot && context.Infers && context.Syntax.Uses.ContainsKey(name)
@@ -510,9 +532,10 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
     private StaticFact DirectPath(StaticScopeKey scope, Expr expression, StaticCycleCheck stratum,
         StaticQueryReader<StaticQueryKey, StaticFact> reader, bool runtimeParameter = false, bool blockHeadUnderScope = false)
     {
-        // Only an open's head bypasses opens; its public member steps use the selected structure.
+        // Only an open's head bypasses opens; its public member steps use the selected structure. A written target holds no
+        // Grace marker; a reference's own row can hold one on its head, which is no part of the path (IsStaticPathRow).
         var steps = new Stack<string>();
-        while (expression is Expr.DotCall { Args: null } edge) { steps.Push(edge.Name); expression = edge.Target; }
+        while (expression is Expr.DotCall { Args: null } edge) { steps.Push(edge.Name); expression = runtimeParameter ? StepReceiver(edge) : edge.Target; }
         StaticFact current;
         // A block written as an open TARGET is rooted at the prelude. The block head of a transparent reference's row
         // read in open mode (blockHeadUnderScope) is wired under the reference instead (Evaluator.OpenStructure:
@@ -522,7 +545,8 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             current = new(StaticFactKind.Structure, BodyIn(blockHeadUnderScope ? scope : Keys.Root, block));
         else if (expression is Expr.Resolve(var name))
         {
-            var binding = reader.Read(Project(StaticQueryKind.Binding, scope, StaticQueryProjection.OpenHeadBinding, name, stratum));
+            var binding = reader.Read(Project(StaticQueryKind.Binding, scope,
+                runtimeParameter ? StaticQueryProjection.OpenReferenceHeadBinding : StaticQueryProjection.OpenHeadBinding, name, stratum));
             if (binding.HasUnknownSelection) return StaticFact.Unknown;
             if (runtimeParameter && binding.Kind == StaticFactKind.Parameter) return new(StaticFactKind.Runtime);
             if (binding.Kind != StaticFactKind.Declaration) return StaticFact.Missing;
@@ -572,7 +596,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             // Evaluator.OpenStructure / Lean openStructure: a row that is no static path, or whose member
             // step misses, is no reference: its own namespace, exactly what the pending arm answers.
             var own = IsAlgorithmLink(expression) ? new StaticFact(StaticFactKind.Runtime, context.Key) : StaticFact.No;
-            if (!StaticAliasTargets.IsStaticPath(expression)) return own;
+            if (!IsStaticPathRow(context, expression)) return own;
             var path = DirectPath(context.Key, expression, stratum, reader, runtimeParameter: true, blockHeadUnderScope: true);
             return path.Kind == StaticFactKind.No ? own : path;
         }
@@ -605,11 +629,12 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         return ReceiverReturnDecided(context, stratum, reader) ? new(StaticFactKind.Runtime, context.Key) : StaticFact.Unknown;
     }
 
-    private static Expr? WrittenReferenceRow(BodyContext context)
+    private Expr? WrittenReferenceRow(BodyContext context)
         => context.Body is Algorithm.Alias alias ? alias.Target
             : context.AllowsReferenceFormation && context.Body is Algorithm.User { HasExplicitParameterList: false, ParameterPatterns.Count: 0 } body
-                && AstHelpers.WrittenRows(body) is { Count: 1 } rows && rows[0] is Expr.Resolve or Expr.Param or Expr.DotCall { Args: null }
-                    ? rows[0] : null;
+                && AstHelpers.WrittenRows(body) is { Count: 1 } rows
+                && ReferenceRow(context, rows[0]) is (Expr.Resolve or Expr.Param or Expr.DotCall { Args: null }) and var row
+                    ? row : null;
 
     private StaticFact MemberSelection(StaticScopeKey scope, Expr.DotCall edge, StaticCycleCheck stratum,
         StaticQueryReader<StaticQueryKey, StaticFact> reader)
@@ -662,10 +687,10 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             : StaticQueryStep.Complete(StaticFact.No);
     }
 
-    private static bool IsExpandable(BodyContext context)
+    private bool IsExpandable(BodyContext context)
         => context.Body is Algorithm.Alias { IsReference: true } || context.AllowsReferenceFormation && !context.Body.IsModuleRoot && context.Body is Algorithm.User
             { IsWrittenBlock: false, HasExplicitParameterList: false, ParameterPatterns.Count: 0, Output.Count: 1, Properties.Count: 0, Opens.Count: 0 } body
-            && body.Output[0] is Expr.Resolve or Expr.Param or Expr.DotCall { Args: null };
+            && ReferenceRow(context, body.Output[0]) is Expr.Resolve or Expr.Param or Expr.DotCall { Args: null };
 
     private static bool IsAlgorithmLink(Expr expression)
         => expression is Expr.DotCall { Args: null } edge && edge.UsesDotAlgorithmIntrinsic();
@@ -753,7 +778,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         if (head is Expr.AlgorithmExpr(var block)) { target = BodyIn(context.Key, block); writtenIdentity = true; }
         else if (head is Expr.Resolve(var name))
         {
-            var binding = reader.Read(direct ? Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.OpenHeadBinding, name, stratum)
+            var binding = reader.Read(direct ? Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.OpenReferenceHeadBinding, name, stratum)
                 : StaticQueryKey.Binding(context.Key, name, stratum));
             if (binding.HasUnknownSelection) return StaticFact.Unknown;
             if (binding.Kind != StaticFactKind.Declaration) return StaticFact.No;
@@ -853,7 +878,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
             if (head is Expr.AlgorithmExpr(var block)) { target = BodyIn(current.Key, block); writtenIdentity = true; }
             else if (head is Expr.Resolve(var name))
             {
-                var bindingKey = direct ? Project(StaticQueryKind.Binding, current.Key, StaticQueryProjection.OpenHeadBinding, name, stratum)
+                var bindingKey = direct ? Project(StaticQueryKind.Binding, current.Key, StaticQueryProjection.OpenReferenceHeadBinding, name, stratum)
                     : StaticQueryKey.Binding(current.Key, name, stratum);
                 var binding = reader.Read(bindingKey);
                 if (binding.HasUnknownSelection) return BlockedOn(records, mode, bindingKey);
@@ -958,7 +983,7 @@ internal sealed partial class StaticStructureQueries : IStaticQueryDefinition<St
         if (head is Expr.AlgorithmExpr(var block)) { target = BodyIn(context.Key, block); writtenIdentity = true; }
         else if (head is Expr.Resolve(var name))
         {
-            var binding = reader.Read(direct ? Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.OpenHeadBinding, name, stratum)
+            var binding = reader.Read(direct ? Project(StaticQueryKind.Binding, context.Key, StaticQueryProjection.OpenReferenceHeadBinding, name, stratum)
                 : StaticQueryKey.Binding(context.Key, name, stratum));
             if (binding.HasUnknownSelection) return StaticFact.Unknown;
             if (binding.Kind == StaticFactKind.Declaration) target = BodyIn(binding.Scope!, binding.Property!.Value);

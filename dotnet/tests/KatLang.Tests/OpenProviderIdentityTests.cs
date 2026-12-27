@@ -210,6 +210,71 @@ public class OpenProviderIdentityTests
         Assert.NotEqual(viaName, twin);
     }
 
+    // ── A reference to a runtime row: one provider, which offers nothing (OD-C, FWD-04) ─────────
+
+    private static ElaboratedPropertyScope ScopeOf(Algorithm root, params string[] path)
+    {
+        var (body, scope) = (root, ElaboratedScopeLookup.CreateScope(root));
+        foreach (var name in path)
+        {
+            body = body.Properties.Single(property => property.Name == name).Value;
+            scope = ElaboratedScopeLookup.CreateScope(body, scope);
+        }
+
+        return scope;
+    }
+
+    [Theory]
+    [InlineData("R, S, Lib")]
+    [InlineData("Lib, S, R")]
+    [InlineData("S, Lib, R, Lib")]
+    [InlineData("(S), Lib")]
+    public async Task AReferenceToARuntimeRow_IsOneProvider_AndLeavesTheOtherProvidersTheirNames(string opens)
+    {
+        // `R` refers to a root input here and to an enclosing parameter there; `S = R` is `R` under another name.
+        var body = $"Lib = {{ public X = 7 }}\nR = p\nS = R\nUse() = {{ open {opens}\n§ }}\n";
+        var rootInput = body + "Use()\np";
+        var enclosingParameter = "F(p) = { " + body + "Use() }\nF(1)";
+        foreach (var (program, path) in new[] { (rootInput, new[] { "Use" }), (enclosingParameter, ["F", "Use"]) })
+        {
+            var scope = ScopeOf(SourceProvenance.ParseValid(program.Replace("§", "X", StringComparison.Ordinal)).Root, path);
+            Assert.Equal(2, scope.GetResolvedOpenProviders().Count);
+            Assert.Single(ElaboratedScopeLookup.LookupOpenPropertyMatches(scope, "X"));
+            Assert.Equal(
+                ElaboratedScopeLookup.ResolveOpenProvider(scope, new Expr.Resolve("R"))!.Value.Identity,
+                ElaboratedScopeLookup.ResolveOpenProvider(scope, new Expr.Resolve("S"))!.Value.Identity);
+        }
+
+        var stopped = await SixRouteAgreement.OnEveryRouteAsync(rootInput.Replace("§", "trace(X)", StringComparison.Ordinal));
+        Assert.Equal(("err", "trace(7)"), (stopped.Kind, Assert.Single(stopped.HostCalls)));
+        Assert.StartsWith("UnresolvedImplicitParams: Identifier 'p'", Assert.Single(stopped.Errors), StringComparison.Ordinal);
+        Assert.Equal("7", (await SixRouteAgreement.OnEveryRouteAsync(enclosingParameter.Replace("§", "X", StringComparison.Ordinal))).Value);
+    }
+
+    [Fact]
+    public void AReferenceToARuntimeRow_TakesNoPartInAnAmbiguity()
+    {
+        const string Program = "R = p\nA = { public X = 1 }\nB = { public X = 2 }\nUse() = { open R, A, B\nX }\nUse()\np";
+        var diagnostic = Assert.Single(SourceProvenance.ExpectFrontEndError(Program));
+        Assert.Equal((DiagnosticCode.AmbiguousOpen, new SourceSpan(5, 1, 5, 2)), (diagnostic.Code, diagnostic.Span));
+        Assert.Contains("2 different opened algorithms provide it at the same open level (A, B)", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // The nearer `R` is the target, whatever the farther one refers to.
+    [InlineData("R = p\nUse() = { open R\nR = { public X = 5 }\ntrace(X) }\nUse()\np", "trace(5)")]
+    // A property `p` near the opener is not the input the reference reads.
+    [InlineData("R = p\nUse() = { p = 3\nInner() = { open R\ntrace(p) }\nInner() }\nUse()\np", "trace(3)")]
+    // A reference to a declared algorithm stays that algorithm beside a root input, and a block keeps what it declares.
+    [InlineData("Lib = { public X = 7 }\nR = Lib\nUse() = { open R\ntrace(X) }\nUse()\np", "trace(7)")]
+    [InlineData("R = { public X = 7\np }\nUse() = { open R\ntrace(X) }\nUse()\np", "trace(7)")]
+    public async Task ShadowingAndStaticTargets_AreUnchangedBesideARootInput(string source, string hostCall)
+    {
+        var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.Equal(("err", hostCall), (observation.Kind, Assert.Single(observation.HostCalls)));
+        Assert.StartsWith("UnresolvedImplicitParams: Identifier 'p'", Assert.Single(observation.Errors), StringComparison.Ordinal);
+    }
+
     // ── The runtime declaration index (implementation-only, November 2026) ─────────────────────
     // `Evaluator.ResolveAllOpens` resolves a consulted level's targets and counts its providers by
     // comparing each target only with the accepted targets of its OWN declaration

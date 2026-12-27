@@ -348,6 +348,7 @@ internal enum StaticQueryProjection : byte
     DeferredOpenPresence,
     NonRuntimeReceiver,
     RuntimeMemberReference,
+    OpenReferenceHeadBinding,
 }
 
 /// <summary>
@@ -390,7 +391,8 @@ internal readonly struct StaticQueryKey : IEquatable<StaticQueryKey>
     {
         // Open heads consult only direct lexical owners. Each level reads its own stratum-independent Q6 input
         // and the same projection at its parent. Certificates and ordinary readers share this exact binding.
-        if (kind == StaticQueryKind.Binding && projection == StaticQueryProjection.OpenHeadBinding)
+        // The head of a reference's own row inside an open structure is read the same way.
+        if (kind == StaticQueryKind.Binding && projection is StaticQueryProjection.OpenHeadBinding or StaticQueryProjection.OpenReferenceHeadBinding)
             stratum = StaticCycleCheck.Formation;
         return new(kind, scope, name, stratum, node, projection, offset, length);
     }

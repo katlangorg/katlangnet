@@ -443,6 +443,9 @@ public class LanguageSpecRunnerTests
             "open-reference-to-a-calculation-link-reports-the-target-refusal",
             "open-parameterized-fallback-row-is-refused",
             "open-link-over-a-head-only-an-open-provides-is-unresolved",
+            // The written name of a root input is no open target (MOD-03), unlike a reference to that input: a
+            // front-end rejection, parse-level by construction.
+            "open-of-a-root-input-name-is-unresolved",
             // Declaration-level output spreading (November 2026): the marker's attachment, its family rule, and the
             // declarations it is not allowed on are front-end rejections, parse-level by construction.
             "output-spread-marker-on-an-alias-is-an-error",
