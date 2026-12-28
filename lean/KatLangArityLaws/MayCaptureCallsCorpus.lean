@@ -24,14 +24,14 @@ the tree C# decided (imported above; no program is re-emitted here), so both ver
 of the same elaborated tree. This file depends on no proof.
 
 Partition (machine-checked by the `*.length` guards below; nothing is sampled):
-- corpus programs: 5295
-- guarded: 5040 (883 may capture calls, 4157 cannot)
+- corpus programs: 5296
+- guarded: 5041 (883 may capture calls, 4158 cannot)
 - excluded: 255
   language-spec: 1102 programs, 877 guarded (185 may capture calls), 205 with a local-only member, 196 excluded: the source does not parse (Lean has no surface parser), 29 excluded: C#-only by the corpus's reviewed reason
   explorer: 2827 programs, 2811 guarded (131 may capture calls), 64 with a local-only member, 16 excluded: the source does not parse (Lean has no surface parser)
   generated: 744 programs, 735 guarded (365 may capture calls), 44 with a local-only member, 9 excluded: invalid front-end programs (Lean has no surface front end)
   host-parent: 471 programs, 471 guarded (166 may capture calls)
-  modules: 15 programs, 12 guarded (0 may capture calls), 0 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
+  modules: 16 programs, 13 guarded (0 may capture calls), 1 with a local-only member, 3 excluded: C#-only by the corpus's reviewed reason
   planned-loop-temps: 36 programs, 36 guarded (36 may capture calls), 36 with a local-only member
   consulted-level-reentry: 100 programs, 98 guarded (0 may capture calls), 98 with a local-only member, 2 excluded: invalid front-end programs (Lean has no surface front end)
 
@@ -9904,6 +9904,7 @@ def hostParentPrograms : List Expr := [
 #guard Expr.mayCaptureCalls ModuleDifferential.explicit_member_argument == false
 #guard Expr.mayCaptureCalls ModuleDifferential.no_implicit_argument == false
 #guard Expr.mayCaptureCalls ModuleDifferential.holder_needs_argument == false
+#guard Expr.mayCaptureCalls ModuleDifferential.enclosing_inference == false
 
 /-- The guarded programs of this corpus, listed by the loop that emits the guards above; the
     expected totals are computed independently from the corpus partition and from C#'s verdicts. -/
@@ -9919,13 +9920,14 @@ def modulePrograms : List Expr := [
   ModuleDifferential.definition_shares_module,
   ModuleDifferential.explicit_member_argument,
   ModuleDifferential.no_implicit_argument,
-  ModuleDifferential.holder_needs_argument
+  ModuleDifferential.holder_needs_argument,
+  ModuleDifferential.enclosing_inference
 ]
-#guard modulePrograms.length == 12
+#guard modulePrograms.length == 13
 #guard (modulePrograms.filter Expr.mayCaptureCalls).length == 0
 /-- The programs of this list in which C# published a local-only member (a declaration that requires an
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
-def moduleProgramsWithLocalOnlyMember : Nat := 0
+def moduleProgramsWithLocalOnlyMember : Nat := 1
 
 /-! ## planned-loop-temps -/
 
@@ -10221,5 +10223,5 @@ def consultedLevelReentryPrograms : List Expr := [
     enclosing owner's binding), counted from the published metadata of the trees listed above. -/
 def consultedLevelReentryProgramsWithLocalOnlyMember : Nat := 98
 
--- 5040 gate guards over 5295 corpus programs.
+-- 5041 gate guards over 5296 corpus programs.
 end KatLang.MayCaptureCallsCorpus

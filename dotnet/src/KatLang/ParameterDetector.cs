@@ -2205,8 +2205,8 @@ internal static class ParameterDetector
     /// <summary>
     /// The closed-body check of a loading clause's provisional text (MOD-10, <see cref="FixedVerdicts"/>): a free name is
     /// reported before the clause is selected when its verdict is fixed — no level its lookup consults holds an <c>open</c>
-    /// that may be a module's, and the receiver of an edge whose certain fallback it is has a structure the written text
-    /// fixes.
+    /// that may be a module's, no list inferred around the body can gain the name, and the receiver of an edge whose certain
+    /// fallback it is has a structure the written text fixes.
     /// <para>A check that waits for implicit-argument resolution to decide misses (<see cref="DeferredUndeclaredNames"/>)
     /// is not made here: that resolution is provisional for this text, and its decision would be read after the
     /// provisional resolution ended, where an undecided fact is a defect. A miss decided certain adds the edge's fallback
@@ -2836,7 +2836,7 @@ internal static class ParameterDetector
     /// what it reads is fixed (MOD-10, <see cref="FixedVerdicts"/>): a parameter binding a module cannot take away (written,
     /// or of a list no module can reach), a declaration on the owner walk (no <c>open</c> shadows one), an opened name when
     /// no level of the clause holds a module's <c>open</c>, and a free name on a closed level when no level its lookup
-    /// consults holds one;
+    /// consults holds one and no list inferred around it can gain the name;
     /// <paramref name="isFixed"/> is cleared otherwise.</para>
     /// </summary>
     private static (string Reason, string Guidance) DescribeFixedGraceBinding(

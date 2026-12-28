@@ -1,5 +1,7 @@
 # KatLang constitution — potential semantic-law violations, contradictions, and open questions
 
+> **Names an enclosing list may gain, 2026-12-28.** The [owner decision](decision-lineages.md#names-an-enclosing-list-may-gain--2026-12-28) extends the [MOD-10](constitution.md#law-mod-10) timing rule to the parameters that a closed body reads from enclosing algorithms. An undeclared name waits if a module can make one of them infer it. Q-61 and Q-75 remain resolved. No numbered totals changed. Whether an ambiguous name should wait for the same reason was not part of the decision ([review log](constitution-review-log.md#mod-10--names-an-enclosing-list-may-gain--2026-12-28)).
+
 > **Missing dot fallback, 2026-12-27.** [Option 2](decision-lineages.md#missing-dot-fallback-before-selection--2026-12-27) resolves the unnumbered [MOD-10](constitution.md#law-mod-10) timing question. A closed body's fixed missing fallback blocks entry even in an unselected clause. Q-61 and Q-75 remain resolved. No numbered totals changed.
 
 > **Module requests, 2026-12-20.** [F-B](decision-lineages.md#module-requests-for-malformed-roots--2026-12-20-f-b) closes the unnumbered [RUN-04](constitution.md#law-run-04) question for execution and analysis. The [import diagnostic question](../design/malformed-source-loading-owner-decision-brief-2026-12.md#2-what-should-the-module-diagnostic-contain) closed on 2026-12-21 under [MOD-11](constitution.md#law-mod-11). No numbered status or total changed.

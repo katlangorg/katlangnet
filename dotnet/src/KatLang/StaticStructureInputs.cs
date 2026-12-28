@@ -284,6 +284,39 @@ internal sealed partial class StaticStructureQueries
         return false;
     }
 
+    // The row OD-D can follow, including a carrier's, under the same eligibility and marker rules as Q3.
+    internal Expr? ReferenceRowOf(StaticScopeKey scope) => WrittenReferenceRow(ContextOf(scope));
+
+    /// <summary>
+    /// How the rows <paramref name="scope"/> infers its list from use <paramref name="name"/>: whether an occurrence reads it
+    /// whatever the dot edges select, and the edges that fall back to it. Nothing for a body that infers no list. This is
+    /// the text of the body's one occurrence graph, never a query: it says nothing about which route an edge takes.
+    /// </summary>
+    internal (bool Direct, IReadOnlyList<Expr.DotCall> Fallbacks) WrittenUses(StaticScopeKey scope, string name)
+    {
+        var context = ContextOf(scope);
+        if (!context.Infers || !context.Syntax.Uses.TryGetValue(name, out var uses)) return (false, []);
+        var direct = false;
+        var fallbacks = new List<Expr.DotCall>();
+        var pending = new Stack<Expr>(uses);
+        while (pending.TryPop(out var use))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var node = context.Syntax.Nodes[use];
+            direct |= node.Roots != 0;
+            foreach (var link in node.Parents)
+            {
+                if (link.Guard is { } edge)
+                {
+                    if (!edge.UsesDotMissIntrinsic()) fallbacks.Add(edge);
+                }
+                else if (link.Node is Expr.Grace) pending.Push(link.Node); // `A.~foo` marks the fallback itself
+                else direct = true;
+            }
+        }
+        return (direct, fallbacks);
+    }
+
     private StaticFact Inputs(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)
     {
         if (!context.Infers) return new(StaticFactKind.Inputs, Data: Array.Empty<string>());

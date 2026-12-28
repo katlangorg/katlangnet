@@ -19,13 +19,15 @@ namespace KatLang;
 /// <list type="bullet">
 /// <item>a name the owner walk finds, which consults no <c>open</c> (a prelude name included: an opened member never shadows
 /// it), or the reserved <c>load</c>, which nothing declares;</item>
-/// <item>a free name when no level its lookup consults holds an <c>open</c> that may be a module's, or an ambiguity or an
-/// opened name when no level up to and including the deciding one does (<see cref="ConsultsModule"/>): an <c>open</c> supplies
-/// names to its own body and the bodies inside it only;</item>
+/// <item>an ambiguity or an opened name when no level up to and including the deciding one holds an <c>open</c> that may be a
+/// module's (<see cref="ConsultsModule"/>): an <c>open</c> supplies names to its own body and the bodies inside it only;</item>
+/// <item>a free name when no level its lookup consults holds such an <c>open</c> and no list inferred around it can gain the
+/// name (<see cref="FixesAbsentName"/>): a module in any block of the clause can make a dot edge of an enclosing level fall
+/// back to a name it does not use now (DOT-05), and the level then infers that name (PAR-03);</item>
 /// <item>a declaration written outside the clause, which the program elaborated before any module of the clause is known
-/// (a module the program itself has loaded counts only for a never-passing path), or what the clause's written text alone
-/// gives one of the clause's declarations — a binder, a written parameter list, the members a body declares and their
-/// visibility (<see cref="Fixes(BindingSource)"/>);</item>
+/// (a module the program itself has loaded counts only for a never-passing path and for the route of an edge), or what the
+/// clause's written text alone gives one of the clause's declarations — a binder, a written parameter list, the members a
+/// body declares and their visibility (<see cref="Fixes(BindingSource)"/>);</item>
 /// <item>a parameter list a body of the clause infers when no module can reach it (<see cref="FixesList"/>): no level from
 /// the body up to the clause holds an <c>open</c> that may be a module's, and no inferring one of them reads, at any depth,
 /// a load directive or a name whose declaration may read a module (<see cref="Clause"/>); the signature of a declaration of
@@ -251,6 +253,10 @@ internal sealed class FixedVerdicts
     // The answer of FixesList for each level asked (a level answers for its whole chain).
     private readonly Dictionary<ElaboratedPropertyScope, bool> _fixedLists = new(ReferenceEqualityComparer.Instance);
 
+    // Each question concerns either a name's dot edges in one list, or the reference row of one body (Name is null).
+    private readonly record struct Dependency(StaticScopeKey Scope, string? Name, bool Parameter = false);
+    private readonly Dictionary<Dependency, bool> _fixedRoutes = [];
+
     /// <param name="diagnostics">The pass's own bag, which a fixed verdict is reported into at the place the walk gives it.</param>
     /// <param name="family">The level the clause's family is declared at: its branch bodies are the levels below it.</param>
     /// <param name="clause">The facts recorded when detection first reached this text.</param>
@@ -279,7 +285,10 @@ internal sealed class FixedVerdicts
         /// <summary>A declaration the owner walk finds without an open, read for its value: its structure and signature.</summary>
         Declaration,
 
-        /// <summary>A name no level declares and no <c>open</c> supplies: every level's opens are read.</summary>
+        /// <summary>
+        /// A name no level declares or binds and no <c>open</c> supplies: the opens of every level are read, and every list
+        /// inferred around the site. A bare name and the name a certain miss falls back to are read alike.
+        /// </summary>
         Unbound,
 
         /// <summary>A name the opens of one level decide: the opens of every level up to that one are read.</summary>
@@ -323,19 +332,155 @@ internal sealed class FixedVerdicts
     }
 
     /// <summary>
-    /// Whether a name no level from <paramref name="site"/> up declares or binds stays so whatever the modules hold, for a
-    /// lookup that consults no <c>open</c>: a module declares nothing in the clause's text, so the name can only become a
-    /// parameter, of a level that infers its list. No level of the clause from the site up infers one, or the nearest that
-    /// does infers a list no module can change (<see cref="FixesList"/>, which answers for every level above it too).
+    /// Whether a name no level from <paramref name="site"/> up declares or binds stays so whatever the modules hold, once no
+    /// <c>open</c> of a module can supply it: a module declares nothing in the clause's text, so the name can only become a
+    /// parameter, of a level that infers its list. A list no module can change (<see cref="FixesList"/>) gains none, and
+    /// neither does any list around it. Every other list is asked about <paramref name="free"/>, a name the opens leave free
+    /// too (<see cref="MayGain"/>). The head of an <c>open</c> target (null) resolves through no <c>open</c> (MOD-03), so the
+    /// rows around it may read its name as an opened one: it waits for every list a module can reach.
     /// </summary>
-    private bool FixesAbsentName(ElaboratedPropertyScope site)
+    private bool FixesAbsentName(ElaboratedPropertyScope site, string? free = null)
     {
         for (var level = site; InClause(level); level = level.Parent!)
         {
-            if (ParametersOf(level) == BindingSource.Inferred) return FixesList(level);
+            if (ParametersOf(level) != BindingSource.Inferred) continue;
+            if (FixesList(level)) return true;
+            if (free is null || MayGain(level, free)) return false;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Whether a module can make the list <paramref name="level"/> infers gain <paramref name="name"/>, which nothing binds
+    /// there now. A direct read would bind it already. What can change is whether a dot edge falls back to it (DOT-05).
+    /// The route can depend on another inferred name or on a reference's formation. Prove these dependencies first, once
+    /// per scope, without recursion. A question in progress answers false: a cycle is no evidence of a fixed route.
+    /// </summary>
+    private bool MayGain(ElaboratedPropertyScope level, string name)
+    {
+        if (level.StaticContext is not { } context) return true;
+        var first = new Dependency(context.Key, name);
+        if (_fixedRoutes.TryGetValue(first, out var known)) return !known;
+        var operation = context.Operation;
+        var pending = new Stack<(Dependency Check, bool Finish)>();
+        pending.Push((first, false));
+        while (pending.TryPop(out var item))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var (check, finish) = item;
+            if (finish)
+            {
+                _fixedRoutes[check] = true;
+                continue;
+            }
+
+            // Leave all unfinished ancestors false on failure. Siblings still on the stack have no entry yet.
+            if (!_fixedRoutes.TryAdd(check, false))
+            {
+                if (!_fixedRoutes[check]) return true;
+                continue;
+            }
+
+            pending.Push((check, true));
+            var site = operation.LookupLevel(check.Scope);
+            if (check.Name is null)
+            {
+                if (operation.Queries.ReferenceRowOf(check.Scope) is { } row && !FixesRoute(site, row, chase: true)) return true;
+                continue;
+            }
+
+            var uses = operation.Queries.WrittenUses(check.Scope, check.Name);
+            if (uses.Direct)
+            {
+                if (!check.Parameter) return true;
+                continue;
+            }
+
+            if (uses.Fallbacks.Count == 0)
+            {
+                if (check.Parameter) return true;
+                continue;
+            }
+
+            // At a farther level a different open may decide the name. A parameter supplied only by a fallback must
+            // keep that fallback, just as an absent name must stay absent.
+            if (ConsultsModule(site, upTo: null)) return true;
+            // One certain, fixed miss suffices to keep the parameter even if a different edge can change its route.
+            if (check.Parameter && uses.Fallbacks.Any(edge =>
+                operation.Miss(check.Scope, edge) == LexicalFallbackSelection.Always && FixedPath(edge.Target, site, openTarget: false)))
+                continue;
+            foreach (var edge in uses.Fallbacks)
+                if (!FixesRoute(site, edge.Target, chase: false)) return true;
+        }
+
+        return false;
+
+        // Follow the dependencies of the path, leaving member and reference selection to Q3. The final declaration
+        // of a reference row continues OD-D's cycle check even if it is a carrier with a namespace of its own.
+        bool FixesRoute(ElaboratedPropertyScope site, Expr path, bool chase)
+        {
+            var scope = site.StaticContext!.Key;
+            path = path.UnwrapGraceOperand();
+            while (path is Expr.DotCall { Args: null } step)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+                var receiver = operation.Receiver(scope, step.Target);
+                if (receiver.Kind == StaticStructuralMemberProviderKind.LexicalReference) return false;
+                if (receiver is { Algorithm: { } body, Scope.BodyKey: { } key }
+                    && ElaboratedScopeLookup.TryLookupProperty(body, step.Name) is { } member
+                    && !FixedBody(member.Property.Value, key, chase)) return false;
+                path = step.Target.UnwrapGraceOperand();
+                chase = false;
+            }
+
+            if (path is Expr.AlgorithmExpr(var block)) return FixedBody(block, scope, chase);
+            if (path is not Expr.Resolve(var head)) return path is Expr.Num or Expr.StringLiteral or Expr.BoolLiteral;
+            var owned = ElaboratedScopeLookup.SelectOwnedDeclaration(site, head, ElaboratedScopeLookup.OwnParameterBindings.Instance);
+            if (owned.TryGetParameter(out var binding))
+            {
+                if (Fixes(ParametersOf(binding)) || FixesList(binding)) return true;
+                if (binding.StaticContext is not { } owner || ConsultsModule(binding, upTo: null)) return false;
+                pending.Push((new(owner.Key, head, Parameter: true), false));
+                // A lone path through an enclosing parameter infers no member names (OD-B). A head owned here
+                // could become such a capture if an outer list gains it.
+                return !ReferenceEquals(owner.Key, scope) || FixedFartherLists(binding, head);
+            }
+            if (owned.TryGetProperty(out var declaring, out var hit))
+                return declaring.StaticContext is { } declaration && FixedBody(hit.Property.Value, declaration.Key, chase);
+
+            var opened = ElaboratedScopeLookup.SelectFirstOpenLevel(site, head);
+            if (opened.Level is not { } opening || ConsultsModule(site, opening) || !FixedFartherLists(opening, head)) return false;
+            // Two written providers still refuse the read. A single provider's member is read in its declaring scope.
+            return opened.Single is not { } single || single.Provider.Level.StaticContext is { } provider
+                && FixedBody(single.Hit.Property.Value, operation.ContextOf(provider.Key, single.Provider.Target), chase);
+        }
+
+        bool FixedBody(Algorithm body, StaticScopeKey declaring, bool chase)
+        {
+            if (!_clause.TryGetBody(body, out _)) return true; // outside the pending unit
+            if (IsLoadValue(body)) return false;
+            if (ReferenceEquals(ElaboratedScopeLookup.StaticReceiverStructure(body), body))
+            {
+                if (MayBecomeReference(body, operation.LookupLevel(declaring))) return false;
+                if (!chase) return true;
+            }
+
+            pending.Push((new(operation.ContextOf(declaring, body), null), false));
+            return true;
+        }
+
+        // An inferred parameter farther out precedes every open on the owner walk (RES-02).
+        bool FixedFartherLists(ElaboratedPropertyScope from, string head)
+        {
+            for (var outer = from.Parent; outer is not null && InClause(outer) && !FixesList(outer); outer = outer.Parent)
+            {
+                if (ParametersOf(outer) != BindingSource.Inferred) continue;
+                if (outer.StaticContext is not { } ancestor) return false;
+                pending.Push((new(ancestor.Key, head), false));
+            }
+            return true;
+        }
     }
 
     // A written parameter or clause binder has a declaration even in the absence of all the unit's modules.
@@ -367,7 +512,7 @@ internal sealed class FixedVerdicts
                 path ??= new Expr.Resolve(name);
                 break;
             case NameRead.Unbound:
-                if (ConsultsModule(site, upTo: null)) return false;
+                if (ConsultsModule(site, upTo: null) || !FixesAbsentName(site, name)) return false;
                 break;
             case NameRead.Opened when deciding is not null:
                 if (ConsultsModule(site, deciding)) return false;

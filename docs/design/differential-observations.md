@@ -3348,11 +3348,12 @@ today's classification only.
 
 ## Module programs (MODULE-DIFF-1 pilot)
 
-The pilot uses fifteen named programs drawn from `ModuleIdentityTests`,
-`ModuleHygieneTests` and the Q-60 witnesses of `ModuleCapabilityTransparencyTests`.
+The pilot uses sixteen named programs drawn from `ModuleIdentityTests`,
+`ModuleHygieneTests`, the Q-60 witnesses of `ModuleCapabilityTransparencyTests`
+and the enclosing-inference witness of `FixedVerdictTests`.
 The fixtures in `ModuleDifferentialCorpus` specify the
 expected values, emitted counts, error payloads, diagnostic positions and requested
-URLs. `ModuleRouteAgreement.Modules` serves nine fixed files in memory and raises a
+URLs. `ModuleRouteAgreement.Modules` serves ten fixed files in memory and raises a
 local error for a missing URL. Each parse and engine run gets a fresh downloader.
 
 | Fixtures | Hand-written expectation |
@@ -3363,13 +3364,14 @@ local error for a missing URL. Each parse and engine run gets a fresh downloader
 | `missing_module`, `selected_branch` | A missing file gives a positioned `LoadFetchFailed` after one request. A deferred branch fetches nothing during parsing, fetches once when selected, and returns 1. |
 | `holder_and_definition`, `definition_shares_module` | Q-60's program: `Catalog = load(u)` is the module holder and `Quote(x) = load(u)` holds the same module as one nested block. `Catalog.Currency` reads the module's member, `Quote.Currency` misses structurally and calls the program's `Currency`, and `Quote(3)` returns the module's output: `('EUR', 'fallback', 10)`. When the module's output row computes with its own ticked member, the holder's member read, two calls of `Quote` and a fresh explicit member call give `(1, 100, 100, 2)`: one declaration, under either spelling of its address. |
 | `explicit_member_argument`, `no_implicit_argument`, `holder_needs_argument` | The module's output row needs an input that the module does not define (`public Price(n) = n * 10` and the row `Price(x)`). `Catalog.Price(3)`, `Catalog(3)` and `Quote(3)` over `Quote(x) = Catalog.Price(x)` give 30 each. `Quote(3)` over `Quote(x) = load(u)` is `unresolvedImplicitParams` naming the module's own `x`, although the definition binds a parameter of that name: loading passes no argument. A bare read of the holder is `arity` (1, 0). The two failures are the block arm and the property arm of the one zero-argument value-demand law (Lean `zeroArgumentDemandError?`). |
+| `enclosing_inference` | MOD-10's witness as a completed program, loaded at the root. `Y` opens the module `public k = 5` and declares `X = k`, so `Y.X` is 5 and not the program's `P.k`. `Y.X.foo` then falls back to `foo`, `Outer` infers `foo` and the closed `G` reads it. `Outer(Seven)` over `Seven(*xs) = 7` reaches `Seven` once through `G()` and once through the fallback, which gives 14. |
 
-**Compared with Lean.** Twelve admitted programs have a FORMAL-06 `obs` guard over the
+**Compared with Lean.** Thirteen admitted programs have a FORMAL-06 `obs` guard over the
 encoded tree and the fixture's expected observation. The three runtime failures (the
 ambiguity and the two missing inputs) also have a Q-67 `errorObs` guard. Both sides check
 plain and counted evaluation. C# checks
 the public asynchronous engine against the same values, counts and error details.
-The dependent E-21 artifact checks the plan-retention gate on those twelve trees.
+The dependent E-21 artifact checks the plan-retention gate on those thirteen trees.
 
 **C# only.** Each fixture runs with the in-memory files supplied in both orders.
 Each order must meet the same per-URL request counts and pinned outcome. The
@@ -3385,8 +3387,10 @@ URL even when a site spells it `https://MODS.test:443/./stamp.kat#alias`. C# dec
 which definition becomes the module holder, places the same declaration inside `Quote`,
 and infers the input of the separately elaborated module. The Lean guards start from
 that tree, with its module and member identities and its parameter lists already encoded.
-They check the member read, lexical fallback, shared tick, nested output and missing-input
-errors. The tree contains no request history.
+They check the member read, lexical fallback, shared tick, nested output, missing-input
+errors and a parameter captured from an enclosing inferred list. The tree contains no request
+history. `enclosing_inference` is agreement on a completed program. It says nothing about when
+a loading clause fetches or reports, which `FixedVerdictTests` checks in C# alone.
 
 Lean consumes the tree the C# front end elaborated. The pilot covers numeric, string and
 sequence results, the provider error and the two missing-input errors above. It measures
