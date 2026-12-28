@@ -1125,7 +1125,7 @@ internal static class WrittenDeclarations
 
     // ── Parameters and branches ────────────────────────────────────────────────────────────────────
 
-    // Lean: `reprStr` of the two parameter pattern lists: the same shapes, capture names and kinds, in order.
+    // Lean: `parameterPatternListsAgree`, equality of the two lists: the same shapes, capture names and kinds, in order.
     private static bool SameParameterPatterns(IReadOnlyList<ParameterPattern> left, IReadOnlyList<ParameterPattern> right,
         ValidationWork? work, WrittenAgreement agreement)
     {
@@ -1160,8 +1160,8 @@ internal static class WrittenDeclarations
         return true;
     }
 
-    // Lean: `declarationBranchesAgree`, each branch's pattern by `reprStr` and its body like a written block (its
-    // declaration and the scope it is pre-wired under).
+    // Lean: `declarationBranchesAgree`, each branch's pattern by equality (`clausePatternsAgree`) and its body like a
+    // written block (its declaration and the scope it is pre-wired under).
     private static bool SameBranches(IReadOnlyList<CondBranch> left, IReadOnlyList<CondBranch> right, ValidationWork? work,
         WrittenAgreement agreement)
     {

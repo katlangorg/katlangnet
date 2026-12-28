@@ -191,7 +191,6 @@ internal sealed class StaticQueryEngine<TKey, TValue>
     private ExceptionDispatchInfo? _readerFailure;
     private long _evaluations;
     private long _computations;
-    private long _reads;
     private long _valueChanges;
     private long _pathEdges;
     private long _pathCycles;
@@ -201,10 +200,16 @@ internal sealed class StaticQueryEngine<TKey, TValue>
     private int _auxiliaryPeakEntries;
     private int _readBufferReservation;
     internal StaticQueryResourceBudget Resources { get; }
+    internal StaticQueryLimits Limits => _limits;
 
+    /// <param name="definition">The equations.</param>
+    /// <param name="comparer">The key equality; the default comparer when null.</param>
+    /// <param name="limits">The bounds; <see cref="StaticQueryLimits.Default"/> when null.</param>
+    /// <param name="resources">The ledger of the operation this engine works for, when another engine of it holds one already.</param>
+    /// <param name="cancellationToken">The operation's token.</param>
     public StaticQueryEngine(
         IStaticQueryDefinition<TKey, TValue> definition, IEqualityComparer<TKey>? comparer = null, StaticQueryLimits? limits = null,
-        CancellationToken cancellationToken = default)
+        StaticQueryResourceBudget? resources = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(definition);
         _definition = definition;
@@ -214,7 +219,7 @@ internal sealed class StaticQueryEngine<TKey, TValue>
         ArgumentOutOfRangeException.ThrowIfNegative(_limits.MaxEntries);
         ArgumentOutOfRangeException.ThrowIfNegative(_limits.MaxReads);
         ArgumentOutOfRangeException.ThrowIfNegative(_limits.MaxStorageUnits);
-        Resources = new(_limits);
+        Resources = resources ?? new(_limits);
         _cancellationToken = cancellationToken;
         _pathCycleValue = definition.PathCycleValue;
         _entries = new HashSet<Entry>(new EntryComparer(comparer ?? EqualityComparer<TKey>.Default));
@@ -223,7 +228,7 @@ internal sealed class StaticQueryEngine<TKey, TValue>
     }
 
     public StaticQueryStatistics Statistics
-        => new(_evaluations, _computations, _reads, _valueChanges, _pathEdges, _pathCycles, _maxPending, _entries.Count, _dependencies,
+        => new(_evaluations, _computations, Resources.Reads, _valueChanges, _pathEdges, _pathCycles, _maxPending, Resources.Entries, _dependencies,
             _auxiliaryWork, _auxiliaryPeakEntries, Resources.AdapterWork, Resources.StorageUnits, Resources.PeakStorageUnits, Resources.MetadataUnits);
 
     public TValue Get(TKey key)
@@ -342,7 +347,7 @@ internal sealed class StaticQueryEngine<TKey, TValue>
         try
         {
             var source = ReaderSource();
-            CountRead();
+            Resources.CountRead();
             var target = EntryOf(key);
             if (!target.ReadByRunning)
             {
@@ -377,7 +382,7 @@ internal sealed class StaticQueryEngine<TKey, TValue>
         try
         {
             ReaderSource();
-            CountRead();
+            Resources.CountRead();
             if (_followThisRun is not null)
                 throw new InvalidOperationException("A static query can declare only one path successor per computation.");
             _followThisRun = EntryOf(key);
@@ -406,22 +411,12 @@ internal sealed class StaticQueryEngine<TKey, TValue>
             : throw new InvalidOperationException("A static query reader was used outside its query's computation.");
     }
 
-    private void CountRead()
-    {
-        if (_reads >= _limits.MaxReads)
-            throw new StaticQueryLimitExceededException($"The static queries exceeded their read bound ({_limits.MaxReads}).", StaticQueryBoundKind.Reads);
-        _reads++;
-    }
-
     internal void ChargeAuxiliary(int liveEntries)
     {
         try
         {
             ReaderSource();
-            if (liveEntries < 0 || liveEntries > _limits.MaxEntries - _entries.Count)
-                throw new StaticQueryLimitExceededException($"The static query callback graph exceeded its entry bound ({_limits.MaxEntries}).", _limits.EntryBound);
-            Resources.Work(cancellationToken: _cancellationToken);
-            Resources.ObserveCallback(16L * liveEntries, _cancellationToken);
+            Resources.ObserveCallback(liveEntries, _cancellationToken);
             _auxiliaryWork++;
             _auxiliaryPeakEntries = Math.Max(_auxiliaryPeakEntries, liveEntries);
         }
@@ -445,8 +440,7 @@ internal sealed class StaticQueryEngine<TKey, TValue>
     {
         if (_entryByKey.TryGetValue(key, out var known))
             return known;
-        if (_entries.Count >= _limits.MaxEntries)
-            throw new StaticQueryLimitExceededException($"The static queries exceeded their entry bound ({_limits.MaxEntries}).", _limits.EntryBound);
+        Resources.CountEntry();
         Resources.Reserve(4, _cancellationToken);
         TValue initial;
         _initializing = true;

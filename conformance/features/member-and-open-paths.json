@@ -77,6 +77,54 @@
     "explanation": "A link whose receiver is a call is a runtime link, not a transparent reference: like every body that is no reference, it is its own namespace (Lean `openStructure`, `Evaluator.OpenStructure`). It provides no names here, so the row reads the literal."
   },
   {
+    "id": "open-reference-to-a-root-input-demands-nothing",
+    "category": "name-resolution",
+    "source": "R = p\nUse() = {\n    open R\n    0\n}\n1, p",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "p"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "R = p\nUse() = {\n    open R\n    0\n}\nUse()\n1 / 0\np",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Use() = {\n    open S\n    0\n}\nS = R\nR = p\nUse()\n1 / 0\np",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "R = p.M\nUse() = {\n    open R\n    0\n}\nUse()\n1 / 0\np",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "Lib = {\n    public X = 7\n}\nR = p\nUse() = {\n    open R, Lib\n    X\n}\n1 / (Use() - 7)\np",
+        "expectedNeutral": "err div0"
+      },
+      {
+        "source": "F(p) = {\n    R = p\n    Use() = {\n        open R\n        0\n    }\n    Use()\n}\nF(1)",
+        "expectedNeutral": "ok raw=0 n=1"
+      }
+    ],
+    "explanation": "The last row reads `p`, so `p` is an input of the program, and `R = p` refers to that input. `R` can be opened: it is a namespace of its own declarations, here none, and opening it asks for no value. The program is accepted, and the missing input is reported at the row that reads it. When `Use()` has a row of its own before a failing row, the failing row decides the program: neither `Use()` nor its `open` needed `p`. The same holds through a second reference, for a member path of the input, beside a provider whose names are read, and for a reference to a parameter of a called function.",
+    "notes": "MOD-03, MOD-04 and FWD-04. Until 2026-12-27 the C# front end refused the open target as unresolved. `open-of-a-root-input-name-is-unresolved` writes the name of the input itself."
+  },
+  {
+    "id": "open-of-a-root-input-name-is-unresolved",
+    "category": "name-resolution",
+    "source": "Use() = {\n    open p\n    0\n}\n1, p",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "UnresolvedOpenTarget",
+    "expectedParseDiagnosticFragment": "'p' cannot be opened because no property named 'p' is visible here",
+    "explanation": "An open target is found statically, among the declarations. `p` is only a name the program reads and never declares, so there is nothing to open. A declaration that refers to the input, such as `R = p`, can be opened.",
+    "notes": "Front-end rejection; no elaborated Lean program exists for a rejected parse. The program itself is never called, so its missing inputs do not own an open target's name (MOD-03)."
+  },
+  {
     "id": "open-calculation-link-is-refused",
     "category": "name-resolution",
     "source": "Mk(t) = t + 1\nL = Mk.Algorithm\nK = {\n    open L\n    5\n}\nK",

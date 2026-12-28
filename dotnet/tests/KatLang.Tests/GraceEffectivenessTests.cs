@@ -356,6 +356,299 @@ public class GraceEffectivenessTests
         Assert.Equal(classification, resolution.Classification);
     }
 
+    // ── Recovery: a marked reference stays the reference it is ──────────────
+
+    private const string AProperty = "it already resolves to a property";
+    private const string AnOpenedProperty = "it already resolves to an opened property";
+    private const string AnEnclosingParameter = "it already resolves to a parameter of an enclosing algorithm";
+
+    /// <summary>
+    /// Name, reason and source of programs refused for ONE ineffective marker, on the name whose lone row makes a body a
+    /// reference or a carrier.
+    /// </summary>
+    public static TheoryData<string, string, string> MarkedReferences
+    {
+        get
+        {
+            var programs = new TheoryData<string, string, string>
+            {
+                { "v", AnOpenedProperty, "Lib = { public v = 99 }\nOuter = {\nInner = { open Lib\n~v }\nNeed = v\nInner + Need\n}\nOuter(7)" },
+            };
+            // An opened name in a body of its own, beside a sibling that infers the same name or another one.
+            foreach (var row in new[] { "~v", "v~" })
+            {
+                foreach (var need in new[] { "v", "z" })
+                    programs.Add("v", AnOpenedProperty, $"Lib={{public v=99}}\nOuter={{\nInner={{open Lib\n{row}}}\nNeed={need}\nInner + Need\n}}\nOuter(7)");
+            }
+
+            // A chain of references to a callable, to a value and to another reference, read together in a formula.
+            foreach (var row in new[] { "~P", "{~P}", "P~", "{P~}" })
+            {
+                foreach (var declarations in new[] { "P(x)=x", "P=1", "P(x)=x\nop=1", "P=F\nF(x)=x" })
+                    programs.Add("P", AProperty, $"{declarations}\nA={row}\nB=A\nC=B+A+1\n0");
+            }
+
+            return programs;
+        }
+    }
+
+    /// <summary>The same for the other references a lone row can be, and for the places that read one.</summary>
+    public static TheoryData<string, string, string> OtherMarkedReferences => new()
+    {
+        // The target: a member path, an `.Algorithm` link, a clause family, a builtin, an opened callable.
+        { "Lib", AProperty, "Lib={public Sub={public X=5}}\nA=~Lib.Sub\nB=A\nB.X" },
+        { "Lib", AProperty, "Lib={public Sub={public X=5}}\nA=Lib~.Sub\nB=A\nB.X" },
+        { "Sub", "the member 'Sub' always resolves structurally on its receiver", "Lib={public Sub={public X=5}}\nA=Lib.~Sub\nB=A\nB.X" },
+        { "P", AProperty, "P(x)=x\nA=~P.Algorithm\nB=A\nC=B+A+1\n0" },
+        { "P", AProperty, "P(0)=1\nP(n)=n\nA=~P\nB=A\nC=B+A+1\n0" },
+        { "P", AProperty, "P(x,y)=x+y\nA=~P\nB=A\nC=B+A+1\n0" },
+        { "count", "it already resolves to the builtin 'count'", "A=~count\nB=A\nC=B+A+1\n0" },
+        { "P", AnOpenedProperty, "Lib={public P(x)=x}\nO={open Lib\nA=~P\nB=A\nC=B+A+1\nC}\nO(1)" },
+        // The body that holds the row: a closed list, a clause, a public member, a nested owner.
+        { "P", AProperty, "P(x)=x\nA(x)=~P\nB=A\nC=B+A+1\n0" },
+        { "P", AProperty, "P(x)=x\nA(0)=1\nA(x)=~P\nB=A\nC=B+A+1\n0" },
+        { "P", AProperty, "P(x)=x\nM={public A=~P}\nB=M.A\nC=B+M.A+1\n0" },
+        { "P", AProperty, "P(x)=x\nO={A=~P\nB=A\nC=B+A+1\nC}\nO(1)" },
+        // The reader: an open target, a step through the reference, a step inside an open target.
+        { "Lib", AProperty, "Lib={public X=5}\nA=~Lib\nUse()={open A\nX}\nUse()" },
+        { "Lib", AProperty, "Lib={public X=5}\nA=Lib~\nB=A\nB.X + A.X" },
+        { "Lib", AProperty, "Lib={public Sub={public X=5}}\nA=~Lib\nUse()={open A.Sub\nX}\nUse()" },
+        { "Lib", AProperty, "Lib={public Sub={public X=5}}\nA=Lib~.Sub\nUse()={open A\nX}\nUse()" },
+        // A reference to an enclosing parameter, and to an input of the root, stays a runtime one.
+        { "p", AnEnclosingParameter, "F(p)={R=~p\nUse()={open R\n0}\nUse()}\nF(1)" },
+        { "p", AnEnclosingParameter, "F(p)={R=~p.M\nS=R\n1}\nF(1)" },
+        { "p", AnEnclosingParameter, "R=~p\nUse()={open R\n0}\n1, p" },
+        { "p", AnEnclosingParameter, "R=~p.M\nUse()={open R\n0}\n1, p" },
+        // References that return to themselves.
+        { "A", AProperty, "A=~A\n0" },
+        { "B", AProperty, "A=~B\nB=A\n0" },
+        // A marked callee, argument and operand are no lone reference row: their body stays a calculation.
+        { "P", AProperty, "P(x)=x\nA=~P(1)\nA" },
+        { "P", AProperty, "P(x)=x\nG(f)=f(1)\nA=G(~P)\nA" },
+        { "P", AProperty, "P(x)=x\nA=~P+1\nB=A\nC=B+A+1\n0" },
+    };
+
+    [Theory]
+    [MemberData(nameof(MarkedReferences))]
+    [MemberData(nameof(OtherMarkedReferences))]
+    public async Task IneffectiveMarkerOnAReference_LeavesTheTreeOfItsUnmarkedTwin(string name, string reason, string source)
+    {
+        // The twin has a blank where the marker stands, so every identifier keeps its coordinates and no error remains.
+        var index = source.IndexOf('~');
+        Assert.Equal(index, source.LastIndexOf('~'));
+        var twin = SourceProvenance.ParseValid(source.Remove(index, 1).Insert(index, " "));
+        var line = source[..index].Count(static c => c == '\n') + 1;
+        var marker = new SourcePosition(line, index - source.LastIndexOf('\n', index));
+
+        // One refusal, at the marked occurrence, and nothing is evaluated.
+        var afterTheName = string.CompareOrdinal(source, index + 1, name, 0, name.Length) != 0;
+        var column = afterTheName ? marker.Column - name.Length : marker.Column;
+        AssertIneffective(source, name, reason, new SourceSpan(line, column, line, column + name.Length + 1));
+        foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
+            Assert.Equal(KatLangErrorCode.InvalidGraceMarker, Assert.Single(Assert.IsType<RunResult.ParseFailure>(run).Errors).Code);
+
+        var recovered = SourceProvenance.ParseAllowingDiagnostics(source);
+        ElaboratedTreeCorrespondence.AssertSame(twin.Root, recovered.Root, marker);
+        ElaboratedTreeCorrespondence.AssertSameEditorView(twin.Parsed, recovered.Parsed);
+    }
+
+    [Theory]
+    [InlineData("P(x)=x", "P", true)]
+    [InlineData("P(x)=x\nop=1", "P", true)]
+    [InlineData("P=F\nF(x)=x", "F", true)]
+    [InlineData("P=1", "P", false)]
+    public void MarkedReference_KeepsItsKind_AndTheFormulaLiftsItsInputOnce(string declarations, string target, bool lifts)
+    {
+        foreach (var (row, carrier) in new[]
+        {
+            ("~P", false), ("P~", false), ("~~P", false), ("~P~", false), ("(~P)", false),
+            ("{~P}", true), ("{P~}", true), ("{~~P}", true), ("{~P~}", true),
+        })
+        {
+            var root = SourceProvenance.ParseAllowingDiagnostics($"{declarations}\nA={row}\nB=A\nC=B+A+1\n0").Root;
+            Algorithm Body(string name) => Assert.Single(root.Properties, property => property.Name == name).Value;
+            var (a, b) = (Assert.IsType<Algorithm.Alias>(Body("A")), Assert.IsType<Algorithm.Alias>(Body("B")));
+
+            // The braces give `A` an identity of its own; without them it is its target. One target and signature either way.
+            Assert.Equal((!carrier, true), (a.IsReference, b.IsReference));
+            Assert.Same(Body(target).Declaration!.Written, a.ResolvedTarget!.Algorithm.Declaration!.Written);
+            Assert.Same(Body(target).Declaration!.Written, b.ResolvedTarget!.Algorithm.Declaration!.Written);
+            Assert.Same(Body(carrier ? "A" : target).Declaration!.Written, b.ResolvedStructure!.Declaration!.Written);
+
+            // `C = B + A + 1` infers the one input both references need and passes it to each.
+            var c = Assert.IsType<Algorithm.User>(Body("C"));
+            Assert.Equal(lifts ? ["x"] : [], c.Params);
+            var references = Assert.IsType<Expr.Binary>(Assert.IsType<Expr.Binary>(Assert.Single(c.Output)).Left);
+            foreach (var (operand, name) in new[] { (references.Left, "B"), (references.Right, "A") })
+            {
+                var reference = operand;
+                if (lifts)
+                {
+                    var call = Assert.IsType<Expr.Call>(operand);
+                    var argument = Assert.IsType<Expr.Param>(Assert.Single(call.Args));
+                    Assert.Equal("x", argument.Name);
+                    Assert.Null(argument.Span);
+                    reference = call.Function;
+                }
+
+                Assert.Equal(name, Assert.IsType<Expr.Resolve>(reference).Name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The marker decides nothing before its eligibility is checked: on a free name of the body itself it stays valid and
+    /// orders the signature, whether or not the name is the body's lone row.
+    /// </summary>
+    [Theory]
+    [InlineData("A=~x\nB=A(4)\nB", "x", "4")]
+    [InlineData("A={~x}\nA(4)", "x", "4")]
+    [InlineData("A=x - ~y\nA(1, 10)", "y,x", "9")]
+    [InlineData("A=x~ - y\nA(1, 10)", "y,x", "9")]
+    [InlineData("O={A=~x\nA(3)}\nO", null, "3")]
+    public void MarkerOnAFreeNameOfItsOwnBody_StaysValid(string source, string? signature, string expected)
+    {
+        if (signature is not null)
+            Assert.Equal(signature.Split(','), ParamsOf(source, "A"));
+        Assert.Equal(expected, Display(source));
+    }
+
+    /// <summary>
+    /// A valid marker's row is never read as the reference it would be without the marker. Here the name on that row is
+    /// what the reference would decide: whether an outer level supplies `b` depends on where the chain through `Cb` leads.
+    /// Without the marker that question has no answer (A1); with it `Cb` is a calculation with its own input `b`.
+    /// </summary>
+    [Theory]
+    [InlineData("R = C1\nC1 = {\n    b = 1\n    Cb\n}\nCb = ~b\nR.b")]
+    [InlineData("{\n    R = C1\n    C1 = {\n        b = 1\n        Cb\n    }\n    Cb = ~b\n    R.b\n}")]
+    [InlineData("Lib2 = { y = 1 }\n{\n    R = C\n    C = {\n        T = Lib2\n        ~y\n    }\n    R.T.y\n}")]
+    public async Task ValidMarkerThatEndsACircularChain_KeepsItsProgram(string source)
+    {
+        Assert.All(SourceProvenance.ExpectFrontEndError(source.Replace('~', ' ')),
+            static error => Assert.Equal(DiagnosticCode.SelfDependentInferredParameters, error.Code));
+
+        Assert.Empty(SourceProvenance.ParseValid(source).Parsed.Diagnostics);
+        foreach (var run in new[] { KatLangEngine.Run(source), await KatLangEngine.RunAsync(source) })
+            Assert.Equal("1", Assert.IsType<RunResult.Success>(run).ToDisplayString());
+    }
+
+    // ── The text of a clause that loads a module ────────────────────────────
+
+    private static RunOptions Loading(List<string> fetched, string module = "public Q = 1") => new()
+    {
+        AllowedHosts = ["modules.example"],
+        DownloadCode = (url, _) =>
+        {
+            fetched.Add(url);
+            return ValueTask.FromResult(module);
+        },
+    };
+
+    /// <summary>
+    /// The same twins where a module takes part: a marker in the module's own text, which is reported at its import; one on a
+    /// name a module provides; and one of a program whose loading clause nobody selects, read there or not.
+    /// </summary>
+    [Theory]
+    [InlineData("M = load('https://modules.example/m.kat')\nM.C(3)", "P(x) = x\nA = ~P\nB = A\npublic C = B + A + 1", 1, 1, 2, "7")]
+    [InlineData("open 'https://modules.example/m.kat'\nC(3)", "P(x) = x\nA = ~P\nB = A\npublic C = B + A + 1", 1, 6, 37, "7")]
+    [InlineData("open 'https://modules.example/m.kat'\nA = ~X\nB = A\nC = B + A + 1\nC(3)", "public X = y * 10", 2, 5, 7, "61")]
+    [InlineData("M = load('https://modules.example/m.kat')\nA = ~M.X\nB = A\nC = B + A + 1\nC(3)", "public X = y * 10", 2, 5, 7, "61")]
+    [InlineData("P(x) = x\nA = ~P\nB = A\nC = B + A + 1\nF(0) = 0\nF(n) = { open 'https://modules.example/m.kat'\nX(n) }\nC(3) + F(0)", "public X = y * 10", 2, 5, 7, "7")]
+    [InlineData("P(x) = x\nA = ~P\nF(0) = 7\nF(n) = { open 'https://modules.example/m.kat'\nC = A + 1\nX(n) + C(1) }\nF(0)", "public X = y * 10", 2, 5, 7, "7")]
+    // The block belongs to the eager program. Its opened P is already known even though an unrelated clause waits.
+    [InlineData("open {\n    open L\n    L = { public P(x) = x }\n    A = ~P\n    B = A\n    public C = B + A + 1\n}\nF(0) = 0\nF(n) = { open 'https://modules.example/m.kat'\nX(n) }\nC(3) + F(0)", "public X = y * 10", 4, 9, 11, "7")]
+    public async Task IneffectiveMarkerWhereAModuleTakesPart_LeavesTheTreeOfItsUnmarkedTwin(string source, string module, int line, int column, int end, string value)
+    {
+        var fetched = new List<string>();
+        var (twin, twinModule) = (source.Replace('~', ' '), module.Replace('~', ' '));
+        var unmarked = await SourceProvenance.ParseValidAsync(twin, Loading(fetched, twinModule));
+        var recovered = await Parser.ParseAsync(source, Loading(fetched, module));
+        var refusal = Assert.Single(recovered.Diagnostics);
+        Assert.Equal((DiagnosticCode.InvalidGraceMarker, new SourceSpan(line, column, line, end)), (refusal.Code, refusal.Span));
+        // A marker in module text has no place in this document, so no extent here holds it.
+        var marker = source.Contains('~', StringComparison.Ordinal) ? new SourcePosition(line, column) : new SourcePosition(1_000, 1);
+        ElaboratedTreeCorrespondence.AssertSame(unmarked.Root, recovered.Root, marker);
+        ElaboratedTreeCorrespondence.AssertSameEditorView(unmarked.Parsed, recovered);
+
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, Loading(fetched, module)));
+        Assert.Equal(KatLangErrorCode.InvalidGraceMarker, Assert.Single(failure.Errors).Code);
+        Assert.Equal(value, Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(twin, Loading(fetched, twinModule))).ToDisplayString());
+    }
+
+    /// <summary>
+    /// Before such a clause is selected its text is refused only for what no module can change (MOD-10): a marker on a
+    /// name the text itself declares or binds is. The provisional tree is then the twin's, with no other error, and
+    /// nothing is fetched for either text.
+    /// </summary>
+    [Theory]
+    [InlineData("P", AProperty, "G(0) = 1\nG(n) = {\n    open 'https://modules.example/m.kat'\n    P(x) = x\n    A = ~P\n    B = A\n    C = B + A + 1\n    C(1)\n}\nG(0)")]
+    [InlineData("Lib", AProperty, "G(0) = 1\nG(n) = {\n    M = load('https://modules.example/m.kat')\n    Lib = { public X = 5 }\n    A = ~Lib\n    Use() = { open A\n        X }\n    Use()\n}\nG(0)")]
+    [InlineData("P", AProperty, "G(0) = 1\nG(n) = {\n    open 'https://modules.example/m.kat'\n    H = { open { P(x) = x\n            public A = ~P }\n        A(4) }\n    H\n}\nG(0)")]
+    [InlineData("P", AProperty, "G(0) = 1\nG(n) = {\n    open 'https://modules.example/m.kat'\n    P(x) = x\n    K(0) = 2\n    K(m) = { open 'https://modules.example/m.kat'\n        A = ~P\n        A(m) }\n    K(n)\n}\nG(0)")]
+    [InlineData("n", AnEnclosingParameter, "G(0) = 1\nG(n) = {\n    M = load('https://modules.example/m.kat')\n    A = ~n\n    H() = A.w\n    H()\n}\nG(0)")]
+    [InlineData("p", AnEnclosingParameter, "F(p) = {\n    G(0) = 1\n    G(n) = {\n        M = load('https://modules.example/m.kat')\n        A = ~p\n        H() = A.w\n        H()\n    }\n    G(0)\n}\nF(4)")]
+    public async Task FixedMarkerOfAnUnselectedClause_LeavesTheProvisionalTreeOfItsTwin(string name, string reason, string source)
+    {
+        var index = source.IndexOf('~');
+        var twin = source.Remove(index, 1).Insert(index, " ");
+        var marker = new SourcePosition(source[..index].Count(static c => c == '\n') + 1, index - source.LastIndexOf('\n', index));
+        var fetched = new List<string>();
+
+        var unmarked = await SourceProvenance.ParseValidAsync(twin, Loading(fetched));
+        var recovered = await Parser.ParseAsync(source, Loading(fetched));
+        var refusal = Assert.Single(recovered.Diagnostics);
+        Assert.Equal((DiagnosticCode.InvalidGraceMarker, new SourceSpan(marker.Line, marker.Column, marker.Line, marker.Column + name.Length + 1)),
+            (refusal.Code, refusal.Span));
+        Assert.StartsWith($"Grace cannot reorder '{name}' because {reason}", refusal.Message, StringComparison.Ordinal);
+        ElaboratedTreeCorrespondence.AssertSame(unmarked.Root, recovered.Root, marker);
+        ElaboratedTreeCorrespondence.AssertSameEditorView(unmarked.Parsed, recovered);
+
+        var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(source, Loading(fetched)));
+        Assert.Equal(KatLangErrorCode.InvalidGraceMarker, Assert.Single(failure.Errors).Code);
+        Assert.Equal("1", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(twin, Loading(fetched))).ToDisplayString());
+        Assert.Empty(fetched);
+    }
+
+    /// <summary>
+    /// A marker on a name the clause's text only opens waits for the selection: a module of the clause may bind the name
+    /// nearer. Until then its row stays the calculation it is written as. Read as a reference it would charge the family
+    /// with the parameter `A` forwards, and refuse a program whose marker nobody has judged; the unmarked text is refused
+    /// for exactly that.
+    /// </summary>
+    [Theory]
+    [InlineData("Lib = { public Z(p) = p * 2 }\nF(p) = {\n    open Lib\n    public G(0) = 1\n    public G(n) = {\n        open 'https://modules.example/m.kat'\n        A = ~Z\n        A + 1\n    }\n    0\n}\nF.G(0)")]
+    [InlineData("F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        H = { open { open L, 'https://modules.example/m.kat'\n                L = { public Z(p) = p * 2 }\n                public A = ~Z }\n            A + 1 }\n        H\n    }\n    0\n}\nF.G(0)")]
+    public async Task WaitingMarkerOfAnUnselectedClause_ChangesNothingBeforeTheSelection(string source)
+    {
+        var fetched = new List<string>();
+        Assert.Empty((await Parser.ParseAsync(source, Loading(fetched))).Diagnostics);
+        Assert.Equal("1", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, Loading(fetched))).ToDisplayString());
+        var twin = await Parser.ParseAsync(source.Replace('~', ' '), Loading(fetched));
+        Assert.Equal(DiagnosticCode.LocalOnlyProperty, Assert.Single(twin.Diagnostics).Code);
+        Assert.Empty(fetched);
+
+        // Selected, the clause is judged with its module, and the marker is refused where it is written.
+        var selected = await KatLangEngine.RunAsync(source.Replace("F.G(0)", "F.G(1)", StringComparison.Ordinal), Loading(fetched));
+        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors);
+        var index = source.IndexOf('~');
+        var (line, column) = (source[..index].Count(static c => c == '\n') + 1, index - source.LastIndexOf('\n', index));
+        Assert.Equal((KatLangErrorCode.InvalidGraceMarker, new SourceSpan(line, column, line, column + 2)), (error.Code, error.Span));
+        Assert.Equal(["https://modules.example/m.kat"], fetched);
+    }
+
+    /// <summary>The same valid chain as text of a loading clause: accepted before the selection, and at it.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    public async Task ValidMarkerThatEndsACircularChain_KeepsItsLoadingClause(int selected, int fetches)
+    {
+        var fetched = new List<string>();
+        var run = await KatLangEngine.RunAsync("G(0) = 1\nG(n) = {\n    open 'https://modules.example/m.kat'\n    H = {\n        R = C1\n        C1 = {\n"
+            + "            b = 1\n            Cb\n        }\n        Cb = ~b\n        R.b\n    }\n    H\n}\nG(" + selected + ")", Loading(fetched));
+        Assert.Equal("1", Assert.IsType<RunResult.Success>(run).ToDisplayString());
+        Assert.Equal(fetches, fetched.Count);
+    }
+
     // ── Positive controls: eligible Grace is unchanged (some saturate) ──────
 
     [Theory]

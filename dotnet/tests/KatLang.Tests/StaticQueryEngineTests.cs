@@ -585,6 +585,91 @@ public sealed class StaticQueryEngineTests
         Assert.Throws<InvalidOperationException>(() => belowReads.Get(0));
     }
 
+    // Both readings of a marked row belong to one admission. Each follows one edge and discovers two
+    // entries, even though the engines use the same key names.
+    [Theory]
+    [InlineData(4, 2, null)]
+    [InlineData(4, 1, nameof(StaticQueryBoundKind.Reads))]
+    [InlineData(3, 2, nameof(StaticQueryBoundKind.ProgramScaledEntries))]
+    public void TwoReadings_ShareTheOperationsReadAndEntryBounds(int entries, int reads, string? refusal)
+    {
+        var limits = new StaticQueryLimits(long.MaxValue, 4, MaxEntries: entries, MaxReads: reads, ProgramScaledEntries: true);
+        var model = new Model(new() { ["start"] = Follow("end"), ["end"] = Constant(Tri.Yes) });
+        var first = new StaticQueryEngine<string, Tri>(model, limits: limits);
+        var second = new StaticQueryEngine<string, Tri>(model, limits: limits, resources: first.Resources);
+        Assert.Equal(Tri.Yes, first.Get("start"));
+        if (refusal is null)
+        {
+            Assert.Equal(Tri.Yes, second.Get("start"));
+            Assert.Equal(Tri.Yes, first.Get("start"));
+            return;
+        }
+
+        var failure = Assert.Throws<StaticQueryLimitExceededException>(() => second.Get("start"));
+        Assert.Equal(refusal, failure.Bound.ToString());
+        Assert.Throws<InvalidOperationException>(() => first.Get("start"));
+    }
+
+    [Fact]
+    public void HeldCallback_CountsAgainstTheSecondReadingsEntryBound()
+    {
+        // Two engine entries and three live callback records coexist while the second reading runs.
+        static Tri Solve(int entries)
+        {
+            var limits = new StaticQueryLimits(long.MaxValue, 4, MaxEntries: entries);
+            var ledger = new StaticQueryResourceBudget(limits);
+            var inner = new Model(new() { ["inner"] = reader =>
+            {
+                reader.ChargeAuxiliary(1);
+                return StaticQueryStep.Complete(Tri.Yes);
+            } });
+            var second = new StaticQueryEngine<string, Tri>(inner, limits: limits, resources: ledger);
+            var outer = new Model(new() { ["outer"] = reader =>
+            {
+                reader.ChargeAuxiliary(2);
+                using var held = ledger.HoldCallback();
+                return StaticQueryStep.Complete(second.Get("inner"));
+            } });
+            return new StaticQueryEngine<string, Tri>(outer, limits: limits, resources: ledger).Get("outer");
+        }
+
+        Assert.Equal(Tri.Yes, Solve(5));
+        Assert.Equal(StaticQueryBoundKind.Envelope, Assert.Throws<StaticQueryLimitExceededException>(() => Solve(4)).Bound);
+    }
+
+    /// <summary>
+    /// A computation may ask a second reading of its operation, whose engine works on the same ledger
+    /// (<see cref="StaticStructureQueries"/>, the unmarked reading). The graph of the callback that waits stays charged
+    /// beside the callbacks of the other engine, and is the running callback again afterwards.
+    /// </summary>
+    [Fact]
+    public void HeldCallback_StaysChargedBesideAnotherEnginesCallbacks()
+    {
+        // A live callback entry costs 16 storage slots.
+        static StaticQueryResourceBudget Ledger() => new(new(long.MaxValue, 64, MaxStorageUnits: 160));
+        var ledger = Ledger();
+        ledger.ObserveCallback(4);
+        using (ledger.HoldCallback())
+        {
+            ledger.ObserveCallback(6);
+            Assert.Equal(160, ledger.StorageUnits);
+            ledger.EndCallback();
+            Assert.Equal(64, ledger.StorageUnits);
+        }
+
+        Assert.Equal(64, ledger.StorageUnits);
+        ledger.ObserveCallback(5);
+        Assert.Equal(80, ledger.StorageUnits);
+        ledger.EndCallback();
+        Assert.Equal((0L, 160L), (ledger.StorageUnits, ledger.PeakStorageUnits));
+
+        // One entry more than the bound leaves beside the held graph is refused.
+        var beside = Ledger();
+        beside.ObserveCallback(4);
+        using (beside.HoldCallback())
+            Assert.Throws<StaticQueryLimitExceededException>(() => beside.ObserveCallback(7));
+    }
+
     // ── A later Get: new mutually recursive entries subscribe to earlier final ones and refine several times ──
 
     private sealed class Rising(Dictionary<int, Func<StaticQueryReader<int, int>, StaticQueryStep<int>>> rules)

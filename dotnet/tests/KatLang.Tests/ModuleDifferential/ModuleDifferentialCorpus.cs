@@ -8,8 +8,8 @@ internal sealed record ModuleDifferentialCase(
     SharedErrorPayload? Payload = null, string[]? ParseFetches = null);
 
 /// <summary>
-/// Hand-pinned examples from ModuleIdentityTests, ModuleHygieneTests and the Q-60 witnesses of
-/// ModuleCapabilityTransparencyTests.
+/// Hand-pinned examples from ModuleIdentityTests, ModuleHygieneTests, the Q-60 witnesses of
+/// ModuleCapabilityTransparencyTests and the enclosing-inference witness of FixedVerdictTests.
 /// </summary>
 internal static class ModuleDifferentialCorpus
 {
@@ -25,6 +25,7 @@ internal static class ModuleDifferentialCorpus
     private const string Stamp = "https://mods.test/stamp.kat";
     private const string StampAlias = "https://MODS.test:443/./stamp.kat#alias";
     private const string Priced = "https://mods.test/priced.kat";
+    private const string Inference = "https://mods.test/inference.kat";
     private const string TickText = "public T = tick()";
     private const string SumText = "public V = sum((1, 2))";
     private const string FText = "public F(v) = v * 10";
@@ -39,11 +40,14 @@ internal static class ModuleDifferentialCorpus
     // (Q-31 H-P). The name is deliberately the one the loading definitions bind.
     private const string PricedText = "public Price(n) = n * 10\nPrice(x)";
 
+    // Its `k` is nearer to `Y` than the program's `P.k`, and has no member `foo`.
+    private const string InferenceText = "public k = 5";
+
     private static readonly (string Url, string Source)[] Files =
     [
         (Tick, TickText), (TickTwin, TickText), (Nested, $"S = load('{Tick}')\npublic T2 = S.T"),
         (Sum, SumText), (F, FText), (FTwin, FText),
-        (Catalog, CatalogText), (Stamp, StampText), (Priced, PricedText),
+        (Catalog, CatalogText), (Stamp, StampText), (Priced, PricedText), (Inference, InferenceText),
     ];
 
     internal static ModuleRouteAgreement.Modules Server(bool reverseFiles = false)
@@ -114,5 +118,16 @@ internal static class ModuleDifferentialCorpus
         // The same law's property arm: a bare read of the holder supplies nothing either.
         new("holder_needs_argument", "Q-31 H-P", $"Catalog = load('{Priced}')\nCatalog",
             "err arity", [Priced], Payload: new("arity", [], [1, 0])),
+
+        // The completed form of MOD-10's witness, read at the root: a module opened in `Y` gives `Outer` a parameter that
+        // the closed `G` captures. `Y.X` is the module's 5, which has no `foo`, so `Y.X.foo` falls back to a name nothing
+        // binds, and `Outer` infers it. `Seven` takes any number of arguments: `G()` reads it with none and the fallback
+        // calls it on `Y.X`, so the sum is 7 + 7. Were `Y.X` the program's `P.k`, which has a `foo`, `Outer` would infer
+        // nothing, and `G` would name nothing. When a clause reports that is C#'s alone (FixedVerdictTests).
+        new("enclosing_inference", "PAR-03, DOT-05; MOD-10's completed program",
+            $"open P\nP = {{\n    public k = {{\n        public foo = 1\n        0\n    }}\n    0\n}}\n"
+            + $"Outer = {{\n    Y = {{\n        open '{Inference}'\n        public X = k\n        0\n    }}\n    G() = foo\n    G() + Y.X.foo\n}}\n"
+            + "Seven(*xs) = 7\nOuter(Seven)",
+            "ok raw=14 n=1", [Inference]),
     ];
 }

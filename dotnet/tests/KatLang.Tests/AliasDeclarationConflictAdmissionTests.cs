@@ -128,7 +128,8 @@ public sealed class AliasDeclarationConflictAdmissionTests
 
     // ----- the written-target representation against Lean's ---------------------------------------
     //
-    // Lean compares PRINTED written target views (`aliasTargetsAgree`, `Expr.writtenTargetView`) of the ENCODED targets.
+    // Lean compares the ENCODED targets constructor by constructor, each block by its declaration (`aliasTargetsAgree`),
+    // which holds exactly when their written views (`Expr.writtenTargetView`) are equal (`agree_iff`).
     // Three classes of evidence, kept apart: the kernel theorems and interpreter guards of
     // `KatLangArityLaws/WrittenTargetView.lean` (Lean alone), the end-to-end rows HP-36 of the host-parent
     // differential (both engines on one host tree), and the C#-only checks below. Equal Lean encodings make equal views,

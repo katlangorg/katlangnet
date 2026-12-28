@@ -18,6 +18,7 @@ internal static class StaticStructureAdmission
             RepeatsDeclarations = repeats.Declarations,
             RepeatsDeferredDeclarations = repeats.DeferredDeclarations,
             HoldsDeferredRegions = repeats.DeferredRegions,
+            Queries = { BlocksInDeferredText = repeats.DeferredBlocks },
             // A body of the program's own graph that more than one path reaches: one a pass elaborates once per binding
             // region, or any body at all (a loaded module's root included) beside a host-supplied scope, which keeps
             // as written whatever it holds.
@@ -45,9 +46,12 @@ internal static class StaticStructureAdmission
     /// a host deferred at two branches, or a raw body beside a copy of it), so two materializations, or a materialization
     /// and that algorithm, can hold the declaration twice (<see cref="MaterializedElaborations"/>).
     /// <paramref name="DeferredRegions"/>: the walk met a deferred placeholder.
+    /// <paramref name="DeferredBlocks"/>: the blocks written below such a placeholder. An inline open target is
+    /// scoped at the prelude, so its lexical parent cannot tell which clause wrote it. On a shared graph the
+    /// first reach need not be the only one, so the marker check keeps its conservative shared-body rule.
     /// </summary>
     private readonly record struct RepeatFacts(bool Declarations, bool HostScopes, HashSet<object>? ProgramSharedNodes,
-        bool DeferredDeclarations = false, bool DeferredRegions = false);
+        bool DeferredDeclarations = false, bool DeferredRegions = false, HashSet<Algorithm>? DeferredBlocks = null);
 
     // `observations` records the walk's edges for a deferred materialization's reference measure (MeasureLoadedBody); null
     // everywhere else, so no other measure is observed.
@@ -67,6 +71,7 @@ internal static class StaticStructureAdmission
         HashSet<DeclarationIdentity>? deferredDeclarations = null;
         var repeatsDeferredDeclarations = false;
         var holdsDeferredRegions = false;
+        HashSet<Algorithm>? deferredBlocks = null;
         cancellationToken.ThrowIfCancellationRequested();
         // Immutable explicit policy, never inferred from GC or machine memory. Preserve the
         // conservative 1 KiB/entry and 64-byte ledger slots as well as operation-scaled work.
@@ -74,28 +79,32 @@ internal static class StaticStructureAdmission
         var graphBytes = (sourceProcessingLimits ?? SourceProcessingLimits.Default).EffectiveMaxStaticStructureBytes;
         var maxSourceFacts = graphBytes / 32;
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var pending = new Stack<object>();
-        seen.Add(root); pending.Push(root);
-        if (seen.Add(prelude)) pending.Push(prelude);
+        var pending = new Stack<(object Node, bool Deferred)>();
+        seen.Add(root); pending.Push((root, false));
+        if (seen.Add(prelude)) pending.Push((prelude, false));
         if (sourceAncestors is not null) foreach (var ancestor in sourceAncestors)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (seen.Contains(ancestor)) continue;
             if (seen.Count >= maxSourceFacts) throw new StaticQueryLimitExceededException("Static source admission exceeded its node-storage envelope.");
-            seen.Add(ancestor); pending.Push(ancestor);
+            seen.Add(ancestor); pending.Push((ancestor, false));
         }
         if (seen.Count > maxSourceFacts) throw new StaticQueryLimitExceededException("Static source admission exceeded its node-storage envelope.");
         long edges = 0;
         var hasOpens = false;
         var hasOutputSpreadMarkers = false;
-        while (pending.TryPop(out var node))
+        while (pending.TryPop(out var item))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var (node, inDeferredText) = item;
             hasOpens |= node is Algorithm { Opens.Count: > 0 };
             hasOutputSpreadMarkers |= node is Algorithm { OutputSpread: not null };
             inProgram |= ReferenceEquals(node, root);
             holdsHostScopes |= node is ScopeCtx;
-            holdsDeferredRegions |= node is Algorithm { DeferredRegion: not null };
+            if (node is Algorithm { DeferredRegion: not null })
+                holdsDeferredRegions = inDeferredText = true;
+            if (inDeferredText && node is Expr.AlgorithmExpr(var block))
+                (deferredBlocks ??= new(ReferenceEqualityComparer.Instance)).Add(block);
             if (!repeatsDeclarations && node is Algorithm { DeferredRegion: null, Declaration: { } declaration } algorithm
                 && algorithm is Algorithm.User or Algorithm.Conditional && !(declarations ??= []).Add(declaration))
             {
@@ -121,14 +130,14 @@ internal static class StaticStructureAdmission
                     continue;
                 }
                 if (seen.Count >= maxSourceFacts) throw new StaticQueryLimitExceededException("Static source admission exceeded its memory envelope.");
-                seen.Add(child); pending.Push(child);
+                seen.Add(child); pending.Push((child, inDeferredText));
             }
         }
         // A placeholder's declaration that another algorithm the walk reached carries. Asked only while no two algorithms
         // carried one, when `declarations` holds every declaration the walk met (a repeat already decides the gate).
         if (!repeatsDeclarations && !repeatsDeferredDeclarations && deferredDeclarations is not null && declarations is not null)
             repeatsDeferredDeclarations = deferredDeclarations.Overlaps(declarations);
-        repeats = new(repeatsDeclarations, holdsHostScopes, programSharedNodes, repeatsDeferredDeclarations, holdsDeferredRegions);
+        repeats = new(repeatsDeclarations, holdsHostScopes, programSharedNodes, repeatsDeferredDeclarations, holdsDeferredRegions, deferredBlocks);
         return MeasurementOf(seen.Count, edges, graphBytes, hasOpens, hasOutputSpreadMarkers);
     }
 

@@ -861,6 +861,34 @@ public class DeclarationOutputSpreadingTests
         },
         // A chain: the inner edge is the call, the outer edge keeps its own receiver-first order.
         { "H = A(x, y).F(3).G(4)\nH(Add3, 1, 2, Add)", "H = A(x, y)*.F(3).G(4)\nH(Add3, 1, 2, Add)", "H(F, x, y, G)", "ok 10" },
+        // The same chain where reading neither edge as the call and reading both as calls give ONE order, `H(F, M)`: only
+        // the settled reading, the inner edge alone, gives `H(M, F)`. `Pair` is declared beside `H`, reached by path,
+        // opened, called by extension, and followed by a third edge.
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F).M.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Lib = {\npublic Pair(x, f)* = x, f(x)\n}\nInc(v) = v + 1\nH = Lib.Pair(5, F).M.F\nH(Add, Inc)",
+            "Lib = {\npublic Pair(x, f) = x, f(x)\n}\nInc(v) = v + 1\nH = Lib.Pair(5, F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Lib = {\npublic Pair(x, f)* = x, f(x)\n}\nInc(v) = v + 1\nBox = {\nopen Lib\npublic H = Pair(5, F).M.F\n}\nBox.H(Add, Inc)",
+            "Lib = {\npublic Pair(x, f) = x, f(x)\n}\nInc(v) = v + 1\nBox = {\nopen Lib\npublic H = Pair(5, F)*.M.F\n}\nBox.H(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = 5.Pair(F).M.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = 5.Pair(F)*.M.F\nH(Add, Inc)",
+            "H(M, F)", "ok 12"
+        },
+        {
+            "Pair(x, f)* = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F).M.F.F\nH(Add, Inc)",
+            "Pair(x, f) = x, f(x)\nInc(v) = v + 1\nH = Pair(5, F)*.M.F.F\nH(Add, Inc)",
+            "H(M, F)", "ok 13"
+        },
         // A parenthesized receiver is the receiver.
         { "H = (A(x, y)).F(3)\nH(Add3, 1, 2)", "H = (A(x, y))*.F(3)\nH(Add3, 1, 2)", "H(F, x, y)", "ok 6" },
         // Grace: on the member (the callee occurrence's own) and on a name inside the receiver.
@@ -887,6 +915,69 @@ public class DeclarationOutputSpreadingTests
         await AssertOneProgram(explicitSource, markedSource);
     }
 
+    /// <summary>
+    /// Every chain of up to three dot steps — two inferred names, a marked and an unmarked declared callable — from a marked
+    /// and an unmarked receiver call. An edge is lowered exactly where its receiver is a call to a marked declaration, and
+    /// then its member comes before the receiver's names (D1): the order is computed here from the chain alone, and the
+    /// tree is the explicit counterpart's (SUP-08). Q7 meets a chain with every one of these verdicts still open, so the
+    /// order may be published only when every combination of them gives it. The chains counted last are those on which
+    /// "none lowered" and "all lowered" give one order that the settled verdicts do not.
+    /// </summary>
+    [Fact]
+    public void EveryChainOfReceivers_OrdersItsNamesAsItsLoweredCalls()
+    {
+        (string Text, string[] Member, string[] Arguments, bool Marked)[] steps =
+            [(".M", ["M"], [], false), (".F", ["F"], [], false), (".Dup(F)", [], ["F"], true), (".One(F)", [], ["F"], false)];
+        var chains = new List<int[]> { Array.Empty<int>() };
+        for (var from = 0; chains[from].Length < 3; from++)
+            chains.AddRange(Enumerable.Range(0, steps.Length).Select(step => chains[from].Append(step).ToArray()));
+
+        var (programs, neitherReading) = (0, 0);
+        foreach (var (start, startMarked) in new[] { ("Dup(5, F)", true), ("One(5, F)", false) })
+        {
+            foreach (var chain in chains)
+            {
+                var (written, explicitSpreads, call) = (start, start, startMarked);
+                foreach (var step in chain)
+                {
+                    written += steps[step].Text;
+                    explicitSpreads += (call ? "*" : "") + steps[step].Text;
+                    call = steps[step].Marked;
+                }
+
+                var marked = SourceProvenance.ParseValid($"Dup(x, f)* = x, f(x)\nOne(x, f) = x\nH = {written}\n0");
+                var counterpart = $"Dup(x, f) = x, f(x)\nOne(x, f) = x\nH = {explicitSpreads}{(call ? "*" : "")}\n0";
+                Assert.True(
+                    Order(chain, startMarked, static lowered => lowered).SequenceEqual(Assert.Single(marked.Root.Properties, static p => p.Name == "H").Value.Params),
+                    written);
+                Assert.True(Encoding(counterpart) == LeanAstEncoder.EncodeProgram(marked.Root), written);
+
+                programs++;
+                var noneLowered = Order(chain, startMarked, static _ => false);
+                if (noneLowered.SequenceEqual(Order(chain, startMarked, static _ => true))
+                    && !noneLowered.SequenceEqual(Order(chain, startMarked, static lowered => lowered)))
+                    neitherReading++;
+            }
+        }
+
+        Assert.Equal((170, 8), (programs, neitherReading));
+
+        // First occurrences, each edge read as the lowered call (its member before its receiver's names) or as written.
+        string[] Order(int[] chain, bool startMarked, Func<bool, bool> reads)
+        {
+            string[] names = ["F"];
+            var receiverIsMarkedCall = startMarked;
+            foreach (var step in chain)
+            {
+                var (_, member, arguments, isMarked) = steps[step];
+                names = reads(receiverIsMarkedCall) ? [.. member, .. names, .. arguments] : [.. names, .. member, .. arguments];
+                receiverIsMarkedCall = isMarked;
+            }
+
+            return names.Distinct().ToArray();
+        }
+    }
+
     [Theory]
     // An edge that is no marked extension edge keeps the receiver-first order of every dot edge.
     [InlineData("A(x, y) = x, y\nH = A(x, y).F(3)", "H(x, y, F)")]
@@ -894,6 +985,8 @@ public class DeclarationOutputSpreadingTests
     [InlineData("A(x, y)* = x, y\nH = A(x, y)[0].F(3)", "H(x, y, F)")]
     [InlineData("A(x, y)* = x, y\nW(x, y) = A(x, y)\nH = W(x, y).F(3)", "H(x, y, F)")]
     [InlineData("A(x, y)* = x, y\nB = { A }\nH = B(x, y).F(3)", "H(x, y, F)")]
+    // Nor is a chain on the call of an unmarked declaration, beside a marked one it does not use.
+    [InlineData("A(x, y)* = x, y\nPair(x, f) = x, f(x)\nH = Pair(5, F).M.F", "H(F, M)")]
     // An intrinsic edge is no extension edge: its receiver is one value.
     [InlineData("A(x, y)* = x, y\nH = A(x, y).string + t", "H(x, y, t)")]
     public void EveryOtherDotEdge_KeepsReceiverFirstOrder(string source, string signature)
@@ -922,6 +1015,179 @@ public class DeclarationOutputSpreadingTests
         Assert.Null(spread.SpreadMarkerSpan);
         Assert.Equal(new SourceSpan(3, 1, 3, 8), spread.Span);
         Assert.Equal(new SourceSpan(3, 1, 3, 13), call.Span);
+    }
+
+    // ── A closed body reports its undeclared names in the order of the lowered call (D1) ──
+
+    /// <summary>
+    /// The undeclared names of the last body of <paramref name="declarations"/>, as every public entry reports them: in
+    /// order, each at its own token. No program here has another error, and none of them runs.
+    /// </summary>
+    private static async Task<string> Undeclared(string declarations, int? maxDiagnostics = null)
+    {
+        var source = declarations + "\n0";
+        var options = maxDiagnostics is { } limit ? new RunOptions { SourceProcessingLimits = new() { MaxDiagnosticCount = limit } } : null;
+        var row = declarations[(declarations.LastIndexOf('\n') + 1)..];
+        var parsed = maxDiagnostics is null ? SourceProvenance.ParseAllowingDiagnostics(source).Parsed : Parser.Parse(source, options);
+        var expected = parsed.Diagnostics;
+        var names = new List<string>();
+        foreach (var diagnostic in expected)
+        {
+            Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+            if (diagnostic.Code == DiagnosticCode.DiagnosticCountExceeded)
+            {
+                Assert.Null(diagnostic.Span);
+                names.Add("…");
+                continue;
+            }
+
+            Assert.Equal(DiagnosticCode.UndeclaredIdentifier, diagnostic.Code);
+            var span = Assert.NotNull(diagnostic.Span);
+            Assert.Equal((source.Count(static c => c == '\n'), span.Start.Line), (span.Start.Line, span.End.Line));
+            var name = row[(span.Start.Column - 1)..(span.End.Column - 1)];
+            Assert.Matches($"^(?:Identifier|Property) '{name}' ", diagnostic.Message);
+            names.Add(name);
+        }
+
+        Assert.Equal(expected, (await Parser.ParseAsync(source, options)).Diagnostics);
+        foreach (var run in new[] { KatLangEngine.Run(source, options), await KatLangEngine.RunAsync(source, options) })
+            Assert.Equal(expected.Select(static d => (d.Code.ToString(), d.Span)), Assert.IsType<RunResult.ParseFailure>(run).Errors.Select(static e => (e.Code.ToString(), e.Span)));
+        return string.Join(' ', names);
+    }
+
+    /// <summary>
+    /// Columns: the declarations before the body; the body as an edge, with its spreads written, and as calls; the names in
+    /// the order the calls read them.
+    /// </summary>
+    public static TheoryData<string, string, string, string, string> ClosedLoweredEdges => new()
+    {
+        { "A(x)* = x, x\n", "A(u).f(3)", "A(u)*.f(3)", "f(A(u)*, 3)", "f u" },
+        // Nested, chained, and nested in every receiver: each marked receiver puts its member first.
+        { "A(x)* = x, x\n", "A(A(u).g).f(3)", "A(A(u)*.g)*.f(3)", "f(A(g(A(u)*))*, 3)", "f g u" },
+        { "A(x)* = x, x\n", "A(u).f(3).g(v)", "A(u)*.f(3).g(v)", "f(A(u)*, 3).g(v)", "f u g v" },
+        { "A(x)* = x, x\n", "A(A(A(u).f).g).h(v)", "A(A(A(u)*.f)*.g)*.h(v)", "h(A(g(A(f(A(u)*))*))*, v)", "h g f u v" },
+        // Several arguments; an operand; an argument; a list element.
+        { "A(x, y)* = x, y\n", "A(u, v).f(w)", "A(u, v)*.f(w)", "f(A(u, v)*, w)", "f u v w" },
+        { "A(x)* = x, x\n", "w + A(u).f(3)", "w + A(u)*.f(3)", "w + f(A(u)*, 3)", "w f u" },
+        { "A(x)* = x, x\nAdd(a, b) = a + b\n", "Add(A(u).f(3), v)", "Add(A(u)*.f(3), v)", "Add(f(A(u)*, 3), v)", "f u v" },
+        { "A(x)* = x, x\n", "[A(u).f(3), v]", "[A(u)*.f(3), v]", "[f(A(u)*, 3), v]", "f u v" },
+        // The marked declaration through an alias, a member path, an extension call and a clause family.
+        { "A(x)* = x, x\nB = A\n", "B(u).f(3)", "B(u)*.f(3)", "f(B(u)*, 3)", "f u" },
+        { "Lib = { public A(x)* = x, x }\n", "Lib.A(u).f(3)", "Lib.A(u)*.f(3)", "f(Lib.A(u)*, 3)", "f u" },
+        { "A(x)* = x, x\n", "4.A.f(u)", "4.A*.f(u)", "f(4.A*, u)", "f u" },
+        { "A(0)* = 0, 0\nA(x)* = x, x\n", "A(u).f(3)", "A(u)*.f(3)", "f(A(u)*, 3)", "f u" },
+        // A name keeps its first occurrence, and is reported once.
+        { "A(x)* = x, x\n", "u, A(u).f(3)", "u, A(u)*.f(3)", "u, f(A(u)*, 3)", "u f" },
+        { "A(x)* = x, x\n", "A(u).f(u) + A(f).u(3)", "A(u)*.f(u) + A(f)*.u(3)", "f(A(u)*, u) + u(A(f)*, 3)", "f u" },
+        { "A(x)* = x, x\n", "A(f).f(3)", "A(f)*.f(3)", "f(A(f)*, 3)", "f" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ClosedLoweredEdges))]
+    public async Task ClosedBody_ReportsTheLoweredCallsNames_CalleeFirst(string declarations, string edge, string spread, string call, string names)
+    {
+        foreach (var body in new[] { edge, spread, call })
+        {
+            // The same names, in the same order, under a closed list and in a literal clause ...
+            Assert.Equal(names, await Undeclared($"{declarations}Closed() = {body}"));
+            Assert.Equal(names, await Undeclared($"{declarations}Closed(true) = {body}"));
+            // ... as the parameters an inferring body gets.
+            var open = SourceProvenance.ParseValid($"{declarations}Open = {body}\n0").Root;
+            Assert.Equal(names.Split(' '), Assert.Single(open.Properties, static p => p.Name == "Open").Value.Params);
+        }
+    }
+
+    [Theory]
+    [InlineData("A(u).f(3)")]
+    [InlineData("A(u)*.f(3)")]
+    [InlineData("f(A(u)*, 3)")]
+    public async Task ClosedBody_AtTheDiagnosticLimit_KeepsTheCallee(string body)
+    {
+        // Without the lowered order the limit would keep the receiver's `u` of the edge, and `f` of its counterparts.
+        Assert.Equal("f …", await Undeclared($"A(x)* = x, x\nClosed() = {body}", maxDiagnostics: 1));
+        Assert.Equal("f u", await Undeclared($"A(x)* = x, x\nClosed() = {body}", maxDiagnostics: 2));
+    }
+
+    [Theory]
+    [InlineData("*", 17)]
+    [InlineData("", 14)]
+    public void ClosedBody_RepeatedNameUsesItsFirstSemanticOccurrence(string marker, int column)
+    {
+        var source = $"A(x){marker} = x, x\nClosed() = A(f).f(3)\n0";
+        var error = Assert.Single(SourceProvenance.ExpectFrontEndError(source));
+        Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error, new SourceSpan(2, column, 2, column + 1)),
+            (error.Code, error.Severity, error.Span));
+    }
+
+    /// <summary>
+    /// The same order in a body whose names are checked again as a whole after resolution: signature selection decides what
+    /// the link <c>L</c> is, so only then is <c>g</c> certainly the callee of <c>L.g(v)</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("A(u).f(3), L.g(v)", "f u g v")]
+    [InlineData("A(u)*.f(3), L.g(v)", "f u g v")]
+    [InlineData("L.g(v), A(u).f(3)", "g v f u")]
+    [InlineData("L.g(v), f(A(u)*, 3)", "g v f u")]
+    [InlineData("A(L.g(v)).f(3)", "f g v")]
+    [InlineData("A(L.g(v))*.f(3)", "f g v")]
+    public async Task ClosedBodyCheckedAgainAfterResolution_ReportsTheLoweredOrder(string body, string names)
+        => Assert.Equal(names, await Undeclared($"A(x)* = x, x\nMk(t) = t + 1\nL = Mk.Algorithm\nClosed() = {body}"));
+
+    /// <summary>What a closed body reports elsewhere is unchanged: every edge that is no marked extension edge reads its receiver first.</summary>
+    [Theory]
+    // Without the declaration's marker the edge is an ordinary one, and its written spread the call.
+    [InlineData("A(x) = x, x\nClosed() = A(u).f(3)", "u f")]
+    [InlineData("A(x) = x, x\nClosed() = A(u)*.f(3)", "f u")]
+    [InlineData("A(x) = x, x\nClosed(true) = A(u).f(3)", "u f")]
+    [InlineData("A(x) = x, x\nClosed() = A(A(u).g).f(3)", "u g f")]
+    // A member the receiver declares is no name of the body, and an intrinsic is none either; the marked edge beside them is lowered.
+    [InlineData("A(x)* = x, x\nLib = { public f(a) = a }\nClosed() = Lib.f(u) + A(v).g(3)", "u g v")]
+    [InlineData("A(x)* = x, x\nClosed() = A(u).string, A(v).g(3)", "u g v")]
+    // A declared callee, marked receiver or not, is no undeclared name.
+    [InlineData("A(x)* = x, x\nf(a, b, c) = a\nClosed() = A(u).f(v)", "u v")]
+    // A fallback that only the running receiver decides is not judged here, so it has no place in the order.
+    [InlineData("A(x)* = x, x\nClosed(r) = r.f(u)", "u")]
+    // The property's plain name is a read, never spread; `A()` is a call of it. Neither holds a name the order could move.
+    [InlineData("A* = 1, 2\nClosed() = A.f(u)", "f u")]
+    [InlineData("A* = 1, 2\nClosed() = A().f(u)", "f u")]
+    // A selection and a wrapper's call are no call to the marked declaration.
+    [InlineData("A(x)* = x, x\nClosed() = A(u)[0].f(3)", "u f")]
+    [InlineData("A(x)* = x, x\nW(x) = A(x)\nClosed() = W(u).f(3)", "u f")]
+    public async Task ClosedBody_ReportsEveryOtherEdgeReceiverFirst(string declarations, string names)
+        => Assert.Equal(names, await Undeclared(declarations));
+
+    /// <summary>
+    /// The same order where a module takes part. An opened module's marked declaration makes the edge the call, a module's own
+    /// closed body is reported at its import, and a clause that opens a module is judged when a call selects it: the run then
+    /// stops at the first report.
+    /// </summary>
+    [Theory]
+    [InlineData("open '@'\nClosed() = P(u).f(3)\n0", "UndeclaredIdentifier f [2:17, 2:18) | UndeclaredIdentifier u [2:14, 2:15)", true)]
+    [InlineData("M = load('@')\n0", "UndeclaredIdentifier f [1:1, 1:2) | UndeclaredIdentifier u [1:1, 1:2)", true, "public A(x)* = x, x\npublic C() = A(u).f(3)\n")]
+    [InlineData("A(x)* = x, x\nG(0) = 0\nG(n) = { open '@'\nInner() = A(u).f(3)\nInner() }\nG(1)", "UndeclaredIdentifier f [4:16, 4:17)", false)]
+    [InlineData("A(x)* = x, x\nG(0) = 0\nG(n) = { open '@'\nA(u).f(3) }\nG(1)", "UndeclaredIdentifier f [4:6, 4:7)", false)]
+    [InlineData("G(0) = 0\nG(n) = { open '@'\nInner() = P(u).f(3)\nInner() }\nG(1)", "UndeclaredIdentifier f [3:16, 3:17)", false)]
+    public async Task ClosedBodyOfALoadingProgram_ReportsTheLoweredOrder(string program, string expected, bool beforeRunning, string module = "public P(x)* = x, x\n")
+    {
+        const string url = "https://modules.example/spread.kat";
+        var fetches = 0;
+        var options = new RunOptions
+        {
+            AllowedHosts = ["modules.example"],
+            DownloadCode = (requested, _) =>
+            {
+                fetches++;
+                return requested == url ? ValueTask.FromResult(module) : throw new InvalidOperationException($"404: {requested}");
+            },
+        };
+        var source = program.Replace("@", url, StringComparison.Ordinal);
+        var parsed = await Parser.ParseAsync(source, options);
+        Assert.Equal((beforeRunning, beforeRunning ? 1 : 0), (parsed.HasErrors, fetches));
+
+        var run = await KatLangEngine.RunAsync(source, options);
+        var errors = beforeRunning ? Assert.IsType<RunResult.ParseFailure>(run).Errors : Assert.IsType<RunResult.EvalFailure>(run).Errors;
+        Assert.Equal(expected, string.Join(" | ", errors.Select(static error =>
+            $"{error.Code} {System.Text.RegularExpressions.Regex.Match(error.Message, "(?:Identifier|Property) '(.*?)'").Groups[1].Value} {error.Span}")));
     }
 
     // ── The review's nine programs (the two findings of the 2026-11-14 review, with their controls) ──

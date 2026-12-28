@@ -1172,13 +1172,14 @@ internal static class ParameterDetector
         /// <summary>
         /// DeclaredNameCheck only (Q-75 F-A): the dot edges whose MUST-selected fallback NAME this
         /// walk checked, by reference, with each edge's receiver provider — so the report sits on
-        /// the member token and is worded receiver-aware. Scope is constant for the walk, so one
+        /// the member token and is worded receiver-aware — and its place in the edge's occurrence order
+        /// (<see cref="CheckedFallback.IsCallee"/>). Scope is constant for the walk, so one
         /// verdict per edge reference; <c>null</c> until an edge is recorded.
         /// </summary>
-        public Dictionary<Expr.DotCall, StaticStructuralMemberProvider>? CheckedFallbacks;
+        public Dictionary<Expr.DotCall, CheckedFallback>? CheckedFallbacks;
 
-        public void RecordCheckedFallback(Expr.DotCall edge, StaticStructuralMemberProvider receiver)
-            => (CheckedFallbacks ??= new(ReferenceEqualityComparer.Instance)).TryAdd(edge, receiver);
+        public void RecordCheckedFallback(Expr.DotCall edge, StaticStructuralMemberProvider receiver, bool isCallee)
+            => (CheckedFallbacks ??= new(ReferenceEqualityComparer.Instance)).TryAdd(edge, new CheckedFallback(receiver, isCallee));
 
         /// <summary>
         /// DeclaredNameCheck only: the dot edges whose fallback name this walk did NOT check because the runtime receiver
@@ -1999,7 +2000,7 @@ internal static class ParameterDetector
 
             SuggestionQuery? memberSuggestion = null;
             if (occurrence.MemberOf is { } edge
-                && memo.CheckedFallbacks![edge] is { Kind: StaticStructuralMemberProviderKind.KnownAlgorithm, Algorithm: { Properties.Count: > 0 } receiver }
+                && memo.CheckedFallbacks![edge].Receiver is { Kind: StaticStructuralMemberProviderKind.KnownAlgorithm, Algorithm: { Properties.Count: > 0 } receiver }
                 && suggestionAttempts++ < MaxClosedBodySuggestionAttempts)
             {
                 // A receiver that declares members makes the edge an apparent member access: the
@@ -2204,8 +2205,8 @@ internal static class ParameterDetector
     /// <summary>
     /// The closed-body check of a loading clause's provisional text (MOD-10, <see cref="FixedVerdicts"/>): a free name is
     /// reported before the clause is selected when its verdict is fixed — no level its lookup consults holds an <c>open</c>
-    /// that may be a module's, and the receiver of an edge whose certain fallback it is has a structure the written text
-    /// fixes.
+    /// that may be a module's, no list inferred around the body can gain the name, and the receiver of an edge whose certain
+    /// fallback it is has a structure the written text fixes.
     /// <para>A check that waits for implicit-argument resolution to decide misses (<see cref="DeferredUndeclaredNames"/>)
     /// is not made here: that resolution is provisional for this text, and its decision would be read after the
     /// provisional resolution ended, where an undecided fact is a defect. A miss decided certain adds the edge's fallback
@@ -2496,9 +2497,14 @@ internal static class ParameterDetector
                 // A MARKED EXTENSION EDGE (declaration-level output spreading, D1) is no dot edge
                 // here: `A(x, y).F(3)` with `A` marked IS the call `F(A(x, y)*, 3)`, exactly what the
                 // parser builds for the written `A(x, y)*.F(3)`, so it contributes the call's order:
-                // the callee `F`, then the receiver, then the written arguments.
-                if (mode == FreeNameCollection.ImplicitSignature && LoweredReceiverMarker(dotCall, scope) is not null)
+                // the callee `F`, then the receiver, then the written arguments. Both purposes read that
+                // order: an inferred signature lists the names in it, and a closed body reports them in it.
+                if (LoweredReceiverMarker(dotCall, scope) is not null)
                 {
+                    // Its miss is certain, so a closed body checks the callee like every certain fallback:
+                    // reported at the member token and worded as the edge it is written as.
+                    if (mode == FreeNameCollection.DeclaredNameCheck)
+                        memo.RecordCheckedFallback(dotCall, ResolveDotCallReceiverProvider(dotCall, scope), isCallee: true);
                     CollectFreeParams(dotCall.EffectiveLexicalFallback, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                     CollectFreeParams(dotCall.Target, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                     if (dotCall.Args is { } loweredArgs)
@@ -2539,7 +2545,7 @@ internal static class ParameterDetector
                         // A checked fallback occurrence is reported at its member token and
                         // worded receiver-aware (CollectUndeclaredNames).
                         if (mode == FreeNameCollection.DeclaredNameCheck)
-                            memo.RecordCheckedFallback(dotCall, receiverProvider);
+                            memo.RecordCheckedFallback(dotCall, receiverProvider, isCallee: false);
 
                         // While collecting the member/fallback occurrence, the
                         // recorder knows the receiver's statically known
@@ -2830,7 +2836,7 @@ internal static class ParameterDetector
     /// what it reads is fixed (MOD-10, <see cref="FixedVerdicts"/>): a parameter binding a module cannot take away (written,
     /// or of a list no module can reach), a declaration on the owner walk (no <c>open</c> shadows one), an opened name when
     /// no level of the clause holds a module's <c>open</c>, and a free name on a closed level when no level its lookup
-    /// consults holds one;
+    /// consults holds one and no list inferred around it can gain the name;
     /// <paramref name="isFixed"/> is cleared otherwise.</para>
     /// </summary>
     private static (string Reason, string Guidance) DescribeFixedGraceBinding(
@@ -3475,10 +3481,19 @@ internal static class ParameterDetector
     private readonly record struct FirstOccurrence(SourceSpan Span, Expr.DotCall? MemberOf);
 
     /// <summary>
+    /// One dot edge whose MUST-selected fallback name a closed body's check charged: its receiver's provider, and whether
+    /// the name is the CALLEE of the call a marked extension edge is (declaration-level output spreading, D1), so that it
+    /// occurs before the receiver and not after it (DOT-05). The collection walk decides it once
+    /// (<see cref="LoweredReceiverMarker"/>); the span search reads it here and decides nothing.
+    /// </summary>
+    private readonly record struct CheckedFallback(StaticStructuralMemberProvider Receiver, bool IsCallee);
+
+    /// <summary>
     /// The FIRST written occurrence of each of <paramref name="names"/> in <paramref name="exprs"/>
     /// — left to right, depth first, in the collection's own occurrence order (a dot edge's
     /// receiver, then its member token when <paramref name="checkedFallbacks"/> charged its
-    /// fallback name, then its written arguments) — found in ONE walk. Reporting the undeclared
+    /// fallback name, then its written arguments; the member token first where it is the callee of a
+    /// marked extension edge, <see cref="CheckedFallback.IsCallee"/>) — found in ONE walk. Reporting the undeclared
     /// names of one body used to search the whole body once per name, so a body of K undeclared
     /// names cost K full walks: time quadratic in the body (a 200 KB list of distinct names took
     /// 11 s). An occurrence without a span (imported content) is skipped, exactly as the per-name
@@ -3493,7 +3508,7 @@ internal static class ParameterDetector
         IReadOnlyList<Expr> exprs,
         IReadOnlyCollection<string> names,
         FrontEndTraversalObservations? observations,
-        IReadOnlyDictionary<Expr.DotCall, StaticStructuralMemberProvider>? checkedFallbacks)
+        IReadOnlyDictionary<Expr.DotCall, CheckedFallback>? checkedFallbacks)
     {
         var found = new Dictionary<string, FirstOccurrence>(StringComparer.Ordinal);
         var wanted = new HashSet<string>(names, StringComparer.Ordinal);
@@ -3524,12 +3539,20 @@ internal static class ParameterDetector
                 pending.Push((children[index], null));
 
             // A checked member token sits after the receiver (a dot edge's child 0) and before its
-            // written arguments — the collection's own occurrence order (DOT-05).
-            if (expr is Expr.DotCall checkedEdge && checkedFallbacks?.ContainsKey(checkedEdge) == true)
-                pending.Push((checkedEdge.EffectiveLexicalFallback.UnwrapGraceOperand(), checkedEdge));
-
-            if (children.Count > 0)
+            // written arguments — the collection's own occurrence order (DOT-05) — and before the
+            // receiver where it is the callee of a marked extension edge (D1).
+            if (expr is Expr.DotCall checkedEdge && checkedFallbacks is not null
+                && checkedFallbacks.TryGetValue(checkedEdge, out var checkedFallback))
+            {
+                (Expr, Expr.DotCall?) member = (checkedEdge.EffectiveLexicalFallback.UnwrapGraceOperand(), checkedEdge);
+                (Expr, Expr.DotCall?) receiver = (children[0], null);
+                pending.Push(checkedFallback.IsCallee ? receiver : member);
+                pending.Push(checkedFallback.IsCallee ? member : receiver);
+            }
+            else if (children.Count > 0)
+            {
                 pending.Push((children[0], null));
+            }
         }
 
         return found;
@@ -3539,7 +3562,7 @@ internal static class ParameterDetector
     /// The children <see cref="FindFirstResolveSpans"/> searches, in written order. Compiler-
     /// exhaustive over the closed <see cref="Expr"/> hierarchy. (A dot edge's member token is not
     /// a child: it is an occurrence only for an edge whose fallback name the check charged, which
-    /// <see cref="FindFirstResolveSpans"/> inserts after the receiver.)
+    /// <see cref="FindFirstResolveSpans"/> inserts beside the receiver.)
     /// </summary>
     private static IReadOnlyList<Expr> SpanSearchChildren(Expr expr) => expr switch
     {

@@ -861,7 +861,7 @@ internal sealed class DeferredModuleRegion
                 return null;
             }
             var resolved = ImplicitArgumentResolver.ElaborateStructuralDeferredBranch(detected, structural, operation,
-                diagnostics, observations, ImportSite, modules);
+                diagnostics, observations, ImportSite, modules, out var implicitArguments);
             cancellationToken.ThrowIfCancellationRequested();
             if (diagnostics.HasReported(DiagnosticCode.SelfDependentInferredParameters))
             {
@@ -888,7 +888,7 @@ internal sealed class DeferredModuleRegion
             // uncached failure: every later selection is judged, and refused, again.
             if (uncharged.Count != 0)
             {
-                ReportUnchargedEnclosingParameters(resolved, structural.Pattern, uncharged, diagnostics);
+                ReportUnchargedEnclosingParameters(resolved, structural.Pattern, uncharged, implicitArguments, diagnostics);
                 return null;
             }
             // THE NEVER-PASSING READ (owner decision of 2026-12-09, Option B), judged as the eager pipeline judges it
@@ -953,7 +953,9 @@ internal sealed class DeferredModuleRegion
     /// materialized body requires and its family never charged (<c>PropertyExposureResolver.UnchargedByFamily</c>;
     /// the list is never empty here, and every entry refuses). The report is POSITIONED at the first reference of the
     /// body, in source order, whose synthesized call passes that binding
-    /// (<see cref="ImplicitArgumentResolver.FindEnclosingForwards"/>) and names that reference and the explicit call
+    /// (<see cref="ImplicitArgumentResolver.FindEnclosingForwards"/>, among the calls whose arguments this
+    /// materialization's resolution built, <paramref name="implicitArguments"/>: never a call the branch writes with the
+    /// binding as an argument) and names that reference and the explicit call
     /// (a reference with no spelling as a name path, <c>{ … }.K</c>, keeps its position and is not named). A
     /// reference inside imported content has no location of its own (ONE COORDINATE SPACE PER RESULT), and a binding
     /// no synthesized call passes has no reference at all: both are positioned like the region's other failures, at
@@ -970,12 +972,13 @@ internal sealed class DeferredModuleRegion
     /// the same in all.</para>
     /// </summary>
     private void ReportUnchargedEnclosingParameters(Algorithm resolved, Pattern pattern,
-        IReadOnlyList<PropertyExposureResolver.Requirement> uncharged, DiagnosticBag diagnostics)
+        IReadOnlyList<PropertyExposureResolver.Requirement> uncharged, IReadOnlyCollection<OutputBundle> implicitArguments,
+        DiagnosticBag diagnostics)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var requirement in uncharged)
             names.Add(requirement.Name);
-        var forwards = ImplicitArgumentResolver.FindEnclosingForwards(resolved, pattern, names);
+        var forwards = ImplicitArgumentResolver.FindEnclosingForwards(resolved, pattern, names, implicitArguments);
         LoadElaborationGuard.TryFindFirstUnresolvedLoad(RawBody, out var loadSite);
         var unresolvedBodies = Structure?.UnresolvedProvisionalBodies ?? Structure?.UndecidedProvisionalBodies;
         // One report per binding: a reference reads the nearest binding of a name, so one name is one binding here.

@@ -50,6 +50,11 @@ public class MaintainedDocumentationConsistencyTests
         "docs/design/formal-correspondence-ledger.md",
     ];
 
+    // RES-08. A structural miss can take an intrinsic route, even in the middle of a path.
+    private const string UnconditionalDotFallback =
+        @"\bon a miss or possible fallback,\s+count the receiver and fallback expressions\b|"
+        + @"\beach intermediate edge whose structural lookup may miss charges its own lexical fallback\b";
+
     // Prepared cells and completed values do not justify substituting arbitrary source calls.
     private const string OneRoundRewrite =
         @"\bone (?:`?repeat`? )?iteration equals the direct call\b|one iteration over any callable equals\b|"
@@ -644,6 +649,7 @@ public class MaintainedDocumentationConsistencyTests
             @"\bexact\s+key\s+only\s+\(THE\s+OFF-CHAIN\s+GAP\)|\bTHE\s+OFF-CHAIN\s+GAP\s+is\s+the\s+owner's\s+decision\b|\buntil\s+the\s+owner\s+decides\s+THE\s+OFF-CHAIN\s+GAP\b|\bOFF-CHAIN\s+TERMINAL\s+\([^)]*\):\s+NOT\s+REPAIRED\b|\bSawOffChainLookup`?\s+disables\b",
             "the off-chain gap's exact-key reuse from every site and its resolution-wide gate (superseded 2026-11-29 by check-site settlement and absence records)"
         },
+        { UnconditionalDotFallback, "a stored fallback charged on every possible structural miss (RES-08)" },
         // THE EXPOSURE JUDGMENT (Q-59, owner decision of 2026-12-01): Lean specifies the classification of elaborated
         // source exactly (`deriveExposure`), and the C# front end must publish the same one; both evaluators still enforce
         // the metadata they receive. So no current text says that Lean takes the classification only as an input, that
@@ -1105,6 +1111,14 @@ public class MaintainedDocumentationConsistencyTests
     [InlineData("An ordinary argument waits until it is read. `Ignore(x) = 7` / `Ignore([1 / 0])` returns `7`.", false)]
     public void WaitingListPosition_DistinguishesArgumentsFromElements(string text, bool stale)
         => Assert.Equal(stale, FindCollectionClaim(text, WaitingListPosition).Success);
+
+    [Fact]
+    public void Constitution_DoesNotChargeEveryDotFallback()
+    {
+        var text = File.ReadAllText(Path.Combine(RepoRoot.Find(), "docs/constitution/constitution.md"));
+        Assert.DoesNotMatch(new Regex(UnconditionalDotFallback, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+            Regex.Replace(text, @"\s+", " "));
+    }
 
     [Theory]
     [MemberData(nameof(StaleShapes))]

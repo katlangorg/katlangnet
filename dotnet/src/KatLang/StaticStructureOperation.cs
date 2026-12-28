@@ -192,7 +192,11 @@ internal sealed partial class StaticStructureOperation
     /// elaborates, does not count, and neither does a loaded module's root that several load sites share: each pass
     /// elaborates a module ONCE, rooted at the prelude, whatever reaches it (Q-31, Q-32). False for a deferred unit.
     /// </summary>
-    internal bool SharesProgramBodies { get; init; }
+    internal bool SharesProgramBodies
+    {
+        get => Queries.AdmittedWithSharedBodies;
+        init => Queries.AdmittedWithSharedBodies = value;
+    }
 
     /// <summary>
     /// Admission met a deferred placeholder (<see cref="Algorithm.DeferredRegion"/>) that carries the declaration of
@@ -204,7 +208,11 @@ internal sealed partial class StaticStructureOperation
     internal bool RepeatsDeferredDeclarations { get; init; }
 
     /// <summary>Admission met a deferred placeholder (<see cref="Algorithm.DeferredRegion"/>). False for a deferred unit.</summary>
-    internal bool HoldsDeferredRegions { get; init; }
+    internal bool HoldsDeferredRegions
+    {
+        get => Queries.AdmittedWithDeferredRegions;
+        init => Queries.AdmittedWithDeferredRegions = value;
+    }
 
     /// <summary>The root admission walked; null for an operation that was not admitted by <see cref="StaticStructureAdmission.Create"/>.</summary>
     internal Algorithm? AdmittedRoot { get; init; }

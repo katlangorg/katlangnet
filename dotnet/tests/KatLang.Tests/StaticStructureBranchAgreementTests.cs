@@ -30,6 +30,36 @@ public sealed class StaticStructureBranchAgreementTests
             static d => Assert.True(SourceProvenance.IsNeverPassingRead(d), d.Message));
     }
 
+    /// <summary>
+    /// An extension edge whose receiver is a call to a marked declaration reads its member before its receiver (D1). All
+    /// these verdicts are undecided when an order is first computed and settle one by one, so an order is published only
+    /// when EVERY combination of them gives it, never on the agreement of "none" with "all".
+    /// </summary>
+    [Theory]
+    // "None" and "all" agree on `F, M`. The settled verdicts are neither: the first edge has a marked receiver, the second
+    // calls the inferred `M`.
+    [InlineData("Pair(x,f)*=x,f(x)\nH=Pair(5,F).M.F\n0", "H", "M,F")]
+    [InlineData("Pair(x,f)*=x,f(x)\nH=Pair(5,F).M.F.F\n0", "H", "M,F")]
+    [InlineData("Pair(x,f)*=x,f(x)\nH=Pair(5,F).Pair(F).M.F\n0", "H", "M,F")]
+    // "None", "all" and the settled verdicts agree on `M, item`. Only `.item(1,2)` lowered alone, which nothing excludes
+    // at first, would give `item, M`.
+    [InlineData("open Lib\nLib={public q=B.M\n1}\nB*=q.M\nB.M.item(1,2).Algorithm.M", null, "M,item")]
+    // Controls: one edge, and the same chain without a marked declaration, whose verdicts are undecided at first too.
+    [InlineData("Pair(x,f)*=x,f(x)\nH=Pair(5,F).M\n0", "H", "M,F")]
+    [InlineData("Pair(x,f)=x,f(x)\nH=Pair(5,F).M.F\n0", "H", "F,M")]
+    public void AnInputOrderIsPublished_OnlyWhereEveryUndecidedReceiverAgrees(string source, string? property, string expected)
+    {
+        var root = SourceProvenance.ParseSyntaxValidRoot(source);
+        foreach (var reverse in new[] { false, true })
+        {
+            var syntax = reverse ? root with { Properties = root.Properties.Reverse().ToArray() } : root;
+            var queries = new StaticStructureQueries(syntax, new(2_000_000, 4, 200_000, 8_000_000)) { AdmittedWithOutputSpreadMarkers = true };
+            var body = property is null ? queries.Root
+                : queries.BodyIn(queries.Root, syntax.Properties.Single(p => p.Name == property).Value);
+            Assert.Equal(expected.Split(','), Assert.IsType<string[]>(queries.Get(StaticQueryKey.Inputs(body)).Data));
+        }
+    }
+
     [Theory]
     [InlineData("A.3.1")]
     [InlineData("A.3.2")]

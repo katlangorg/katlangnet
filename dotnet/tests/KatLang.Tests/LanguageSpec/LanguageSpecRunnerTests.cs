@@ -378,6 +378,7 @@ public class LanguageSpecRunnerTests
             // rule (F10): front-end rejections, parse-level by construction.
             "declaration-head-never-spans-lines",
             "grace-on-bound-name-rejected",
+            "grace-on-a-cyclic-path-head-rejected",
             "grace-under-explicit-list-rejected",
             // Clause-family arity agreement (pattern and output arity): front-end
             // rejections, parse-level by construction.
@@ -442,6 +443,9 @@ public class LanguageSpecRunnerTests
             "open-reference-to-a-calculation-link-reports-the-target-refusal",
             "open-parameterized-fallback-row-is-refused",
             "open-link-over-a-head-only-an-open-provides-is-unresolved",
+            // The written name of a root input is no open target (MOD-03), unlike a reference to that input: a
+            // front-end rejection, parse-level by construction.
+            "open-of-a-root-input-name-is-unresolved",
             // Declaration-level output spreading (November 2026): the marker's attachment, its family rule, and the
             // declarations it is not allowed on are front-end rejections, parse-level by construction.
             "output-spread-marker-on-an-alias-is-an-error",
@@ -451,6 +455,9 @@ public class LanguageSpecRunnerTests
             // D2: a bare reference to a marked declaration whose lift only parameter inference decides, where a later
             // builtin slot's role depends on it, is a front-end rejection too.
             "output-spread-reference-needs-call",
+            // A marker beside another front-end refusal: a Grace marker on a cyclic path head, and a repeated name.
+            "output-spread-marker-beside-an-ineffective-grace-marker",
+            "output-spread-marked-reader-of-a-repeated-name",
             // EXPORTED-DETACHED exposure-shape family (November 2026): an inline block written directly as an open
             // target whose `Sub` reads `y` in its output row is a provider that takes a parameter — a front-end
             // rejection (IllegalInOpen), parse-level by construction.
@@ -580,6 +587,11 @@ public class LanguageSpecRunnerTests
             "conditional-branch-local-library-read-outside-the-family-refused",
             "dot-string-branch-only-member-refused",
             "dot-chain-branch-only-member-is-not-a-fallback",
+            // RES-08 (owner decision of 2026-12-24, extended 2026-12-26): a path that stops at a branch-only member counts
+            // no lexical fallback, and a reachable one makes its reader local-only.
+            "dot-branch-only-member-stops-before-the-extension",
+            "dot-failed-receiver-stops-before-the-extension",
+            "dot-extension-requires-its-captured-parameter",
         ];
         string[] expectedModelDivergences =
         [

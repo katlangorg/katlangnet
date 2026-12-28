@@ -628,8 +628,9 @@ public enum DiagnosticCode
     /// or not, over the target list from the first marker or name through the last name, with the required and the
     /// supplied count. The supplied count is the one the assignment itself opens the captured right-hand side to, and
     /// it is known only for literals, <c>()</c>, rows, groups, lists and declaration-free blocks made of them, and
-    /// spreads of those; a list position counts whatever it holds, unless it is a call, a name or a member path, which
-    /// the front end may spread. Everything else is unknown and gets no warning. An assignment the parser had to
+    /// spreads of those. Every item of a list must also be certain to finish: in <c>x, y = [1 / 0]</c> the list's
+    /// construction fails before the count check, so there is no warning. Everything else, such as a call, a name or a
+    /// member path, is unknown and gets no warning. An assignment the parser had to
     /// recover gets its errors alone. The diagnostic is advisory: the program runs as before, and reading a target
     /// still raises the evaluation's <see cref="KatLangErrorCode.ArityMismatch"/>. Reported for written source only.
     /// </summary>

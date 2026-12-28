@@ -757,7 +757,7 @@ def ComparisonOp.symbol : ComparisonOp -> String
 
 inductive UnaryOp where
   | minus | not
-  deriving Repr
+  deriving Repr, DecidableEq
 
 inductive SequenceBuiltinSuffixArgKind where
   | algorithm
@@ -15127,7 +15127,8 @@ encoder marks everything under a repeated object). -/
 
 /-- A written expression — an alias target, an `open` target, an output row — with each block reduced
     to its declaration identity: the declaration part of the one declaration rule's comparison
-    (`writtenExprsAgree`, which also compares how the blocks are wired).
+    (`writtenExprsAgree`, which also compares how the blocks are wired). It says what
+    `aliasTargetsAgree` compares; the comparison itself builds no view.
     C#: `WrittenDeclarations.SameWritten`. -/
 def Expr.writtenTargetView : Expr → Expr
   | .algorithmExpr a => .algorithmExpr (match a with
@@ -15151,11 +15152,74 @@ def Expr.writtenTargetView : Expr → Expr
 termination_by e => sizeOf e
 decreasing_by validation_decreasing
 
-/-- Whether two written expressions print alike with every block reduced to its declaration
-    (`Expr.writtenTargetView`): the declaration part of ONE WRITTEN EXPRESSION (`writtenExprsAgree`,
-    which also compares how the blocks are wired). C#: `WrittenDeclarations.SameWritten`. -/
-def aliasTargetsAgree (left right : Expr) : Bool :=
-  reprStr left.writtenTargetView == reprStr right.writtenTargetView
+/-- Whether two blocks are ONE DECLARATION: one builtin, or two algorithms that carry one declaration
+    identity (two unmarked ones both carry none). Neither body nor parent takes part: how a block is
+    wired is `sameBlockWiring`. C#: the declaration part of `WrittenDeclarations.SameBlock`. -/
+def sameBlockDeclaration : Algorithm → Algorithm → Bool
+  | .builtin a, .builtin b => decide (a = b)
+  | .builtin _, _ | _, .builtin _ => false
+  | a, b => decide (a.declarationId = b.declarationId)
+
+/- THE DECLARATION PART OF ONE WRITTEN EXPRESSION (`writtenExprsAgree`, which also compares how the
+   blocks are wired): whether two expressions have one written view (`Expr.writtenTargetView`), compared
+   constructor by constructor. `WrittenTargetView.agree_iff` proves both directions for every two
+   expressions. C#: `WrittenDeclarations.SameWritten`.
+
+   Every field is read: a name with its constructor (`resolve` or `param`), a literal with its kind, an
+   operator, every operand, every list in order and of one length, an absent argument bundle apart from
+   an empty one, and a dot edge's stored fallback whether or not a run would reach it. The last arm
+   names each left constructor, so a new constructor does not compile until it is placed, and a field
+   left out fails `agree_iff`. The recursion is declared structural because Lean would otherwise fall
+   back, without a word, to well-founded recursion, which `rfl` and `decide` do not unfold. -/
+mutual
+  /-- Whether two written expressions are one, each block compared as its declaration. -/
+  def aliasTargetsAgree : Expr → Expr → Bool
+    | .param a, .param b => decide (a = b)
+    | .num a, .num b => decide (a = b)
+    | .stringLiteral a, .stringLiteral b => decide (a = b)
+    | .boolLiteral a, .boolLiteral b => decide (a = b)
+    | .unary op a, .unary op' b => decide (op = op') && aliasTargetsAgree a b
+    | .binary op a b, .binary op' c d => decide (op = op') && aliasTargetsAgree a c && aliasTargetsAgree b d
+    | .comparison first links, .comparison first' links' =>
+        aliasTargetsAgree first first' && aliasTargetLinksAgree links links'
+    | .index target selectors, .index target' selectors' =>
+        aliasTargetsAgree target target' && aliasTargetListsAgree selectors selectors'
+    | .emptySequence, .emptySequence => true
+    | .sequenceSpread a, .sequenceSpread b => aliasTargetsAgree a b
+    | .listLiteral items, .listLiteral items' => aliasTargetListsAgree items items'
+    | .resolve a, .resolve b => decide (a = b)
+    | .algorithmExpr a, .algorithmExpr b => sameBlockDeclaration a b
+    | .capture rows, .capture rows' => aliasTargetListsAgree rows rows'
+    | .call fn args, .call fn' args' => aliasTargetsAgree fn fn' && aliasTargetListsAgree args args'
+    | .dotMember target name fallback args?, .dotMember target' name' fallback' args?' =>
+        aliasTargetsAgree target target' && decide (name = name') && aliasTargetsAgree fallback fallback' &&
+          aliasTargetArgumentsAgree args? args?'
+    | .param _, _ | .num _, _ | .stringLiteral _, _ | .boolLiteral _, _ | .unary .., _ | .binary .., _
+    | .comparison .., _ | .index .., _ | .emptySequence, _ | .sequenceSpread _, _ | .listLiteral _, _
+    | .resolve _, _ | .algorithmExpr _, _ | .capture _, _ | .call .., _ | .dotMember .., _ => false
+  termination_by structural left => left
+
+  /-- `aliasTargetsAgree`, position by position: one length, one order. -/
+  def aliasTargetListsAgree : List Expr → List Expr → Bool
+    | [], [] => true
+    | a :: as, b :: bs => aliasTargetsAgree a b && aliasTargetListsAgree as bs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+
+  /-- The links of two comparison chains, position by position: each operator and each operand. -/
+  def aliasTargetLinksAgree : List ComparisonLink → List ComparisonLink → Bool
+    | [], [] => true
+    | ⟨op, a⟩ :: as, ⟨op', b⟩ :: bs => decide (op = op') && aliasTargetsAgree a b && aliasTargetLinksAgree as bs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+
+  /-- The argument bundles of two dot edges: both absent, or both present and one list. -/
+  def aliasTargetArgumentsAgree : Option (List Expr) → Option (List Expr) → Bool
+    | none, none => true
+    | some as, some bs => aliasTargetListsAgree as bs
+    | none, some _ | some _, none => false
+  termination_by structural left => left
+end
 
 /-- The message of two aliases of one declaration with different written targets
     (`DeclarationField.aliasTarget`), naming the first target and the conflicting one. -/
@@ -15199,14 +15263,60 @@ def PropertyIdentity.ownerDeclaration? : Option PropertyIdentity → Option Prop
   | some (.module n) => some (.module n)
   | _ => none
 
+/- THE WRITTEN PATTERNS of the one declaration rule: two clause heads (`clausePatternsAgree`) and two
+   parameter lists (`parameterPatternListsAgree`) are one exactly when they are equal: shape, names,
+   kinds, literals and every list in order. So two heads that match the same inputs under other names
+   (`Pattern.isMatchEquivalent`) are two written heads. Both are written out, as `Result.beq` is:
+   `deriving BEq` compiles a nested inductive to an opaque function, about which nothing can be proved.
+   `KatLangArityLaws/WrittenDeclarationLaws.lean` proves that each decides `=`.
+   C#: `SamePattern` and `SameParameterPatterns` of `WrittenDeclarations`. -/
+mutual
+  /-- Whether two clause heads are one written pattern. -/
+  def clausePatternsAgree : Pattern → Pattern → Bool
+    | .bind a collecting, .bind b collecting' => decide (a = b) && decide (collecting = collecting')
+    | .litInt a, .litInt b => decide (a = b)
+    | .litString a, .litString b => decide (a = b)
+    | .litBool a, .litBool b => decide (a = b)
+    | .sequenceValue ps, .sequenceValue qs => clausePatternListsAgree ps qs
+    | .listValue ps, .listValue qs => clausePatternListsAgree ps qs
+    | .bind .., _ | .litInt _, _ | .litString _, _ | .litBool _, _ | .sequenceValue _, _ | .listValue _, _ => false
+  termination_by structural left => left
+
+  /-- `clausePatternsAgree`, position by position: one length, one order. -/
+  def clausePatternListsAgree : List Pattern → List Pattern → Bool
+    | [], [] => true
+    | p :: ps, q :: qs => clausePatternsAgree p q && clausePatternListsAgree ps qs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+end
+
+mutual
+  /-- Whether two parameter patterns are one written pattern: the shape, and a capture's name and
+      kind. -/
+  def parameterPatternsAgree : ParameterPattern → ParameterPattern → Bool
+    | .capture ⟨a, kind⟩, .capture ⟨b, kind'⟩ => decide (a = b) && decide (kind = kind')
+    | .sequenceValue ps, .sequenceValue qs => parameterPatternListsAgree ps qs
+    | .listValue ps, .listValue qs => parameterPatternListsAgree ps qs
+    | .unpacking ps, .unpacking qs => parameterPatternListsAgree ps qs
+    | .capture _, _ | .sequenceValue _, _ | .listValue _, _ | .unpacking _, _ => false
+  termination_by structural left => left
+
+  /-- `parameterPatternsAgree`, position by position: one length, one order. -/
+  def parameterPatternListsAgree : List ParameterPattern → List ParameterPattern → Bool
+    | [], [] => true
+    | p :: ps, q :: qs => parameterPatternsAgree p q && parameterPatternListsAgree ps qs
+    | [], _ :: _ | _ :: _, [] => false
+  termination_by structural left => left
+end
+
 /-- Whether two clause-family branch lists are one written branch list: position by position, one
-    pattern as written (`reprStr`) and a body that is the same declaration (`aliasTargetsAgree`, a
-    block written in a target). -/
+    pattern as written (`clausePatternsAgree`) and a body that is the same declaration
+    (`aliasTargetsAgree`, a block written in a target). -/
 def branchListsAgree : List CondBranch → List CondBranch → Bool
   | [], [] => true
   | b :: bs, c :: cs =>
       aliasTargetsAgree (.algorithmExpr b.body) (.algorithmExpr c.body) &&
-        reprStr b.pattern == reprStr c.pattern && branchListsAgree bs cs
+        clausePatternsAgree b.pattern c.pattern && branchListsAgree bs cs
   | _, _ => false
 
 /-- The blocks written in an expression, in the order of a left-to-right walk over the children
@@ -15370,8 +15480,9 @@ def Algorithm.declarationVariant : Algorithm → DeclarationVariant
 
 /-- THE BODY of a declaration: the first part in which the algorithm `b` differs from the algorithm
     `a` in its variant and the parts of that variant beside its own lists: two algorithms with output
-    rows by their parameter patterns (`reprStr`), then their output rows (`writtenExprListsAgree`); two
-    clause families by their branches (`declarationBranchesAgree`); two different variants by the variant.
+    rows by their parameter patterns (`parameterPatternListsAgree`), then their output rows
+    (`writtenExprListsAgree`); two clause families by their branches (`declarationBranchesAgree`); two
+    different variants by the variant.
     Two aliases compare by their own parts (`declarationDifference?`), and a builtin carries no
     declaration identity. -/
 def declarationBodyDifference? (a b : Algorithm) : Option DeclarationField :=
@@ -15379,7 +15490,7 @@ def declarationBodyDifference? (a b : Algorithm) : Option DeclarationField :=
   | .builtin _, _ | _, .builtin _ => none
   | .alias .., .alias .. => none
   | .mk _ ps _ _ rows _, .mk _ qs _ _ rows' _ =>
-      if reprStr ps != reprStr qs then some .parameters
+      if !parameterPatternListsAgree ps qs then some .parameters
       else if !writtenExprListsAgree rows rows' then some .output
       else none
   | .conditional _ _ bs _, .conditional _ _ cs _ =>
@@ -16072,9 +16183,16 @@ lookup reaches after every level's own declarations and BEFORE any `open` (`prel
     (`resolveAliasStructure`: a transparent reference is what its target selects in the reference's
     OWN scope by the full lookup, opens included — `staticPathSelectWith` — a carrier is itself, a
     runtime row has none), each step a DECLARED member (private included). The receiver's value is
-    not read when the path selects a declaration; an edge that selects none (a structural miss, a
-    parameter or computed receiver: the fallback MAY be selected) requires its receiver and its
-    fallback.
+    not read when the path selects a declaration.
+  - A dot edge that selects no declaration requires its receiver, and its stored lexical fallback
+    EXACTLY WHEN THE EDGE CAN DISPATCH TO IT (owner decision of 2026-12-24, extended 2026-12-26;
+    `dotRequirements`, the route decision of `selectDotEdge`). A structural miss, certain or possible
+    (a parameter or computed receiver), takes the miss route of the member's name
+    (`DotMiss.ofName`): an extension calls the fallback, so it counts; an intrinsic never does, even
+    when it fails. A path that production refuses at this step or an earlier one (`Sel.refused`: a
+    member declared only inside clause branches, an opened head two providers offer) reaches no miss
+    route, so neither that edge nor one above it counts a fallback. The fallback stays on the node
+    either way: only what it contributes is decided here.
   - An `open` target is resolved as `resolveOpen` does: a direct-lexical head (`resolveAlgForOpen`),
     PUBLIC steps, the provider read through `openStructure` (a reference's head direct-lexically; a
     carrier, a runtime row, an `.Algorithm` link: its own namespace); a block at the prelude; a
@@ -16110,8 +16228,9 @@ lookup reaches after every level's own declarations and BEFORE any `open` (`prel
   alias cycle production refuses (nothing is read), or, deciding the route of a row every failure
   of whose decision is runtime (`Expr.aliasFailureIsRuntime`), the runtime route (`aliasStepIsRuntime`). A selection the model cannot decide — the fuel `selFuel`
   (derived from the program) exhausted — is `Sel.stuck`, and makes the member's check FALSE, never
-  "requires nothing". The metadata is required to be closed under these rules (a post-fixed point),
-  never least.
+  "requires nothing", whatever the edge's miss route. The metadata is required to be closed under these rules (a post-fixed point),
+  never least. No route reads the metadata: selection never depends on exposure (K1-08), so a member
+  whose access check can never pass is still the selection of its edge.
 * THE EAGER OWN-OPEN CHARGE (`Mode.eager`, `eagerOpenRequirements`): the walk of each dotted,
   name-headed `open` target of a level the member's value enters, charged from that level whether
   or not a lookup consults it (E-18 I25, left by decision). The current rule charges it
@@ -16310,14 +16429,24 @@ def memberOf (R : Stack) (c : Located) (p : PropDef) : Located :=
   { name := some p.name, alg := p.alg, stack := c.ownScope.1, map := c.ownScope.2,
     self := insideIndex R c.self p.name, key := c.key ++ [propertySegment p.name], prop := some p }
 
-/-- The OUTCOME of a static selection. -/
+/-- The OUTCOME of a static selection. WHY a walk ended is kept, because a dot edge's route depends on
+    it (`dotRequirements`): a missing member takes the edge's miss route, a refused path takes none. -/
 inductive Sel (α : Type) where
   /-- The selection reaches this. -/
   | found (a : α)
-  /-- It selects nothing, as production: a structural miss, an undeclared name, a builtin, or a
-      production refusal (an ambiguous open level, a failing open target). `checked` holds the
-      declarations access-checked before it ended. -/
+  /-- It selects nothing: a structural miss, an undeclared name, a builtin, a failing open target, an
+      alias cycle. (Production refuses the last two where they are written. A reader keeps its miss
+      route here, as in C#: its own path was never decided.) `checked` holds the declarations
+      access-checked before it ended. -/
   | miss (checked : List Located)
+  /-- PRODUCTION REFUSES A VALUE PATH AT A STEP, whatever runs: the step's receiver, a clause family,
+      declares the member only inside its branches (`selectDotEdge`: `localOnlyProperty …
+      .localConditional`, before any miss route), or two or more providers of one open level offer the
+      path's head (`ambiguousOpen`). Nothing after that step is reached, so no edge at or above it
+      takes a route. A step that merely might fail when it runs is not one, and neither is a declared
+      member whose access check can never pass: selection never depends on exposure (K1-08).
+      `checked` as in `miss`. C#: `StaticStructuralMemberProviderKind.KnownFailure`. -/
+  | refused (checked : List Located)
   /-- Decided only at run time: a parameter or computed receiver, an `.Algorithm` link, a runtime
       reference row. The end contributes nothing statically; `checked` holds the declarations
       access-checked before it (the static prefix of `Lib.Sub.Algorithm` checks `Sub`). -/
@@ -16340,14 +16469,16 @@ structure Hit where
 def Sel.bind {α β : Type} : Sel α → (α → Sel β) → Sel β
   | .found a, f => f a
   | .miss checked, _ => .miss checked
+  | .refused checked, _ => .refused checked
   | .runtime checked, _ => .runtime checked
   | .stuck, _ => .stuck
 
 /-- A selection made AFTER `checked` was access-checked: its trail, or the checked prefix of its
-    missing or runtime end, starts with `checked`. -/
+    missing, refused or runtime end, starts with `checked`. -/
 def Sel.after (checked : List Located) : Sel Hit → Sel Hit
   | .found h => .found ⟨h.loc, checked ++ h.trail⟩
   | .miss later => .miss (checked ++ later)
+  | .refused later => .refused (checked ++ later)
   | .runtime later => .runtime (checked ++ later)
   | .stuck => .stuck
 
@@ -16368,6 +16499,7 @@ def Located.within (scope : List (Option Nat)) (L : Located) : Located :=
 def Sel.within (scope : List (Option Nat)) : Sel Hit → Sel Hit
   | .found h => .found ⟨h.loc, h.trail.map (Located.within scope)⟩
   | .miss checked => .miss (checked.map (Located.within scope))
+  | .refused checked => .refused (checked.map (Located.within scope))
   | .runtime checked => .runtime (checked.map (Located.within scope))
   | .stuck => .stuck
 
@@ -16459,7 +16591,10 @@ mutual
       nothing is restricted here. A runtime end in the open mode is the reference's own namespace,
       reached AFTER the checks of its static prefix, which stay on the trail. A key met twice on one
       chase is the alias cycle production refuses (`miss`), or — deciding the route of a row every
-      failure of whose decision is runtime (`Expr.aliasFailureIsRuntime`) — the runtime route. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
+      failure of whose decision is runtime (`Expr.aliasFailureIsRuntime`) — the runtime route. A refused
+      target walk refuses the path read through the reference too, whatever the row: production needs the
+      reference's structure or its value before the path's next step takes a route, and either is refused
+      there. The reference's own scope is `Located.ownScope`: a reference that is a LOADED
       MODULE's root resolves its target on a chain ending at the prelude (`Algorithm.withParent`).
       Only the value route can consult the reference's own opens (`walkPath`). -/
   def structureOf (R : Stack) (opn : Bool) : Nat → List (List String) → Located → Sel Hit
@@ -16490,6 +16625,7 @@ mutual
                     | .found v => Sel.after v.trail (structureOf R opn fuel (c.key :: visited) v.loc)
                     | .runtime checked => if opn then .found ⟨c, checked⟩ else .runtime checked
                     | .miss checked => failed checked
+                    | .refused checked => .refused checked
                     | .stuck => .stuck
                   if opn then chased else chased.within own
         | _ => .found ⟨c, []⟩
@@ -16522,8 +16658,11 @@ mutual
   /-- The member steps of a static path, each receiver read through its structure (the open mode's
       for `reference` and `target`), each selected member on the trail after the target walks its
       receiver's structure crossed. A missing step `Algorithm` is the runtime link (the reference's
-      own namespace in the open mode); an open target's step must be public. A step that ends the
-      walk keeps the checks made before it. -/
+      own namespace in the open mode); an open target's step must be public. On a value path a step
+      the receiver declares only inside its clause branches is REFUSED before any miss route, the
+      `Algorithm` link's included (`selectDotEdge`); an open target takes no route, so there it is an
+      ordinary miss, after the link (`openNavigateWith`). A step that ends the walk keeps the checks
+      made before it, and the steps after it are never walked. -/
   def walkSteps (R : Stack) (w : Walk) : Nat → List (List String) → List Ident → Located → Sel Hit
     | _, _, [], c => .found ⟨c, []⟩
     | 0, _, _ :: _, _ => .stuck
@@ -16536,14 +16675,17 @@ mutual
                 else
                   let member := memberOf R container.loc p
                   Sel.after (container.trail ++ [member]) (walkSteps R w fuel visited rest member)
-            | none => if m == "Algorithm" && w != .target then .runtime container.trail else .miss container.trail
+            | none =>
+                if w = .value && container.loc.alg.conditionalBranchesDefineProperty m then .refused container.trail
+                else if m == "Algorithm" && w != .target then .runtime container.trail
+                else .miss container.trail
         | other => other
 
   /-- The member a name an `open` provides, searched from the levels `S` (at `M` on `R`) outward:
       at each level its targets' PROVIDERS, each once by static identity (`dedupKeys`: two reaches
       of one loaded module, or of one declaration of it, are one provider, the first reach); the first
       level some provider provides the name publicly decides — one provider selects its member, two
-      or more select nothing (`ambiguousOpen`) — and a target that fails fails the level. Every
+      or more select nothing and refuse the name (`ambiguousOpen`) — and a target that fails fails the level. Every
       provider's walk of every level consulted, up to and including the deciding one, is on the
       trail (`resolveAllOpens` resolves them all before the name is looked up — a repeated reach of
       a provider and a target that provides nothing included), then the member.
@@ -16562,7 +16704,7 @@ mutual
                   (memberOf R provider) with
             | [] => (openedAt R fuel name rest (M.drop 1)).bind fun h => .found ⟨h.loc, walks ++ h.trail⟩
             | [hit] => .found ⟨hit, walks ++ [hit]⟩
-            | _ => .miss []
+            | _ => .refused []
         | .stuck => .stuck
         | _ => .miss []
 
@@ -16668,6 +16810,7 @@ def Reqs.cat (a b : Reqs) : Reqs := (a.1 ++ b.1, a.2 && b.2)
 def Reqs.ofSel : Sel (List Requirement) → Reqs
   | .found requirements => (requirements, true)
   | .miss _ => ([], true)
+  | .refused _ => ([], true)
   | .runtime _ => ([], true)
   | .stuck => ([], false)
 
@@ -16678,7 +16821,7 @@ def trailRequirements (inner : Stack) (h : Hit) : List Requirement :=
 /-- What a static DOTTED path (value position, argumentless edge) requires of the reader: every
     declaration its selection access-checks — each member of the path, the target-walk selections
     of every reference it crosses, an opened head with the walks of the open levels consulted;
-    `miss`/`runtime` when it selects no declaration. -/
+    `miss`/`refused`/`runtime` when it selects no declaration. -/
 def dottedRequirements (outer inner : Stack) (e : Expr) : Sel (List Requirement) :=
   let R := inner ++ outer
   match Expr.staticAliasPath? e with
@@ -16694,13 +16837,23 @@ def openedRequirements (outer inner : Stack) (name : Ident) : Sel (List Requirem
   (openedAt R (selFuel R (.resolve name)) name R (readerMap R 0)).bind
     fun h => .found (trailRequirements inner h)
 
-/-- The requirements of a dot edge's selection (`full` mode): the selected declaration's only, or —
-    when the edge selects none — its receiver's and its fallback's (`receiverAndFallback`). -/
-def dotRequirements (outer inner : Stack) (e : Expr) (receiverAndFallback : Reqs) : Reqs :=
+/-- The requirements of the dot edge `e`, spelled `name`, over what its `receiver` and its stored lexical
+    `fallback` require (`full` mode): THE ROUTE DECISION of `selectDotEdge` (DOT-01) over the static
+    walk's outcome. A stored fallback counts exactly when the edge can dispatch to it.
+    * A selected declaration requires that selection only: the receiver is navigated, not read.
+    * A path that production refuses at this edge or an earlier one (`Sel.refused`) takes no route. Its
+      receiver keeps what it requires, the checks made before the refusal included.
+    * A structural miss, or a receiver only the run decides, takes the miss route of `name`
+      (`DotMiss.ofName`): an extension calls the fallback over the receiver, so both count; an
+      intrinsic reads the receiver and never the fallback, even when the intrinsic itself fails.
+    * An undecided walk is undecided whatever the name: it may select a declaration.
+    C#: `AstHelpers.LexicalFallbackMayBeSelected`. -/
+def dotRequirements (outer inner : Stack) (e : Expr) (name : Ident) (receiver fallback : Reqs) : Reqs :=
   match dottedRequirements outer inner e with
   | .found requirements => (requirements, true)
+  | .refused _ => receiver
+  | .miss _ | .runtime _ => if DotMiss.ofName name = .extension then Reqs.cat receiver fallback else receiver
   | .stuck => ([], false)
-  | _ => receiverAndFallback
 
 /-- THE EAGER OWN-OPEN CHARGE (E-18 I25: the current rule, left by decision). Each DOTTED,
     name-headed `open` target of a level the walk enters (`open Lib.Sub`) is walked as that level
@@ -16731,8 +16884,9 @@ mutual
       `full`, a name requires what the declaration the full lookup selects declares (an opened one
       included), and a dot edge whose static path selects a declaration requires that declaration
       ONLY — the evaluator reads the selected member, never the receiver's value — while an edge
-      selecting nothing (a miss, a runtime receiver: the fallback MAY be selected) requires its
-      receiver and its fallback. With `deep`, the open targets and the bodies of declared members
+      selecting nothing requires its receiver, and its fallback only where the edge can dispatch to it
+      (`dotRequirements`). Its written arguments count on every route. Without `full` every dot edge
+      requires its receiver and its fallback. With `deep`, the open targets and the bodies of declared members
       are walked too. A loaded module sees nothing outside itself. -/
   def collectExpr (mode : Mode) (outer inner : Stack) : Expr → Reqs
     | .param x =>
@@ -16758,14 +16912,16 @@ mutual
     | .algorithmExpr a => collectAlg mode outer inner none a
     | .call f args => Reqs.cat (collectExpr mode outer inner f) (collectExprs mode outer inner args)
     | .dotMember target n fallback none =>
-        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
-        if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
-        else receiverAndFallback
+        let receiver := collectExpr mode outer inner target
+        let lexical := collectExpr mode outer inner fallback
+        if mode.full then dotRequirements outer inner (.dotMember target n fallback none) n receiver lexical
+        else Reqs.cat receiver lexical
     | .dotMember target n fallback (some args) =>
-        let receiverAndFallback := Reqs.cat (collectExpr mode outer inner target) (collectExpr mode outer inner fallback)
+        let receiver := collectExpr mode outer inner target
+        let lexical := collectExpr mode outer inner fallback
         Reqs.cat
-          (if mode.full then dotRequirements outer inner (.dotMember target n fallback none) receiverAndFallback
-          else receiverAndFallback)
+          (if mode.full then dotRequirements outer inner (.dotMember target n fallback none) n receiver lexical
+          else Reqs.cat receiver lexical)
           (collectExprs mode outer inner args)
 
   def collectExprs (mode : Mode) (outer inner : Stack) : List Expr → Reqs

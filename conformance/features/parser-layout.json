@@ -221,6 +221,21 @@
     "includeInGeneratorPrompt": true
   },
   {
+    "id": "grace-on-a-cyclic-path-head-rejected",
+    "category": "parser-layout",
+    "source": "B = ~A.Algorithm\nA = B\nA",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "InvalidGraceMarker",
+    "expectedParseDiagnosticFragment": "Grace cannot reorder 'A' because it already resolves to a property",
+    "probes": [
+      {
+        "source": "B = A.Algorithm\nA = B\nA",
+        "expectedNeutral": "err demandCycle"
+      }
+    ],
+    "explanation": "The marked `A` is the property declared on the next line, so there is no inferred parameter to move, and the marker is rejected where it is written. The two declarations refer to each other, which changes nothing here: a marker never changes what its name resolves to. Without the marker the program is accepted, and its evaluation finds the cycle."
+  },
+  {
     "id": "grace-under-explicit-list-rejected",
     "category": "parser-layout",
     "source": "K(b, a) = b, ~a\nK(1, 2)",

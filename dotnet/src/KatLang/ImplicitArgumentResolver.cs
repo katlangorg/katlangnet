@@ -394,6 +394,25 @@ internal static partial class ImplicitArgumentResolver
             Observations?.RecordLiftingStorageCharged(units);
         }
 
+        /// <summary>
+        /// The argument bundles this run built for the references it called, kept by a deferred branch's materialization
+        /// only (null in every other run): what the report of a refused materialization tells a FORWARDED argument from a
+        /// written one by (<see cref="FindEnclosingForwards"/>). One reference per built bundle, each of which the
+        /// resolved body holds; the run is not retained with it.
+        /// </summary>
+        public List<OutputBundle>? ImplicitArgumentBundles { get; init; }
+
+        /// <summary>
+        /// <paramref name="arguments"/>, a bundle the resolver just built and charged
+        /// (<see cref="ChargeImplicitArgumentBundle"/>), recorded where the run keeps them
+        /// (<see cref="ImplicitArgumentBundles"/>).
+        /// </summary>
+        public OutputBundle BuiltImplicitArguments(OutputBundle arguments)
+        {
+            ImplicitArgumentBundles?.Add(arguments);
+            return arguments;
+        }
+
         /// <summary>The traversal observations of this run (null when none are recorded).</summary>
         public FrontEndTraversalObservations? Observations;
 
@@ -1921,13 +1940,13 @@ internal static partial class ImplicitArgumentResolver
                 var head = BuildImplicitCallArguments(composed.Head, context.SourceBindingKinds, context.Forwardable);
                 Run.ChargeImplicitArgumentBundle(head.Count);
                 Observations?.RecordImplicitArgumentBundleBuilt(head.Count);
-                return OutputBundle.Prepend(head, tailArguments);
+                return Run.BuiltImplicitArguments(OutputBundle.Prepend(head, tailArguments));
             }
             var arguments = OutputBundle.From(BuildImplicitCallArguments(
                 calleePatterns, context.SourceBindingKinds, context.Forwardable));
             Run.ChargeImplicitArgumentBundle(arguments.Count);
             Observations?.RecordImplicitArgumentBundleBuilt(arguments.Count);
-            return arguments;
+            return Run.BuiltImplicitArguments(arguments);
         }
 
         /// <summary>One lifted reference's own call edge, observed once per reference.</summary>
@@ -3479,6 +3498,7 @@ internal static partial class ImplicitArgumentResolver
         var arguments = OutputBundle.From(forwarded);
         memos.Run.ChargeImplicitArgumentBundle(arguments.Count);
         memos.Run.Observations?.RecordImplicitArgumentBundleBuilt(arguments.Count);
+        memos.Run.BuiltImplicitArguments(arguments);
         // The callee path's block head is processed like the alias row's, so the call reaches the block this pass elaborated.
         // The synthesized call is the body's whole output row: an output-spreading position (R2, R4: a marked call
         // written — or forwarded — inside a bare-forwarding body spreads where it stands).

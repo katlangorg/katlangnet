@@ -273,6 +273,209 @@ public class StaticOpenOwnershipTests
             Assert.Single(Assert.IsType<RunResult.ParseFailure>(KatLangEngine.Run(source)).Errors).Code);
     }
 
+    // ── A reference to a root input is an open target of its own (OD-C) ───────
+
+    /// <summary>
+    /// The rule above is about the head a program WRITES. <c>R = p</c> is another matter: an output row of the root makes
+    /// <c>p</c> a root input, so <c>R</c> is a reference to a runtime row, and opening it opens <c>R</c>'s OWN namespace,
+    /// which declares nothing (MOD-04, FWD-04). It is exactly what the reference is below a parameter <c>p</c> of an
+    /// enclosing algorithm (<see cref="ReferenceToAnEnclosingParameter_IsTheSameOpenTarget"/>).
+    /// Columns: the program, whose <c>§</c> is the opener's row; the written head and its line and column; and the
+    /// reference whose namespace is opened. In every program the first output row reads the opener and the last one is the
+    /// input.
+    /// </summary>
+    public static TheoryData<string, string, int, int, string> ReferencesToRootInputs => new()
+    {
+        { "R = p\nUse() = { open R\n§ }\nUse()\np", "R", 2, 16, "R" },
+        // Declared after its opener.
+        { "Use() = { open R\n§ }\nR = p\nUse()\np", "R", 1, 16, "R" },
+        // A member path and an `.Algorithm` link from the input.
+        { "R = p.M\nUse() = { open R\n§ }\nUse()\np", "R", 2, 16, "R" },
+        { "R = p.Algorithm\nUse() = { open R\n§ }\nUse()\np", "R", 2, 16, "R" },
+        // A reference to the reference IS that reference, in every declaration order.
+        { "R = p\nS = R\nUse() = { open S\n§ }\nUse()\np", "S", 3, 16, "R" },
+        { "S = R\nR = p\nUse() = { open S\n§ }\nUse()\np", "S", 3, 16, "R" },
+        { "Use() = { open S\n§ }\nS = R\nR = p\nUse()\np", "S", 1, 16, "R" },
+        { "R = p.M\nS = R\nUse() = { open S\n§ }\nUse()\np", "S", 3, 16, "R" },
+        { "S = R\nR = p.M\nUse() = { open S\n§ }\nUse()\np", "S", 3, 16, "R" },
+        // A reference to such a member, and a member path that starts at a reference.
+        { "Lib = { public R = p\n0 }\nS = Lib.R\nUse() = { open S\n§ }\nUse()\np", "S", 4, 16, "R" },
+        { "R = p\nS = R.M\nUse() = { open S\n§ }\nUse()\np", "S", 3, 16, "S" },
+        // A carrier declares nothing either, and is a namespace of its own.
+        { "R = p\nC = { R }\nUse() = { open C\n§ }\nUse()\np", "C", 3, 16, "C" },
+        // The reference declared below the root, and the opener a clause.
+        { "Use() = { R = p\nInner() = { open R\n§ }\nInner() }\nUse()\np", "R", 2, 18, "R" },
+        { "R = p\nUse(0) = 1\nUse(n) = { open R\n§ }\nUse(2)\np", "R", 3, 17, "R" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReferencesToRootInputs))]
+    public async Task ReferenceToARootInput_OpensItsOwnEmptyNamespace_AndDemandsNothing(string program, string head, int line, int column, string opened)
+    {
+        var source = program.Replace("§", "0", StringComparison.Ordinal);
+        var parsed = SourceProvenance.ParseValid(source);
+        Assert.Empty(parsed.Diagnostics);
+        Assert.Contains("p", parsed.Root.Params);
+
+        // The written head stays the property reference it is, and selects the reference's own declaration, which offers no name.
+        var (scope, open) = Assert.Single(OpeningScopes(parsed.Root));
+        Assert.Equal((head, new SourceSpan(line, column, line, column + 1)), (Assert.IsType<Expr.Resolve>(open).Name, open.Span));
+        var target = Assert.IsType<Algorithm.Alias>(ElaboratedScopeLookup.ResolveOpenTarget(scope, open));
+        Assert.Same(DeclarationOf(parsed.Root, opened), target.Declaration!.Written);
+        Assert.Equal((opened != "C", true), (target.IsReference, target.HasRuntimeTarget));
+        Assert.Empty(target.Properties);
+        Assert.Single(scope.GetResolvedOpenProviders());
+        foreach (var name in new[] { "p", "M", head })
+            Assert.Empty(ElaboratedScopeLookup.LookupOpenPropertyMatches(scope, name));
+
+        // The editor resolves the head to the declaration it names.
+        var model = SemanticModelBuilder.Build(parsed.Parsed);
+        var resolution = Assert.IsType<IdentifierResolution>(model.FindResolutionAt(new SourcePosition(line, column)));
+        Assert.Equal((OccurrenceKind.OpenTargetReference, IdentifierClassification.OpenTarget), (resolution.Occurrence.Kind, resolution.Classification));
+        Assert.Equal(Assert.Single(model.FindProperties(head)).Declaration, resolution.ResolvedDeclaration);
+
+        // Opening demands neither the target nor the input: the opener's row requires nothing and runs, and the run stops
+        // at the row that reads `p`.
+        var rows = parsed.Root.RootRowInputs!;
+        Assert.Equal([[], ["p"]], Enumerable.Range(0, rows.RowCount).Select(row => rows.NamesOf(row).ToArray()));
+        var observation = await SixRouteAgreement.OnEveryRouteAsync(program.Replace("§", "trace(0)", StringComparison.Ordinal));
+        Assert.Equal("err", observation.Kind);
+        Assert.Equal(["trace(0)"], observation.HostCalls);
+        var error = Assert.Single(observation.Errors);
+        Assert.StartsWith("UnresolvedImplicitParams: Identifier 'p' does not resolve", error, StringComparison.Ordinal);
+        var last = source.Count(static c => c == '\n') + 1;
+        Assert.EndsWith($"@ [{last}:1, {last}:2)", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnreadOpenerOfARootInputReference_LeavesTheOrdinaryMissingInput()
+    {
+        const string source = "R = p\nUse() = { open R\n0 }\n1, p";
+        var parsed = SourceProvenance.ParseValid(source);
+        Assert.Empty(parsed.Diagnostics);
+        var rows = parsed.Root.RootRowInputs!;
+        Assert.Equal([[], ["p"]], Enumerable.Range(0, rows.RowCount).Select(row => rows.NamesOf(row).ToArray()));
+        var observation = await SixRouteAgreement.OnEveryRouteAsync(source);
+        Assert.Equal("err", observation.Kind);
+        Assert.StartsWith("UnresolvedImplicitParams: Identifier 'p'", Assert.Single(observation.Errors), StringComparison.Ordinal);
+        Assert.EndsWith("@ [4:4, 4:5)", observation.Errors[0], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("F(p) = { R = p\nUse() = { open R\n0 }\nUse() }\nF(1)", "0")]
+    [InlineData("F(p) = { R = p.M\nS = R\nUse() = { open S\n0 }\nUse() }\nF(1)", "0")]
+    [InlineData("F(p) = { S = R\nR = p\nUse() = { open S\n0 }\nUse() }\nF(1)", "0")]
+    [InlineData("F = { R = p\nUse() = { open R\n0 }\nUse() + p }\nF(1)", "1")]
+    public async Task ReferenceToAnEnclosingParameter_IsTheSameOpenTarget(string source, string expected)
+    {
+        var (scope, open) = Assert.Single(OpeningScopes(SourceProvenance.ParseValid(source).Root));
+        var target = Assert.IsType<Algorithm.Alias>(ElaboratedScopeLookup.ResolveOpenTarget(scope, open));
+        Assert.True(target.HasRuntimeTarget);
+        Assert.Empty(target.Properties);
+        Assert.Equal(expected, (await SixRouteAgreement.OnEveryRouteAsync(source)).Value);
+    }
+
+    /// <summary>
+    /// A DOTTED target that ends at such a reference opens the same empty namespace. Its walk checks the member it selects,
+    /// and a level is charged for the walk of its own dotted targets whether or not a lookup reaches them, never for a lone
+    /// name (RES-08). So the opener requires the input here, as it requires the parameter of an enclosing algorithm, and the
+    /// run stops at the opener's row.
+    /// </summary>
+    [Theory]
+    [InlineData("Lib = { public R = p\n0 }\nUse() = { open Lib.R\n§ }\n", 5)]
+    [InlineData("Lib = { public R = p.M\n0 }\nT = Lib\nUse() = { open T.R\n§ }\n", 6)]
+    public async Task DottedTargetAtAReferenceToARootInput_IsOpened_AndRequiresTheInput(string body, int row)
+    {
+        var rootInput = body + "Use()\np";
+        var enclosingParameter = "F(p) = { " + body + "Use() }\nF(1)";
+        foreach (var program in new[] { rootInput, enclosingParameter })
+        {
+            var root = SourceProvenance.ParseValid(program.Replace("§", "0", StringComparison.Ordinal)).Root;
+            var (scope, open) = Assert.Single(OpeningScopes(root));
+            var target = Assert.IsType<Algorithm.Alias>(ElaboratedScopeLookup.ResolveOpenTarget(scope, open));
+            Assert.Same(DeclarationOf(root, "R"), target.Declaration!.Written);
+            Assert.Empty(target.Properties);
+            var owner = ReferenceEquals(program, rootInput) ? root : root.Properties.Single(static property => property.Name == "F").Value;
+            var requirement = Assert.Single(owner.Properties.Single(static property => property.Name == "Use").CaptureRequirements!);
+            Assert.Equal(("p", 0), (requirement.Name, requirement.OwnerDepth));
+            if (ReferenceEquals(program, rootInput))
+                Assert.Equal([["p"], ["p"]], Enumerable.Range(0, root.RootRowInputs!.RowCount).Select(index => root.RootRowInputs.NamesOf(index).ToArray()));
+        }
+
+        var stopped = await SixRouteAgreement.OnEveryRouteAsync(rootInput.Replace("§", "trace(0)", StringComparison.Ordinal));
+        Assert.Equal(("err", 0), (stopped.Kind, stopped.HostCalls.Count));
+        var error = Assert.Single(stopped.Errors);
+        Assert.StartsWith("UnresolvedImplicitParams: Identifier 'p' does not resolve", error, StringComparison.Ordinal);
+        Assert.EndsWith($"@ [{row}:1, {row}:6)", error, StringComparison.Ordinal);
+        Assert.Equal("0", (await SixRouteAgreement.OnEveryRouteAsync(enclosingParameter.Replace("§", "0", StringComparison.Ordinal))).Value);
+    }
+
+    /// <summary>
+    /// A clause that loads a module is judged when a call selects it, from the finished program's facts, and gives the same
+    /// answers: a reference to a root input opens beside the module, which still supplies its name, and the run stops at the
+    /// row that reads the input. The input itself still cannot be opened. An unselected clause loads and reports nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("R = p\nF(0) = 0\nF(n) = { open 'https://modules.example/m.kat', R\ntrace(X(n)) }\nF(§)\np", null)]
+    [InlineData("F(0) = 0\nF(n) = { open S, 'https://modules.example/m.kat'\ntrace(X(n)) }\nS = R\nR = p.M\nF(§)\np", null)]
+    [InlineData("R = p\nF(0) = 0\nF(n) = { M = load('https://modules.example/m.kat')\nS = R\nUse() = { open S\ntrace(M.X(n)) }\nUse() }\nF(§)\np", null)]
+    [InlineData("R = p\nF(0) = 0\nF(n) = { open 'https://modules.example/m.kat', p\ntrace(X(n)) }\nF(§)\np", 48)]
+    public async Task ClauseThatLoadsAModule_OpensTheReference_AndStillNotTheInput(string program, int? refusedColumn)
+    {
+        foreach (var selected in new[] { false, true })
+        {
+            var (fetches, traced) = (0, new List<Result>());
+            var options = new RunOptions
+            {
+                AllowedHosts = ["modules.example"],
+                DownloadCode = (_, _) =>
+                {
+                    fetches++;
+                    return ValueTask.FromResult("public X = y * 10");
+                },
+                HostOperations = HostOperations.Create(HostOperation.Create("trace", (arguments, _) =>
+                {
+                    traced.Add(arguments[0]);
+                    return arguments[0];
+                }, "x")),
+            };
+            var source = program.Replace("§", selected ? "1" : "0", StringComparison.Ordinal);
+            Assert.Empty((await SourceProvenance.ParseValidAsync(source, options)).Diagnostics);
+            Assert.Equal(0, fetches);
+
+            var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(source, options)).Errors);
+            var last = source.Count(static c => c == '\n') + 1;
+            var expected = selected && refusedColumn is { } column
+                ? (KatLangErrorCode.UnresolvedOpenTarget, new SourceSpan(3, column, 3, column + 1))
+                : (KatLangErrorCode.UnresolvedImplicitParams, new SourceSpan(last, 1, last, 2));
+            Assert.Equal(expected, (error.Code, error.Span));
+            Assert.Equal<Result>(selected && refusedColumn is null ? [new Result.Atom(10)] : [], traced);
+            Assert.Equal(selected ? 1 : 0, fetches);
+        }
+    }
+
+    /// <summary>
+    /// What such a reference does not change: a head that names the input itself, a real parameter's head, a step the
+    /// reference has no member for, a reference to its own body's inferred input, and one whose target only another
+    /// <c>open</c> provides. Each is refused once, at the written target.
+    /// </summary>
+    [Theory]
+    [InlineData("R = p\nUse() = { open p\n0 }\n1, p", DiagnosticCode.UnresolvedOpenTarget, "'p' cannot be opened because no property named 'p' is visible here", 2, 16, 17)]
+    [InlineData("R = p\nUse() = { open p.M\n0 }\n1, p", DiagnosticCode.UnresolvedOpenTarget, "'p.M' cannot be opened because no property named 'p' is visible here", 2, 16, 19)]
+    [InlineData("F(p) = { R = p\nUse() = { open p\n0 }\nUse() }\nF(1)", DiagnosticCode.OpenTargetIsParameter, "Cannot open 'p': 'p' refers to a parameter", 2, 16, 17)]
+    [InlineData("F(p) = { R = p\nUse() = { open p.M\n0 }\nUse() }\nF(1)", DiagnosticCode.OpenTargetIsParameter, "Cannot open 'p.M': its first name 'p' refers to a parameter", 2, 16, 17)]
+    [InlineData("R = p\nUse() = { open R.X\n0 }\n1, p", DiagnosticCode.UnresolvedOpenTarget, "'R.X' cannot be opened because 'R' has no property named 'X'", 2, 16, 19)]
+    [InlineData("F(p) = { R = p\nUse() = { open R.X\n0 }\nUse() }\nF(1)", DiagnosticCode.UnresolvedOpenTarget, "'R.X' cannot be opened because 'R' has no property named 'X'", 2, 16, 19)]
+    [InlineData("R = p\nUse() = { open R\n0 }\nUse()", DiagnosticCode.IllegalInOpen, "'R' cannot be opened because open providers must have an empty effective parameter list (found: p)", 2, 16, 17)]
+    [InlineData("Need(p) = p\nR = p\nUse() = { open R\n0 }\nNeed + 1", DiagnosticCode.IllegalInOpen, "'R' cannot be opened because open providers must have an empty effective parameter list (found: p)", 3, 16, 17)]
+    [InlineData("Base = { public Found = { public X = 1 } }\nUse() = { open Base, A\nA = Found\n0 }\nUse()", DiagnosticCode.UnresolvedOpenTarget, "'A' cannot be opened because 'A' refers to an algorithm that no enclosing declaration or prelude member provides", 2, 22, 23)]
+    public void EveryOtherRefusal_IsUnchanged(string source, DiagnosticCode code, string message, int line, int column, int endColumn)
+    {
+        var diagnostic = Assert.Single(SourceProvenance.ExpectFrontEndError(source));
+        Assert.Equal((code, DiagnosticSeverity.Error, new SourceSpan(line, column, line, endColumn)), (diagnostic.Code, diagnostic.Severity, diagnostic.Span));
+        Assert.StartsWith(message, diagnostic.Message, StringComparison.Ordinal);
+    }
+
     // ── reporting discipline ──────────────────────────────────────────────────
 
     [Fact]
@@ -505,6 +708,46 @@ public class StaticOpenOwnershipTests
             foreach (var entry in OpenLists(branch.Body))
                 yield return entry;
         }
+    }
+
+    /// <summary>The scope and the one target of every body that writes an <c>open</c>, over the facts elaboration published.</summary>
+    private static IEnumerable<(ElaboratedPropertyScope Scope, Expr Open)> OpeningScopes(Algorithm root)
+    {
+        var completed = AnalyzedStaticStructures.ForBoundAst(root).Facts;
+        var prelude = ElaboratedScopeLookup.CreateScope(completed.Prelude, memberIndexes: new OpenMemberIndexCache(null), completedContext: completed.Context(completed.PreludeKey));
+        var pending = new Stack<(Algorithm Body, ElaboratedPropertyScope Outer, Pattern? Clause)>();
+        pending.Push((root, prelude, null));
+        while (pending.TryPop(out var entry))
+        {
+            // A clause body is a level of the family's own declaring scope.
+            foreach (var branch in entry.Body.Branches)
+                pending.Push((branch.Body, entry.Outer, branch.Pattern));
+            if (entry.Body is Algorithm.Conditional or Algorithm.Builtin)
+                continue;
+            var scope = ElaboratedScopeLookup.CreateScope(entry.Body, entry.Outer, completedContext: CompletedStructureContext.For(entry.Body, entry.Outer, entry.Clause));
+            if (entry.Body.Opens.Count > 0)
+                yield return (scope, Assert.Single(entry.Body.Opens));
+            foreach (var property in entry.Body.Properties)
+                pending.Push((property.Value, scope, null));
+        }
+    }
+
+    /// <summary>The written declaration of the one property named <paramref name="name"/>, wherever it is declared.</summary>
+    private static object DeclarationOf(Algorithm root, string name)
+    {
+        var found = new List<object>();
+        var pending = new Stack<Algorithm>([root]);
+        while (pending.TryPop(out var body))
+        {
+            foreach (var property in body.Properties)
+            {
+                if (property.Name == name)
+                    found.Add(property.Value.Declaration!.Written);
+                pending.Push(property.Value);
+            }
+        }
+
+        return Assert.Single(found);
     }
 
     private static SourceSpan? Shift(SourceSpan? span, int lines)

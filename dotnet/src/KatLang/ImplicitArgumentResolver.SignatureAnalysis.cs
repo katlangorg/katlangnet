@@ -107,8 +107,6 @@ internal static partial class ImplicitArgumentResolver
 
         void Reference(Expr reference, StaticScopeKey? guard);
 
-        LiftingCallee CalleeKind(Expr callee);
-
         /// <summary>
         /// The edge's route. When an <c>.Algorithm</c> link's class decides it (analysis only), <paramref name="link"/> is
         /// that link and the result is the route a calculation link gives (MUST), <paramref name="mayKind"/> the route a
@@ -116,17 +114,14 @@ internal static partial class ImplicitArgumentResolver
         /// </summary>
         DotEdgeKind EdgeKind(Expr.DotCall edge, out DotEdgeKind mayKind, out StaticScopeKey? link);
 
-        LiftingCallee DotEdgeCallee(Expr.DotCall edge, DotEdgeKind kind);
-
         /// <summary>
-        /// The roles of a call's written argument slots, with the slots the front end will spread for a marked declaration
-        /// (declaration-level output spreading) ending the known positions as a written spread does:
-        /// <see cref="ArgumentRolesWithSpreads"/>, one decision for both instantiations and the rewrite.
+        /// The roles of a call's written arguments. Analysis and the rewrite use <see cref="ArgumentRolesWithSpreads"/>.
+        /// The preselection proof needs every slot that could have a value role, including under a repeated name.
         /// </summary>
-        LiftingRole[] ArgumentRoles(LiftingCallee callee, OutputBundle args);
+        LiftingRole[] ArgumentRoles(Expr function, OutputBundle args);
 
-        /// <summary>The roles of a dot edge's written arguments, likewise (<see cref="DotArgumentRolesWithSpreads"/>).</summary>
-        LiftingRole[] DotArgumentRoles(Expr.DotCall edge, DotEdgeKind kind, LiftingCallee callee);
+        /// <summary>Likewise for a dot edge, including the receiver even when there is no argument list.</summary>
+        LiftingRole[]? DotRoles(Expr.DotCall edge, DotEdgeKind kind, out LiftingRole receiverRole);
     }
 
     /// <summary>
@@ -155,7 +150,7 @@ internal static partial class ImplicitArgumentResolver
             case Expr.Call(var function, var callArgs):
             {
                 WalkLiftingRoles(function, LiftingRole.Callable, null, ref sink);
-                var roles = sink.ArgumentRoles(sink.CalleeKind(function), callArgs);
+                var roles = sink.ArgumentRoles(function, callArgs);
                 for (var i = 0; i < callArgs.Count; i++)
                     WalkLiftingRoles(callArgs[i], roles[i], null, ref sink);
                 break;
@@ -211,9 +206,7 @@ internal static partial class ImplicitArgumentResolver
                     break;
                 }
 
-                var callee = sink.DotEdgeCallee(dotCall, kind);
-                var receiverRole = FormulaLiftingRoles.ReceiverRole(kind, callee);
-                var argumentRoles = dotCall.Args is null ? null : sink.DotArgumentRoles(dotCall, kind, callee);
+                var argumentRoles = sink.DotRoles(dotCall, kind, out var receiverRole);
                 if (decidingLink is null)
                 {
                     WalkLiftingRoles(dotCall.Target, receiverRole, null, ref sink);
@@ -228,14 +221,12 @@ internal static partial class ImplicitArgumentResolver
 
                 // A link decides the route: a slot is a value read under a calculation link exactly where the two routes'
                 // roles differ (a runtime reference's route classifies nothing as a value).
-                var mayCallee = sink.DotEdgeCallee(dotCall, mayKind);
-                var mayReceiverRole = FormulaLiftingRoles.ReceiverRole(mayKind, mayCallee);
+                var mayArgumentRoles = sink.DotRoles(dotCall, mayKind, out var mayReceiverRole);
                 WalkGuardedSlot(dotCall.Target, receiverRole, mayReceiverRole, decidingLink, ref sink);
                 if (dotCall.Args is { } guardedArgs)
                 {
-                    var mayArgumentRoles = sink.DotArgumentRoles(dotCall, mayKind, mayCallee);
                     for (var i = 0; i < guardedArgs.Count; i++)
-                        WalkGuardedSlot(guardedArgs[i], argumentRoles![i], mayArgumentRoles[i], decidingLink, ref sink);
+                        WalkGuardedSlot(guardedArgs[i], argumentRoles![i], mayArgumentRoles![i], decidingLink, ref sink);
                 }
 
                 break;
@@ -495,8 +486,6 @@ internal static partial class ImplicitArgumentResolver
             body.Occurrences.Add((callee, guard, reference, writtenName));
         }
 
-        public LiftingCallee CalleeKind(Expr callee) => StaticCalleeKindOf(callee, paramMap, memos);
-
         public DotEdgeKind EdgeKind(Expr.DotCall edge, out DotEdgeKind mayKind, out StaticScopeKey? link)
         {
             mayKind = default;
@@ -520,19 +509,17 @@ internal static partial class ImplicitArgumentResolver
                 receiver.Lacks(edge.Name, run) ? LexicalFallbackSelection.Always : LexicalFallbackSelection.Conditional);
         }
 
-        public LiftingCallee DotEdgeCallee(Expr.DotCall edge, DotEdgeKind kind)
-            => kind switch
-            {
-                DotEdgeKind.StructuralMember => StaticCalleeKindOf(edge with { Args = null }, paramMap, memos),
-                DotEdgeKind.Fallback => StaticCalleeKindOf(edge.EffectiveLexicalFallback, paramMap, memos),
-                _ => LiftingCallee.Dynamic,
-            };
+        public LiftingRole[] ArgumentRoles(Expr function, OutputBundle args)
+            => ArgumentRolesWithSpreads(StaticCalleeKindOf(function, paramMap, memos), args,
+                leadingSlots: 0, leadingPositionsKnown: true, paramMap, memos, out _);
 
-        public LiftingRole[] ArgumentRoles(LiftingCallee callee, OutputBundle args)
-            => ArgumentRolesWithSpreads(callee, args, leadingSlots: 0, leadingPositionsKnown: true, paramMap, memos, out _);
-
-        public LiftingRole[] DotArgumentRoles(Expr.DotCall edge, DotEdgeKind kind, LiftingCallee callee)
-            => DotArgumentRolesWithSpreads(edge, kind, callee, ReceiverLift(edge, kind, callee, paramMap, memos), paramMap, memos, out _);
+        public LiftingRole[]? DotRoles(Expr.DotCall edge, DotEdgeKind kind, out LiftingRole receiverRole)
+        {
+            var callee = DotEdgeCallee(edge, kind, paramMap, memos);
+            receiverRole = FormulaLiftingRoles.ReceiverRole(kind, callee);
+            return edge.Args is null ? null
+                : DotArgumentRolesWithSpreads(edge, kind, callee, ReceiverLift(edge, kind, callee, paramMap, memos), paramMap, memos, out _);
+        }
     }
 
     /// <summary>The context of the link body a receiver reading found (<see cref="ReceiverReadingKind.Link"/>).</summary>

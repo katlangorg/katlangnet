@@ -185,8 +185,13 @@ public class DifferentialObservationTests
             "numeric-item-order-desc-first", "numeric-item-order-first", "numeric-item-sum-empty-sequence",
             "numeric-item-sum-example", "numeric-item-sum-first", "numeric-item-sum-inner", "numeric-item-sum-reference",
             "numeric-item-sum-scalar", "numeric-item-sum-sequence", "numeric-item-sum-spread",
-            "numeric-item-sum-transformed", "numeric-item-sum-view-item", "order-rejects-non-numeric",
+            "numeric-item-sum-transformed", "numeric-item-sum-view-item",
+            // Opening a reference to a missing root input asks for nothing, so the row that reads it reports it (2026-12-27).
+            "open-reference-to-a-root-input-demands-nothing",
+            "order-rejects-non-numeric",
             "output-spread-builtin-argument-is-spread-too", "output-spread-marked-call-as-loop-receiver",
+            // The root's inferred names in reading order, `[M, item]`, in a program that admits a marker (2026-12-27).
+            "output-spread-marker-in-a-member-cycle",
             "reduce-completes-input-and-initial-before-projection",
             // Q-42 (owner decision of 2026-11-28): a missing inferred root input stops the run at the first output row
             // that requires it. R-A covers the whole-root report when no output row requires a missing input.
@@ -256,8 +261,10 @@ public class DifferentialObservationTests
         // COLL-05 adds 17 payloads. Every other canonical type mismatch explicitly guards absence.
         // Option E adds three div0, one arity and two unresolvedImplicitParams payloads.
         // The swapped reduce control is an ordinary type mismatch with no payload.
+        // A marked declaration in a member cycle (2026-12-27): 53 -> 54, its unresolvedImplicitParams payload.
+        // An opened reference to a missing root input (2026-12-27): 54 -> 55, its unresolvedImplicitParams payload.
         var guards = canonical.Split('\n').Where(l => l.StartsWith("#guard errorObs ", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(53, guards.Count(l => l.Contains(".matched (some ", StringComparison.Ordinal)));
+        Assert.Equal(55, guards.Count(l => l.Contains(".matched (some ", StringComparison.Ordinal)));
         Assert.Equal(LanguageSpecCorpus.AllCases().Count(c => c.IsLeanRepresentable
             && c.ExpectedErrorCategory == "type" && c.ExpectedErrorPayload is null),
             guards.Count(l => l.EndsWith(".matched none", StringComparison.Ordinal)));

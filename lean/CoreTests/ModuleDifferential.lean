@@ -327,6 +327,30 @@ def holder_needs_argument : Expr :=
 #guard obs holder_needs_argument == "err arity"
 #guard errorObs holder_needs_argument == .matched (some { kind := "arity", names := [], counts := [1, 0] })
 
+-- enclosing_inference (PAR-03, DOT-05; MOD-10's completed program)
+--   open P
+--   P = {
+--       public k = {
+--           public foo = 1
+--           0
+--       }
+--       0
+--   }
+--   Outer = {
+--       Y = {
+--           open 'https://mods.test/inference.kat'
+--           public X = k
+--           0
+--       }
+--       G() = foo
+--       G() + Y.X.foo
+--   }
+--   Seven(*xs) = 7
+--   Outer(Seven)
+def enclosing_inference : Expr :=
+  .algorithmExpr (alg [] [.resolve "P"] [privateProp "P" (alg [] [] [publicProp "k" (alg [] [] [publicProp "foo" (alg [] [] [] [.num 1])] [.num 0])] [.num 0]), privateProp "Outer" (alg ["foo"] [] [privateProp "Y" (alg [] [(.algorithmExpr (Algorithm.withDeclarationId (some (.module 0)) (alg [] [] [publicProp "k" (alg [] [] [] [.num 5])] [])))] [publicProp "X" (.alias none [] [] (.resolve "k"))] [.num 0]), { (privateLocalProp "G" (.localCapturedAncestorParams ["foo"]) (alg [] [] [] [.param "foo"])) with requiredOwnerDepths := some [("foo", some 0)] }] [(.binary .add (.call (.resolve "G") []) (.dotMember (.dotCall (.resolve "Y") "X" none) "foo" (.param "foo") none))]), privateProp "Seven" (algWithParameters [{ name := "xs", kind := .collecting }] [] [] [.num 7])] [(.call (.resolve "Outer") [.resolve "Seven"])])
+#guard obs enclosing_inference == "ok raw=14 n=1"
+
 /--
 Encoded programs with evaluator guards.
 -/
@@ -342,9 +366,10 @@ def comparableCaseIds : List String := [
   "definition_shares_module",
   "explicit_member_argument",
   "no_implicit_argument",
-  "holder_needs_argument"
+  "holder_needs_argument",
+  "enclosing_inference"
 ]
-#guard comparableCaseIds.length == 12
+#guard comparableCaseIds.length == 13
 
 /--
 Reviewed front-end, loader, and deferred-region exclusions.

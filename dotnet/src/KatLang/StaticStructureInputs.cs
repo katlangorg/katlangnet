@@ -237,8 +237,8 @@ internal sealed partial class StaticStructureQueries
 
     private static Expr MemberPathHead(Expr.DotCall row)
     {
-        var head = row.Target.UnwrapGraceOperand();
-        while (head is Expr.DotCall { Args: null } edge) head = edge.Target.UnwrapGraceOperand();
+        var head = StepReceiver(row);
+        while (head is Expr.DotCall { Args: null } edge) head = StepReceiver(edge);
         return head;
     }
 
@@ -284,6 +284,39 @@ internal sealed partial class StaticStructureQueries
         return false;
     }
 
+    // The row OD-D can follow, including a carrier's, under the same eligibility and marker rules as Q3.
+    internal Expr? ReferenceRowOf(StaticScopeKey scope) => WrittenReferenceRow(ContextOf(scope));
+
+    /// <summary>
+    /// How the rows <paramref name="scope"/> infers its list from use <paramref name="name"/>: whether an occurrence reads it
+    /// whatever the dot edges select, and the edges that fall back to it. Nothing for a body that infers no list. This is
+    /// the text of the body's one occurrence graph, never a query: it says nothing about which route an edge takes.
+    /// </summary>
+    internal (bool Direct, IReadOnlyList<Expr.DotCall> Fallbacks) WrittenUses(StaticScopeKey scope, string name)
+    {
+        var context = ContextOf(scope);
+        if (!context.Infers || !context.Syntax.Uses.TryGetValue(name, out var uses)) return (false, []);
+        var direct = false;
+        var fallbacks = new List<Expr.DotCall>();
+        var pending = new Stack<Expr>(uses);
+        while (pending.TryPop(out var use))
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            var node = context.Syntax.Nodes[use];
+            direct |= node.Roots != 0;
+            foreach (var link in node.Parents)
+            {
+                if (link.Guard is { } edge)
+                {
+                    if (!edge.UsesDotMissIntrinsic()) fallbacks.Add(edge);
+                }
+                else if (link.Node is Expr.Grace) pending.Push(link.Node); // `A.~foo` marks the fallback itself
+                else direct = true;
+            }
+        }
+        return (direct, fallbacks);
+    }
+
     private StaticFact Inputs(BodyContext context, StaticQueryReader<StaticQueryKey, StaticFact> reader)
     {
         if (!context.Infers) return new(StaticFactKind.Inputs, Data: Array.Empty<string>());
@@ -298,16 +331,7 @@ internal sealed partial class StaticStructureQueries
         for (var index = 0; index < names.Count; index++)
             if (reader.Read(StaticQueryKey.IsInput(context.Key, names[index])).Kind == StaticFactKind.Yes) inferred.Add(names[index]);
         if (inferred.Count == 0) return new(StaticFactKind.Inputs, Data: Array.Empty<string>());
-        var order = OccurrenceOrder(context, inferred, reader, undecidedAsLowered: false, out var blocked, out var undecided);
-        if (order is null) return blocked!;
-        // D1: an edge whose marked-receiver verdict is still undecided orders its names either way. The answer is given
-        // only when both ways agree (branch agreement); otherwise it waits for the verdict.
-        if (undecided)
-        {
-            var lowered = OccurrenceOrder(context, inferred, reader, undecidedAsLowered: true, out blocked, out _);
-            if (lowered is null) return blocked!;
-            if (!order.SequenceEqual(lowered, StringComparer.Ordinal)) return StaticFact.Unknown;
-        }
+        if (OccurrenceOrder(context, inferred, reader, out var blocked) is not { } order) return blocked!;
         var weights = new Dictionary<string, BigInteger>(StringComparer.Ordinal);
         var multiplicity = new Dictionary<Expr, BigInteger>(ReferenceEqualityComparer.Instance);
         foreach (var row in syntax.Rows) multiplicity[row] = multiplicity.GetValueOrDefault(row) + 1;
@@ -340,14 +364,20 @@ internal sealed partial class StaticStructureQueries
     /// spreading, D1: <see cref="LoweredReceiver"/>) is the call <c>F(R*, args)</c>, so its fallback name comes first, as
     /// the callee of the written call does; it is examined only where that can move a name (the fallback is an inferred
     /// name) and only in a program that admitted a marker. Null with <paramref name="blocked"/> while a fallback's
-    /// selection is undecided; <paramref name="undecided"/> when a marked-receiver verdict was, read as
-    /// <paramref name="undecidedAsLowered"/> says.
+    /// selection is undecided, or while the order still depends on an undecided marked-receiver verdict.
+    /// <para>BRANCH AGREEMENT. Several verdicts can be undecided at once and settle in any combination, so an order is the
+    /// answer only when EVERY combination gives it; comparing "none lowered" with "all lowered" would miss the mixed
+    /// ones. One walk decides that. It reads an undecided edge <c>R.F(args)</c> as written, receiver first. Lowering the
+    /// edge moves no name exactly when <c>F</c> has occurred already or is the next name to occur (it is AWAITED);
+    /// otherwise lowering that edge alone gives another order. An undecided edge entered while a name is awaited must
+    /// await the same one, and then moves nothing either way when the outer edge puts that name first.</para>
     /// </summary>
     private List<string>? OccurrenceOrder(BodyContext context, HashSet<string> inferred, StaticQueryReader<StaticQueryKey, StaticFact> reader,
-        bool undecidedAsLowered, out StaticFact? blocked, out bool undecided)
+        out StaticFact? blocked)
     {
         blocked = null;
-        undecided = false;
+        string? awaited = null;
+        bool IsAnotherThanAwaited(string name) => awaited is not null && !string.Equals(awaited, name, StringComparison.Ordinal);
         var syntax = context.Syntax;
         var order = new List<string>();
         var ordered = new HashSet<string>(StringComparer.Ordinal);
@@ -357,15 +387,26 @@ internal sealed partial class StaticStructureQueries
         {
             Resources.Metadata(0, cancellationToken: _cancellationToken);
             if (!seen.Add(expression)) continue;
-            if (expression is Expr.Resolve resolve && inferred.Contains(resolve.Name) && ordered.Add(resolve.Name)) order.Add(resolve.Name);
+            if (expression is Expr.Resolve resolve && inferred.Contains(resolve.Name) && ordered.Add(resolve.Name))
+            {
+                if (IsAnotherThanAwaited(resolve.Name)) { blocked = StaticFact.Unknown; return null; }
+                awaited = null;
+                order.Add(resolve.Name);
+            }
             var children = syntax.Nodes[expression].Children;
             var calleeFirst = false;
             if (AdmittedWithOutputSpreadMarkers && expression is Expr.DotCall dot
                 && children[1].Node.UnwrapGraceOperand() is Expr.Resolve member && inferred.Contains(member.Name))
             {
                 var verdict = LoweredReceiver(context.Key, dot, reader);
-                undecided |= verdict.IsUnknown;
-                calleeFirst = verdict.IsUnknown ? undecidedAsLowered : verdict.Marker is not null;
+                // While a verdict is undecided the edge's fallback is used (or blocks the walk below), so the walk meets
+                // the awaited name right after the receiver at the latest.
+                if (verdict.IsUnknown && !ordered.Contains(member.Name))
+                {
+                    if (IsAnotherThanAwaited(member.Name)) { blocked = StaticFact.Unknown; return null; }
+                    awaited = member.Name;
+                }
+                calleeFirst = verdict.Marker is not null;
             }
             for (var i = children.Length - 1; i >= 0; i--)
             {

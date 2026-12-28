@@ -437,6 +437,9 @@ internal static partial class ImplicitArgumentResolver
     /// no potentially lifted reference proves a read without solving any signature equations. A reference whose callee is
     /// an open body with no required parameter of its own decides nothing here: the body is recorded
     /// (<see cref="OpenDependencies"/>) and <see cref="HoldsALiftableReference"/> follows it.
+    /// <para>The proof is about the declaration the rewrite reads. In a refused program whose level declares a name twice
+    /// Q3 and the rewrite read different ones, so the walk considers both (<see cref="RedeclaredStructureOf"/>), as a value
+    /// reference and as a callee, and chooses neither.</para>
     /// </summary>
     private struct PotentialLiftSink(StaticScopeKey scope, ResolutionRun run) : ILiftingWalkSink
     {
@@ -463,8 +466,17 @@ internal static partial class ImplicitArgumentResolver
 
         public void Reference(Expr reference, StaticScopeKey? guard)
         {
-            if (CallableAt(reference, out var runtime) is not { } callable)
+            Consider(StructureOf(reference), reference);
+            if (!Found && RedeclaredStructureOf(reference) is { } redeclared)
+                Consider(redeclared, reference);
+        }
+
+        private void Consider(StaticFact structure, Expr reference)
+        {
+            if (CallableOf(structure, reference) is not { } callable)
                 return;
+            // Runtime structure is not absence of a declaration: a link's signature can still gain parameters.
+            var runtime = structure.Kind == StaticFactKind.Runtime;
             var operation = run.StructuralOperation;
             if (callable.Key is { } key && operation.EarlierResolvedView(key) is null
                 && (operation.DetectedView(key) ?? callable.Written) is Algorithm.User { HasExplicitParameterList: false } open)
@@ -484,27 +496,52 @@ internal static partial class ImplicitArgumentResolver
                 && RequiresSuppliedArguments(signature);
         }
 
-        private StaticCallable? CallableAt(Expr reference) => CallableAt(reference, out _);
-
-        private StaticCallable? CallableAt(Expr reference, out bool runtime)
-        {
-            var operation = run.StructuralOperation;
-            var selected = operation.Read(StaticQueryKey.Project(
+        private StaticFact StructureOf(Expr reference)
+            => run.StructuralOperation.Read(StaticQueryKey.Project(
                 StaticQueryKind.TargetWalk, scope, StaticQueryProjection.Receiver, node: reference.UnwrapGraceOperand()));
-            runtime = selected.Kind == StaticFactKind.Runtime;
-            // Runtime structure is not absence of a declaration: a link's signature can still gain parameters.
-            return selected.Kind is StaticFactKind.Structure or StaticFactKind.Runtime && selected.Scope is { } target
-                ? InvocationCallable(operation.Declaration(target), reference switch
+
+        /// <summary>
+        /// The structure of the declaration the rewrite reads for a bare name its level declares more than once: the last
+        /// one, which the pass's names keep (<see cref="BuildPropertyEntries"/>), while <see cref="StructureOf"/> reads the
+        /// first, which Q1 binds. Null for every other reference: a member path and an opened name are Q3's and Q1's for
+        /// the rewrite too (<see cref="ResolveStaticCallable"/>).
+        /// </summary>
+        private StaticFact? RedeclaredStructureOf(Expr reference)
+        {
+            if (reference.UnwrapGraceOperand() is not Expr.Resolve(var name))
+                return null;
+            var operation = run.StructuralOperation;
+            var binding = operation.Binding(scope, name);
+            if (binding.Kind != StaticFactKind.Declaration
+                || operation.Queries.Redeclared(binding.Scope!, name) is not { } redeclared
+                || operation.Binding(scope, name, StaticQueryProjection.OwnedBinding).Kind != StaticFactKind.Declaration)
+                return null;
+            var body = operation.ContextOf(binding.Scope!, redeclared.Value);
+            var structure = operation.Read(StaticQueryKey.TargetWalk(body, StaticCycleCheck.Formation));
+            return structure.Kind == StaticFactKind.Refused ? new StaticFact(StaticFactKind.Structure, body) : structure;
+        }
+
+        private StaticCallable? CallableOf(StaticFact structure, Expr reference)
+            => structure.Kind is StaticFactKind.Structure or StaticFactKind.Runtime && structure.Scope is { } target
+                ? InvocationCallable(run.StructuralOperation.Declaration(target), reference switch
                 {
                     Expr.Resolve resolve => resolve.Name,
                     Expr.DotCall edge => edge.Name,
                     _ => "<anonymous>",
                 }, run)
                 : null;
+
+        private (LiftingCallee First, LiftingCallee? Other) CalleesOf(Expr callee)
+        {
+            var first = KindOf(StructureOf(callee), callee);
+            if (RedeclaredStructureOf(callee) is not { } redeclared)
+                return (first, null);
+            var other = KindOf(redeclared, callee);
+            return (first, other == first ? null : other);
         }
 
-        public LiftingCallee CalleeKind(Expr callee)
-            => CallableAt(callee) is { } callable
+        private LiftingCallee KindOf(StaticFact structure, Expr callee)
+            => CallableOf(structure, callee) is { } callable
                 ? LiftingCallee.OfAlgorithm(callable.Written, run.Prelude.IsStrictValue(callable.Written))
                 : LiftingCallee.Dynamic;
 
@@ -517,19 +554,43 @@ internal static partial class ImplicitArgumentResolver
                 miss == LexicalFallbackSelection.Conditional ? LexicalFallbackSelection.Always : miss);
         }
 
-        public LiftingCallee DotEdgeCallee(Expr.DotCall edge, DotEdgeKind kind)
-            => kind switch
+        // A slot can lift when either declaration gives it a value role. Different callees can agree on a
+        // callback slot (map and filter, for example), so combine the roles of each slot independently.
+        private static void IncludeValueRoles(LiftingRole[] roles, LiftingRole[] other)
+        {
+            for (var i = 0; i < roles.Length; i++)
+                if (other[i] == LiftingRole.Value)
+                    roles[i] = LiftingRole.Value;
+        }
+
+        public LiftingRole[] ArgumentRoles(Expr function, OutputBundle args)
+        {
+            var (first, other) = CalleesOf(function);
+            var roles = FormulaLiftingRoles.ArgumentRoles(first, args);
+            if (other is { } alternate)
+                IncludeValueRoles(roles, FormulaLiftingRoles.ArgumentRoles(alternate, args));
+            return roles;
+        }
+
+        public LiftingRole[]? DotRoles(Expr.DotCall edge, DotEdgeKind kind, out LiftingRole receiverRole)
+        {
+            var (first, other) = kind switch
             {
-                DotEdgeKind.StructuralMember => CalleeKind(edge with { Args = null }),
-                DotEdgeKind.Fallback => CalleeKind(edge.EffectiveLexicalFallback),
-                _ => LiftingCallee.Dynamic,
+                DotEdgeKind.StructuralMember => CalleesOf(edge with { Args = null }),
+                DotEdgeKind.Fallback => CalleesOf(edge.EffectiveLexicalFallback),
+                _ => (LiftingCallee.Dynamic, (LiftingCallee?)null),
             };
-
-        public LiftingRole[] ArgumentRoles(LiftingCallee callee, OutputBundle args)
-            => FormulaLiftingRoles.ArgumentRoles(callee, args);
-
-        public LiftingRole[] DotArgumentRoles(Expr.DotCall edge, DotEdgeKind kind, LiftingCallee callee)
-            => FormulaLiftingRoles.DotArgumentRoles(edge, kind, callee);
+            receiverRole = FormulaLiftingRoles.ReceiverRole(kind, first);
+            var roles = edge.Args is null ? null : FormulaLiftingRoles.DotArgumentRoles(edge, kind, first);
+            if (other is { } alternate)
+            {
+                if (FormulaLiftingRoles.ReceiverRole(kind, alternate) == LiftingRole.Value)
+                    receiverRole = LiftingRole.Value;
+                if (roles is not null)
+                    IncludeValueRoles(roles, FormulaLiftingRoles.DotArgumentRoles(edge, kind, alternate));
+            }
+            return roles;
+        }
     }
 
     /// <summary>

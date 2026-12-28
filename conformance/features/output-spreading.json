@@ -262,5 +262,71 @@
     "expectedRaw": "S[false, true]",
     "expectedEmittedCount": 2,
     "explanation": "The marked call spreads the range into the property's output. Reading `V` gives one sequence of the three items, distinct from the original list."
+  },
+  {
+    "id": "output-spread-chained-edges-order-their-names",
+    "category": "item-supply-vs-value",
+    "source": "Pair(x, f)* = x, f(x)\nAdd(a, b) = a + b\nInc(v) = v + 1\nH = Pair(5, F).M.F\nH(Add, Inc)",
+    "outcome": "Evaluates",
+    "displayChecks": [
+      {
+        "text": "12"
+      }
+    ],
+    "expectedRaw": "12",
+    "expectedEmittedCount": 1,
+    "probes": [
+      {
+        "source": "Pair(x, f) = x, f(x)\nAdd(a, b) = a + b\nInc(v) = v + 1\nH = Pair(5, F)*.M.F\nH(Add, Inc)",
+        "expectedNeutral": "ok raw=12 n=1"
+      },
+      {
+        "source": "Twice(v)* = v, v\nPair(x, f) = x, f(x)\nInc(v) = v + 1\nSecond(p) = p[1]\nH = Pair(5, F).M.F\nH(Inc, Second)",
+        "expectedNeutral": "ok raw=7 n=1"
+      }
+    ],
+    "explanation": "Each dot step is read on its own. The receiver of `.M` is a call to the marked `Pair`, so that step is the call `M(Pair(5, F)*)`, whose callee comes first. The receiver of `.F` calls the parameter `M`, which carries no marker, so that step keeps its written order. `H` therefore infers `H(M, F)`, exactly as with the written spread `Pair(5, F)*.M.F`: `Add` receives the two items 5 and 6, and `Inc` their sum. A chain on an unmarked declaration infers `H(F, M)`, also in a program that marks another declaration."
+  },
+  {
+    "id": "output-spread-marker-in-a-member-cycle",
+    "category": "name-resolution",
+    "source": "open Lib\nLib = { public q = B.M\n1 }\nB* = q.M\nB.M.item(1, 2).Algorithm.M",
+    "outcome": "EvalError",
+    "expectedErrorCategory": "unresolvedImplicitParams",
+    "expectedErrorPayload": {
+      "kind": "unresolvedImplicitParams",
+      "names": [
+        "M",
+        "item"
+      ],
+      "counts": []
+    },
+    "probes": [
+      {
+        "source": "open Lib\nLib = { public q = B.M\n1 }\nB = q.M\nB.M.item(1, 2).Algorithm.M",
+        "expectedNeutral": "err unresolvedImplicitParams"
+      }
+    ],
+    "explanation": "The front end accepts the program. `B` and `q` refer to each other, and neither declares a member `M`, so `.M` calls a free name. The last row uses `M` and `item`, which become the root's inferred parameters in reading order. No receiver in that row is a call to the marked `B`, so the marker changes nothing: the program fails exactly like its unmarked form, because nothing supplies `M` and `item`."
+  },
+  {
+    "id": "output-spread-marker-beside-an-ineffective-grace-marker",
+    "category": "name-resolution",
+    "source": "A* = ~A.Algorithm\nz, A.M.item(1).A(z)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "OutputSpreadMarkerOnAlias",
+    "expectedParseDiagnosticFragment": "'A' is a runtime-target alias, so it cannot carry the output-spreading marker",
+    "explanation": "Both markers are refused, each with its own error. The `A` of `~A.Algorithm` is the declaration itself, so Grace has no inferred parameter to move (`InvalidGraceMarker`). A link that leads back to its own declaration takes its callable only when the program runs, and such an alias cannot carry the output-spreading marker. The first error does not hide the second.",
+    "notes": "Source-level rules; no elaborated Lean program exists. `grace-on-a-cyclic-path-head-rejected` checks the Grace error of such a cycle."
+  },
+  {
+    "id": "output-spread-marked-reader-of-a-repeated-name",
+    "category": "name-resolution",
+    "source": "P* = G*\nG = 0\nG(b) = sum(P)",
+    "outcome": "ParseError",
+    "expectedDiagnosticCode": "DuplicateProperty",
+    "expectedParseDiagnosticFragment": "Property 'G' is already defined.",
+    "explanation": "A level declares a name once. With `G = 0` alone `P` is a value, and with `G(b) = sum(P)` alone it takes `b`. With both, the repeated `G` is the error, and neither declaration is chosen over the other. The `*` of `G*` spreads that row, while the `*` of `P*` marks the declaration.",
+    "notes": "Parser-level rule; no elaborated Lean program exists."
   }
 ]
