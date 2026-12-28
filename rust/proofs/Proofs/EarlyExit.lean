@@ -89,7 +89,7 @@ completions in the returned heap. Even that error state is a public outcome. -/
 theorem early_rejection (input : Input t (callSource a))
     (clean : issueFor (callSource a) = none)
     (stop : firstBad (zero t a) (spreads a) ≠ none ∨ accepts t a = false) :
-    ∃ r e s, katlang_kernel.run t = .ok (.Ok r) ∧ r.answer = .ArityMismatch e ∧
+    ∃ r e s, RustM2.Projected t (.Ok r) ∧ r.answer = .ArityMismatch e ∧
       evaluation.Event.Body a.site.start ∉ r.state.events.val ∧
       forced r.state.events.val = [] ∧ completed s = [] ∧
       (KatLang.runResultM (root t (.Application a)) [[]]).runState .empty =

@@ -108,15 +108,65 @@ const REQUIRED: &[(&str, Option<usize>)] = &[
 // InvalidGraceMarker) is also used here. Every grade still comes from
 // the case's own canonical expectations.
 const SYNTAX_FAILURES: &str = include_str!("raw-rejections.txt");
+const LATER_FAILURES: &str = include_str!("later-rejections.txt");
+const REQUIRED_DISPLAYS: &[(&str, usize)] = &[
+    ("empty-literal", 0),
+    ("empty-wrapped", 0),
+    ("empty-wrapped-twice", 0),
+    ("fixed-empty-arg-visible", 0),
+];
+
+fn refusals() -> Json {
+    json!({
+        "raw": SYNTAX_FAILURES.lines().collect::<Vec<_>>(),
+        "later": LATER_FAILURES.lines().collect::<Vec<_>>()
+    })
+}
 
 fn required() -> BTreeSet<(&'static str, Option<usize>)> {
+    assert_eq!(REQUIRED.iter().filter(|(_, p)| p.is_none()).count(), 5);
+    assert_eq!(REQUIRED.len(), 17);
+    assert_eq!(SYNTAX_FAILURES.lines().count(), 53);
+    assert_eq!(LATER_FAILURES.lines().count(), 136);
     let rows: BTreeSet<_> = REQUIRED
         .iter()
         .copied()
         .chain(SYNTAX_FAILURES.lines().map(|id| (id, None)))
+        .chain(LATER_FAILURES.lines().map(|id| (id, None)))
         .collect();
-    assert_eq!(rows.len(), 5 + 11 + 1 + 53);
+    assert_eq!(
+        rows.len(),
+        194 + 12,
+        "duplicate or overlapping required IDs"
+    );
     rows
+}
+
+fn earns_credit(id: &str, index: Option<usize>, check: &Check) -> bool {
+    if check.status != Grade::Passed {
+        return false;
+    }
+    if index.is_some() {
+        return true;
+    }
+    for &(case, at) in REQUIRED_DISPLAYS {
+        if case == id && check.displays.get(at) != Some(&Grade::Passed) {
+            return false;
+        }
+    }
+    if check.actual["kind"] != "parse" {
+        return true;
+    }
+    let raw = check.actual["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["severity"] == "Error" && matches!(text(d, "phase"), "Lexer" | "Parser"));
+    if raw {
+        SYNTAX_FAILURES.lines().any(|case| case == id)
+    } else {
+        LATER_FAILURES.lines().any(|case| case == id)
+    }
 }
 
 fn programs(case: &Json) -> impl Iterator<Item = (Option<usize>, &Json)> {
@@ -132,6 +182,8 @@ fn sufficient(total: &Totals, missing: &BTreeSet<(&str, Option<usize>)>) -> bool
     missing.is_empty()
         && total.cases.failed == 0
         && total.probes.failed == 0
+        && total.displays.failed == 0
+        && total.publications.failed == 0
         && total.cases.unexecuted == 0
         && total.probes.unexecuted == 0
 }
@@ -152,7 +204,7 @@ pub(super) fn evaluate(corpus: &[Feature]) -> Json {
                 let check = compare(expect, probe, &run);
                 local.include(&check, probe);
                 total.include(&check, probe);
-                if check.status == Grade::Passed {
+                if earns_credit(id, index, &check) {
                     missing.remove(&(id, index));
                 } else if check.status == Grade::Failed {
                     eprintln!(
@@ -175,6 +227,7 @@ pub(super) fn evaluate(corpus: &[Feature]) -> Json {
     let milestone = sufficient(&total, &missing);
     json!({
         "schemaVersion":3, "featureCount":features.len(), "features":features, "totals":total.json(),
+        "requiredRefusals":refusals(), "requiredDisplays":REQUIRED_DISPLAYS,
         "missingRequired":missing, "milestone":milestone, "fullConformance":total.complete()
     })
 }
@@ -211,6 +264,21 @@ pub(super) fn check_row(id: &str, index: Option<usize>, expect: &Json, row: &Jso
 // independently from the schema so a missing row or subcheck is a failure.
 pub(super) fn check_inventory(corpus: &[Feature], report: &Json) -> bool {
     assert_eq!(report["schemaVersion"], 3);
+    assert_eq!(report["requiredRefusals"], refusals());
+    assert_eq!(report["requiredDisplays"], json!(REQUIRED_DISPLAYS));
+    let expected: BTreeSet<_> = corpus
+        .iter()
+        .flat_map(|f| &f.cases)
+        .filter(|case| case["outcome"] == "ParseError")
+        .map(|case| text(case, "id"))
+        .collect();
+    assert_eq!(
+        expected,
+        SYNTAX_FAILURES
+            .lines()
+            .chain(LATER_FAILURES.lines())
+            .collect()
+    );
     let list = report["features"].as_array().unwrap();
     assert_eq!(report["featureCount"], corpus.len());
     assert_eq!(list.len(), corpus.len());
@@ -224,7 +292,7 @@ pub(super) fn check_inventory(corpus: &[Feature], report: &Json) -> bool {
             for (index, expect) in programs(case) {
                 let row = rows.next().unwrap();
                 let result = check_row(text(case, "id"), index, expect, row);
-                if result.status == Grade::Passed {
+                if earns_credit(text(case, "id"), index, &result) {
                     missing.remove(&(text(case, "id"), index));
                 }
                 total.include(&result, index.is_some());
@@ -253,5 +321,5 @@ pub(super) fn check_inventory(corpus: &[Feature], report: &Json) -> bool {
         ),
         (54, 1088, 2003, 678, 15)
     );
-    total.complete()
+    total.complete() && missing.is_empty()
 }

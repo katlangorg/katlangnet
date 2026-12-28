@@ -74,6 +74,14 @@ fn read(source: &str) -> Json {
             )
         }
         Outcome::Unsupported { reason } => ("Unsupported", json!(reason)),
+        Outcome::AdmissionError(failure) => (
+            "AdmissionFailure",
+            json!({
+                "message":failure.refusal.message,
+                "phase":format!("{:?}",failure.refusal.phase),
+                "range":failure.refusal.range
+            }),
+        ),
         Outcome::InternalFailure => ("InternalFailure", Json::Null),
     };
     let pubs: Vec<_> = run

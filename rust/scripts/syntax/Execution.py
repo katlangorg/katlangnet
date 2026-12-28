@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from Compare import HERE, ROOT, RUST, checked_test, records, write_json
-from Evidence import candidate, digest
+from Evidence import candidate, digest, repaired_inputs
 from M2Inputs import extended, fingerprint, historical
 
 
@@ -36,35 +36,27 @@ def same(a, b):
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
 
 
-def check_stage_boundary(differences):
-    """Two *different* public results are required for one extra witness.
-    C# FrontEndPipeline.ProcessWithoutModuleElaboration runs the unavailable
-    load guard after ParseSyntax. No such pass is part of M3. Pin both
-    reports in full. Keep both strict disagreements in the evidence."""
+def check_stage_boundary(differences, expected, actual, pairs):
+    """Keep the M3 disagreement in its historical packet. Both live
+    consumers must also run LoadElaborationGuard after ParseSyntax."""
     index = extended().index('open "here"\n2')
     blame = {"Start": {"Line": 1, "Column": 6}, "End": {"Line": 1, "Column": 12}, "IsEmpty": False}
     lexical = "Double-quoted strings are not supported. Write text in single quotes: 'text'."
     unavailable = ("This program uses load, but module elaboration is unavailable in the current parser/run "
                    "configuration. Provide a downloader/module loader, or remove load usage.")
 
-    def report(elaborated):
-        issues = [("UnsupportedDoubleQuotedString", lexical)]
-        if elaborated:
-            issues.append(("LoadElaborationUnavailable", unavailable))
-        messages = [dict(code=code, Message=msg, Span=blame, inner=None, innerSpan=None,
-                         counts=None, callee=None, contexts=[]) for code, msg in issues]
-        return dict(source=extended()[index], kind="ParseFailure", observation=messages,
-                    pubs=None if elaborated else [])
-
-    def cli(elaborated):
-        return [1, "", "".join("[1:6] " + d["Message"] + "\r\n" for d in report(elaborated)["observation"])]
-
-    if not same(differences, [
-        ["extended", "library", index, report(True), report(False)],
-        ["extended", "cli", index, cli(True), cli(False)],
-    ]):
+    issues = [("UnsupportedDoubleQuotedString", lexical), ("LoadElaborationUnavailable", unavailable)]
+    messages = [dict(code=code, Message=msg, Span=blame, inner=None, innerSpan=None,
+                     counts=None, callee=None, contexts=[]) for code, msg in issues]
+    reference = dict(source=extended()[index], kind="ParseFailure", observation=messages, pubs=None)
+    triple = [1, "", "".join("[1:6] " + msg + "\r\n" for _, msg in issues)]
+    if differences:
         raise RuntimeError(f"unexpected public results, strict disagreements {len(differences)}")
-    print("Both public cross-stage differences retained. One C# elaboration diagnostic beyond raw syntax.")
+    if (len(pairs) != 19 or not same(expected[index], reference)
+            or not same(actual[index], normalized(reference))
+            or not same(pairs[index], [extended()[index], triple, triple])):
+        raise RuntimeError("expected both ordered diagnostics at the recovered open site")
+    print("Zero public disagreements. Both load-site diagnostics verified through library and CLI.")
 
 
 def run(out, manifest):
@@ -72,6 +64,7 @@ def run(out, manifest):
         raise ValueError("use a new directory outside the checkout")
     out.mkdir(parents=True)
     identity = candidate(manifest)
+    write_json(out / "reference-inputs.json", repaired_inputs())
     print("Working-tree manifest", identity, flush=True)
     (out / "manifest.tsv").write_bytes(manifest.read_bytes())
     env = {k: v for k, v in os.environ.items()
@@ -144,7 +137,7 @@ def run(out, manifest):
                                           evidence={p.name: digest(p) for p in out.iterdir() if p.is_file()}))
     if candidate(manifest) != identity:
         raise RuntimeError("working tree changed")
-    check_stage_boundary(differences)
+    check_stage_boundary(differences, expected[-19:], actual[-19:], pairs)
 
 
 if __name__ == "__main__":

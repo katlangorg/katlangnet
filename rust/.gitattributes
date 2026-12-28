@@ -1,0 +1,3 @@
+# Aeneas emits trailing spaces in wrapped calls. Verify.ps1 compares the
+# complete generated file byte for byte with both extraction profiles.
+/proofs/Generated/KatlangKernel.lean whitespace=-blank-at-eol

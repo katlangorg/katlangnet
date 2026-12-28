@@ -11,7 +11,7 @@ open Aeneas.Std katlang_kernel diagnostics
 
 theorem open_sink (limit : Usize) :
     ∃ n, Notices.new limit = .ok n ∧ Retains n [] limit.val :=
-  ⟨_,rfl,⟨rfl, by simp, by simp [marker], by simp, rfl⟩⟩
+  ⟨_,rfl,⟨rfl, by simp, by simp [marker], by simp, rfl, rfl, rfl⟩⟩
 
 private theorem emptyMarker (ds : List Diagnostic) :
     marker ds = none ↔ ds = [] := by
@@ -35,6 +35,11 @@ theorem limits_append (history : List Diagnostic) (d : Diagnostic) :
   | Lexical f => simp [Limits.including,limits]
   | Syntax problem => cases problem <;> simp [Limits.including,limits]
 
+private theorem keepFirst (n : Option Diagnostic) (d : Diagnostic) :
+    (if core.option.Option.is_none n then Result.ok (some d) else .ok n) =
+      Result.ok (n.or (some d)) := by
+  cases n <;> rfl
+
 theorem record (n : Notices) (history : List Diagnostic) (limit : Nat) (d : Diagnostic)
     (prev : Retains n history limit) (space : history.length < Usize.max) :
     ∃ m, Notices.report n d.issue d.severity d.location = .ok m ∧
@@ -45,6 +50,9 @@ theorem record (n : Notices) (history : List Diagnostic) (limit : Nat) (d : Diag
     have := List.countP_le_length (p := errorBit) (l := history)
     simp; omega
   have inc := add_val _ _ lt
+  have step : (core.num.Usize.saturating_add n.count 1#usize).val = (history ++ [d]).length := by
+    rw [add_val _ _ (by simp [prev.total,space])]
+    simp [prev.total]
   have cap := prev.bound
   rcases d with ⟨issue,loc,level⟩
   have seen : Limits.including n.limits issue =
@@ -64,12 +72,12 @@ theorem record (n : Notices) (history : List Diagnostic) (limit : Nat) (d : Diag
     obtain ⟨v,push,eq⟩ := RustM2.push n.prefix ⟨issue,loc,level⟩ (by omega)
     have whole : (history ++ [⟨issue,loc,level⟩] : List Diagnostic).length ≤ limit := by simp; omega
     cases level <;>
-      simp only [Notices.report,seen,bind_ok,ite_true, Bool.false_eq_true,ite_false,yes,push] <;>
-      refine ⟨_,rfl,⟨cap,?_,?_,?_,rfl⟩⟩
+      simp only [Notices.report,seen,lift,bind_ok,keepFirst,ite_true, Bool.false_eq_true,ite_false,yes,push] <;>
+      refine ⟨_,rfl,⟨cap,?_,?_,?_,rfl,step,?_⟩⟩
     all_goals first
       | exact (eq.trans (by rw [saved])).trans (List.take_of_length_le whole).symm
       | rw [List.drop_eq_nil_of_le whole]; exact missed
-      | simp [inc,count,List.countP_append,errorBit]
+      | simp [inc,count,List.countP_append,errorBit, List.find?_append, ← prev.first]
   have no : ¬ alloc.vec.Vec.len n.prefix < n.capacity := by
     simp [UScalar.lt_equiv,len,cap]; omega
   have within := Nat.le_of_not_gt room
@@ -78,23 +86,28 @@ theorem record (n : Notices) (history : List Diagnostic) (limit : Nat) (d : Diag
   cases level
   · by_cases miss : n.dropped = none
     · have none := emptyMarker _ |>.mp (prev.missing.symm.trans miss)
-      simp only [Notices.report,seen,bind_ok,Bool.false_eq_true,ite_false,no]
-      rw [ite_eq_left (show core.option.Option.is_none n.dropped = true by simp [core.option.Option.is_none,miss])]
-      refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl⟩⟩
+      simp only [Notices.report,seen,lift,bind_ok,keepFirst,Bool.false_eq_true,ite_false,no]
+      simp only [ite_eq_left (show core.option.Option.is_none n.dropped = true by
+        simp [core.option.Option.is_none,miss])]
+      refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl,step,?_⟩⟩
       · simp [List.drop_append_of_le_length within,none,marker,errorBit]
       · simp [count,List.countP_append,errorBit]
+      · simp [List.find?_append, ← prev.first, errorBit]
     · have some := mt (emptyMarker _).mpr (show marker (history.drop limit) ≠ none by
         rwa [← prev.missing])
-      simp only [Notices.report,seen,bind_ok,Bool.false_eq_true,ite_false,no]
-      rw [ite_eq_right (show ¬core.option.Option.is_none n.dropped = true by simp [core.option.Option.is_none,miss])]
-      refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl⟩⟩
+      simp only [Notices.report,seen,lift,bind_ok,keepFirst,Bool.false_eq_true,ite_false,no]
+      simp only [ite_eq_right (show ¬core.option.Option.is_none n.dropped = true by
+        simp [core.option.Option.is_none,miss])]
+      refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl,step,?_⟩⟩
       · rw [List.drop_append_of_le_length within,warningMarker _ _ rfl,ite_eq_right some]
         exact prev.missing
       · simp [count,List.countP_append,errorBit]
-  · simp only [Notices.report,seen,bind_ok,ite_true,no,ite_false,ite_self]
-    refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl⟩⟩
+      · simp [List.find?_append, ← prev.first, errorBit]
+  · simp only [Notices.report,seen,lift,bind_ok,keepFirst,ite_true,no,ite_false,ite_self]
+    refine ⟨_,rfl,⟨cap,(kept _).symm,?_,?_,rfl,step,?_⟩⟩
     · rw [List.drop_append_of_le_length within,errorMarker _ _ rfl]
     · simp [inc,count,List.countP_append,errorBit]
+    · simp [List.find?_append, ← prev.first,errorBit]
 
 theorem blocking (n : Notices) {ds : List Diagnostic} {limit : Nat} (h : Retains n ds limit) :
     Notices.blocked n = .ok (ds.any errorBit) := by

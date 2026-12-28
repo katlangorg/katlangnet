@@ -142,7 +142,7 @@ theorem contentBounds {xs i l c n j u x} (shape : TokenAt x i l c (classify xs i
   rw [payload] at raw
   unfold RangeAt
   rw [shape.start,shape.stop]
-  unfold classify at k raw ⊢
+  unfold RustM3.Lex.classify at k raw ⊢
   split
   next test =>
     rw [ite_eq_left test] at raw

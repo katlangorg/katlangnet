@@ -59,6 +59,10 @@ fn error(inner: &EvalError) -> (&'static str, Json) {
 fn observe(expect: &Json, run: &Observation) -> Json {
     let mut actual = match &run.outcome {
         Outcome::Unsupported { reason } => return json!({"kind":"limit","reason":reason}),
+        Outcome::AdmissionError(found) => {
+            let failure = &found.refusal;
+            return json!({"kind":"admission","reason":format!("{:?}",failure.reason),"message":failure.message});
+        }
         Outcome::InternalFailure => return json!({"kind":"internal"}),
         Outcome::Success { value, emitted } => {
             // No admitted value contains a number. The requested decimal
@@ -71,12 +75,14 @@ fn observe(expect: &Json, run: &Observation) -> Json {
         }
         Outcome::ParseError(issue) => json!({
             "kind":"parse","diagnostics":[{
-                "severity":"Error","code":format!("{:?}", issue.code),"message":issue.message
+                "severity":"Error","code":format!("{:?}", issue.code),"message":issue.message,
+                "phase":"Parser"
             }]
         }),
         Outcome::SyntaxErrors(notices) => {
             let diagnostics: Vec<_> = notices.iter().map(|d|json!({
-                "severity":format!("{:?}",d.severity),"code":format!("{:?}",d.code),"message":d.message
+                "severity":format!("{:?}",d.severity),"code":format!("{:?}",d.code),"message":d.message,
+                "phase":format!("{:?}",d.phase)
             })).collect();
             json!({"kind":"parse","diagnostics":diagnostics})
         }
@@ -100,7 +106,7 @@ fn primary(expect: &Json, probe: bool, actual: &Json) -> Grade {
             assert!(!text(actual, "reason").is_empty());
             return Grade::Unsupported;
         }
-        "internal" => return Grade::Failed,
+        "internal" | "admission" => return Grade::Failed,
         "value" => {
             let raw = text(actual, "raw");
             let emitted = actual["emitted"].as_u64().unwrap();
@@ -167,7 +173,10 @@ pub(super) fn assess(expect: &Json, probe: bool, actual: Json) -> Check {
         vec![Grade::Unexecuted; displays.len()]
     };
     let cache = expect.get("expectedCachePublications").map(|wanted| {
-        if actual["kind"] == "limit" || actual["kind"] == "internal" {
+        if matches!(
+            actual["kind"].as_str(),
+            Some("limit" | "internal" | "admission")
+        ) {
             return Grade::Unexecuted;
         }
         let counts = wanted.as_object().unwrap();

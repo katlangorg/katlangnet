@@ -74,7 +74,7 @@ pub(super) fn lexical(text: &[u16], fault: Fault, span: Span) -> Result<(Code, S
     })
 }
 
-pub(super) fn describe(kind: Kind, article: bool) -> &'static str {
+pub(crate) fn describe(kind: Kind, article: bool) -> &'static str {
     match kind {
         Kind::Number => {
             if article {

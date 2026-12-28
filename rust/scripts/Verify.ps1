@@ -1,6 +1,6 @@
 #requires -Version 7.4
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ToolDir, [switch]$Fresh)
+param([Parameter(Mandatory)][string]$ToolDir, [switch]$Fresh, [switch]$ReplayOnly)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -72,7 +72,19 @@ try {
     Write-Output "KatLang dependency deprecations $($warnings.Count)"
 
     Assert-ProofInventory -Messages $messages
-    if ($Fresh) { & "$PSScriptRoot/Test-ProofAudit.ps1" -Library $lib }
+    $argsForClaims = @('-X', 'utf8', '-B', (Join-Path $PSScriptRoot 'ClaimSurface.py'))
+    $argsForGoals = @('-X', 'utf8', '-B', (Join-Path $PSScriptRoot 'GoalSurface.py'))
+    if ($Fresh) {
+        $argsForClaims += @('--library', $lib)
+        $argsForGoals += @('--library', $lib, '--controls')
+        & "$PSScriptRoot/Test-ProofAudit.ps1" -Library $lib
+        & "$PSScriptRoot/Test-Completion.ps1"
+    }
+    lake env python @argsForClaims
+    if ($LASTEXITCODE) { throw "M3 statement and definition check failed ($LASTEXITCODE)" }
+    lake env python @argsForGoals
+    if ($LASTEXITCODE) { throw "M4 statement and definition check failed ($LASTEXITCODE)" }
+    Assert-M4Completion -Messages $messages -ReplayOnly:$ReplayOnly
 } finally {
     $env:CI = $previousCI
     $env:MATHLIB_NO_CACHE_ON_UPDATE = $previousCache

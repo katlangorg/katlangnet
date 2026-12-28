@@ -18,6 +18,61 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf-8")
 
 
+REPAIRED = "3db93d45781636cf946cc66d0ab10f64eb14dc04"
+SOLUTION = "dotnet/KatLang.slnx"
+OBSERVERS = b"""  <Folder Name="/tools/Rust observers/">
+    <Project Path="../rust/scripts/semantic/Inputs/Inputs.csproj" />
+    <Project Path="../rust/scripts/semantic/Reference/Passes.csproj" />
+    <Project Path="../rust/scripts/syntax/Public/Public.csproj" />
+    <Project Path="../rust/scripts/syntax/Reference/Raw.csproj" />
+  </Folder>
+"""
+
+
+def blob_id(data):
+    return hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
+
+
+def observer_inputs(baseline):
+    # The solution registers the four observers for the repository build.
+    # Derive its exact expected bytes from the reference object. The
+    # observers build individual projects from the candidate manifest.
+    original = subprocess.check_output(["git", "cat-file", "blob", baseline[SOLUTION]], cwd=ROOT)
+    end = b"</Solution>\n"
+    if not original.endswith(end) or blob_id(original) != baseline[SOLUTION]:
+        raise ValueError("unexpected reference solution")
+    linked = original.removesuffix(end) + OBSERVERS + end
+    return baseline | {SOLUTION: blob_id(linked)}
+
+
+def repaired_inputs():
+    """Bind the repaired compiler and its tests by bytes on later Rust branches."""
+    def require(test, detail):
+        if not test:
+            raise ValueError(detail)
+
+    paths = ["README.md", "LICENSE", "NOTICE", "PATENTS", "dotnet/", "conformance/", "global.json", "KatLangVersion.props",
+             "lean/KatLangArityLaws/SignatureCompletion.lean"]
+
+    def objects(revision):
+        raw = subprocess.check_output(["git", "ls-tree", "-r", "-z", revision, "--", *paths], cwd=ROOT)
+        return {s.split("\t", 1)[1]: s.split(" ", 2)[2].split("\t", 1)[0]
+                for s in raw.decode().split("\0") if s}
+
+    baseline = objects(REPAIRED)
+    expected = observer_inputs(baseline)
+    require(len(baseline) == 1873 and objects("HEAD") in (baseline, expected), "reference revision changed")
+    pending = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", *paths], cwd=ROOT)
+    require(not pending, "untracked reference inputs")
+    results = {}
+    for key, blob in sorted(expected.items()):
+        data = (ROOT / key).read_bytes()
+        require(blob_id(data) == blob, key)
+        results[key] = hashlib.sha256(data).hexdigest()
+    return results
+
+
 def header():
     return ["branch " + git("branch", "--show-current").strip(), "commit " + git("rev-parse", "HEAD").strip()]
 

@@ -242,6 +242,51 @@ fn render_and_drop() {
     assert!(flood.publication.is_none());
 }
 
+// An admitted non-fragment and an earlier static refusal both exceed
+// the execution cutoff. The wide program has one root input with thousands
+// of occurrences. Keep its membership distinct from its occurrences.
+fn published_and_blocked() {
+    use katlang_kernel::{admission::Verdict, analyze, preflight::Rejection};
+
+    let source = format!("F(x)=x\n{}y", "F(y),".repeat(12_000));
+    for profile in [Profile::Native, Profile::Reference] {
+        let a = analyze(&source.encode_utf16().collect::<Vec<_>>(), 1000, profile);
+        assert!(a.document.diagnostics.errors == 0 && a.reports.errors == 0);
+        assert!(a.exposure.complete && a.modules.published);
+        assert!(matches!(a.admission, Some(Verdict::Admitted)));
+        let input = a.exposure.rows.as_ref().unwrap();
+        assert_eq!(input.names.len(), 12_001);
+        assert!(
+            input
+                .names
+                .iter()
+                .all(|row| row.len() == 1 && row[0].0 == input.names[0][0].0)
+        );
+    }
+    let report = eval(&source);
+    assert!(matches!(report.outcome, Outcome::Unsupported { .. }));
+    assert!(report.publication.is_none());
+
+    let oversized = format!("F(x)=x\n{}1{}", "F(".repeat(180), ")".repeat(180));
+    let a = analyze(
+        &oversized.encode_utf16().collect::<Vec<_>>(),
+        1000,
+        Profile::Native,
+    );
+    assert!(!a.document.diagnostics.blocked());
+    assert!(matches!(a.structural, Some(Rejection::Depth(300, _))));
+    assert!(a.admission.is_none() && !a.modules.published);
+
+    let closed = format!("F()=Missing\n0{}", " ".repeat(80_000));
+    let report = eval(&closed);
+    let Outcome::SyntaxErrors(notes) = report.outcome else {
+        panic!("missed closed-list refusal")
+    };
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].code, DiagnosticCode::UndeclaredIdentifier);
+    assert!(report.publication.is_none());
+}
+
 fn hostile(label: &str) {
     match label {
         "native" => {
@@ -254,6 +299,7 @@ fn hostile(label: &str) {
         }
         "width" => width_and_drop(),
         "reports" => render_and_drop(),
+        "published" => published_and_blocked(),
         _ => panic!("invalid child scenario"),
     }
 }
@@ -272,7 +318,7 @@ fn isolated_source_budgets() {
     }
     let exe = std::env::current_exe().unwrap();
     let mut failures = Vec::new();
-    for label in ["reference", "native", "width", "reports"] {
+    for label in ["reference", "native", "width", "reports", "published"] {
         let result = Command::new(&exe)
             .args(["--exact", "isolated_source_budgets", "--nocapture"])
             .env(CHILD, label)

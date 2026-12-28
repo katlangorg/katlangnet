@@ -1,0 +1,127 @@
+import Proofs.M4.HostVisited
+
+/-! On a repeated visit the catalog identifies a suffix of the incoming path.
+The suffix preserves each reachable name, even if the full paths differ. -/
+
+namespace RustM4.HostRules
+
+open Aeneas.Std katlang_kernel RustM2 Structural Ownership ParentGraph
+open Admit.Walk (Table Surveyed)
+open Regions (Incoming)
+
+def Placed (g : graph.Graph) (store : Regions.Store) (slots : List admission.aliases.Level)
+    (q : Part) (r : Usize) (p : Path) : Prop :=
+  ∃ path, Coded slots r path ∧ ∀ n, Incoming g store q n → lexical g n p = lexical g n path
+
+variable {g : graph.Graph} {d : Network} {s : admission.order.Order} {root q : Part}
+    {store : Regions.Store} {slots slots' : List admission.aliases.Level}
+    {r k : Usize} {p p' : Path} {v : Validation} {m : Meter}
+
+theorem Placed.grow (h : Placed g store slots q r p) (more : ∃ zs, slots' = slots ++ zs) :
+    Placed g store slots' q r p := by
+  obtain ⟨a,code,ok⟩ := h
+  exact ⟨a,code.grow more,ok⟩
+
+theorem Placed.agree {V : Part → Prop} (h : Placed g store slots q r p)
+    (t : Placed g store slots q r p') : Agree g V (Incoming g store) q p p' := by
+  obtain ⟨a,code,ok⟩ := h
+  obtain ⟨b,read,same⟩ := t
+  cases code.same read
+  exact .byName fun n use => (ok n use).trans (same n use).symm
+
+theorem Placed.outside {i : graph.Instance}
+    (h : Placed g store slots (.Body i) r (HostRules.outside g i p)) :
+    Placed g store slots (.Body i) r p := by
+  obtain ⟨a,code,ok⟩ := h
+  refine ⟨a,code,fun n use => ?_⟩
+  have no : rooted g i ≠ true := use.1
+  simpa [HostRules.outside,no] using ok n use
+
+theorem known_path {keep : graph.Instance → Bool} {f : Frame}
+    (table : Table g d) (here : root ∈ d.nodes) (sv : Surveyed g d root s)
+    (seen : Seen g keep root f) : ∀ i ∈ f.path, Declares g s.members i := by
+  intro i mem
+  obtain ⟨us,vs,eq⟩ := List.mem_iff_append.mp mem
+  have tail : (i :: vs) <:+ f.path := ⟨us,eq.symm⟩
+  exact sv.names _ ((owned table here seen _ _ tail).submitted table here)
+
+/-- A clean failure to enter a visit must be backed by an existing key. -/
+structure Lookup (g : graph.Graph) (d : Network) (root : Part) (v : Validation) (q : Part) (p : Path)
+    (b : Bool) (t : catalog.Catalog) (w : Meter) : Prop where
+  advances : Advances v.clock w
+  visited : Memo t w
+  more : b = true → w.failure = none
+  answer : w.failure = none → ∃ r, Placed g v.regions v.chains.slots.val q r p ∧
+    Remembers (Multiple d root q ∨ 1 < v.regions.lists.val.length) v.visited q r b t ∧
+    (Multiple d root q → ∃ suffix, Coded v.chains.slots.val r suffix ∧
+      Regions.Cut g (fun n => Regions.External g d n q) p suffix)
+
+theorem first (sv : Surveyed g d root s)
+    (reg : Regions.Storage g d root v.regions s.after.val)
+    (memo : Memo v.visited v.clock) (live : v.clock.failure = none)
+    (seen : Reached d root q)
+    (needs : ∀ n, Regions.Free v.regions q n ↔ Regions.External g d n q)
+    (known : ∀ i ∈ p, Declares g s.members i)
+    (code : Coded v.chains.slots.val k p) :
+    ∃ b t w, admission.validation.Validation.first v s q k =
+      .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w := by
+  obtain ⟨_,shared⟩ := sv.shared
+  obtain ⟨o,look,hit⟩ := indexed shared.valid (address q).1 (address q).2
+  rw [admission.validation.Validation.first,key,bind_ok,uncurry_apply_pair,look,bind_ok]
+  have flag : o.isSome = true ↔ Multiple d root q := by
+    cases o with
+    | none => exact iff_of_false (by simp) (fun multi =>
+        nomatch (hit ()).mpr ((sv.multiple q).mpr multi))
+    | some marker => exact iff_of_true rfl ((sv.multiple q).mp ((hit ()).mp (by cases marker; rfl)))
+  by_cases present : Multiple d root q ∨ 1 < v.regions.lists.val.length
+  · have active : o.isSome = true ∨ 1 < v.regions.lists.val.length := by rwa [flag]
+    obtain ⟨_,_,read,_⟩ := reg.source _ ((sv.reached q).mpr seen)
+    obtain ⟨names,pick,eq⟩ := read.names reg.ok
+    obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
+    obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe memo q r
+    have keep : Placed g v.regions v.chains.slots.val q r p := by
+      refine ⟨path,held,?_⟩
+      intro n use
+      exact same.keeps (by rw [eq]; exact (read.free reg.ok).mp use.2)
+    have cut : ∃ suffix, Coded v.chains.slots.val r suffix ∧
+        Regions.Cut g (fun n => Regions.External g d n q) p suffix := by
+      refine ⟨path,held,?_⟩
+      apply same.change
+      intro n
+      rw [eq]
+      exact (read.free reg.ok).symm.trans (needs n)
+    have go (empty : o = none) : 1 < v.regions.lists.val.length := by simpa [empty] using active
+    simp only [admission.regions.Regions.has_dependencies,bind_ok,pick,find,pair,pushed,probeAt,
+      uncurry_apply_pair]
+    cases out with
+    | some j =>
+      exact ⟨false,v.visited,a,by simp [core.option.Option.is_some]; exact go,adv,memo.grow adv,by simp,
+        fun _ => ⟨r,keep,.reuse present (law.mp rfl),fun _ => cut⟩⟩
+    | none =>
+      obtain ⟨b,w,alloc,paid,clean,size⟩ := allocated a budget.ENTRY
+      have moves := adv.trans paid
+      cases b with
+      | false =>
+        exact ⟨false,v.visited,w,by simp [core.option.Option.is_some,alloc]; exact go,moves,
+          memo.grow moves,by simp,fun ok => (Bool.false_ne_true (clean.mpr ok)).elim⟩
+      | true =>
+        obtain ⟨key',v',i,b,t,pack,push,add,ok,noted⟩ :=
+          note (memo.grow adv) (entry_room (size rfl)) q r
+        cases Result.ok_injective (pack.symm.trans pair)
+        cases Result.ok_injective (push.symm.trans pushed)
+        exact ⟨b,t,w,by
+          simp [core.option.Option.is_some,alloc,add]
+          intro empty short
+          exact (Nat.not_lt.mpr short (go empty)).elim,
+          moves,ok,fun _ => clean.mp rfl,
+          fun _ => ⟨r,keep,.active present noted,fun _ => cut⟩⟩
+  have absent := not_or.mp present
+  have off : o = none := by
+    cases o with
+    | none => rfl
+    | some _ => exact (absent.1 (flag.mp rfl)).elim
+  refine ⟨true,v.visited,v.clock,?_,.refl _,memo,fun _ => live,
+    fun _ => ⟨_,⟨p,code,fun _ _ => rfl⟩,.skip present ..,fun h => (absent.1 h).elim⟩⟩
+  simp [off,admission.regions.Regions.has_dependencies,core.option.Option.is_none,UScalar.lt_equiv,absent.2]
+
+end RustM4.HostRules

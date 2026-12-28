@@ -215,3 +215,35 @@ impl Catalog {
         (id, true)
     }
 }
+
+/// One value per exact key. The first value of a key is final.
+pub(crate) struct Table<T> {
+    keys: Catalog,
+    values: Vec<T>,
+}
+
+impl<T> Table<T> {
+    pub(crate) fn new() -> Self {
+        Self {
+            keys: Catalog::new(),
+            values: Vec::new(),
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.values.len()
+    }
+
+    pub(crate) fn get(&self, key: &Key) -> Option<&T> {
+        if let Some(i) = self.keys.find(key) {
+            return self.values.get(i);
+        }
+        None
+    }
+
+    pub(crate) fn insert(&mut self, key: Key, value: T) {
+        if self.keys.intern(key).1 {
+            self.values.push(value);
+        }
+    }
+}

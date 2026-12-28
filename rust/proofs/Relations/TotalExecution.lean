@@ -1,10 +1,9 @@
 import Relations.Reports
 import Relations.SyntaxLanguage
 
-/-! The enlarged domain is every unit slice. No input can break
-an arena lookup or escape through an internal invariant failure.
-A real execution beyond M2 still requires the source projection and
-the named program, without claiming full evaluation coverage. -/
+/-! The projection has a result on every slice. The new production
+verdict is related to the very same document, including rejection after
+syntax. Its existence is a distinct front-end safety obligation. -/
 
 namespace RustM3
 
@@ -14,7 +13,8 @@ def RunCoverage : Prop :=
   ∀ text : Units, ∃ d result,
     parser.parse text lexer.MAX_NOTICES .Native = .ok d ∧
     Spec language text lexer.MAX_NOTICES .Native d ∧
-    katlang_kernel.run text = .ok result ∧ result ≠ .Err .Invariant ∧
-    Projection.Case text d result
+    RustM2.Projected text result ∧ result ≠ .Err .Invariant ∧
+    Projection.Measured text d result ∧
+    ∀ out, katlang_kernel.run text = .ok out → Projection.Case text d out
 
 end RustM3

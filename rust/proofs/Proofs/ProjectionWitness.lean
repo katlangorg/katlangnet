@@ -98,11 +98,11 @@ private theorem afterComment :
     | refine Derives.pass ?_
     | refine' Derives.use _ _
 
-/-- An M3 lexical extension goes through the actual execution entry,
+/-- An M3 lexical extension goes through the measured execution projection,
 including the M2 correspondence with public KatLang evaluation. -/
 theorem commentedExecution :
     (¬ ∃ p, Input (unitText "# c\n()") p) ∧
-    ∃ r, katlang_kernel.run (unitText "# c\n()") = .ok (.Ok r) ∧
+    ∃ r, RustM2.Projected (unitText "# c\n()") (.Ok r) ∧
       Live (unitText "# c\n()") (.Literal .Empty) r ∧
       r.answer = .Value (.Single (Execution.literalItem .Empty)) 1#usize := by
   obtain ⟨d,get,_,_,stored,_,_,sink⟩ :=
@@ -115,12 +115,9 @@ theorem commentedExecution :
   have project := Projection.project (doc := d) (w := .Literal .Empty)
     ⟨b,root,.literal row ⟨x,found,empty⟩⟩
   have clear := sink.clear_iff.mpr rfl
-  have small : ¬ Slice.len commentText > 4096#usize := by decide
   obtain ⟨r,ran,live⟩ := Execution.literal_execution commentText .Empty
   refine ⟨outside,r,?_,live,?_⟩
-  · change katlang_kernel.run commentText = _
-    simp [katlang_kernel.run,get,elaboration.elaborate,diagnostics.Notices.blocked,eqval,
-      clear,small,project,ran]
+  · exact .ran get clear (by decide) (.literal project) ran
   simp [evaluation.execute,evaluation.State.empty,Execution.literal_value] at ran
   subst r
   rfl
@@ -129,7 +126,7 @@ theorem commentedExecution :
 The operator is outside the current execution projection. -/
 theorem pendingExecution :
     Accepts language (unitText "[]+[]*[]") .Native ∧
-    katlang_kernel.run (unitText "[]+[]*[]") = .ok (.Err .Syntax) := by
+    RustM2.Projected (unitText "[]+[]*[]") (.Err .Syntax) := by
   refine ⟨⟨_,_,_,_,prioritySource.1,prioritySource.2,rfl,rfl⟩,?_⟩
   obtain ⟨d,get,_,_,stored,_,_,sink⟩ := multipliedFirst MAX_NOTICES
   obtain ⟨b,n,x,root,row,found,form⟩ := solitary stored
@@ -140,8 +137,6 @@ theorem pendingExecution :
     cases form
     rfl
   have clear := sink.clear_iff.mpr rfl
-  have small : ¬ Slice.len (unitText "[]+[]*[]") > 4096#usize := by decide
-  simp [katlang_kernel.run,get,elaboration.elaborate,diagnostics.Notices.blocked,eqval,
-    clear,small,project]
+  exact .outside get clear (by decide) (.outside project)
 
 end RustM3.Witness

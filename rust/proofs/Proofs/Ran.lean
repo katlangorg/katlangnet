@@ -12,7 +12,7 @@ variable {t : Text} {a : syntax.Application}
 
 theorem accepted {r}
     (h : elaboration.application t a = .ok (.Ok r)) :
-    ∃ p, r = .Accepted p ∧ Ran (.Application a) p := by
+    Ran (.Application a) r := by
   rw [elaboration.application] at h
   obtain ⟨b,_,h⟩ := bind_value h
   cases b with
@@ -44,7 +44,7 @@ theorem accepted {r}
               obtain ⟨minimum,_,h⟩ := bind_value h
               simp at h
               subst r
-              exact ⟨_,rfl,rfl,rfl,rfl,rfl⟩
+              exact ⟨rfl,rfl,rfl,rfl⟩
 
 theorem executed {p r} (h : evaluation.execute p = .ok (.Ok r)) :
     ∀ e, r.answer ≠ .Malformed e := by

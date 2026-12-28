@@ -58,7 +58,7 @@ def Checked (proc : elaboration.Procedure) : Prop :=
 theorem applicationTotal (text : Text) (a : syntax.Application)
     (few : collectors a.parameters.val ≤ 1) :
     (∃ l, elaboration.application text a = .ok (.Err l) ∧ l ≠ .Invariant) ∨
-    (∃ p, elaboration.application text a = .ok (.Ok (.Accepted (.Call p a.site a.arguments))) ∧
+    (∃ p, elaboration.application text a = .ok (.Ok (.Call p a.site a.arguments)) ∧
       Checked p ∧ Suspendable a.arguments.val) := by
   obtain ⟨special,setting⟩ := settingTotal text a.name
   obtain ⟨same,cmp⟩ := sameTotal text a.name a.callee

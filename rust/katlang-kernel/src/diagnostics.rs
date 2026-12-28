@@ -32,6 +32,7 @@ pub enum Severity {
     Error,
 }
 
+#[derive(Clone, Copy)]
 pub struct Diagnostic {
     pub issue: Issue,
     pub location: Option<Span>,
@@ -84,6 +85,8 @@ pub struct Notices {
     pub prefix: Vec<Diagnostic>,
     pub dropped: Option<Severity>,
     pub errors: usize,
+    pub first_error: Option<Diagnostic>,
+    pub count: usize,
     pub capacity: usize,
     pub limits: Limits,
 }
@@ -94,6 +97,8 @@ impl Notices {
             prefix: Vec::new(),
             dropped: None,
             errors: 0,
+            first_error: None,
+            count: 0,
             capacity,
             limits: Limits {
                 source: false,
@@ -105,8 +110,16 @@ impl Notices {
     }
 
     pub(crate) fn report(&mut self, issue: Issue, severity: Severity, location: Option<Span>) {
+        self.count = self.count.saturating_add(1);
         self.limits = self.limits.including(issue);
         if matches!(severity, Severity::Error) {
+            if self.first_error.is_none() {
+                self.first_error = Some(Diagnostic {
+                    issue,
+                    location,
+                    severity,
+                });
+            }
             self.errors = self.errors.saturating_add(1);
         }
         if self.prefix.len() < self.capacity {

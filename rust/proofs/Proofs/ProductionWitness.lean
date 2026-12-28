@@ -24,7 +24,7 @@ theorem closerAndRefusal :
     ∃ d r, parser.parse (unitText "([)") MAX_NOTICES .Native = .ok d ∧
       Storage.Corresponds d (some (singleton recoveredList)) ∧
       Storage.History d [] reports 1000 ∧ 0 < d.diagnostics.errors.val ∧
-      katlang_kernel.run (unitText "([)") = .ok (.Ok r) ∧ Refusal (refusal d) r := by
+      RustM2.Projected (unitText "([)") (.Ok r) ∧ Refusal (refusal d) r := by
   obtain ⟨d,r,read,_,errors,run,noWork⟩ := source_refusal _ rejectedSource
   obtain ⟨a,actual,_,_,terms,_,_,history⟩ :=
     source_complete _ _ _ _ _ _ malformed.1 malformed.2 MAX_NOTICES

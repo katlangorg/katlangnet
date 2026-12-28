@@ -85,17 +85,16 @@ theorem within_source (h : (units s).length ≤ 2097152) : (read s).val = units 
   rw [read,Slice.from_val,List.take_of_length_le (by omega)]
 
 theorem overlength (large : 4096 < (units s).length)
-    {r} (done : katlang_kernel.run (read s) = .ok r) :
+    {r} (done : RustM2.Projected (read s) r) :
     r = .Err .Length ∨ ∃ report issue, r = .Ok report ∧ Refusal issue report := by
   have h : 4096 < (read s).val.length := by simp [read,large]
   obtain ⟨d,get⟩ := RustM3.Fragment.parsed done
   rcases RustM3.Fragment.overExecutionLimit h get with ⟨_,limit⟩|⟨_,report,fail,info⟩
-  · rw [done] at limit;exact .inl (by simpa using limit)
-  rw [done] at fail
-  exact .inr ⟨report,_,by simpa using fail,info⟩
+  · exact .inl (done.unique limit)
+  exact .inr ⟨report,_,done.unique fail,info⟩
 
 theorem beyond_source (large : 2097152 < (units s).length) :
-    ∃ d r, katlang_kernel.run (read s) = .ok (.Ok r) ∧ Refusal (.Source d) r ∧
+    ∃ d r, RustM2.Projected (read s) (.Ok r) ∧ Refusal (.Source d) r ∧
       d.root = none ∧ d.diagnostics.prefix.val =
         [⟨.SourceLength (Slice.len (read s)),none,.Error⟩] := by
   obtain ⟨d,r,_,absent,first,done,refused⟩ := RustM3.Fragment.overSourceLimit
@@ -103,7 +102,7 @@ theorem beyond_source (large : 2097152 < (units s).length) :
   exact ⟨d,r,done,refused,absent,first⟩
 
 theorem worksheet (inside : Source s p) :
-    ∃ r, katlang_kernel.run (read s) = .ok (.Ok r) ∧ Locations.Safe (read s) r ∧
+    ∃ r, RustM2.Projected (read s) (.Ok r) ∧ Locations.Safe (read s) r ∧
       match issueFor p with
       | some d => Refusal d r
       | none => Live (read s) p.worksheet r := by
@@ -119,7 +118,7 @@ theorem spelling_roundtrip (inside : Source s p) :
   rw [whole] at lex ⊢
   exact (congrArg String.ofList (scalar_roundtrip s.toList (low lex))).trans String.ofList_toList
 
-theorem limit_outside {limit} (unsupported : katlang_kernel.run (read s) = .ok (.Err limit)) :
+theorem limit_outside {limit} (unsupported : RustM2.Projected (read s) (.Err limit)) :
     ¬∃ p, Source s p := by
   rintro ⟨p,h⟩
   exact RustM2.limit_outside unsupported ⟨p,represents.mp h⟩

@@ -13,6 +13,7 @@ variable {p : Page} {r : Reader} {ds : List Diagnostic} {cap : Nat} {os : List E
 def allowance : Profile → Usize
   | .Native => 8192#usize
   | .Reference => 384#usize
+  | .Nested used => core.num.Usize.saturating_sub 384#usize used
 
 def initial (t : layout.Tape) (n : Notices) (profile : Profile) (o : Owed) : Reader :=
   ⟨t,0#usize,n,o,none,none,0#usize,false,none,none,0#usize,0#usize,allowance profile⟩
@@ -21,7 +22,7 @@ theorem start (t : layout.Tape) (n : Notices) (profile : Profile) :
     ∃ o, Reader.new t n profile = .ok (initial t n profile o) ∧ Matches o [] := by
   obtain ⟨o,get,ok⟩ := empty
   refine ⟨o,?_,ok⟩
-  cases profile <;> simp [Reader.new,get,initial,allowance]
+  cases profile <;> simp [Reader.new,get,initial,allowance,reader.REFERENCE]
 
 def under (r : Reader) (weight : Usize) :=
   { r with nesting := core.num.Usize.saturating_add r.nesting weight }

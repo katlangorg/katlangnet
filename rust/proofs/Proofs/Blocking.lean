@@ -1,9 +1,9 @@
 import Proofs.Notices
 import Relations.Embedding
+import Proofs.M4.Projected
 
-/-! Blocking errors stop the real program at the root, before projection,
-even if the retained prefix has only warnings or is empty. The kernel has
-no path that can issue an import request. -/
+/-! Raw syntax blocks execution even when the only error is dropped.
+The M4 barrier additionally permits analysis of a recovered tree. -/
 
 namespace RustM3
 
@@ -34,24 +34,23 @@ theorem refusal_exact (d : raw.Document) :
           rename_i k
           cases k <;> simp
 
-theorem barred (t : Text) (d : raw.Document) (errors : 0 < d.diagnostics.errors.val) :
-    elaboration.elaborate t d = .ok (.Ok (.Refused (refusal d))) := by
-  simp [elaboration.elaborate,diagnostics.Notices.blocked,bne_iff_ne,
-    Nat.ne_of_gt errors,refusal_exact]
+theorem barred (d : raw.Document) (errors : 0 < d.diagnostics.errors.val) :
+    diagnostics.Notices.blocked d.diagnostics = .ok true ∧
+    elaboration.refusal d = .ok (refusal d) := by
+  exact ⟨by simp [diagnostics.Notices.blocked,bne_iff_ne,Nat.ne_of_gt errors],
+    refusal_exact d⟩
 
 theorem no_execution (t : Text) (d : raw.Document)
     (parse : parser.parse t lexer.MAX_NOTICES .Native = .ok d)
     (errors : 0 < d.diagnostics.errors.val) :
-    ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal (refusal d) r := by
-  rw [katlang_kernel.run,parse]
-  simp only [bind_ok,barred t d errors,evaluation.State.empty]
-  exact ⟨_,rfl,rfl,rfl,rfl,new_val _⟩
+    ∃ r, Projected t (.Ok r) ∧ Refusal (refusal d) r :=
+  ⟨_,.diagnosed parse errors (refusal_exact d),rfl,rfl,rfl,new_val _⟩
 
 theorem omitted (t : Text) (d : raw.Document)
     (parse : parser.parse t lexer.MAX_NOTICES .Native = .ok d)
     (history : List diagnostics.Diagnostic) (h : Retains d.diagnostics history 1000)
     (dropped : (history.drop 1000).any errorBit = true) :
-    ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal (.Source d) r := by
+    ∃ r, Projected t (.Ok r) ∧ Refusal (.Source d) r := by
   have has : history.any errorBit = true := by
     conv => lhs; arg 1; rw [←List.take_append_drop 1000 history]
     rw [List.any_append,dropped,Bool.or_true]

@@ -188,20 +188,54 @@ def Refusal (d : elaboration.Diagnostic) (r : evaluation.Report) : Prop :=
   r.answer = .Malformed d ∧ r.procedure = none ∧ r.state.publication = none ∧
     r.state.events.val = []
 
+/-! M3 measured the projection of the raw document. M4 has an additional
+barrier between that projection and the execution it describes. These
+relations expose the individual production calls used by the earlier
+claims. They make no judgement about the intervening source passes. The
+handoff theorems relate the two observations on the integrated entry. -/
+
+abbrev ReportResult := core.result.Result evaluation.Report source.Limit
+abbrev ProgramResult := core.result.Result elaboration.Program source.Limit
+
+/-- All constructors carry the actual call results. Successful projection
+of an application is distinct from successful preparation of a procedure. -/
+inductive FragmentPlan (t : Text) (d : raw.Document) : ProgramResult → Prop where
+  | outside {l} : syntax.project d = .ok (.Err l) → FragmentPlan t d (.Err l)
+  | literal {v} : syntax.project d = .ok (.Ok (.Literal v)) →
+    FragmentPlan t d (.Ok (.Literal v))
+  | call {a result} : syntax.project d = .ok (.Ok (.Application a)) →
+    elaboration.application t a = .ok result → FragmentPlan t d result
+
+/-- Logical comparison with the historical projection. The compact error
+report is a record of no execution. It does not construct an evaluator. -/
+inductive Projected (t : Text) : ReportResult → Prop where
+  | diagnosed {d issue} : parser.parse t lexer.MAX_NOTICES .Native = .ok d →
+    0 < d.diagnostics.errors.val → elaboration.refusal d = .ok issue →
+    Projected t (.Ok ⟨none,⟨none,alloc.vec.Vec.new evaluation.Event⟩,.Malformed issue⟩)
+  | large {d} : parser.parse t lexer.MAX_NOTICES .Native = .ok d →
+    d.diagnostics.errors.val = 0 → 4096 < t.val.length → Projected t (.Err .Length)
+  | outside {d l} : parser.parse t lexer.MAX_NOTICES .Native = .ok d →
+    d.diagnostics.errors.val = 0 → t.val.length ≤ 4096 →
+    FragmentPlan t d (.Err l) → Projected t (.Err l)
+  | ran {d program result} : parser.parse t lexer.MAX_NOTICES .Native = .ok d →
+    d.diagnostics.errors.val = 0 → t.val.length ≤ 4096 →
+    FragmentPlan t d (.Ok program) → evaluation.execute program = .ok result →
+    Projected t result
+
+/-- An M2 source within the raw projection preserves execution observations,
+including the exact supply and demand trace. -/
 def SourceObservation : Prop :=
   ∀ (text : Text) (p : Parsed), Input text p →
-    ∃ r, katlang_kernel.run text = .ok (.Ok r) ∧
+    ∃ r, Projected text (.Ok r) ∧
       match issueFor p with
       | some d => Refusal d r
       | none => Live text p.worksheet r
 
-/-- Every input, including a non-UTF-16 string of units or an oversized
-slice, terminates. A reported observation requires a grammar derivation.
-An internal invariant failure is never a way to reject a worksheet. -/
+/-- The historical outside-domain dichotomy, separately refuted. -/
 def ExactDomain : Prop :=
   ∀ text : Text,
-    (∃ limit, katlang_kernel.run text = .ok (.Err limit) ∧ limit ≠ .Invariant) ∨
-    (∃ report p, katlang_kernel.run text = .ok (.Ok report) ∧ Input text p)
+    (∃ limit, Projected text (.Err limit) ∧ limit ≠ .Invariant) ∨
+    (∃ report p, Projected text (.Ok report) ∧ Input text p)
 
 def InvalidLayout : Prop :=
   ∀ (head : elaboration.Procedure) (ps : List KatLang.NeedPattern) (cells : Slice evaluation.Cell)

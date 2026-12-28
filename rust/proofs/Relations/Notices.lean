@@ -30,6 +30,8 @@ structure Retains (sink : Notices) (history : List Diagnostic) (capacity : Nat) 
   missing : sink.dropped = marker (history.drop capacity)
   errors : sink.errors.val = history.countP errorBit
   recorded : sink.limits = limits history
+  total : sink.count.val = history.length
+  first : sink.first_error = history.find? errorBit
 
 /-- Preserve the M2 compact diagnostics for the two unambiguous single-error
 records. A truncated prefix or any other history needs the complete document. -/

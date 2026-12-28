@@ -1,11 +1,11 @@
 # KatLang for Rust
 
 The [library](katlang/src/lib.rs) and [`katlang eval`](katlang-cli/src/main.rs)
-use one [source parser](SYNTAX.md) for all KatLang syntax. The
-[execution contract](FRAGMENT.md) is smaller. For example, `1 + 2 * 3`
-parses with a product on the right, then reports an implementation limit.
-`1 2 3` reports a missing separator during parsing. Try a Boolean, the
-empty sequence or one closed declaration and a call to get a value.
+use the same [source parser](SYNTAX.md), [elaboration and program admission](ELABORATION.md).
+The [execution fragment](FRAGMENT.md) is smaller. For example, `1 + 2 * 3`
+parses with a product on the right and passes admission. Execution reports a
+limit. `1 2 3` fails syntax and `F() = typo` fails name checking. Try a Boolean,
+the empty sequence or one closed declaration and a call to get a value.
 
 ## Run a worksheet
 
@@ -58,6 +58,7 @@ fn main() {
             }
         }
         Outcome::ParseError(issue) => eprintln!("{:?}", issue),
+        Outcome::AdmissionError(error) => eprintln!("{}", error.terminal_message()),
         Outcome::EvalError(error) => eprintln!("{:?}", error.inner),
         Outcome::Unsupported { reason } => eprintln!("{reason}"),
         Outcome::InternalFailure => panic!("engine invariant"),
@@ -70,6 +71,14 @@ failure. `Z()=true` followed by `Z(Z()*)` publishes `Z` during spread
 formation, then rejects the outer supply of one. `value.view()` borrows the
 structure. `value.raw()` gives its portable encoding and `Display` renders
 the same completion. No value can contain a deferred computation.
+
+Check `observation.warnings` on a clean front end. A front-end refusal
+keeps retained warnings and errors together in `SyntaxErrors`, except for
+the two compact diagnostics in `ParseError`. A prebuilt graph enters
+[`host::admit`](katlang/src/host.rs) directly. Use
+[`modules::prepare`](katlang/src/modules.rs) for a finite set of host
+responses, a root-input query or a deferred selection. Neither of these
+interfaces evaluates a row.
 
 The virtual workspace has one Cargo lock and three production packages.
 `katlang-cli` depends only on `katlang`, which calls the dependency-free
@@ -92,7 +101,8 @@ selects a constant, an original cell or an original slice. It exposes no plan
 or integer index to its caller. The plan in the lower-level kernel remains
 a standalone calculation, so a separate caller must still keep its count
 and supply together. `FamilyAttempt` applies only to one clause attempt.
-Full family admission and dispatch are open.
+[Admission](katlang-kernel/src/admission.rs) checks families before
+execution. Choosing and running a clause remains outside this evaluator.
 
 `Plan::source` uses zero-based positions and half-open cell ranges. For
 `F(first, *middle, last)` with two cells the plan is `0, 1..1, 1`. With three
@@ -122,11 +132,12 @@ units in `-2` and the gap in `-\r2`. The [parser](katlang-kernel/src/parser.rs)
 leaves a misplaced closer for its owner.
 [`owed-closer-recovery-keeps-later-declarations`](../conformance/features/scope-and-syntax.json)
 checks that recovery preserves the next declaration in the root.
-[Elaboration](katlang-kernel/src/elaboration.rs) checks the total error count
-before the [fragment projection](katlang-kernel/src/syntax.rs). A refusal
-carries the compact diagnostic or the raw document. A clean tree can still
-need later elaboration. The binder checks the projected explicit signature.
-Only accepted programs can enter the evaluator. The one-collector rule is also exercised by
+[Source analysis](katlang-kernel/src/lib.rs) uses the recovered document
+even when an earlier error blocks module acquisition and admission.
+[`projection::published`](katlang-kernel/src/projection.rs) reads the admitted
+body and its resolved references. A clean worksheet can fail admission
+or need execution beyond the fragment. The execution limit comes after
+admission. The one-collector rule is also exercised by
 [`family-nested-collectors-keep-one-per-level`](../conformance/features/clause-dispatch.json).
 The [single output and value boundaries](../docs/design/language-rules/sequences-lists-and-calls.md#value-boundaries)
 are pinned by [`empty-literal`](../conformance/features/grouping-and-output.json), `fixed-empty-arg-visible` and
@@ -181,18 +192,22 @@ Failures never become exemptions. The milestone checks the positive coverage
 list and all other available results. The strict gate checks every source
 and regrades the observations against the current corpus before recounting
 the rows and subchecks. The report belongs to the build that produced
-it. Across the 54 pinned files the runner accepts 58 of 1,088 cases,
+it. Across the 54 pinned files, M3 required 58 of 1,088 cases,
 12 of 2,003 probes and 4 of 678 displays. Of those 58 cases, 53 require
 syntax errors. The five original case checks and all 11 original
-probes still pass. The additional probe is
+probes remain required. The additional probe is
 `dot-receiver-passes-a-value` at zero-based index 12. It uses a fluent
 spread that produces an empty argument supply for a collector.
-All 15 requested publication checks still need programs outside this fragment.
-The runner also tests publication comparisons on an in-fragment error.
 
-The [raw comparison](SYNTAX.md#comparing-the-raw-stage) uses all 3,091
-sources independently, including 136 cases which expect a later error after
-a clean parse. It does not award execution credit.
+M4 requires **at least 194 cases**. The five original cases, 53 raw
+refusals and 136 later refusals are disjoint sets checked by ID. The
+189 refusals receive front-end credit. All 15 publication checks still
+require an observation before they can earn execution credit. The
+runner also tests publication comparisons on an in-fragment error.
+
+The [raw comparison](SYNTAX.md#comparing-the-raw-stage) and
+[semantic comparison](ELABORATION.md#comparing-the-stages) use all 3,091
+sources independently. Neither awards execution credit.
 
 ## Reference and tools
 
@@ -282,8 +297,8 @@ pwsh -NoProfile -File ./scripts/Prepare-Proofs.ps1
 $env:RUSTUP_TOOLCHAIN = $env:KATLANG_RUST_STABLE ?? 'stable'
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo build --locked -p katlang-kernel
-cargo +nightly-2026-11-25 build --locked -p katlang-kernel
+cargo build --locked --workspace
+cargo +nightly-2026-11-25 build --locked --workspace
 cargo test --locked --workspace
 cargo test --locked --workspace --release
 pwsh -NoProfile -File ./scripts/Verify.ps1 -ToolDir $tools -Fresh
@@ -297,12 +312,69 @@ and checks for a newly compiled module for every local Lean file. The
 dependency lock and the canonical Lake project stay independent. The audit
 checks all local declarations for unexpected axioms, matches the public
 theorems to their source locations and traverses the actual computational
-definitions. Every public named proposition with no parameters in
-[`Relations`](proofs/Relations) requires a public theorem in `Proofs`
-with that exact conclusion. The audit checks the refutation of the historical
+definitions. The audit checks public propositions in
+[`Relations`](proofs/Relations) with no parameters against the conclusions
+of public theorems in `Proofs`. It checks the historical refutation of
 `RustM2.ExactDomain` separately. The grammar-indexed obligations are
 instantiated explicitly at [the audit root](proofs/KatLangRust.lean).
-A fresh build also exercises a missing-obligation control on a disposable copy.
+A fresh build exercises missing-obligation controls for M3 and M4 on
+disposable copies and tests incomplete and contradictory audit transcripts.
+
+**The default command fails while an M4 obligation is open.** Use
+`-ReplayOnly` for a development run that reports open obligations. It still
+checks the compiled claims, the declaration audit and the M3 comparison.
+It gives no M4 completion verdict. The [end-to-end goals](proofs/Relations/M4/Completion.lean)
+include hypotheses inside the named propositions so their absence from
+the proof inventory is visible. The printer correspondence
+`RustM4.HostTree.Printed` is also required. These are necessary checks.
+The success output limits the claim to the named proofs. Independent
+review must still check the scope and premises, including the actual
+charges behind each resource stop and the admission of joined and selected
+bodies. The production goal includes admission at 4,095, 4,096 and 4,097
+UTF-16 units for the padded identity example. See the [caller table
+bound](proofs/Relations/M4/CallerTables.lean) for configured inputs.
+
+[GoalSurface](scripts/GoalSurface.py) compares the 45 compiled M4
+propositions and their local dependencies with the [M4 table](proofs/M4-surfaces.tsv).
+It also compares the 363 required theorem types and their dependencies
+with the [theorem table](proofs/M4-theorems.tsv). The fresh run must
+detect a trivialized goal, a missing diagnostic site, exchanged module
+destinations and an added false premise. Changes to statements or their
+local definitions need new proposals and independent review. Verification
+only reads the tables.
+To produce a separate proposal, from `rust/proofs` run
+`lake env python -X utf8 -B ../scripts/GoalSurface.py --library $lib --write-proposal $out`
+with the compiled library and a new path outside the checkout. The
+theorem proposal uses the same stem with the suffix `.theorems.tsv`.
+Compare the changed rows and their definitions before replacing
+either table. The script verifies both SHA-256 digests.
+
+The [claim map](proofs/M3-claims.tsv) accounts for all 2,731 public M3
+names. [ClaimSurface](scripts/ClaimSurface.lean) reads each compiled
+statement and the local definitions it uses, including constructors and
+recursor rules. [The comparison](scripts/ClaimSurface.py) rejects a
+`replayed` row if the statement or a dependency differs from the
+[reviewed M3 baseline](proofs/M3-surfaces.tsv). It ignores binder names
+and source metadata. A renamed generated constant can cause a difference.
+The comparison neither proves semantic equivalence nor compares proof
+terms. The declaration audit checks axioms and computational dependencies.
+
+To reproduce the baseline, build the reviewed M3 proof package in a
+separate directory with its locked dependencies. Set `$m3Lib` to its
+`build/lib/lean` directory and run from `rust/proofs` on M4. Use new
+output paths outside both trees. The pinned digest is checked before
+the script writes a baseline. To inspect the current build, use
+`--details` alone or supply its fresh library directory with `--library`.
+
+```powershell
+lake env python -X utf8 -B ../scripts/ClaimSurface.py --library $m3Lib `
+  --details "$env:TEMP/katlang-m3-statements.json" `
+  --write-baseline "$env:TEMP/katlang-m3-surfaces.tsv"
+```
+
+See the [proof boundary](ELABORATION.md#proof-boundary) for changed
+statements and remaining hypotheses.
+
 The workspace check can also run alone with `pwsh -NoProfile -File ./scripts/Check-Workspace.ps1`.
 It reads `cargo metadata --format-version 1 --no-deps --locked` so inactive
 dependency declarations are included.
@@ -329,7 +401,7 @@ pwsh -NoProfile -File ./scripts/Extract.ps1 -ToolDir $tools -Regenerate
 Only this mode replaces the generated file. Review the diff, update the
 relations or proofs if required, and rerun verification. The pinned KatLang corpus supplies
 the counted observer. No canonical artifacts are regenerated. After the
-successful proof build, run the four negative controls.
+successful proof build, run the seven negative controls.
 
 ```powershell
 pwsh -NoProfile -File ./scripts/Test-NegativeControl.ps1 -ToolDir $tools
@@ -345,6 +417,14 @@ the read of that cell. The third compares adjacent minus with
 the CR gap after substituting column arithmetic for source adjacency.
 The fourth consumes a closer owned by an outer construct. It changes the
 diagnostics and the scope of a later declaration. Their respective proofs
-are `RustM3.adjacency` and `RustM3.Recovery.expect`. Each copied proof can import only its fresh
-translation and proofs and the pinned dependency packages. A tool failure
-or an unrelated Lean error fails the control.
+are `RustM3.adjacency` and `RustM3.Recovery.expect`. The fifth moves the
+callback position. The sixth charges the lexical fallback even on intrinsic
+misses. They must change the inferred signature and the exposure verdict
+respectively and break the corresponding theorem in
+[`Consumers.lean`](proofs/Proofs/M4/Consumers.lean). The seventh stores
+`true` for both Boolean inputs on the host route. It must change the
+verdict on two declarations with the same identity and break
+[`boolean_input`](proofs/Proofs/M4/BooleanInput.lean) for `false`.
+Each copied proof can
+import only its fresh translation and proofs and the pinned dependency
+packages. A tool failure or an unrelated Lean error fails the control.

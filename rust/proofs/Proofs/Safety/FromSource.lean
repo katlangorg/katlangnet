@@ -197,27 +197,25 @@ theorem retained {d : raw.Document} (small : text.val.length ≤ 4096)
 theorem safeClean {d : raw.Document} (small : text.val.length ≤ 4096)
     (parse : parser.parse text lexer.MAX_NOTICES .Native = .ok d)
     (clean : d.diagnostics.errors.val = 0) :
-    Projection.Returns (katlang_kernel.run text) := by
+    (∃ r, Projected text (.Ok r)) ∨ (∃ l, Projected text (.Err l) ∧ l ≠ .Invariant) := by
   obtain ⟨s,root,stored,good,credit⟩ := retained small parse clean
-  simp [katlang_kernel.run,parse,elaboration.elaborate,diagnostics.Notices.blocked,eqval,clean,
-    UScalar.lt_equiv,Nat.not_lt_of_le small]
   rcases Projection.project_total stored with ⟨row,project⟩|⟨l,project,ne⟩
   · have image := Projection.sound _ _ project
     cases row with
     | Literal value =>
-      cases value <;> simp [project,evaluation.execute,evaluation.State.empty,evaluation.literal,
-        Projection.Returns]
+      obtain ⟨r,ran,_⟩ := Execution.literal_execution text value
+      exact .inl ⟨r,.ran parse clean small (.literal project) ran⟩
     | Application a =>
       obtain ⟨id,atId,image⟩ := image
       simp only [Corresponds,atId] at stored
       obtain ⟨few,width⟩ := sized good stored image
       rcases applicationTotal text a few with ⟨l,app,ne⟩ | ⟨p,app,checked,ok⟩
-      · exact .inr ⟨l,by simp [project,app],ne⟩
+      · exact .inr ⟨l,.outside parse clean small (.call project app),ne⟩
       obtain ⟨r,ran⟩ := executionTotal checked a.site a.arguments ok (by omega)
-      exact .inl ⟨r,by simp [project,app,ran]⟩
-  exact .inr ⟨l,by simp [project],ne⟩
+      exact .inl ⟨r,.ran parse clean small (.call project app) ran⟩
+  exact .inr ⟨l,.outside parse clean small (.outside project),ne⟩
 
-theorem runTotal (text : Text) : Projection.Returns (katlang_kernel.run text) := by
+theorem runTotal (text : Text) : (∃ r, Projected text (.Ok r)) ∨ (∃ l, Projected text (.Err l) ∧ l ≠ .Invariant) := by
   obtain ⟨d,parse,_⟩ := source_parser text lexer.MAX_NOTICES .Native
   rcases Nat.eq_zero_or_pos d.diagnostics.errors.val with clean|error
   · by_cases small : text.val.length ≤ 4096

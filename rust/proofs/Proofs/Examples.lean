@@ -12,7 +12,7 @@ open Aeneas.Std Encoding
 
 def Covered (source : String) : Prop :=
   ∃ p, Source source p ∧
-    ∃ r, katlang_kernel.run (read source) = .ok (.Ok r) ∧ Locations.Safe (read source) r ∧
+    ∃ r, RustM2.Projected (read source) (.Ok r) ∧ Locations.Safe (read source) r ∧
       match issueFor p with
       | some d => Refusal d r
       | none => Live (read source) p.worksheet r

@@ -18,8 +18,8 @@ foreach ($file in $Tools.Keys) {
 }
 
 # Check the actual inputs to Cargo. The two compilers expose different reserved
-# cfg values. The one out-of-line unit test module is absent on both
-# production paths. No production item may select behavior by cfg.
+# cfg values. Four modules have out-of-line unit tests, which are absent on
+# both production paths. No production item may select behavior by cfg.
 $overrides = Get-ChildItem Env: | Where-Object Name -Match '^(?:RUSTC(?:_.*)?|RUSTFLAGS|RUSTDOCFLAGS|CARGO_(?:ENCODED_RUSTFLAGS|BUILD_.*|PROFILE_.*|TARGET_.*_RUSTFLAGS)|CHARON_.*)$'
 if ($overrides) { throw "Unset compiler overrides for replay ($($overrides.Name -join ', '))" }
 $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
@@ -32,10 +32,20 @@ foreach ($dir in $configDirs) {
         if (Test-Path -LiteralPath (Join-Path $dir $name)) { throw "Review Cargo overrides in $dir/$name before extraction" }
     }
 }
+$tested = 'admission','evaluation','projection','structure'
+$gate = '(?m)^#\[cfg\(test\)\]\r?\nmod tests;\r?$'
+$files = @{}
 foreach ($src in Get-ChildItem "$kernel/src" -Recurse -Filter '*.rs') {
+    $files[[IO.Path]::GetRelativePath("$kernel/src", $src.FullName).Replace('\', '/')] = $src
+}
+$units = @($files.Keys | Where-Object { $_ -cmatch '(?:^|/)tests\.rs$' } | Sort-Object -CaseSensitive)
+if (($units -join ' ') -cne ($tested.ForEach({ "$_/tests.rs" }) -join ' ')) { throw "Unexpected unit tests ($units)" }
+foreach ($path in $files.Keys | Sort-Object -CaseSensitive) {
+    $src = $files[$path]
     $code = Get-Content $src -Raw
-    if ($src.FullName -eq (Join-Path $kernel 'src/evaluation.rs')) {
-        $code = $code -creplace '(?m)^#\[cfg\(test\)\]\r?\nmod tests;\r?$', ''
+    if ($path -cin $tested.ForEach({ "$_.rs" })) {
+        if ([regex]::Matches($code, $gate).Count -ne 1) { throw "Expected one unit test module in $src" }
+        $code = $code -creplace $gate, ''
     }
     # include is also an ordinary method name in the written-count pass.
     # A macro invocation requires ! and may use any delimiter.

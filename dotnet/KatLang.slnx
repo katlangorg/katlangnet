@@ -15,4 +15,10 @@
   <Folder Name="/tools/">
     <Project Path="tools/KatLang.TestProbeHost/KatLang.TestProbeHost.csproj" />
   </Folder>
+  <Folder Name="/tools/Rust observers/">
+    <Project Path="../rust/scripts/semantic/Inputs/Inputs.csproj" />
+    <Project Path="../rust/scripts/semantic/Reference/Passes.csproj" />
+    <Project Path="../rust/scripts/syntax/Public/Public.csproj" />
+    <Project Path="../rust/scripts/syntax/Reference/Raw.csproj" />
+  </Folder>
 </Solution>

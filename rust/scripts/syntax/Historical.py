@@ -14,10 +14,9 @@ import subprocess
 import zipfile
 
 import Compare
-from Evidence import ROOT, candidate, digest, git
+from Evidence import ROOT, REPAIRED, candidate, digest, git, repaired_inputs
 
 ORIGINAL = "572356ded0acf1957603f9c0c3dfc720b422ef79"
-REPAIRED = "3db93d45781636cf946cc66d0ab10f64eb14dc04"
 CHANGED = "dotnet/tests/KatLang.Tests/LexerNumericLiteralConversionTests.cs"
 LEXER = "dotnet/src/KatLang/Lexer.cs"
 SOURCES = ("global.json", "KatLangVersion.props", "README.md", "LICENSE",
@@ -27,8 +26,8 @@ ADAPTER = ("Raw.csproj", "Program.cs", "Suites.cs")
 
 def archive(destination=None):
     names = (Compare.HERE / "Suites.txt").read_text(encoding="utf-8").splitlines()
-    if (git("rev-parse", "HEAD").strip() != REPAIRED or
-            git("diff", "--name-only", ORIGINAL, REPAIRED).splitlines() != [LEXER, CHANGED] or
+    repaired_inputs()
+    if (git("diff", "--name-only", ORIGINAL, REPAIRED).splitlines() != [LEXER, CHANGED] or
             git("diff", "--name-only", REPAIRED, "--", *SOURCES, *names, "conformance")):
         raise ValueError("the two references or their test inputs changed")
     files = subprocess.check_output(["git", "archive", "--format=zip", ORIGINAL,

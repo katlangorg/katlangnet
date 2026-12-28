@@ -212,28 +212,29 @@ theorem on_refusal (input : Input t ⟨.Application a,issue⟩) {d}
   exact (closer s eq).positions input.length
 
 theorem on_literal {l} (input : Input t ⟨.Literal l,issue⟩)
-    (reported : katlang_kernel.run t = .ok (.Ok r)) : Safe t r := by
+    (reported : RustM2.Projected t (.Ok r)) : Safe t r := by
   have ok := integrated t _ input
-  change ∃ program, katlang_kernel.run t = evaluation.execute program ∧
+  change ∃ program, (∀ res, evaluation.execute program = .ok res → Projected t res) ∧
     Elab.Prepared t (.Literal l) program at ok
   obtain ⟨program,eq,ready⟩ := ok
   cases program with
   | Literal x =>
-    rw [reported] at eq
-    simp [evaluation.execute,evaluation.State.empty,Execution.literal_value] at eq
+    obtain ⟨y,done,_⟩ := Execution.literal_execution t x
+    have same := (eq _ done).unique reported
+    rw [same] at done
+    simp [evaluation.execute,evaluation.State.empty,Execution.literal_value] at done
     subst r
     simp [Safe]
   | _ => exact False.elim ready
 
 theorem reported {p : Parsed} (input : Input t p)
-    (h : katlang_kernel.run t = .ok (.Ok r)) : Safe t r := by
+    (h : RustM2.Projected t (.Ok r)) : Safe t r := by
   obtain ⟨w,c⟩ := p
   cases w with
   | Literal => exact on_literal input h
   | Application a =>
     obtain ⟨r',eq,info⟩ := source_observation t _ input
-    simp [h] at eq
-    subst r'
+    cases eq.unique h
     split at info
     next d bad => exact on_refusal input bad info
     next clean => exact in_call input clean info

@@ -176,7 +176,7 @@ theorem entry (w : SourceFile) (r : Mask) : At w r w.initial.tree {} w.initial.i
   refine ⟨⟨rfl,rfl,Nat.zero_le _,?_,rfl,Nat.zero_le _,⟨[],clean,rfl⟩,Nat.le_refl _,rfl,
     Nat.le_refl _,rfl,rfl,rfl⟩,⟨⟨[],fun _ _ => .nil,?_⟩,rfl,rfl⟩,rfl⟩
   · rw [w.start.location.limit]
-    cases w.profile <;> rfl
+    cases w.profile <;> simp [Recovery.initial,Recovery.allowance,ceiling,RustM3.sub_val]
   simpa [Recovery.initial,SourceFile.limit] using held
 
 end

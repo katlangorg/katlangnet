@@ -1,4 +1,4 @@
-//! Parse KatLang source and evaluate the supported [single output row][law].
+//! Parse, elaborate and admit KatLang source, then evaluate the supported [single output row][law].
 //!
 //! ```
 //! use katlang::{eval, Outcome, View};
@@ -18,12 +18,19 @@
 #[doc = include_str!("../../README.md")]
 mod readme {}
 
+#[cfg(doctest)]
+#[doc = include_str!("../../ELABORATION.md")]
+mod elaboration_guide {}
+
 mod diagnostic;
 mod format_chars;
 mod frontend;
+pub mod host;
+pub mod modules;
+mod semantic;
 mod value;
 
-pub use frontend::{Notice, Phase, Severity};
+pub use frontend::{ModuleOrigin, Notice, Phase, Severity};
 
 pub use diagnostic::{
     CallFrame, Diagnostic, DiagnosticCode, ErrorCode, EvalError, Failure, Position, Span,
@@ -48,10 +55,12 @@ pub enum Outcome {
     },
     /// Original compact representation for one of the two M2 diagnostics.
     ParseError(Diagnostic),
-    /// Other syntax failures retain the ordered report, including warnings
+    /// Other front-end failures retain syntax and later reports in order, including warnings
     /// and a final omission marker if the diagnostic budget was exceeded.
     SyntaxErrors(Vec<Notice>),
     EvalError(Failure),
+    /// Program admission failed before any output row ran.
+    AdmissionError(host::SourceRefusal),
     Unsupported {
         reason: &'static str,
     },
@@ -63,6 +72,9 @@ pub enum Outcome {
 pub struct Observation {
     pub outcome: Outcome,
     pub publication: Option<Publication>,
+    /// A clean front end may still warn, even if admission refuses the
+    /// program or its execution is unsupported.
+    pub warnings: Vec<Notice>,
 }
 
 fn limit(error: Limit) -> Outcome {
@@ -79,11 +91,48 @@ fn limit(error: Limit) -> Outcome {
 }
 
 fn observe(source: &str, text: &[u16]) -> Result<Observation, Limit> {
+    let kernel::Delivery {
+        mut input,
+        execution,
+    } = kernel::run(text);
+    frontend::complete_length(source, &mut input.document);
+    let Some(result) = execution else {
+        let mut warnings = Vec::new();
+        let outcome = if let Some(verdict) = input.admission
+            && let Some(error) = host::refusal(&input.program, verdict)
+        {
+            warnings = semantic::notices(&input, text)?;
+            Outcome::AdmissionError(host::SourceRefusal::new(error, text)?)
+        } else if input.reports.errors == 0 {
+            Outcome::InternalFailure
+        } else if input.reports.prefix.is_empty()
+            && input.reports.errors == input.reports.syntax_errors
+        {
+            diagnostic::rejection(source, text, kernel::refusal(input.document))?
+        } else {
+            Outcome::SyntaxErrors(semantic::notices(&input, text)?)
+        };
+        return Ok(Observation {
+            outcome,
+            publication: None,
+            warnings,
+        });
+    };
+    let warnings = semantic::notices(&input, text)?;
     let kernel::Report {
         procedure,
         state,
         answer,
-    } = kernel::run(text)?;
+    } = match result {
+        Ok(report) => report,
+        Err(error) => {
+            return Ok(Observation {
+                outcome: limit(error),
+                publication: None,
+                warnings,
+            });
+        }
+    };
     let publication = match state.publication {
         None => None,
         Some(item) => {
@@ -112,6 +161,7 @@ fn observe(source: &str, text: &[u16]) -> Result<Observation, Limit> {
     Ok(Observation {
         outcome,
         publication,
+        warnings,
     })
 }
 
@@ -128,6 +178,7 @@ pub fn eval(source: &str) -> Observation {
         Err(error) => Observation {
             outcome: limit(error),
             publication: None,
+            warnings: Vec::new(),
         },
     }
 }

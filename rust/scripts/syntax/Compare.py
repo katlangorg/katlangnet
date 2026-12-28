@@ -1,7 +1,7 @@
 """Raw differential for the working-tree C# syntax stage. No engine execution."""
 import argparse
 import collections
-from Evidence import candidate as verify_candidate, digest, git
+from Evidence import candidate as verify_candidate, digest, git, REPAIRED, repaired_inputs
 from M2Inputs import extended
 import itertools
 import json
@@ -477,6 +477,7 @@ def run(out, manifest):
         raise ValueError("use a new directory outside the checkout")
     out.mkdir(parents=True)
     identity = verify_candidate(manifest)
+    write_json(out / "reference-inputs.json", repaired_inputs())
     print("Working-tree manifest", identity, flush=True)
     (out / "manifest.tsv").write_bytes(manifest.read_bytes())
     env = environment()
@@ -487,7 +488,7 @@ def run(out, manifest):
     selected = (portable(), generated(), suites(reader, out, env))
     write_json(out / "generator.json", {"seed": SEED, "python": sys.version, "script": digest(Path(__file__)),
                                        "candidate": identity, "units": digest(table),
-                                       "reference": git("rev-parse", "HEAD").strip()})
+                                       "reference": REPAIRED, "checkout": git("rev-parse", "HEAD").strip()})
     input_file = out / "input.jsonl"
     inputs(input_file, itertools.chain.from_iterable(selected))
     reference = out / "reference.jsonl"
@@ -513,11 +514,22 @@ def observed(path):
         body = source.split(f"pub enum {name} {{", 1)[1].split("\n}", 1)[0]
         return set(re.findall(r"^    (\w+)(?:\s*=\s*\d+)?,", body, re.MULTILINE))
 
+    def reported(*files):
+        # Later stages report codes of their own. Raw syntax can show only
+        # those chosen by the syntax renderer and by its retention rules.
+        names = set()
+        for file in files:
+            source = (RUST / file).read_text(encoding="utf-8")
+            names |= set(re.findall(r"\b(?:Diagnostic)?Code::(\w+)", source))
+        if not names <= variants("katlang/src/diagnostic.rs", "DiagnosticCode"):
+            raise RuntimeError("unknown syntax diagnostic")
+        return names
+
     adapter = (HERE / "Reference/Program.cs").read_text(encoding="utf-8")
     alphabet = {
         "tokens": variants("katlang-kernel/src/lexer.rs", "Kind"),
         "tree": set(re.findall(r'\bAdd\(\s*"(\w+)"', adapter)),
-        "diagnostics": variants("katlang/src/diagnostic.rs", "DiagnosticCode"),
+        "diagnostics": reported("katlang/src/frontend.rs", "katlang/src/frontend/message.rs"),
         "severities": {"Input/Error", "Lexer/Error", "Parser/Error", "Parser/Warning",
                        "Retention/Warning", "Retention/Error"},
     }

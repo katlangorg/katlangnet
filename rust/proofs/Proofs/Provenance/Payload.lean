@@ -24,7 +24,7 @@ theorem indexed (shape : TokenAt t i l c (classify xs i n u)) (read : t.payload 
   have payload := shape.payload
   rw [read,data] at payload
   rw [shape.kind]
-  unfold classify at payload ⊢
+  unfold RustM3.Lex.classify at payload ⊢
   split at payload
   next => cases payload
   next ordinary =>
@@ -67,7 +67,7 @@ theorem quotePiece (input : xs[i]? = some u) (ok : TokenAt t i l c (classify xs 
   rw [content,data] at payload
   have starts : u.val = 35 ∨ u.val = 39 ∨ u.val = 34 := by
     by_contra neg
-    unfold classify at payload
+    unfold RustM3.Lex.classify at payload
     rw [ite_eq_right neg] at payload
     split at payload
     · cases payload

@@ -24,7 +24,7 @@ private theorem symbolKind (i : Nat) (u : U16) (next : Option U16) :
 
 theorem internal (xs : List U16) (i n : Nat) (u : U16) :
     (classify xs i n u).kind ≠ .EndOfFile := by
-  unfold classify
+  unfold RustM3.Lex.classify
   split
   · simp only [quoted];split <;> simp
   split

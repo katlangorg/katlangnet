@@ -11,6 +11,30 @@
 
 use katlang::{DiagnosticCode, ErrorCode, EvalError, Outcome, Position, View, eval};
 
+#[test]
+fn exact_half_of_the_least_subnormal_is_invalid() {
+    for source in ["5.0e-6177", "0.00_5_0e-6_174"] {
+        let Outcome::SyntaxErrors(issues) = eval(source).outcome else {
+            panic!("expected underflow for {source}")
+        };
+        assert_eq!(issues.len(), 1);
+        let issue = &issues[0];
+        assert_eq!(issue.code, DiagnosticCode::InvalidNumberLiteral);
+        assert_eq!(issue.phase, katlang::Phase::Lexer);
+        assert_eq!(issue.severity, katlang::Severity::Error);
+        assert_eq!(issue.span.unwrap().start.offset, 0);
+        assert_eq!(issue.span.unwrap().end.offset, source.len());
+        assert_eq!(
+            issue.message,
+            "Number literal is too small to represent as a nonzero value."
+        );
+    }
+    assert!(matches!(
+        eval("6e-6177").outcome,
+        Outcome::Unsupported { .. }
+    ));
+}
+
 fn success(source: &str, raw: &str, display: &str) {
     let run = eval(source);
     let Outcome::Success { value, emitted } = run.outcome else {
@@ -236,7 +260,7 @@ fn bounded_iterative_processing_and_separate_limits() {
         "['text']",
         "open Math\ntrue",
         "F(a,a)=a\nF(true,true)",
-        "F(a)=x\nF(false)",
+        "F(a)=[a]\nF(false)",
         "G()=true\nF()",
         "F(x)=x\nF(F(true))",
         "MinDecimalPlaces()=true\nMinDecimalPlaces()",
@@ -302,11 +326,33 @@ fn one_diagnostic_per_malformed_head_or_trailing_comma() {
     }
 }
 
+/// A written parameter list is closed. [Name resolution][closed] refuses the
+/// body before the limits of execution apply.
+///
+/// [closed]: https://github.com/katlangorg/katlangnet/blob/572356ded0acf1957603f9c0c3dfc720b422ef79/docs/design/language-rules/syntax.md#the-explicitly-empty-parameter-list
+#[test]
+fn a_closed_body_is_resolved_before_execution_limits() {
+    for (source, name) in [("F(a)=x\nF(false)", 'x'), ("F(a)=G(a)\nF(true)", 'G')] {
+        let run = eval(source);
+        assert!(run.publication.is_none());
+        let Outcome::SyntaxErrors(issues) = run.outcome else {
+            panic!("missing refusal for {source}")
+        };
+        assert_eq!(issues.len(), 1);
+        let issue = &issues[0];
+        assert_eq!(issue.code, DiagnosticCode::UndeclaredIdentifier);
+        assert_eq!(issue.phase, katlang::Phase::Detection);
+        let span = issue.span.unwrap();
+        assert_eq!((span.start.offset, span.end.offset), (5, 6));
+        assert!(issue.message.starts_with(&format!("Identifier '{name}' ")));
+    }
+}
+
 #[test]
 fn limit_messages_describe_the_boundary_that_was_crossed() {
     for (source, reason) in [
         (
-            "F(a)=G(a)\nF(true)",
+            "F(a)=F(a)\nF(true)",
             "calls in the declaration body are not supported yet",
         ),
         (
@@ -316,6 +362,97 @@ fn limit_messages_describe_the_boundary_that_was_crossed() {
     ] {
         assert_eq!(eval(source).outcome, Outcome::Unsupported { reason });
     }
+}
+
+#[test]
+fn short_members_use_ordinal_case_before_the_spelling_distance() {
+    for (member, typo, suggest) in [
+        ("ᾼ", "ᾳ", true),
+        ("ᾳ", "ᾼ", true),
+        ("S", "ſ", false),
+        ("Saa", "ſaa", true),
+        ("Sad", "ſat", true),
+        ("ẞ", "ß", false),
+        ("I", "ı", false),
+        ("Σ", "ς", true),
+    ] {
+        let source = format!("M = {{ {member} = 1 }}\nF() = M.{typo}\n0");
+        let Outcome::SyntaxErrors(list) = eval(&source).outcome else {
+            panic!("expected an unresolved member in {source}")
+        };
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].code, DiagnosticCode::UndeclaredIdentifier);
+        let message = &list[0].message;
+        assert_eq!(message.contains("Did you mean"), suggest, "{source}");
+        if suggest {
+            assert!(message.ends_with(&format!("Did you mean 'M.{member}'?")));
+        }
+    }
+}
+
+#[test]
+fn the_diagnostic_budget_applies_to_the_rendered_name() {
+    fn check(source: &str, code: DiagnosticCode, expected: &str) {
+        let Outcome::SyntaxErrors(issues) = eval(source).outcome else {
+            panic!("expected a front-end refusal")
+        };
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].code, code);
+        assert!(issues[0].message.contains(expected), "{:?}", issues[0]);
+    }
+
+    for size in [511, 512, 513] {
+        let n = "T".repeat(size);
+        let shown = if size == 513 {
+            format!("{}…", "T".repeat(512))
+        } else {
+            n.clone()
+        };
+        check(
+            &format!("{n}(x) = {{ public V = x + 1\n0 }}\n{n}.V"),
+            DiagnosticCode::LocalOnlyProperty,
+            &format!("on `{shown}` is local-only because it depends on parameter 'x' of `{n}`"),
+        );
+        check(
+            &format!("open {n}.X\n{n} = {{ public Y = 1 }}\n0"),
+            DiagnosticCode::UnresolvedOpenTarget,
+            &format!("cannot be opened because '{n}' has no property named 'X'"),
+        );
+        for (row, code) in [
+            ("A = ", DiagnosticCode::UnliftableClauseFamily),
+            ("A() = ", DiagnosticCode::UnforwardableCallable),
+        ] {
+            let suffix = if row == "A = " { " + 1" } else { "" };
+            check(
+                &format!("{n}(0) = 1\n{n}(1) = 2\n{row}{n}{suffix}\n0"),
+                code,
+                &format!("clause family '{shown}' has no"),
+            );
+        }
+        check(
+            &format!("{n}(k) = k\nA() = {n}\n0"),
+            DiagnosticCode::UnforwardableParameter,
+            &format!("'{shown}' is forwarded by name"),
+        );
+        check(
+            &format!("Join({n}, {n}) = 0\nJoin(0, 0) = 1\nX = Join + 0\n0"),
+            DiagnosticCode::UnliftableClauseFamily,
+            &format!("would both be named '{}….", "T".repeat(511)),
+        );
+    }
+
+    let long = "a".repeat(510);
+    check(
+        &format!("F(x) = '{long}😀'.foo\n0"),
+        DiagnosticCode::UndeclaredIdentifier,
+        &format!("on `'{long}…`, so `'{long}…` is the call"),
+    );
+    let path = "T".repeat(510);
+    check(
+        &format!("open {path}.Lib.X\n{path} = {{ public Lib = {{ public Y = 1 }} }}\n0"),
+        DiagnosticCode::UnresolvedOpenTarget,
+        &format!("cannot be opened because '{path}.Lib' has no property named 'X'"),
+    );
 }
 
 #[test]
@@ -374,6 +511,51 @@ fn long_names_are_bounded_only_in_call_diagnostics() {
 }
 
 #[test]
+fn the_block_around_a_program_counts_toward_its_depth() {
+    use katlang::host::{Phase, Reason};
+    for (count, admitted) in [(98, true), (99, false), (100, false)] {
+        let source = format!("X() = 1{}\ntrue", ".count".repeat(count));
+        let run = eval(&source);
+        assert!(run.warnings.is_empty());
+        match run.outcome {
+            Outcome::Unsupported { .. } => assert!(admitted, "{count}"),
+            Outcome::AdmissionError(found) => {
+                let refusal = found.refusal;
+                assert!(!admitted, "{count}");
+                assert_eq!(refusal.phase, Phase::Structure);
+                assert_eq!(refusal.reason, Reason::AstDepthLimitExceeded(300));
+                if count == 99 {
+                    assert_eq!(refusal.range, Some((6, 7)));
+                    assert_eq!(
+                        found.span.map(|s| (s.start.line, s.start.column)),
+                        Some((1, 7))
+                    );
+                }
+            }
+            Outcome::Success { .. }
+            | Outcome::ParseError(_)
+            | Outcome::SyntaxErrors(_)
+            | Outcome::EvalError(_)
+            | Outcome::InternalFailure => panic!("{count}: {:?}", run.outcome),
+        }
+    }
+}
+
+#[test]
+fn a_refused_program_keeps_its_warnings() {
+    let source = format!("F(x) = 1\nF(0) = 2\n1{}", ".count".repeat(100));
+    let run = eval(&source);
+    assert!(matches!(run.outcome, Outcome::AdmissionError(_)));
+    assert!(run.publication.is_none());
+    assert_eq!(run.warnings.len(), 1);
+    assert_eq!(
+        run.warnings[0].code,
+        DiagnosticCode::UnreachableClauseAfterCatchAll
+    );
+    assert_eq!(run.warnings[0].severity, katlang::Severity::Warning);
+}
+
+#[test]
 fn syntax_precedes_out_of_fragment_implementation_limits() {
     // All these worksheets used to stop at M2's implementation limit.
     // These are syntax errors at Parser.ParseSyntax, before elaboration.
@@ -401,9 +583,13 @@ fn syntax_precedes_out_of_fragment_implementation_limits() {
             vec![DiagnosticCode::UnexpectedToken],
         ),
         ("f()=true\nf(,)", vec![DiagnosticCode::UnexpectedToken]),
+        // The module request in the last row is a second, independent error.
         (
             "load(a)=a\nload(false)",
-            vec![DiagnosticCode::ReservedLoadBinding],
+            vec![
+                DiagnosticCode::ReservedLoadBinding,
+                DiagnosticCode::LoadElaborationUnavailable,
+            ],
         ),
     ] {
         let run = eval(source);
@@ -414,6 +600,7 @@ fn syntax_precedes_out_of_fragment_implementation_limits() {
             Outcome::Success { .. }
             | Outcome::EvalError(_)
             | Outcome::Unsupported { .. }
+            | Outcome::AdmissionError(_)
             | Outcome::InternalFailure => panic!("missing syntax refusal for {source}"),
         };
         assert_eq!(actual, codes, "{source}");

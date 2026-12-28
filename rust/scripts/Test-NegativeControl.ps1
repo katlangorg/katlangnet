@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ToolDir,
-    [ValidateSet('All','Binder','Read','Adjacency','Closer')][string]$Control = 'All'
+    [ValidateSet('All','Binder','Read','Adjacency','Closer','Callback','Exposure','HostBoolean')][string]$Control = 'All'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,6 +67,33 @@ function Invoke-NegativeControl {
         $witness = 'physical_lines_and_separators'
         $signal = 'CR must separate minus from its operand'
         $changed = 0
+    } elseif ($Kind -eq 'HostBoolean') {
+        $src = 'katlang-kernel/src/host.rs'
+        $old = 'Expr::Boolean(b) => Term::Boolean(b),'
+        $new = 'Expr::Boolean(_) => Term::Boolean(true),'
+        $claim = 'Proofs/M4/BooleanInput.lean'
+        $theorem = 'boolean_input'
+        $next = $null
+        $witness = 'boolean_outputs_preserve_the_callers_bits'
+        $signal = 'distinct boolean outputs were admitted'
+    } elseif ($Kind -eq 'Callback') {
+        $src = 'katlang-kernel/src/signature/roles.rs'
+        $old = 'Slots::Callback => known && index != 1,'
+        $new = 'Slots::Callback => known && index != 2,'
+        $claim = 'Proofs/M4/Consumers.lean'
+        $theorem = 'callback'
+        $next = 'use_name'
+        $witness = 'callback_is_not_a_value_dependency'
+        $signal = 'callback must not infer x'
+    } elseif ($Kind -eq 'Exposure') {
+        $src = 'katlang-kernel/src/exposure/collect.rs'
+        $old = 'matches!(route, Route::Extension(_))'
+        $new = 'matches!(route, Route::Extension(_) | Route::Intrinsic(_, _))'
+        $claim = 'Proofs/M4/Consumers.lean'
+        $theorem = 'use_name'
+        $next = $null
+        $witness = 'intrinsic_miss_does_not_read_the_fallback'
+        $signal = 'unreachable fallback charged a parameter'
     } else {
         $src = 'katlang-kernel/src/recovery.rs'
         $old = 'closer(current.kind) && !self.owns(current.kind)'
@@ -108,6 +135,32 @@ function Invoke-NegativeControl {
             if ($code -ne 101 -or !$output.Contains($signal) -or
                 $output -notmatch "left: $changed\s+right: 1\b" -or $output -notmatch '0 passed; 1 failed') {
                 throw "Expected $witness to report $changed errors instead of one"
+            }
+        } elseif ($Kind -eq 'HostBoolean') {
+            $tests = 'katlang/tests/host.rs'
+            if ((Get-FileHash $tests).Hash -ne (Get-FileHash (Join-Path $rust $tests)).Hash) {
+                throw 'Host input observation changed'
+            }
+            $output = rustup run $Stable cargo test --locked -p katlang --test host -- --exact $witness 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            Write-Output "Mutant witness exit $code"
+            Write-Output $output
+            if ($code -ne 101 -or !$output.Contains($signal) -or $output -notmatch '0 passed; 1 failed') {
+                throw 'Expected the changed host to admit two conflicting output rows'
+            }
+        } elseif ($Kind -in 'Callback','Exposure') {
+            $tests = 'katlang-kernel/tests/consumers.rs'
+            if ((Get-FileHash $tests).Hash -ne (Get-FileHash (Join-Path $rust $tests)).Hash) {
+                throw 'Native control observation changed'
+            }
+            $output = rustup run $Stable cargo test --locked -p katlang-kernel --test consumers -- --exact $witness 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            Write-Output "Mutant witness exit $code"
+            Write-Output $output
+            if ($code -ne 101 -or !$output.Contains($signal) -or
+                $output -notmatch 'left: 1\s+right: 0\b' -or
+                $output -notmatch '0 passed; 1 failed') {
+                throw "Expected $witness to report one extra parameter or error"
             }
         } else {
             $binder = 'katlang-kernel/src/binder.rs'
@@ -175,6 +228,20 @@ function Invoke-NegativeControl {
                 [regex]::Matches($output,'⊢ False').Count -ne 2) {
                 throw 'Expected a disagreement about consuming an owed closer'
             }
+        } elseif ($Kind -eq 'HostBoolean') {
+            if ($errors.Count -ne 1 -or !$output.Contains('case false') -or
+                $output -notmatch '⊢ (False|[^\r\n]*Boolean true[^\r\n]*Boolean false[^\r\n]*)') {
+                throw 'Expected the false input to be stored as true'
+            }
+        } elseif ($Kind -eq 'Callback') {
+            if ($errors.Count -ne 1 -or $output -notmatch '(?s)⊢[^\r\n]*pos[^\r\n]*\b2\b[^\r\n]*\b1\b') {
+                throw 'Expected the disagreement between callback positions 2 and 1'
+            }
+        } elseif ($Kind -eq 'Exposure') {
+            if ($errors.Count -ne 1 -or !$output.Contains('case Intrinsic') -or
+                [regex]::Matches($output,'⊢ False').Count -ne 1) {
+                throw 'Expected an intrinsic miss to charge an unreachable fallback'
+            }
         # The changed index also prevents the existing bound lemma from
         # firing. With warnings denied this produces a second diagnostic.
         } elseif ($errors.Count -ne 2 -or $errors[1].Groups[1].Value -ne $errors[0].Groups[1].Value -or
@@ -204,7 +271,7 @@ try {
         ForEach-Object { [IO.Path]::GetFullPath($_) } |
         Where-Object { $_.StartsWith("$packages\", [StringComparison]::OrdinalIgnoreCase) })
     if (!$deps) { throw 'No Git dependency paths found' }
-    foreach ($kind in 'Binder','Read','Adjacency','Closer') {
+    foreach ($kind in 'Binder','Read','Adjacency','Closer','Callback','Exposure','HostBoolean') {
         if ($Control -in 'All',$kind) { Invoke-NegativeControl $kind $deps }
     }
 } finally {

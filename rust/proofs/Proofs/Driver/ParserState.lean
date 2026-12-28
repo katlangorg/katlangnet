@@ -37,7 +37,7 @@ theorem tokenPayload {xs i l c n j u x} (shape : TokenAt x i l c (classify xs i 
   have payload := shape.payload
   unfold PayloadOk
   rw [kind]
-  unfold classify at payload length ⊢
+  unfold RustM3.Lex.classify at payload length ⊢
   split
   next test =>
     rw [ite_eq_left test] at payload

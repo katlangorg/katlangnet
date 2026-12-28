@@ -2,9 +2,10 @@
 
 Both `katlang::eval` and the workspace CLI enter
 [`katlang_kernel::run`](katlang-kernel/src/lib.rs). It calls
-[`parser::parse`](katlang-kernel/src/parser.rs) before the
-[execution fragment](FRAGMENT.md) is considered. The parser sees the
-complete source except for an input refused by the length guard.
+[`parser::parse`](katlang-kernel/src/parser.rs) before [semantic checks and
+admission](ELABORATION.md). They precede any consideration of the
+[execution fragment](FRAGMENT.md). The parser sees the complete source
+except for an input refused by the length guard.
 The same kernel entry accepts UTF-16 test vectors, including unpaired
 surrogates. The public library accepts Rust `&str`, which can represent
 every Unicode scalar and no unpaired UTF-16 surrogate.
@@ -15,14 +16,16 @@ every Unicode scalar and no unpaired UTF-16 surrogate.
 | `F(a) = a\nF(()*)` | Same call with a spread argument | Arity error, minimum 1 and actual 0 |
 | `1 + 2 * 3` | Addition with multiplication on the right | Implementation limit for evaluation |
 | `([)` | An unexpected `)` and a missing `]` at the same site, a recovered list and the parenthesis closed | Syntax refusal before evaluation |
-| `F() = typo` | A written empty parameter list and an unresolved identifier | Later name checking is pending |
+| `F() = typo` | A written empty parameter list and an unresolved identifier | `UndeclaredIdentifier` during name checking |
 
 In these examples `\n` stands for LF. The
 [portable closer case](../conformance/features/scope-and-syntax.json)
 `owed-closer-recovery-keeps-later-declarations` also checks the scope that
 receives the following declaration. A rejected double-quoted run can
 produce a recovery literal. Its fault flag prevents its use as a URL.
-The kernel has no downloader. There is no request even on a clean parse.
+`eval` and the CLI have no downloader. The [module API](katlang/src/modules.rs)
+accepts a finite response table and records eligible requests. Root syntax
+errors prevent acquisition on both paths.
 
 ## Text and limits
 
@@ -42,7 +45,7 @@ cannot establish that a minus or a star touches the next token.
 | 256 | Expression chain depth. Independent of active nesting. |
 | 640 | Weighted path through the finished raw tree. The first path over the limit refuses the tree. |
 | 1,000 | Maximum diagnostic prefix. The kernel accepts zero as well. A C# bag requires a positive capacity. The overflow marker is additional and has no location. |
-| 4,096 | Execution fragment length after syntax checking. |
+| 4,096 | Execution fragment length after front-end checks and admission. |
 
 The scanner reports all lexical failures before syntax reports. The
 [diagnostic sink](katlang-kernel/src/diagnostics.rs) counts errors even
@@ -53,12 +56,27 @@ A missing root has exactly one such flag. A retained root has none.
 The verdict distinguishes a clean parse, malformed input and a host
 refusal. It does not extrapolate to parsing under a larger budget.
 A warning can coexist with
-a successful parse. Only an error prevents further processing. The
-public API preserves the two unambiguous single-error M2 refusals
-as `Outcome::ParseError`. Other syntax failures use the ordered notices
-in `Outcome::SyntaxErrors`, including warnings. The CLI renders errors in diagnostic order
+a successful parse. Only an error prevents admission. A recovered tree
+can still produce later reports. The public API preserves the two
+unambiguous single-error M2 refusals as `Outcome::ParseError`. Other
+front-end failures use ordered notices in `Outcome::SyntaxErrors`,
+including retained warnings. The CLI renders errors in diagnostic order
 and escapes terminal control characters. The raw comparison includes
 warnings, their order relative to errors and the overflow marker.
+
+M3 retained warnings in the raw document. A clean public run returned
+only the outcome and publication, so it could lose every warning. Even
+on a blocked run, an error past the cap could leave a public caller
+with only a truncation marker for the error. The internal limit bits
+and error count still recorded the reason and controlled the gate.
+
+M4 also returns retained warnings on a clean front end through
+`Observation::warnings`, including when execution is unsupported. In a
+combined front-end rejection the capped list can still omit the precise
+host reason. The internal counters include dropped reports. A marker
+reports truncation and cannot recover their payloads. The [module
+API](katlang/src/modules.rs) distinguishes cancellation, static limits,
+a provisional program, front-end errors and admission failures.
 
 ## Which decisions are covered
 
@@ -87,7 +105,7 @@ The formal ledger records the claims, their assumptions and their limits.
 | Deconstruction names, markers, positions and warnings | `parser/declarations/assignments`, `parser/counts` | `Grammar.assignmentRule`, `Grammar.certain`, `Grammar.predictedCount` and `Driver.capturedCount`. Use the original written count only when established. See `DeconstructionCountMismatchWarningTests`. |
 | Missing operands, skipped bad units, stray, wrong and owed closers | `reader`, `recovery`, `parser::Parser::drive` | `Attributes`, `Operands` and `Recovery.expect`. Preserving an enclosing closer allows the owner to advance the cursor. See `Witness.closerAndRefusal`. |
 | Source, active weights, chains, structural paths, retained prefix and RUN-04 | `lexer`, `reader`, `parser/measure`, `diagnostics`, `elaboration` | `Grammar.weightedPaths`, `Depth.preflight`, `Retains` and `source_refusal`. Check [hostile inputs](katlang/tests/pressure.rs) in child processes. |
-| Projection, limits and execution | `syntax::project`, `elaboration::elaborate`, `evaluation::execute` | `Projection.exact_view`, `Projection.classification`, `Fragment.preservation` and `RustM2.integrated`. Compare the immutable supply through `RustM2.supply_binding`. |
+| Projection, limits and execution | `syntax::project`, `projection::published`, `elaboration::elaborate`, `evaluation::execute` | `Projection.exact_view`, `Fragment.preservation` and `RustM2.integrated` cover the projection. `Projection.classification`, `result_from_graph` and `integrated_observation` relate returned results to it. Compare the immutable supply through `RustM2.supply_binding`. |
 
 ### Tables, numbers and diagnostics
 
@@ -161,7 +179,7 @@ no executor or fuel parameter.
   the row is always `()`, so its core body is explicit. `F()=()` has no
   parameter, `F(())=()` has one empty sequence pattern, and `F('')=()`
   has an empty-string pattern. The first two produce ordinary algorithms
-  and the last produces a conditional one. General lowering belongs to M4.
+  and the last produces a conditional one. See [M4 lowering](ELABORATION.md).
 * `Provenance.report_positions` justifies lookup of both boundaries
   of every diagnostic, even a dropped diagnostic. `Location.at_eof`
   distinguishes absence from an empty EOF location. [`byte_map`](proofs/Proofs/Bytes.lean)
@@ -183,16 +201,21 @@ no executor or fuel parameter.
   [claim map](proofs/M2-claims.tsv) includes all 34 binder and 390 source
   claims. The old `ExactDomain` says a report implies a
   derivation in the original grammar. `Fragment.retired_dichotomy`
-  refutes it with a source that is too long to scan. The stronger
-  applicable replacement, [`RunCoverage`](proofs/Relations/TotalExecution.lean),
-  covers every input slice. `run_coverage` proves that the kernel returns
-  a result and excludes `Limit::Invariant`. The [return cases](proofs/Relations/Reports.lean)
-  distinguish refusals, implementation limits outside M2, and execution
-  of an exact projection inside or outside M2. The general evaluation
-  correspondence with live Lean covers the original domain. Two
-  [boundary witnesses](proofs/Proofs/ProjectionWitness.lean) prove that
-  `# c\n()` lies outside that domain and still executes with the same
-  correspondence, and that `[]+[]*[]` parses cleanly and returns a limit.
+  refutes it with a source that is too long to scan.
+* [`RunCoverage`](proofs/Relations/TotalExecution.lean) covers every slice
+  for parsing and the historical projection. The projected answer
+  excludes `Limit::Invariant`. The two [boundary
+  witnesses](proofs/Proofs/ProjectionWitness.lean) concern that projection.
+  `# c\n()` lies outside the original grammar and projects to an execution.
+  `[]+[]*[]` parses cleanly and projects to a limit.
+* For every returned M4 delivery the [return cases](proofs/Relations/Reports.lean)
+  distinguish a raw error, a later refusal on clean syntax, admission
+  failure, an implementation limit and execution. [`result_from_graph`
+  and `integrated_observation`](proofs/Proofs/M4/Handoff.lean) recover
+  admission, the row gate, the executable projection and the original
+  in-domain correspondence for an actual report. Existence of every
+  integrated return requires the additional safety arguments described
+  in the [M4 proof boundary](ELABORATION.md#proof-boundary).
 
 ### Why recovery terminates
 
@@ -252,6 +275,13 @@ python -B ./scripts/syntax/Execution.py "$out/public" $manifest
 python -B ./scripts/syntax/Evidence.py $manifest --check
 ```
 
+[Evidence.py](scripts/syntax/Evidence.py) checks 1,872 files byte for byte
+against the repaired reference below. For the remaining file, the .NET
+solution, it derives the expected bytes by inserting the four Rust observer
+project entries into the pinned solution. The audit checks the resulting
+solution hash independently. The reference inventory records the actual
+hash of every file. The drivers build the observer projects directly.
+
 [Compare.py](scripts/syntax/Compare.py) runs the full portable set,
 generated including hostile inputs (seed `0x4B61744C616E67`) and the
 [listed C# suites](scripts/syntax/Suites.txt). The suite adapter uses
@@ -300,11 +330,13 @@ resolution error contributes once to the raw clean count.
 and their fingerprints, then the added witnesses. It records library
 observations and process triples from the actual CLI binaries. One
 extra worksheet, `open "here"\n2`, has the same raw refusal on both
-sides. The public C# pipeline additionally reports
+sides. The public pipelines must additionally report
 `LoadElaborationUnavailable` in the later
 [front-end pipeline](../dotnet/src/KatLang/FrontEndPipeline.cs).
-The exact differences for both consumers remain in `disagreements.json`.
-Any other disagreement fails the comparison. The portable execution
+The two M3 disagreements belong to the immutable M3 packet. The live
+check requires both ordered diagnostics at the same span and zero
+disagreements on 4,348 library pairs, 97 CLI pairs and 19 extra inputs
+through both consumers. The portable execution
 grade, including unsupported work, is a [separate check](README.md).
 
 ### Original Q-56 comparison
@@ -338,3 +370,13 @@ underflow decision with integer bounds and a separate decimal context.
 A changed witness, a different field or another mismatch fails the audit.
 The original red result remains visible alongside the strict comparison
 with the repaired reference.
+
+The original measurement covered 34,508 inputs, with first-report
+differences at `noise/4101` and `1.0e-1000000000`. The repaired run
+covered 34,549 inputs. Only the repaired comparison measured the 41
+additional literal occurrences. Separate M4 native tests pin
+`5.0e-6177` and `0.00_5_0e-6_174`. Both denote exactly half of the
+least positive subnormal. Rounding to nearest with ties to even gives
+zero, so the nonzero spelling gets `InvalidNumberLiteral`. The neighbor
+`6e-6177` rounds up and is accepted. These tests do not extend either
+historical inventory.

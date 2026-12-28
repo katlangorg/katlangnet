@@ -35,12 +35,6 @@ pub(crate) enum Program {
     Call(Procedure, Span, Vec<Argument>),
 }
 
-/// A refused declaration or call has no executable representation.
-pub(crate) enum Elaboration {
-    Accepted(Program),
-    Refused(Diagnostic),
-}
-
 fn tag(parameter: &Parameter) -> PatternKind {
     if parameter.collecting {
         PatternKind::Collecting
@@ -98,7 +92,7 @@ fn check_calls(text: &[u16], name: &Span, args: &[Argument]) -> bool {
     true
 }
 
-fn application(text: &[u16], tree: Application) -> Result<Elaboration, Limit> {
+fn application(text: &[u16], tree: Application) -> Result<Program, Limit> {
     let Application {
         name,
         parameters,
@@ -125,14 +119,12 @@ fn application(text: &[u16], tree: Application) -> Result<Elaboration, Limit> {
         tags,
         body: resolved,
     };
-    Ok(Elaboration::Accepted(Program::Call(
-        procedure, site, arguments,
-    )))
+    Ok(Program::Call(procedure, site, arguments))
 }
 
 /// Preserve the original compact single-error interface for its two
 /// diagnosed forms. Every other refusal keeps the full ordered record.
-fn refusal(document: Document) -> Diagnostic {
+pub fn refusal(document: Document) -> Diagnostic {
     #[expect(
         clippy::get_first,
         reason = "the pinned extraction models slice.get, not slice.first"
@@ -152,17 +144,37 @@ fn refusal(document: Document) -> Diagnostic {
     Diagnostic::Source(Box::new(document))
 }
 
-/// RUN-04 precedes even the check for supported execution. This function
-/// is the only constructor of an executable program from raw syntax.
-pub(crate) fn elaborate(text: &[u16], document: Document) -> Result<Elaboration, Limit> {
-    if document.diagnostics.blocked() {
-        return Ok(Elaboration::Refused(refusal(document)));
+/// The body to execute reads the parameter that the analysis resolved.
+fn agrees(program: &Program, resolved: Option<usize>) -> bool {
+    let Program::Call(procedure, _, _) = program else {
+        return true;
+    };
+    match (&procedure.body, resolved) {
+        (Body::Constant(_), None) => true,
+        (Body::Parameter(position), Some(i)) => *position == i,
+        (Body::Constant(_), Some(_)) | (Body::Parameter(_), None) => false,
     }
+}
+
+/// The grammar limits the existing execution fragment. Every accepted
+/// call is assembled from the actual admitted body and resolved slots.
+pub(crate) fn elaborate(
+    text: &[u16],
+    analysis: &crate::Analysis,
+    id: crate::graph::Instance,
+) -> Result<Program, Limit> {
     if text.len() > 4096 {
         return Err(Limit::Length);
     }
-    match supported!(project(&document)) {
-        Worksheet::Literal(literal) => Ok(Elaboration::Accepted(Program::Literal(literal))),
-        Worksheet::Application(tree) => application(text, tree),
+    let shape = supported!(project(&analysis.document));
+    let worksheet = supported!(crate::projection::published(analysis, id, &shape));
+    let program = match worksheet {
+        Worksheet::Literal(literal) => Program::Literal(literal),
+        Worksheet::Application(tree) => supported!(application(text, tree)),
+    };
+    if agrees(&program, crate::projection::binding(&analysis.program, id)) {
+        Ok(program)
+    } else {
+        Err(Limit::Binding)
     }
 }

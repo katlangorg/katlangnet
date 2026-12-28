@@ -166,7 +166,13 @@ def audit(folder, current):
     require(verify_candidate(current / "manifest.tsv") == identity, "inconsistent candidate")
     gen = Compare.read(folder / "generator.json")
     new = Compare.read(current / "generator.json")
-    require(new["reference"] == Historical.REPAIRED and
+    inputs = Compare.read(current / "reference-inputs.json")
+    require(inputs == Compare.repaired_inputs(), "changed repaired reference")
+    # Independently pin the solution after the four observer registrations.
+    require(inputs["dotnet/KatLang.slnx"] == "1fd724e8c3a60734a1d1dc3c8ad1534dffef83fcd36408418328cb593183bba7",
+            "unexpected observer projects or solution edits")
+    require(new["checkout"] == Compare.git("rev-parse", "HEAD").strip() and
+            new["reference"] == Historical.REPAIRED and
             gen == dict(new, reference=Historical.ORIGINAL, replay=Compare.digest(Path(Historical.__file__))),
             "wrong reference revision or script")
     sources = Historical.archive()

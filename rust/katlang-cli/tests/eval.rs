@@ -211,8 +211,44 @@ fn raw_diagnostic_quotes_cannot_control_a_terminal() {
 #[test]
 fn raw_call_in_the_body_needs_later_execution() {
     check(
-        "F(a)=G(a)\nF(true)",
+        "F(a)=F(a)\nF(true)",
         1,
         "katlang: implementation limit: calls in the declaration body are not supported yet",
+    );
+}
+
+#[test]
+fn a_program_that_is_too_deep_to_run_is_a_located_refusal() {
+    let source = format!("X() = {}1\nX", "-".repeat(297));
+    check(
+        &source,
+        1,
+        "[1:304] Structural AST depth limit of 300 weighted units was exceeded: the program tree is nested too deeply to process safely. This is separate from the runtime recursion limit on algorithm invocations. Split the program into smaller properties",
+    );
+}
+
+#[test]
+fn a_limit_of_the_analysis_is_explained_without_a_place() {
+    let mut source = "Cap(meta op) = op\nId(v) = v\nD(z) = z\n".to_owned();
+    for i in 0..62 {
+        let next = (i + 1) % 62;
+        source.push_str(&format!(
+            "L{i} = Cap(Id(K{i} + 0)).Algorithm\nK{i} = L{next}.repeat(D) + 0\n"
+        ));
+    }
+    source.push('0');
+    check(
+        &source,
+        1,
+        "Static structure analysis exceeded its resource bound. Signature selection would enumerate 2^62 classifications of .Algorithm links. This limit is fixed: the count doubles with each .Algorithm link classified together, and 2^62 or more is refused whatever the size of the program or the host's static-structure envelope, so no host setting raises or lowers it.",
+    );
+}
+
+#[test]
+fn an_undeclared_callee_is_a_located_refusal() {
+    check(
+        "F(a)=G(a)\nF(true)",
+        1,
+        "[1:6] Identifier 'G' is used in an explicitly parameterized algorithm, but it is not declared in the parameter list.\\u000D\\u000AExplicit parameter lists are closed. Declare the parameter explicitly or define a visible property/opened name.",
     );
 }

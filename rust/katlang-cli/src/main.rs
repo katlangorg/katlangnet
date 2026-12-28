@@ -69,6 +69,7 @@ fn command() -> io::Result<ExitCode> {
         Outcome::Unsupported { reason } => {
             report(&format!("katlang: implementation limit: {reason}"))
         }
+        Outcome::AdmissionError(error) => report(&error.terminal_message()),
         Outcome::InternalFailure => report("katlang: internal binding or position failure"),
     }
 }

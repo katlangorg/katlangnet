@@ -17,6 +17,7 @@ abbrev Span := source.Span
 
 def ceiling : reader.Profile → Nat
   | .Reference => 384
+  | .Nested used => 384 - used.val
   | .Native => 8192
 
 structure Source where

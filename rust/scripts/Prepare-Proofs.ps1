@@ -13,7 +13,7 @@ $env:GIT_CONFIG_KEY_2 = 'core.symlinks'
 $env:GIT_CONFIG_VALUE_2 = 'false'
 Push-Location (Join-Path (Split-Path -Parent $PSScriptRoot) 'proofs')
 try {
-    lake --no-cache build +KatLangArityLaws
+    lake --no-cache build +KatLangArityLaws +KatLangArityLaws.SignatureCompletionLaws
     if ($LASTEXITCODE) { throw 'Failed to build the locked KatLang dependency' }
 
     # Fetch only the dependency closure imported by this backend.

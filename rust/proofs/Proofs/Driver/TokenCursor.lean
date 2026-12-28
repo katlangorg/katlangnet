@@ -91,7 +91,7 @@ theorem SourceFile.lexical (w : SourceFile) : w.ds.length ≤ 2097152 := by
 
 theorem SourceFile.limitNest (w : SourceFile) : w.s.budget ≤ 8192 := by
   rw [w.start.location.limit]
-  cases w.profile <;> decide
+  cases w.profile <;> simp only [ceiling] <;> omega
 
 def advancePoint (w : SourceFile) (p : Point) := p.advance (w.s.word p.index)
 def take (w : SourceFile) (p : Point) (v : Reader) :=

@@ -130,6 +130,8 @@ fn decimal_rollback_and_exact_rounding() {
         ("1e6145", 1),
         ("9.9999999999999999999999999999999996e6144", 1),
         ("5e-6177", 2),
+        ("5.0e-6177", 2),
+        ("0.00_5_0e-6_174", 2),
         ("1e-90000", 2),
         // Q-56 applies even when the exponent cannot fit a machine word.
         ("1.0e-999999999", 2),

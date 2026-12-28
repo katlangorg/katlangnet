@@ -3,8 +3,8 @@ import Proofs.Coordinates
 import Proofs.Admitted
 
 /-! Source-to-observation theorems. The only premise on source is the
-independent judgement in Relations.Fragment. Outcomes are those of
-katlang_kernel.run and the pinned KatLang production computations. -/
+independent judgement in Relations.Fragment. Outcomes compare the M3 projection
+and the pinned KatLang production computations. -/
 
 namespace RustM2
 
@@ -34,37 +34,37 @@ theorem source_observation : SourceObservation :=
 
 theorem integrated (t : Text) (p : Parsed) (source : Input t p) :
     match issueFor p with
-    | some d => ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal d r
-    | none => ∃ program, katlang_kernel.run t = evaluation.execute program ∧
+    | some d => ∃ r, RustM2.Projected t (.Ok r) ∧ Refusal d r
+    | none => ∃ program, (∀ res, evaluation.execute program = .ok res → Projected t res) ∧
         Elab.Prepared t p.worksheet program := by
   obtain ⟨d,parse,image⟩ := RustM3.Fragment.preservation t p source
   exact Front.front t p source parse image
 
-theorem limit_outside {t : Text} {limit} (unsupported : katlang_kernel.run t = .ok (.Err limit)) :
+theorem limit_outside {t : Text} {limit} (unsupported : RustM2.Projected t (.Err limit)) :
     ¬∃ p, Input t p := by
   rintro ⟨p,h⟩
   obtain ⟨r,ok,_⟩ := source_observation t p h
-  simp [unsupported] at ok
+  cases unsupported.unique ok
 
 theorem malformed_source (t : Text) (p : Parsed) (source : Input t p)
     {d : elaboration.Diagnostic} (problem : issueFor p = some d) :
-    ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal d r := by
+    ∃ r, RustM2.Projected t (.Ok r) ∧ Refusal d r := by
   obtain ⟨r,run,spec⟩ := source_observation t p source
   rw [problem] at spec
   exact ⟨r,run,spec⟩
 
 theorem admitted_source (t : Text) (p : Parsed) (source : Input t p)
     (clean : issueFor p = none) :
-    ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Live t p.worksheet r := by
+    ∃ r, RustM2.Projected t (.Ok r) ∧ Live t p.worksheet r := by
   obtain ⟨r,run,result⟩ := source_observation t p source
   rw [clean] at result
   exact ⟨r,run,result⟩
 
 theorem literal_source (t : Text) (l : syntax.Literal) (source : Input t ⟨.Literal l,none⟩) :
-    ∃ r k, katlang_kernel.run t = .ok (.Ok r) ∧ Live t (.Literal l) r ∧
+    ∃ r k, RustM2.Projected t (.Ok r) ∧ Live t (.Literal l) r ∧
       r.answer = .Value (.Single (literalItem l)) k ∧ k.val = 1 := by
   have ok := integrated t _ source
-  change ∃ program, katlang_kernel.run t = evaluation.execute program ∧
+  change ∃ program, (∀ res, evaluation.execute program = .ok res → Projected t res) ∧
     Elab.Prepared t (.Literal l) program at ok
   obtain ⟨program,eq,ready⟩ := ok
   cases program with
@@ -72,7 +72,7 @@ theorem literal_source (t : Text) (l : syntax.Literal) (source : Input t ⟨.Lit
     change l = x at ready
     subst x
     obtain ⟨r,observed,live⟩ := literal_execution t l
-    refine ⟨r,1#usize,eq.trans observed,live,?_⟩
+    refine ⟨r,1#usize,eq _ observed,live,?_⟩
     simp [evaluation.execute,evaluation.State.empty,literal_value] at observed
     subst r
     simp
@@ -96,7 +96,7 @@ abbrev events := opened t a ++ .Body a.site.start :: visits .Demand (zero t a) (
 variable {t a}
 
 theorem minimum (source : Input t (callSource a)) (clean : issueFor (callSource a) = none)
-    {r e} (run : katlang_kernel.run t = .ok (.Ok r)) (error : r.answer = .ArityMismatch e) :
+    {r e} (run : RustM2.Projected t (.Ok r)) (error : r.answer = .ArityMismatch e) :
     e.minimum.val = KatLang.needMinimumSuppliedSlots (ps t a) := by
   have ok := integrated t _ source
   rw [clean] at ok
@@ -107,16 +107,15 @@ theorem minimum (source : Input t (callSource a)) (clean : issueFor (callSource 
     obtain ⟨proc,rfl,rfl⟩ := ready
     obtain ⟨r',observed,n,_⟩ := Invocation.execution ⟨t,a,head,proc⟩
     change evaluation.execute (.Call head a.site a.arguments) = _ at observed
-    rw [observed] at eq
-    simp [run] at eq
-    subst r'
+    have same := (eq _ observed).unique run
+    cases same
     exact n _ error
   | _ => exact False.elim ready
 
 theorem successful (source : Input t (callSource a)) (clean : issueFor (callSource a) = none)
     (formed : firstBad (zero t a) (spreads a) = none) (gate : accepts t a = true)
     (done : firstBad (zero t a) (wants t a) = none) :
-    ∃ r v k s, katlang_kernel.run t = .ok (.Ok r) ∧ Live t (.Application a) r ∧
+    ∃ r v k s, RustM2.Projected t (.Ok r) ∧ Live t (.Application a) r ∧
       r.answer = .Value v k ∧ k.val = 1 ∧ Traced t r s (events t a) (demands t a) ∧
       (KatLang.runResultM (root t (.Application a)) [[]]).runState .empty = (.ok (value v),s) ∧
       (countedRoot (root t (.Application a))).runState .empty = (.ok (value v,k.val),s) := by
@@ -132,7 +131,7 @@ theorem successful (source : Input t (callSource a)) (clean : issueFor (callSour
 from the actual payload. They retain the same state as the trace. -/
 def Rejected (t : Text) (a : syntax.Application) (atSite : Span) (actual : Nat)
     (level : evaluation.CallLevel) (trace : List evaluation.Event) (ordinary : ArgsList) : Prop :=
-  ∃ r e s, katlang_kernel.run t = .ok (.Ok r) ∧ Live t (.Application a) r ∧
+  ∃ r e s, RustM2.Projected t (.Ok r) ∧ Live t (.Application a) r ∧
     r.answer = .ArityMismatch e ∧ e.minimum.val = KatLang.needMinimumSuppliedSlots (ps t a) ∧
     e.actual.val = actual ∧ e.level = level ∧ e.site = atSite ∧
     Traced t r s trace ordinary ∧

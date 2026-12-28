@@ -12,12 +12,18 @@ use crate::lexer::{self, Kind, Line, Token};
 use crate::recovery::{Close, End, Owed};
 use crate::source::{Offset, Span, ascii};
 
+/// Weighted levels of active nesting in the reference profile.
+pub(crate) const REFERENCE: usize = 384;
+
 /// Independent of the UTF-16 ceiling. The reference profile models
 /// the weighted C# parser budget. Both use the same heap-based parser.
 #[derive(Clone, Copy)]
 pub enum Profile {
     Native,
     Reference,
+    /// The reference budget of a module, less the given units that its
+    /// importers hold while it is read.
+    Nested(usize),
 }
 
 pub(crate) struct Reader {
@@ -61,7 +67,8 @@ impl Reader {
     pub(crate) fn new(tape: Tape, notes: Notices, profile: Profile) -> Self {
         let maximum = match profile {
             Profile::Native => 8192,
-            Profile::Reference => 384,
+            Profile::Reference => REFERENCE,
+            Profile::Nested(used) => REFERENCE.saturating_sub(used),
         };
         Self {
             tape,

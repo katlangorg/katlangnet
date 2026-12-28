@@ -1,0 +1,90 @@
+{
+  "semantic": {
+    "count": 8361,
+    "sources": "a86860bb252d59417572b1cea039d44afabf9f0ca2f64b51136721399fff7a3c",
+    "expected": "9d841450a1c2fa4c44a6901b2b22ba93cee7b9530b95eb41d39f4894ff4202c6",
+    "last": "admission"
+  },
+  "fixed": {
+    "count": 153,
+    "sources": "0377a29b92517c8f90589986dbd95d9b3a432b61e3a30f1f373e068a1d95c65a",
+    "expected": "8e32cdde01cf46b47ad905aec4c1b4dabe67e23721893d9b57e4ca208539adb2",
+    "last": "admission"
+  },
+  "integration": {
+    "count": 36,
+    "sources": "9211edb50f7437b0fae32ff2fe85afad16d6aa9c1e319829030e041bfea923a7",
+    "expected": "3914202e724bb2212dcdbc8ddcf6845bb9d83e5ae479298c315513358fc84409",
+    "last": "admission"
+  },
+  "structure": {
+    "count": 2348,
+    "sources": "1dfb2ba5d52d002a3274689812d88f7dc21070a5a34adeea563a2a8e7fae0c8c",
+    "expected": "f4a355554a60b1ed16f69d2a320646dff2d28c8d337e1b8775c17cf14eda1e67",
+    "last": "boundaries"
+  },
+  "suites": {
+    "count": 68830,
+    "sources": "992dc90e8f5f554f69cea0f853d306120546ec47dd3b9025e8fb9f30a38b6ee4",
+    "expected": "04bf6ecf52c9e5f51e167131a99ca6173d12d042892040016bdce6b3822cc1ae",
+    "last": "boundaries"
+  },
+  "intrinsics": {
+    "count": 40,
+    "sources": "fb1e3302216e69aa6f19f561fb2a97cac83ab29333f95de8720129b700dc10f0",
+    "expected": "f7583d3e2a7a9cc76b69a8d65508399199435cc9c96da50b10f4c232aeca3d52",
+    "last": "boundaries"
+  },
+  "intrinsic-min": {
+    "count": 25,
+    "sources": "0667e6b3369f58e65f1118ffe3836930e6ad277258f7ee75a988e0d03ddceef3",
+    "expected": "0d98716c71b7b000730f3f14077c0479fc1b16ccfa7fd95ddfbf26eee4385170",
+    "last": "boundaries"
+  },
+  "suggestions": {
+    "count": 60,
+    "sources": "b5191384db732acc1781123b861915cb8804ff9bae65db113bf152612849a9db",
+    "expected": "bc076e166645fb8efc9e668c46a61b51b772a6455faf451635fc0dff08c9a164",
+    "last": "boundaries"
+  },
+  "identities": {
+    "count": 119,
+    "sources": "3c690e71a7dba51c0777b7a8ae97075b5e86ac8c7e01500602a99ea6c84b3df9",
+    "expected": "48f8f13809e4774883a453bd25c59113f880cc504c0f4d11b93bea29fb22c710",
+    "last": "boundaries"
+  },
+  "ordering-cases": {
+    "count": 52,
+    "sources": "c62e8f7e9765cc1caa72e6173e3c48aa19fee97c5455bb16b074a4a786ecc31e",
+    "expected": "88c9e702403f434b7592a192b39e31190ab0c596c9910e0e3598359969c31ddb",
+    "last": "boundaries"
+  },
+  "grace-cases": {
+    "count": 60,
+    "sources": "753bb63d2b37ce65f58b0b4c525b47ad70d63fcf273d8163a83435d6b758b858",
+    "expected": "19d1b050bafd254478ecc50a3ba0fae3e752345882f8131be905f8ea71cc8b9a",
+    "last": "boundaries"
+  },
+  "prefixes": {
+    "count": 102,
+    "sources": "8c6a005b51b448edee488c3e5936fddc4ce8742f15d3863de3eb8579d2beceba",
+    "expected": "c1fe48d04aedb98dbb3a26ef7ea065e052d72fb50beea386e3b6a419082a0c4a",
+    "last": "boundaries"
+  },
+  "context": {
+    "count": 86,
+    "sources": "62bb45976b4bc607eb6d868acd988fcb38f587ac2933b6e549685f1776416a62",
+    "expected": "8402b79106a0dd2ff015f9a1b99872e225fe44a754b65bbee2e34742b32aaa94",
+    "last": "boundaries"
+  },
+  "decisions": {
+    "count": 5190,
+    "sources": "7d5247f872da15ad6d70d72856f894f048c62fc5115a42cdbf0c87544dffa93f"
+  },
+  "host": {
+    "count": 24855,
+    "sources": "5fd349a91786e28168dbc58cb3ac029bc5ad0bf1c443e4662039b2882b97f94c",
+    "canonical": 586,
+    "expected": "34ba3136c2fdebe00e575b3482a55460b102364e0eb6ef96cce2f77f971f0773"
+  }
+}

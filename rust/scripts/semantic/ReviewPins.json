@@ -1,0 +1,20 @@
+{
+  "count": 177,
+  "inputs": "e8adfa2d9ab53faf5c520074cb6fda191740288fb017b62831179b06021266be",
+  "previous": {
+    "count": 83,
+    "inputs": "68452e1899ce9d66235a72ca52bd18c919d55cb0d19b8a2ce3d31f95c3294984",
+    "reference": "f97c5a3d7375abf63d25e7278c49e07eb3ad019b2555fec0dcd184b2f25959c4"
+  },
+  "fixed": {
+    "count": 146,
+    "inputs": "68799a310f1e4cfae1d7f5657cf1f141367d0859adb626bcdf14d0215745f763",
+    "reference": "501a734dc7c140a8a4aeeffd0388707e0c6e6223b2879b416dc9a88357b5c9d9"
+  },
+  "reference": "e039c868edd7a690f43e21a4fc5f5f461bc2905d117cabe17a3065bfa4b8d2c2",
+  "guards": {
+    "count": 163,
+    "inputs": "dbc188674b3201196daab126b6a2919ebc09d3f33b8315ef6c8ae563787ba3fd",
+    "reference": "3dd337a35ff1f35ecec3aa59762f95ab3534e4f55d52fa03ca667905d5fe5d30"
+  }
+}

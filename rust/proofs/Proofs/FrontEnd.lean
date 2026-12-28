@@ -23,8 +23,7 @@ abbrev ParsedBy (t : Text) (doc : raw.Document) :=
 
 theorem refused (t : Text) (p : Parsed) {doc} (parse : ParsedBy t doc) (image : Image doc p)
     {d} (issue : issueFor p = some d) :
-    elaboration.elaborate t doc = .ok (.Ok (.Refused d)) ∧
-    ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal d r := by
+    ∃ r, RustM2.Projected t (.Ok r) ∧ Refusal d r := by
   obtain ⟨noDrop,observed⟩ := image
   rw [issue] at observed
   have info : 0 < doc.diagnostics.errors.val ∧ RustM3.refusal doc = d := by
@@ -34,23 +33,19 @@ theorem refused (t : Text) (p : Parsed) {doc} (parse : ParsedBy t doc) (image : 
       exact ⟨by omega,by simp [RustM3.refusal,noDrop,record,Fault]⟩
     | Source _ => exact False.elim observed
   rw [←info.2]
-  exact ⟨RustM3.barred t doc info.1,RustM3.no_execution t doc parse info.1⟩
+  exact RustM3.no_execution t doc parse info.1
 
 theorem checked (t : Text) (p : Parsed) (source : Input t p)
     {doc} (image : Image doc p) (clean : issueFor p = none) :
-    ∃ program, elaboration.elaborate t doc = .ok (.Ok (.Accepted program)) ∧
+    ∃ program, FragmentPlan t doc (.Ok program) ∧
       Prepared t p.worksheet program := by
   obtain ⟨_,observed⟩ := image
   rw [clean] at observed
   obtain ⟨bit,_,root⟩ := observed
-  have bound : ¬ Slice.len t > 4096#usize := by
-    simpa [UScalar.lt_equiv] using source.length
-  have clear : diagnostics.Notices.blocked doc.diagnostics = .ok false := by
-    simp [diagnostics.Notices.blocked,eqval,bit]
-  simp only [elaboration.elaborate,clear,bind_ok,ite_eq_right bound,project root]
+  have read := project root
   rcases p with ⟨w,issue⟩
   cases w with
-  | Literal v => exact ⟨.Literal v,rfl,rfl⟩
+  | Literal v => exact ⟨.Literal v,.literal read,rfl⟩
   | Application a =>
     have few : collectors a.parameters.val ≤ 1 := by
       by_contra! h
@@ -59,19 +54,22 @@ theorem checked (t : Text) (p : Parsed) (source : Input t p)
     have closed : Closed t a none :=
       ⟨hc.ordinary,hc.callee,hc.nested,hc.unique,hc.bound,.inl few⟩
     obtain ⟨_,lex,rows⟩ := source.grammar
-    exact checked_call t a (facts source.length lex rows) closed few
+    obtain ⟨program,get,ready⟩ := checked_call t a (facts source.length lex rows) closed few
+    exact ⟨program,.call read get,ready⟩
 
 theorem front (t : Text) (p : Parsed) (h : Input t p)
     {doc} (parse : ParsedBy t doc) (image : Image doc p) :
     match issueFor p with
-    | some d => ∃ r, katlang_kernel.run t = .ok (.Ok r) ∧ Refusal d r
-    | none => ∃ program, katlang_kernel.run t = evaluation.execute program ∧
+    | some d => ∃ r, RustM2.Projected t (.Ok r) ∧ Refusal d r
+    | none => ∃ program, (∀ res, evaluation.execute program = .ok res → Projected t res) ∧
         Prepared t p.worksheet program := by
   cases issue : issueFor p with
-  | some d => exact (refused t p parse image issue).2
+  | some d => exact refused t p parse image issue
   | none =>
     obtain ⟨program,ok,hp⟩ := checked t p h image issue
-    exact ⟨program,by simp [katlang_kernel.run,show parser.parse _ _ _ = _ from parse,ok],hp⟩
+    have fields := image.2
+    rw [issue] at fields
+    exact ⟨program,fun _ ran => .ran parse fields.1 h.length ok ran,hp⟩
 
 theorem compose (exec : Executes) (embedding : Preservation) : SourceObservation := by
   intro t p h
@@ -82,8 +80,8 @@ theorem compose (exec : Executes) (embedding : Preservation) : SourceObservation
   | none =>
     rw [issue] at res
     obtain ⟨program,eq,ready⟩ := res
-    rw [eq]
-    exact exec t p.worksheet program ready
+    obtain ⟨r,ran,live⟩ := exec t p.worksheet program ready
+    exact ⟨r,eq _ ran,live⟩
 
 end Front
 end RustM2

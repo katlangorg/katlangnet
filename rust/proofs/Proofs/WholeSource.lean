@@ -24,22 +24,22 @@ theorem source_acceptance : Acceptance language := acceptance source_parser
 theorem source_rejection : Rejection language := rejected source_parser
 
 /-- Every rejected native source returns the diagnostic path of the
-production kernel, with the original document and zero evaluation work. -/
+raw projection, with the original document and zero evaluation work. -/
 theorem source_refusal (text : Units) (bad : ¬Accepts language text .Native) :
     ∃ d r, parser.parse text lexer.MAX_NOTICES .Native = .ok d ∧
       Spec language text lexer.MAX_NOTICES .Native d ∧
       0 < d.diagnostics.errors.val ∧
-      katlang_kernel.run text = .ok (.Ok r) ∧ Refusal (refusal d) r := by
+      Projected text (.Ok r) ∧ Refusal (refusal d) r := by
   obtain ⟨d,run,ok,err⟩ := source_rejection text lexer.MAX_NOTICES .Native bad
   obtain ⟨r,stopped,facts⟩ := no_execution text d run err
   exact ⟨d,r,run,ok,err,stopped,facts⟩
 
 /-- Every returned execution outcome uses the unique raw observation.
 Execution coverage outside the old input judgement is a separate issue. -/
-theorem source_execution (text : Units) {result} (run : katlang_kernel.run text = .ok result) :
+theorem source_projection (text : Units) {result} (run : Projected text result) :
     ∃ d, parser.parse text lexer.MAX_NOTICES .Native = .ok d ∧
-      Spec language text lexer.MAX_NOTICES .Native d ∧ Projection.Case text d result := by
-  obtain ⟨d,actual,observed⟩ := Projection.classification text result run
+      Spec language text lexer.MAX_NOTICES .Native d ∧ Projection.Measured text d result := by
+  obtain ⟨d,actual,observed⟩ := Projection.projected_classification text result run
   obtain ⟨u,parse,spec⟩ := source_parser text lexer.MAX_NOTICES .Native
   rw [actual] at parse
   cases Result.ok_injective parse

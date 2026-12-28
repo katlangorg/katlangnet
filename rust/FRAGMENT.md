@@ -1,10 +1,11 @@
 # Verified execution fragment
 
 The following [KatLang](../KatLang.ebnf) subset defines the preserved
-`RustM2.Input` guarantee. The [full source parser](SYNTAX.md) runs first
-for every worksheet. Its clean raw tree can also project to a supported
-execution outside this sufficient grammar. The library never uses this
-grammar to select a different parser.
+`RustM2.Input` execution contract. Every worksheet passes through the
+[full source parser](SYNTAX.md) and [program analysis](ELABORATION.md).
+The executable projection reads the admitted program. More spellings
+can reach the same projection outside this sufficient grammar. The
+library uses the same parser for all of them.
 
 ```ebnf
 program   = breaks, ( literal | declaration, line, call ), breaks ;
@@ -54,8 +55,9 @@ either root display setting (`MinDecimalPlaces` or `MaxDecimalPlaces`).
   inferring continuation at a line break. A reference to a parameter
   demands its original binding. There is only
   one consumer per invocation, so no supplied computation can be demanded twice.
-  Repeated binders, structural heads, clause families and multiple body rows
-  require a more general store and remain open.
+  The front end accepts repeated binders, structural heads, clause families
+  and multiple body rows subject to their own rules. Running these programs
+  requires a more general store.
 * Two malformed families belong to this contract. On an otherwise admitted
   worksheet, a comma after the last argument reports `UnexpectedToken` at
   the closing parenthesis. Two or more collecting parameters (otherwise
@@ -75,10 +77,13 @@ The supported projection accepts more source spellings than
 around the root call, a Unicode name such as `Ä`, or a call before its
 declaration can now produce the same worksheet. A fluent spread such as
 `Collect(*items) = items` followed by `()*.Collect` also reaches the binder.
-The exact clean-tree projection is [`View`](proofs/Relations/Projection.lean).
-A projected tree still passes through length, name and binding checks.
-General inference, module requests and evaluation of numbers, operators,
-strings and list expressions are outside this execution milestone.
+[`View`](proofs/Relations/Projection.lean) describes the raw shape.
+[`published`](katlang-kernel/src/projection.rs) also checks the resolved
+references and reconstructs the executable worksheet from the admitted
+body. Length, name and binding restrictions still apply. Inference and
+module preparation have their own [observations](ELABORATION.md).
+Evaluation of numbers, operators, strings, modules and list expressions
+remains outside the fragment.
 
 ## Supply and observations
 

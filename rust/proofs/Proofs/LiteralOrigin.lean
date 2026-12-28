@@ -117,7 +117,7 @@ theorem recovered (input : Units) :
     ∃ document, parser.parse input lexer.MAX_NOTICES .Native = .ok document ∧
       ∀ tree loc, Corresponds document (some tree) →
         Within tree (.form (.string loc true)) →
-        ∃ r, katlang_kernel.run input = .ok (.Ok r) ∧ RustM2.Refusal (refusal document) r := by
+        ∃ r, RustM2.Projected input (.Ok r) ∧ RustM2.Refusal (refusal document) r := by
   obtain ⟨document,parsed,_,all⟩ := origins input lexer.MAX_NOTICES .Native
   refine ⟨document,parsed,?_⟩
   intro tree loc stored path

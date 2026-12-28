@@ -50,7 +50,7 @@ def Prepared (t : Text) (w : syntax.Worksheet) (program : elaboration.Program) :
 rejections are accounted for before this stage. -/
 theorem checked_call (t : Text) (a : syntax.Application)
     (h : SourceFacts t a) (hc : Closed t a none) (few : collectors a.parameters.val ≤ 1) :
-    ∃ program, elaboration.application t a = .ok (.Ok (.Accepted program)) ∧
+    ∃ program, elaboration.application t a = .ok (.Ok program) ∧
       Prepared t (.Application a) program := by
   have display := setting t h.decl
   rw [decide_eq_false hc.ordinary] at display

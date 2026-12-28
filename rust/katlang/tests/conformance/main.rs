@@ -29,7 +29,7 @@ fn portable_manifest() {
     let complete = check_inventory(&corpus, &report);
     println!("Totals {}", report["totals"]);
     println!(
-        "M3 execution floor passed={} strict full conformance passed={complete}",
+        "M4 coverage floor passed={} strict full conformance passed={complete}",
         report["milestone"]
     );
     if let Some(path) = env::var_os(REPORT) {

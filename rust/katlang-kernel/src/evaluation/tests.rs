@@ -3,10 +3,10 @@
 //! [law]: https://github.com/katlangorg/katlangnet/blob/572356ded0acf1957603f9c0c3dfc720b422ef79/docs/design/language-rules/sequences-lists-and-calls.md#collecting-parameters
 
 use super::*;
-use crate::{Profile, elaboration, lexer, parse, run};
+use crate::{Profile, lexer, parse, run};
 
 fn observe(worksheet: &str) -> Report {
-    let Ok(result) = run(&worksheet.encode_utf16().collect::<Vec<_>>()) else {
+    let Some(Ok(result)) = run(&worksheet.encode_utf16().collect::<Vec<_>>()).execution else {
         panic!("implementation limit for {worksheet}")
     };
     result
@@ -34,8 +34,11 @@ fn rejection_precedes_demand_but_not_formation() {
     assert_eq!(trace("I(a)=a\nI(()*)"), [('*', 9)]);
     assert_eq!(trace("I(a)=a\nI(())"), [('B', 7), ('D', 9)]);
     assert_eq!(trace("I(a)=a\nI(true*)"), [('*', 9), ('B', 7)]);
-    assert!(trace("I(a)=a\nI(I()*, )").is_empty());
-    assert!(trace("I(*a,*b)=a\nI(I()*)").is_empty());
+    for bad in ["I(a)=a\nI(I()*, )", "I(*a,*b)=a\nI(I()*)"] {
+        let delivery = run(&bad.encode_utf16().collect::<Vec<_>>());
+        assert!(delivery.input.reports.errors > 0 && delivery.input.admission.is_none());
+        assert!(delivery.execution.is_none());
+    }
 }
 
 #[test]
@@ -70,12 +73,13 @@ fn collectors_visit_only_their_cells_once_and_in_order() {
 
 fn declaration(body: &str) -> (Procedure, Span) {
     let input: Vec<_> = format!("F(a,*x,b,c)={body}\nF()").encode_utf16().collect();
-    let parsed = parse(&input, lexer::MAX_NOTICES, Profile::Native);
-    assert!(!parsed.diagnostics.blocked());
-    let Ok(elaboration::Elaboration::Accepted(Program::Call(procedure, site, _))) =
-        elaboration::elaborate(&input, parsed)
+    let Some(Ok(Report {
+        procedure: Some(procedure),
+        answer: Answer::ArityMismatch(Arity { site, .. }),
+        ..
+    })) = run(&input).execution
     else {
-        panic!("resolution")
+        panic!("expected a projected call with missing arguments");
     };
     (procedure, site)
 }
@@ -138,17 +142,14 @@ fn committed_diagnostic_is_a_non_executable_front_end_result() {
         let text: Vec<_> = worksheet.encode_utf16().collect();
         let parsed = parse(&text, lexer::MAX_NOTICES, Profile::Native);
         assert!(parsed.diagnostics.blocked());
-        let Ok(elaboration::Elaboration::Refused(issue)) = elaboration::elaborate(&text, parsed)
-        else {
-            panic!("expected a refusal, never an executable program")
-        };
-        let report = observe(worksheet);
-        assert!(report.state.events.is_empty());
-        assert!(report.state.publication.is_none());
-        assert!(report.procedure.is_none());
-        let Answer::Malformed(reported) = report.answer else {
-            panic!("expected a diagnostic")
-        };
+        let delivery = run(&text);
+        assert!(delivery.input.admission.is_none() && delivery.execution.is_none());
+        assert_eq!(
+            parsed.diagnostics.errors,
+            delivery.input.document.diagnostics.errors
+        );
+        let issue = crate::refusal(parsed);
+        let reported = crate::refusal(delivery.input.document);
         assert_eq!(
             std::mem::discriminant(&issue),
             std::mem::discriminant(&reported)

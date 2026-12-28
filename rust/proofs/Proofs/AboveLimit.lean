@@ -12,30 +12,25 @@ open diagnostics
 
 variable {doc : raw.Document} {result : core.result.Result evaluation.Report source.Limit}
 
-/-- The public run cannot return a value or a limit past a failed or divergent parser. -/
-theorem parsed (done : katlang_kernel.run text = .ok result) :
+/-- The measured projection cannot return a value or a limit past a failed or divergent parser. -/
+theorem parsed (done : Projected text result) :
     ∃ d, parser.parse text MAX_NOTICES .Native = .ok d := by
-  rw [katlang_kernel.run] at done
-  cases parse : parser.parse text MAX_NOTICES .Native with
-  | ret d => exact ⟨d,rfl⟩
-  | vis | div => simp [parse] at done
+  cases done <;> exact ⟨_,by assumption⟩
 
 theorem overExecutionLimit (large : 4096 < text.val.length)
     (parse : parser.parse text MAX_NOTICES .Native = .ok doc) :
-    (doc.diagnostics.errors.val = 0 ∧ katlang_kernel.run text = .ok (.Err .Length)) ∨
-    (0 < doc.diagnostics.errors.val ∧ ∃ r, katlang_kernel.run text = .ok (.Ok r) ∧
+    (doc.diagnostics.errors.val = 0 ∧ RustM2.Projected text (.Err .Length)) ∨
+    (0 < doc.diagnostics.errors.val ∧ ∃ r, RustM2.Projected text (.Ok r) ∧
       Refusal (refusal doc) r) := by
   rcases Nat.eq_zero_or_pos doc.diagnostics.errors.val with h|h
-  · have clear : Notices.blocked doc.diagnostics = .ok false := by simp [Notices.blocked,eqval,h]
-    have over : Slice.len text > 4096#usize := by simpa [UScalar.lt_equiv] using large
-    exact .inl ⟨h,by simp [katlang_kernel.run,parse,elaboration.elaborate,over,clear]⟩
+  · exact .inl ⟨h,.large parse h large⟩
   exact .inr ⟨h,no_execution text doc parse h⟩
 
 theorem overSourceLimit (large : 2097152 < text.val.length) :
     ∃ d r, parser.parse text MAX_NOTICES .Native = .ok d ∧
       d.root = none ∧ d.diagnostics.prefix.val =
         [⟨.SourceLength (Slice.len text),none,.Error⟩] ∧
-      katlang_kernel.run text = .ok (.Ok r) ∧ Refusal (.Source d) r := by
+      RustM2.Projected text (.Ok r) ∧ Refusal (.Source d) r := by
   obtain ⟨d,get,root,_,_,_,_,reports,errors⟩ := RustM3.source_limit text MAX_NOTICES .Native large
   obtain ⟨r,done,refused⟩ := no_execution text d get (by omega)
   have stored : d.diagnostics.prefix.val = [⟨.SourceLength (Slice.len text),none,.Error⟩] := by
@@ -46,7 +41,7 @@ theorem overSourceLimit (large : 2097152 < text.val.length) :
 
 /-- The historical outside-domain dichotomy is incompatible with a
 source error taking precedence over the execution envelope. This proof
-uses the real entry, without running a large term by reduction. -/
+uses the real parser, without running a large term by reduction. -/
 theorem retired_dichotomy : ¬ RustM2.ExactDomain := by
   let text : Text := Slice.from (List.replicate 2097153 32#u16)
     (by rw [List.length_replicate];have := spaceForSource;omega)
@@ -57,7 +52,7 @@ theorem retired_dichotomy : ¬ RustM2.ExactDomain := by
   obtain ⟨_,r,_,_,_,done,_⟩ := overSourceLimit (text := text) (by omega)
   intro h
   rcases h text with ⟨_,eq,_⟩|⟨_,_,_,inside⟩
-  · simp [done] at eq
+  · cases done.unique eq
   have := inside.length
   omega
 
