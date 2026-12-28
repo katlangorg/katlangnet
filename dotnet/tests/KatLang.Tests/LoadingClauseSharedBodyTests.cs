@@ -184,6 +184,73 @@ public class LoadingClauseSharedBodyTests
             run.Work[nameof(FrontEndTraversalObservations.DependencyBranchBodySummaryComputations)]);
 
     /// <summary>
+    /// A SHARED ROW IS CHECKED ONCE FOR THE NAMES IT CERTAINLY MISSES (owner decision of 2026-12-28). The clause's row is a diamond over
+    /// <c>Y.X.foo + missing + foo</c>, whose edge misses now but waits for the module <c>Y</c> opens. Before selection the check gives
+    /// the two bare names once each, as it does for the row written out, and its work grows by a constant per level. The tree is a
+    /// host's, not source text: its reports have no position, and nothing here says where a document's own reports stand.
+    /// </summary>
+    [Theory]
+    [InlineData(ShallowDepth)]
+    [InlineData(DeepDepth)]
+    public Task PendingRow_ReportsEachCertainNameOnce(int depth) => Guarded(depth, async () =>
+    {
+        static async Task<(IReadOnlyList<string> Names, long Work)> Check(int depth, bool copied = false)
+        {
+            var row = Add(Add(Member(Member(Name("Y"), "X"), "foo"), Name("missing")), Name("foo"));
+            for (var level = 0; level < depth; level++)
+                row = Add(row, row);
+            var holder = Body([Public("X", Body([], Name("k")))], Number(0)) with { Opens = [Load()] };
+            var root = Body([new Property("H", Family(
+                    (new Pattern.LitInt(0), Body([], Number(42))),
+                    (new Pattern.Bind("n"), Body([new Property("Y", holder)], copied ? Copy(row) : row))))],
+                Call("H", 0)) with { Opens = [new Expr.AlgorithmExpr(Body([Public("k", Body([Public("bar", Body([], Number(1)))], Number(0)))], Number(0)))] };
+            var diagnostics = new DiagnosticBag();
+            var pending = await new ModuleLoader(diagnostics, static (url, _) => throw new InvalidOperationException(url), ["mods.test"]).ElaborateAsync(root);
+            var observations = new FrontEndTraversalObservations();
+            _ = ParameterDetector.DetectPrevalidated(pending, observations: observations, diagnostics: diagnostics);
+            Assert.All(diagnostics, static error => Assert.Equal((DiagnosticCode.UndeclaredIdentifier, null), (error.Code, error.Span)));
+            return ([.. diagnostics.Select(static error => error.Message.Split('\'')[1])],
+                observations.DetectorCollectExpansions + observations.DetectorSpanSearchExpansions + observations.StaticQueryReads);
+        }
+
+        var (single, twice, shared) = (await Check(0), await Check(1), await Check(depth));
+        Assert.Equal(["missing", "foo"], single.Names);
+        Assert.Equal(single.Names, (await Check(3, copied: true)).Names);
+        Assert.Equal(single.Names, shared.Names);
+        Assert.Equal(single.Work + depth * (twice.Work - single.Work), shared.Work);
+    });
+
+    /// <summary>
+    /// The host gives distinct edges the same receiver path. A loaded module can declare the first
+    /// <c>string</c> and every subsequent member, so only the bare names count. Checking more edges
+    /// must cost the same number of reads however long that shared path is.
+    /// </summary>
+    [Fact]
+    public async Task PendingEdges_CheckTheirSharedReceiverOnce()
+    {
+        static async Task<long> Reads(int depth, int width)
+        {
+            var path = Name("T");
+            for (var i = 0; i < depth; i++)
+                path = Member(path, "string");
+            var names = Enumerable.Range(1, width).Select(i => $"foo{i}").ToArray();
+            var items = names.Select(name => Member(path, name)).Concat(names.Select(Name));
+            var clause = Body([new Property("T", Body([], Load()))], new Expr.ListLiteral(new OutputBundle(items.ToArray())));
+            var root = Body([new Property("H", Family(
+                (new Pattern.LitInt(0), Body([], Number(42))), (new Pattern.Bind("n"), clause)))], Call("H", 0));
+            var diagnostics = new DiagnosticBag();
+            var pending = await new ModuleLoader(diagnostics, static (url, _) => throw new InvalidOperationException(url), ["mods.test"]).ElaborateAsync(root);
+            var observations = new FrontEndTraversalObservations();
+            _ = ParameterDetector.DetectPrevalidated(pending, observations: observations, diagnostics: diagnostics);
+            Assert.All(diagnostics, static d => Assert.Equal(DiagnosticCode.UndeclaredIdentifier, d.Code));
+            Assert.Equal(names, diagnostics.Select(static d => d.Message.Split('\'')[1]));
+            return observations.StaticQueryReads;
+        }
+
+        Assert.Equal(await Reads(2, 16) - await Reads(2, 1), await Reads(20, 16) - await Reads(20, 1));
+    }
+
+    /// <summary>
     /// THE COUNT: the bodies each walk of one materialization enters grow by a constant per level, while the paths to them
     /// double. Entering a body once per path, as the two validation walks did, is 2^(depth + 2) bodies for the first shape.
     /// </summary>

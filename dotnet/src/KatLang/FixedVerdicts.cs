@@ -1,16 +1,19 @@
 namespace KatLang;
 
 /// <summary>
-/// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), of 2026-12-12, option (b), and of 2026-12-14,
-/// option (c)): the one question every pass asks on the provisional text of a clause that loads a module, before it
-/// withholds a diagnostic of that text — whether the verdict reads only written text no module of the clause can change.
-/// One condition decides it for every pass and every diagnostic, whatever its code: no list of kinds is kept, and a new
-/// error code joins without a decision. A fixed verdict is reported before the clause is selected, as the very diagnostic
-/// the pass gives the same text when the clause is selected (the same code, message, fields and position), and in the
-/// order the passes give it for the same clause without its load. Every other verdict waits for the clause's selection
-/// (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is acquired, fetched or elaborated for the
-/// question: it reads the provisional text the pass is walking anyway, elaborated as if the clause's modules were empty,
-/// and the facts of the written text recorded when detection first reached it (<see cref="Clause"/>).
+/// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), of 2026-12-12, option (b), of 2026-12-14,
+/// option (c), and of 2026-12-28, option A): the one question every pass asks on the provisional text of a clause that loads
+/// a module, before it withholds a diagnostic of that text — whether the verdict reads only written text no module of the
+/// clause can change. One condition decides it for every pass and every diagnostic, whatever its code: no list of kinds is
+/// kept, and a new error code joins without a decision. A fixed verdict is reported before the clause is selected, as the
+/// very diagnostic the pass gives the same text when the clause is selected (the same code, message, fields and position),
+/// and in the order the passes give it for the same clause without its load. Every other verdict waits for the clause's
+/// selection (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is acquired, fetched or
+/// elaborated for the question: it reads the provisional text the pass is walking anyway, elaborated as if the clause's
+/// modules were empty, and the facts of the written text recorded when detection first reached it (<see cref="Clause"/>).
+/// <para>ONE EXCEPTION TO THE SAME PLACE. A closed body reports a name once, and a module can decide which of its uses comes
+/// first although the name is undeclared under every module. The report then stands at the first use that is certain now, with
+/// that use's wording and order. The loaded text could give an earlier one.</para>
 /// <para>WHY THE ANSWER CANNOT CHANGE. A module enters a clause only through a <c>load</c> directive, as an <c>open</c>
 /// target or as a load value. An <c>open</c> supplies a name only where no level declares it (RES-02), inference makes a
 /// parameter only of a name nothing binds (PAR-03), automatic forwarding passes on the bindings written names already have,
@@ -35,7 +38,8 @@ namespace KatLang;
 /// the body up to the clause holds an <c>open</c> that may be a module's, and no inferring one of them reads, at any depth,
 /// a load directive or a name whose declaration may read a module (<see cref="Clause"/>); the signature of a declaration of
 /// the clause under the same condition (<see cref="FixesWritten"/>);</item>
-/// <item>the structure of a receiver or <c>open</c> target reached by such a name and such steps (<see cref="FixedPath"/>).</item>
+/// <item>the structure of a receiver or <c>open</c> target reached by such a name and such steps (<see cref="FixedPath"/>);</item>
+/// <item>the route of a dot edge whose receiver no module can change, a certain miss included (<see cref="MayChange"/>).</item>
 /// </list>
 /// A verdict that reads anything else waits: a name only an <c>open</c> could supply, a load value of the clause, a list a
 /// module can reach, a structure behind a reference whose target the written text does not show. The test is made on names:
@@ -367,25 +371,58 @@ internal sealed class FixedVerdicts
     /// <summary>
     /// Whether a module can make the list <paramref name="level"/> infers gain <paramref name="name"/>. A direct read
     /// would bind it already unless an open supplies it. A dot edge can start falling back to it (DOT-05).
-    /// The route can depend on another inferred name or on a reference's formation. Prove these dependencies first, once
-    /// per scope, without recursion. A question in progress answers false: a cycle is no evidence of a fixed route.
     /// </summary>
     /// <param name="level">The level whose list is asked about.</param>
     /// <param name="name">The name the list does not hold now.</param>
     /// <param name="behindOpen">Whether an <c>open</c> nearer the site decides the name (<see cref="FartherListMayGain"/>).
     /// A level farther out can then hold a module's <c>open</c>, and an <c>open</c> can bind the name there too.</param>
     private bool MayGain(ElaboratedPropertyScope level, string name, bool behindOpen = false)
+        => MayChange(level, name, receiver: null, behindOpen);
+
+    /// <summary>
+    /// Whether a dot edge of a closed body at <paramref name="site"/>, which certainly lacks its member on
+    /// <paramref name="receiver"/> in the provisional text, lacks it whatever the modules hold, so that the edge needs its
+    /// lexical fallback. No module can then change where the receiver leads, by its dependencies (<see cref="MayChange"/>) or
+    /// by its written path alone (<see cref="FixedPath"/>), or the receiver is a computed value, which declares no member. A
+    /// load directive is neither: its module replaces it.
+    /// </summary>
+    internal bool FixesMiss(ElaboratedPropertyScope site, Expr receiver)
+        => receiver.UnwrapGraceOperand().OpenTargetHead().UnwrapGraceOperand() switch
+        {
+            // A path under a host's Grace is followed as a path.
+            Expr.Resolve or Expr.AlgorithmExpr or Expr.Param or Expr.DotCall { Args: null }
+                => !MayChange(site, name: null, receiver) || FixedPath(receiver, site, openTarget: false),
+            var computed => !computed.TryGetUnresolvedLoadArguments(out _),
+        };
+
+    /// <summary>
+    /// Whether a module can make the list <paramref name="level"/> infers gain <paramref name="name"/>, or else change where
+    /// the receiver <paramref name="receiver"/> of a dot edge at the level leads, and with it the edge's route.
+    /// The route can depend on another inferred name or on a reference's formation. Prove these dependencies first, once
+    /// per scope, without recursion. A question in progress answers false: a cycle is no evidence of a fixed route, unless
+    /// it is a chain of references that leads back to itself.
+    /// </summary>
+    private bool MayChange(ElaboratedPropertyScope level, string? name, Expr? receiver, bool behindOpen = false)
     {
+        if (_clause.UnusedHoldersOnly) return false; // no name of the unit leads to a module
         if (level.StaticContext is not { } context) return true;
         var routes = behindOpen ? _fixedRoutesBehindOpens : _fixedRoutes;
-        var first = new Dependency(context.Key, name);
-        if (routes.TryGetValue(first, out var known)) return !known;
         var operation = context.Operation;
         var pending = new Stack<(Dependency Check, bool Finish)>();
         // A supply through a reference is another way to keep a name out of the list. Its dependencies belong to
         // the name's finish frame. Try them only if the other evidence fails, still on this one iterative walk.
         Stack<(int Depth, Dependency[] Checks)>? alternatives = null;
-        pending.Push((first, false));
+        if (receiver is not null)
+        {
+            if (!FixesRoute(level, receiver, chase: false)) return true;
+        }
+        else
+        {
+            var first = new Dependency(context.Key, name);
+            if (routes.TryGetValue(first, out var known)) return !known;
+            pending.Push((first, false));
+        }
+
         while (pending.TryPop(out var item))
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -398,7 +435,7 @@ internal sealed class FixedVerdicts
                 continue;
             }
 
-            if (routes.TryAdd(check, false) ? Schedule(check) : routes[check]) continue;
+            if (routes.TryAdd(check, false) ? Schedule(check) : routes[check] || LeadsBack(check)) continue;
 
             // Leave failed checks false. Unvisited siblings have no entry. Resume at the nearest name with another
             // possible proof, retaining its finish frame so only a completed proof can mark the name fixed.
@@ -408,6 +445,19 @@ internal sealed class FixedVerdicts
         }
 
         return false;
+
+        // Whether a chain of references returns to a body it is still following. All else its links depend on is proved
+        // by now. So its links read nothing a module supplies, and no module can change which of them are references (OD-D).
+        bool LeadsBack(Dependency check)
+        {
+            foreach (var (link, finish) in pending)
+            {
+                if (!finish || link.Name is not null) return false;
+                if (link == check) return true;
+            }
+
+            return false;
+        }
 
         bool Schedule(Dependency check)
         {
@@ -449,6 +499,7 @@ internal sealed class FixedVerdicts
         bool FixesRoute(ElaboratedPropertyScope site, Expr path, bool chase)
         {
             var scope = site.StaticContext!.Key;
+            var inRow = chase;
             path = path.UnwrapGraceOperand();
             while (path is Expr.DotCall { Args: null } step)
             {
@@ -456,8 +507,14 @@ internal sealed class FixedVerdicts
                 var receiver = operation.Receiver(scope, step.Target);
                 if (receiver.Kind == StaticStructuralMemberProviderKind.LexicalReference) return false;
                 if (receiver is { Algorithm: { } body, Scope.BodyKey: { } key }
-                    && ElaboratedScopeLookup.TryLookupProperty(body, step.Name) is { } member
-                    && !FixedBody(member.Property.Value, key, chase)) return false;
+                    && ElaboratedScopeLookup.TryLookupProperty(body, step.Name) is { } member)
+                {
+                    if (!FixedBody(member.Property.Value, key, chase)) return false;
+                }
+                // OD-D's lower reading of a row still follows a reference whose chain leads back (StaticCycleCheck.None).
+                // A member only that reading finds leads where nothing here has asked.
+                else if (inRow && operation.Receiver(scope, step.Target, StaticCycleCheck.None).Algorithm is { } lower
+                    && ElaboratedScopeLookup.TryLookupProperty(lower, step.Name) is not null) return false;
                 path = step.Target.UnwrapGraceOperand();
                 chase = false;
             }

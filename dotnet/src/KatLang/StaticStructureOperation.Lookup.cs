@@ -88,9 +88,10 @@ internal sealed partial class StaticStructureOperation
             ? (SourceOf(target), new(LookupLevel(parent), target)) : null;
     }
 
-    internal StaticStructuralMemberProvider Receiver(StaticScopeKey scope, Expr expression)
+    internal StaticStructuralMemberProvider Receiver(StaticScopeKey scope, Expr expression,
+        StaticCycleCheck stratum = StaticCycleCheck.Formation)
     {
-        var selected = Read(StaticQueryKey.Project(StaticQueryKind.TargetWalk, scope, StaticQueryProjection.Receiver, node: expression));
+        var selected = Read(StaticQueryKey.Project(StaticQueryKind.TargetWalk, scope, StaticQueryProjection.Receiver, stratum: stratum, node: expression));
         return selected.Kind switch
         {
             StaticFactKind.Structure when selected.Scope is { Parent: { } parent } target

@@ -2995,6 +2995,8 @@ When a clause loads a module, KatLang waits until the clause is chosen to fetch 
 
 Suppose a clause has an unused `Tmp = load('…')`, `A = x` and `G() = A.foo`, with no other definition of `x` or `foo`. KatLang infers `x` as an input of `A`. Since `A` has no `foo` member and there is no `foo` to call, the program fails before any clause runs. Writing `~x` or `x~` makes no difference. If the clause starts with `open '…'` instead of defining `Tmp`, the module could supply either name, so the check waits until the clause is chosen.
 
+A name can be missing in one place while the module decides another. In `G() = Tmp.foo + foo` the module may give `Tmp` a member `foo`, but it cannot supply the `foo` after it. The program fails before any clause runs, with the error at that second `foo`.
+
 Choosing a clause requires all its own imports, even ones it never reads. Imports inside a nested clause wait for that clause to be chosen. If one module imports another and the second has a clause that imports the first, choosing that clause closes a cycle. KatLang reports `LoadCycle` before the clause runs.
 
 Suppose a module defines `public Price(n) = n * 10`. Write `Catalog = load('…')` with its HTTPS URL to make `Catalog.Price` available. Then `Quote(x) = Catalog.Price(x)` passes an argument to that member, so `Quote(3)` gives `30`. A written parameter list, even an empty `()`, keeps the loaded module inside the definition. With `Quote(x) = load('…')`, calling `Quote(3)` evaluates the nested module's output without supplying `x` to it. Its members still belong to the nested module.

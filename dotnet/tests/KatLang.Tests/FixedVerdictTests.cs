@@ -13,8 +13,8 @@ namespace KatLang.Tests;
 /// parameters, A1's self-dependent inference, the forwarding verdicts that read an inferred list, local and prelude callees,
 /// absent or missing open targets, the clause's own declarations and the written form of a <c>load</c> directive join by
 /// the same condition. It acquires, fetches and elaborates nothing for this, and the report is the diagnostic selection
-/// gives (code, message, severity, position). Every other verdict waits for selection, only for a reason MOD-10 names.
-/// C# only: Lean has no deferred module form.
+/// gives (code, message, severity, position), with one exception for an undeclared name (below). Every other verdict waits
+/// for selection, only for a reason MOD-10 names. C# only: Lean has no deferred module form.
 /// <para>Each kind's witness, beside <c>H(0) = 42</c>, is refused before anything runs and with nothing fetched by
 /// <see cref="Parser.ParseAsync(string, RunOptions?)"/>, by <see cref="KatLangEngine.RunAsync(string, RunOptions?)"/>,
 /// and by the asynchronous run a host operation forces onto the async twin; the forced twin evaluates a parsed tree and
@@ -30,6 +30,10 @@ namespace KatLang.Tests;
 /// nearer providers supply, since the owner walk finds a parameter before any <c>open</c>
 /// (<see cref="AModuleThatMovesAnEnclosingInference_DecidesTheNameTwoProvidersSupply"/>): that ambiguity waits, and one no farther
 /// list can gain is refused before selection.</para>
+/// <para>THE FIRST CERTAIN USE (2026-12-28, option A). A closed body reports an undeclared name once. A module can decide which use
+/// comes first although it can bind none of them. The report then stands at the first use that is certain now, and a use that waits
+/// takes no place (<see cref="ANameIsReported_AtItsFirstCertainUse"/>). The loaded text may give the name an earlier use, so position,
+/// wording and order can differ from the eager twin's. The name and the refusal cannot.</para>
 /// </summary>
 public sealed class FixedVerdictTests
 {
@@ -162,6 +166,34 @@ public sealed class FixedVerdictTests
             DiagnosticCode.AmbiguousOpen, new SourceSpan(8, 13, 8, 16)),
         ["a load fallback on such a body, beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = x\n    G() = A.load\n    n\n}\nH(0)",
             DiagnosticCode.UnboundLoadReference, new SourceSpan(5, 13, 5, 17)),
+        // A computed value declares no member, and no module changes where the other receivers lead: a member of the program's own
+        // `open`, a reference to a body that is none itself or back to itself, and a module the program loads (2026-12-28, option A).
+        ["a missing fallback on a calculation"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    (Tmp + 1).foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 15, 4, 18)),
+        ["a missing fallback on the result of a call"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A(a) = a\n    A(Tmp).foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(5, 12, 5, 15)),
+        ["a missing fallback on an element of a list"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    [Tmp, 2][0].foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 17, 4, 20)),
+        ["a missing fallback on an intrinsic result"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = 5\n    A.string.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(5, 14, 5, 17)),
+        ["a missing fallback on an opened receiver no module can displace"] = new("open { public k = 5 }\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    k.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(5, 7, 5, 10)),
+        ["a missing fallback through a reference of the clause to a body that is none"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = 5\n    B = A\n    B.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 7, 6, 10)),
+        ["a missing fallback on a reference that leads back to itself"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = B\n    B = A\n    A.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 7, 6, 10)),
+        ["a missing fallback on such a reference through a body with members, beside a read holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = B\n    B = {\n        public X = 1\n        A\n    }\n    Tmp + A.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(9, 13, 9, 16)),
+        ["a missing fallback on a reference to its own member, beside a read holder"] = new("R(v) = 0\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = A.R\n    Tmp + A.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 13, 6, 16)),
+        // Nothing reads the holder, so no module enters a chain, whatever its shape.
+        ["a missing fallback past a path into a reference cycle, beside an unread holder"] = new("X(v) = 0\nH(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = B\n    B = {\n        public X = D\n        A\n    }\n    D = {\n        public Q = 7\n        A.X\n    }\n    F = { public R = D }\n    E = F.R\n    E.Q\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(16, 7, 16, 8)),
+        // `A` has no member `Q`, so `B` infers `Q` for itself and is no reference, wherever the cycle under its receiver leads.
+        ["a missing fallback on a body with an own input, past a reference cycle and beside a read holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    A = D\n    D = {\n        public Q = 1\n        A\n    }\n    B = A.Q\n    Tmp + B.foo\n}\nH(0)",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(10, 13, 10, 16)),
+        ["a missing fallback on a module the program loads"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    E.foo\n}\nH(0)\nE = $HELD",
+            DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 7, 4, 10)),
         ["(c): opening a reference beside an unread holder"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    L(x) = x\n    A = L\n    B = { open A\n        1 }\n    B\n}\nH(0)",
             DiagnosticCode.IllegalInOpen, new SourceSpan(6, 16, 6, 17)),
         ["(c): intrinsic Grace on a fixed inferred parameter"] = new("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    K = x.~string\n    K(5)\n}\nH(0)",
@@ -540,17 +572,18 @@ public sealed class FixedVerdictTests
             module, binds ? null : twin => Ambiguous(twin, "foo", "U, V", 22, row == "foo" ? 13 : 15), row != "foo");
 
     /// <summary>
-    /// Runs <c>H(0)</c> and <c>H(1)</c> over <paramref name="source"/>, whose <c>$MODULE</c> is the module the clause opens.
+    /// Runs <c>H(0)</c> and <c>H(1)</c> over <paramref name="source"/>, whose clause loads the module (<see cref="Pending"/>).
     /// Neither call reports or fetches anything before selection. <c>H(0)</c> never selects the clause. <c>H(1)</c> fetches
     /// the module once and gives what the eager twin gives: the diagnostic <paramref name="refused"/> checks, or, when it is
-    /// null, the value 1 and a clause whose <c>Outer</c> infers <c>foo</c> and whose <c>G</c> captures it.
+    /// null, <paramref name="value"/>. With <paramref name="fallback"/>, that clause has an <c>Outer</c> that infers <c>foo</c> and
+    /// a <c>G</c> that captures it, as the fallback of an edge or in a bare row.
     /// </summary>
-    private static async Task SelectionDecides(string source, string module, Func<IReadOnlyList<Diagnostic>, Diagnostic>? refused, bool fallback)
+    private static async Task SelectionDecides(string source, string module, Func<IReadOnlyList<Diagnostic>, Diagnostic>? refused, bool? fallback, string value = "1")
     {
         foreach (var call in new[] { 0, 1 })
         {
-            var program = source.Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal) + $"H({call})";
-            var eager = source.Replace("$MODULE", "{ " + module + " }", StringComparison.Ordinal) + $"H({call})";
+            var (program, eager) = Pending(source, module);
+            (program, eager) = (program + $"H({call})", eager + $"H({call})");
             Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
             Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
             var twin = Parser.Parse(eager);
@@ -569,14 +602,16 @@ public sealed class FixedVerdictTests
                 zeroArgPropertyResultCache: new RunScopedAsyncZeroArgPropertyResultCache());
             Assert.True(budget.IsAsynchronousRun);
             Assert.Equal(requests, served.Fetches);
-            Assert.Equal((call, program.Length + call * module.Length),
+            // One fetch. A completed clause is charged for every use of the module, a refused one for the fetched text alone.
+            var uses = refusal is null ? System.Text.RegularExpressions.Regex.Count(source, @"\$(MODULE|LOAD)") : 1;
+            Assert.Equal((call, program.Length + call * uses * module.Length),
                 (region.Loader.SourceBudget.ModuleCount, region.Loader.SourceBudget.AggregateSource));
             Assert.Equal(call == 1 && refusal is null, region.TryGetMaterialized(out var completed));
             if (refusal is not null && call == 1)
                 Assert.Equal(twin.Diagnostics, Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(result.Error.UnwrapContext()).Diagnostics);
             else
-                Assert.Equal(call == 0 ? "42" : "1", SixRouteAgreement.Neutral(result.Value.Value));
-            foreach (var body in refusal is null ? new[] { completed, LoadingClause(twin) } : [])
+                Assert.Equal(call == 0 ? "42" : value, SixRouteAgreement.Neutral(result.Value.Value));
+            foreach (var body in refusal is null && fallback is not null ? new[] { completed, LoadingClause(twin) } : [])
             {
                 if (body is null) continue; // the clause was not selected
                 var outer = Assert.IsType<Algorithm.User>(Assert.Single(body.Properties, static p => p.Name == "Outer").Value);
@@ -584,7 +619,7 @@ public sealed class FixedVerdictTests
                 var closed = Assert.IsType<Algorithm.User>(Assert.Single(outer.Properties, static p => p.Name == "G").Value);
                 Assert.Empty(closed.Params);
                 var row = Assert.Single(closed.Output);
-                Assert.Equal("foo", Assert.IsType<Expr.Param>(fallback ? Assert.IsType<Expr.DotCall>(row).EffectiveLexicalFallback : row).Name);
+                Assert.Equal("foo", Assert.IsType<Expr.Param>(fallback == true ? Assert.IsType<Expr.DotCall>(row).EffectiveLexicalFallback : row).Name);
                 var edge = Assert.IsType<Expr.DotCall>(Assert.IsType<Expr.Binary>(Assert.Single(outer.Output)).Right);
                 Assert.Equal("foo", Assert.IsType<Expr.Param>(edge.EffectiveLexicalFallback).Name);
             }
@@ -600,11 +635,16 @@ public sealed class FixedVerdictTests
                         (error.Code, error.Span, error.Message));
                 }
                 else
-                    Assert.Equal(call == 0 ? "42" : "1", Assert.IsType<RunResult.Success>(run).ToDisplayString());
+                    Assert.Equal(call == 0 ? "42" : value, Assert.IsType<RunResult.Success>(run).ToDisplayString());
                 Assert.Equal(requests, served.Fetches);
             }
         }
     }
+
+    // A program and its eager twin: `$MODULE` is an open target and `$LOAD` a load value, and the twin has the module's text in place.
+    private static (string Program, string Eager) Pending(string source, string module) => (
+        source.Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal).Replace("$LOAD", $"load('{InferenceUrl}')", StringComparison.Ordinal),
+        source.Replace("$MODULE", "{ " + module + " }", StringComparison.Ordinal).Replace("$LOAD", "{ " + module + " }", StringComparison.Ordinal));
 
     // The clause H(n): its written body and, before selection, its region.
     private static Algorithm LoadingClause(ParseResult parsed)
@@ -1188,17 +1228,20 @@ public sealed class FixedVerdictTests
 
     /// <summary>
     /// Fixed errors of several clauses of one program follow the same pass order: the name pass reports both clauses' names
-    /// before the signature pass reports the second clause's collision.
+    /// before the signature pass reports the second clause's collision. A name keeps its check's place when an earlier use in the
+    /// check waits for the module, here one that has the member.
     /// </summary>
-    [Fact]
-    public async Task FixedErrorsOfSeveralClauses_FollowThePassOrder()
+    [Theory]
+    [InlineData("n + Missing", 9, NeutralModule)]
+    [InlineData("Tmp.Missing + Missing", 19, "public Missing = 1")]
+    public async Task FixedErrorsOfSeveralClauses_FollowThePassOrder(string row, int column, string module)
     {
-        var (deferred, eager) = Forms("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    n + Missing\n}\nK(0) = 7\nK(m) = {\n    Tmp = $LOAD\n    m = 1\n    m + Other\n}\nH(0) + K(0)");
+        var (deferred, eager) = Forms("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    " + row + "\n}\nK(0) = 7\nK(m) = {\n    Tmp = $LOAD\n    m = 1\n    m + Other\n}\nH(0) + K(0)", module);
         var fetched = new List<string>();
-        var parsed = await Parser.ParseAsync(deferred, Serving(fetched));
+        var parsed = await Parser.ParseAsync(deferred, Serving(fetched, module));
         (DiagnosticCode, SourceSpan?)[] expected =
         [
-            (DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 9, 4, 16)),
+            (DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, column, 4, column + 7)),
             (DiagnosticCode.UndeclaredIdentifier, new SourceSpan(10, 9, 10, 14)),
             (DiagnosticCode.ParameterPropertyCollision, new SourceSpan(9, 5, 9, 6)),
         ];
@@ -1246,31 +1289,475 @@ public sealed class FixedVerdictTests
     /// <summary>
     /// A CHECK THAT WAITS ON A MISS. The closed-body check of a body with a dot edge whose miss only implicit-argument
     /// resolution decides (M4★) waits for that decision, which resolution makes once it has processed every body: for a
-    /// loading clause's provisional text, at the selection. A miss decided certain adds the edge's fallback name and nothing
-    /// else, so every other name is reported before selection, at the place and with the wording the eager twin gives it;
-    /// the fallback name waits with the edge, also where it occurs on its own (`R`), although no module could supply it.
+    /// loading clause's provisional text, at the selection. Only that edge waits. Every name with another use no module can
+    /// change is reported before selection, also the edge's own fallback name where it occurs on its own (`R`). Here the
+    /// receiver stays undeclared, so resolution never adds the edge, and the eager twin gives the same reports.
     /// </summary>
     [Fact]
     public async Task ACheckThatWaitsOnAMiss_ReportsItsOtherNamesBeforeSelection()
     {
-        var fetched = new List<string>();
-        var (single, singleTwin) = Forms("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Box.R\n}\nH(0)");
-        var parsed = await Parser.ParseAsync(single, Serving(fetched));
-        Assert.Equal(Parser.Parse(singleTwin).Diagnostics, parsed.Diagnostics);
-        var box = Assert.Single(parsed.Diagnostics);
-        Assert.Equal((DiagnosticCode.UndeclaredIdentifier, new SourceSpan(4, 5, 4, 8)), (box.Code, box.Span));
+        foreach (var (row, uses) in new (string, string[])[] { ("Box.R", ["4:5 Box"]), ("Box.R + R", ["4:5 Box", "4:13 R"]) })
+        {
+            var source = "H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    " + row + "\n}\n";
+            var early = await RefusedBeforeSelection(source, NeutralModule, uses);
+            Assert.Equal(Parser.Parse(Pending(source, NeutralModule).Eager + "H(0)").Diagnostics, early);
+        }
+    }
 
-        var (both, bothTwin) = Forms("H(0) = 42\nH(n) = {\n    Tmp = $LOAD\n    Box.R + R\n}\nH(0)");
-        var twin = Parser.Parse(bothTwin).Diagnostics;
-        Assert.Equal([new SourceSpan(4, 5, 4, 8), new SourceSpan(4, 13, 4, 14)], twin.Select(static diagnostic => diagnostic.Span));
-        Assert.Equal(twin.Take(1), (await Parser.ParseAsync(both, Serving(fetched))).Diagnostics);
-        Assert.Empty(fetched);
+    // Three clauses in which the route of `Y.X.foo` waits for the module: the edge has its member now, or it misses now, and in both the
+    // module can supply a nearer `k`; or `X` is the load value itself. The edge has its member under `Hit` and none under `Miss`. No module
+    // can bind a bare name of the row, which stands on line 8.
+    private static readonly (string Member, string X, string Hit, string Miss)[] WaitingEdges =
+    [
+        ("foo", "open $MODULE\n        public X = k", "public unrelated = 1", "public k = 5"),
+        ("bar", "open $MODULE\n        public X = k", "public k = { public foo = 7 }", "public unrelated = 1"),
+        ("bar", "public Z = 1\n        public X = $LOAD", "public foo = 7", "public unrelated = 1"),
+    ];
+
+    private static string WaitingEdge(string member, string x, string row)
+        => $"open {{ public k = {{ public {member} = 1 }} }}\nH(0) = 42\nH(n) = {{\n    Y = {{\n        {x}\n    }}\n    {row}\n}}\n";
+
+    /// <summary>
+    /// What the report of an undeclared name says about the use it stands at: its position, the name, the receiver of a dot edge and the
+    /// member it suggests. A bare use has neither, and the span is the written name.
+    /// </summary>
+    private static string Use(Diagnostic diagnostic)
+    {
+        Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error), (diagnostic.Code, diagnostic.Severity));
+        var name = diagnostic.Message.Split('\'')[1];
+        var start = diagnostic.Span!.Value.Start;
+        Assert.Equal(new SourceSpan(start.Line, start.Column, start.Line, start.Column + name.Length), diagnostic.Span);
+        var edge = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, "^Property '.+?' was not found on `(.+?)`, so `");
+        var member = System.Text.RegularExpressions.Regex.Match(diagnostic.Message, "Did you mean '(.+?)'");
+        Assert.NotEqual(edge.Success, diagnostic.Message.StartsWith($"Identifier '{name}' is used in ", StringComparison.Ordinal));
+        return $"{start.Line}:{start.Column} {name}" + (edge.Success ? $" on {edge.Groups[1].Value}" : "") + (member.Success ? $", or {member.Groups[1].Value}" : "");
+    }
+
+    /// <summary>
+    /// Requires exactly <paramref name="uses"/> before selection, whichever clause of <c>H</c> is called: from the parse an editor reads
+    /// and from both engines, with nothing fetched or charged. A diagnostic limit keeps the first of them and adds its notice. Gives the errors.
+    /// </summary>
+    private static async Task<IReadOnlyList<Diagnostic>> RefusedBeforeSelection(string source, string module, params string[] uses)
+    {
+        IReadOnlyList<Diagnostic> errors = [];
+        foreach (var call in new[] { 0, 1 })
+        {
+            var program = Pending(source, module).Program + $"H({call})";
+            Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+            var served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
+            var parsed = await Parser.ParseAsync(program, served.Options());
+            errors = parsed.Diagnostics;
+            Assert.Equal(uses, errors.Select(Use));
+            Assert.NotNull(SemanticModelBuilder.Build(parsed));
+            var budget = Assert.IsType<DeferredModuleRegion>(LoadingClause(parsed).DeferredRegion).Loader.SourceBudget;
+            Assert.Equal((0, program.Length), (budget.ModuleCount, budget.AggregateSource));
+            Assert.Empty(served.Fetches);
+            foreach (var force in new[] { false, true })
+            {
+                served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
+                Assert.Equal(Reports(errors), Reports(Assert.IsType<RunResult.ParseFailure>(
+                    await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)))).Errors));
+                Assert.Empty(served.Fetches);
+            }
+            for (var limit = 1; limit <= uses.Length; limit++)
+            {
+                served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
+                var limited = (await Parser.ParseAsync(program, new RunOptions
+                {
+                    DownloadCode = served.Download, AllowedHosts = ["mods.test"],
+                    SourceProcessingLimits = new SourceProcessingLimits { MaxDiagnosticCount = limit },
+                })).Diagnostics;
+                AssertLimited(errors, limited, limit);
+                Assert.Empty(served.Fetches);
+            }
+        }
+
+        return errors;
+    }
+
+    private static void AssertLimited(IReadOnlyList<Diagnostic> errors, IReadOnlyList<Diagnostic> limited, int limit)
+    {
+        Assert.Equal(errors.Take(limit), limited.Take(limit));
+        Assert.Equal(errors.Count <= limit ? [] : [(DiagnosticCode.DiagnosticCountExceeded, DiagnosticSeverity.Error, (SourceSpan?)null)],
+            limited.Skip(limit).Select(static d => (d.Code, d.Severity, d.Span)));
+    }
+
+    /// <summary>
+    /// A CLOSED BODY REPORTS A NAME AT ITS FIRST CERTAIN USE (owner decision of 2026-12-28). In each clause the route of
+    /// <c>Y.X.foo</c> waits for the module, but no module can bind a bare <c>foo</c> or <c>missing</c>. So both calls are refused
+    /// before selection, once for each name, at its first use that is certain now and in the order the check meets those uses. A
+    /// waiting edge takes no place in that order, consumes no diagnostic and lends no wording. The eager twin reports the same
+    /// errors when the module gives the edge its member. When it leaves a miss, the edge is a use too, and the twin gives
+    /// <paramref name="missed"/>: the same names, some at an earlier use, so another error can survive a limit of one.
+    /// </summary>
+    [Theory]
+    [InlineData("Y.X.foo + foo", "8:15 foo", "8:9 foo on Y.X")]
+    [InlineData("foo + Y.X.foo", "8:5 foo", "8:5 foo")]
+    [InlineData("Y.X.foo + foo + foo", "8:15 foo", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo + Y.X.foo + foo", "8:25 foo", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo + 5.foo", "8:17 foo on 5", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo + 5.foo + foo", "8:17 foo on 5", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo(foo)", "8:13 foo", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo + missing + foo", "8:15 missing|8:25 foo", "8:9 foo on Y.X|8:15 missing")]
+    [InlineData("missing + Y.X.foo + foo", "8:5 missing|8:25 foo", "8:5 missing|8:19 foo on Y.X")]
+    public async Task ANameIsReported_AtItsFirstCertainUse(string row, string uses, string missed)
+    {
+        foreach (var (member, x, hit, miss) in WaitingEdges)
+        {
+            var source = WaitingEdge(member, x, row);
+            foreach (var module in new[] { hit, miss })
+            {
+                var errors = await RefusedBeforeSelection(source, module, uses.Split('|'));
+                var eager = Pending(source, module).Eager + "H(1)";
+                var twin = Parser.Parse(eager).Diagnostics;
+                if (module == hit)
+                    Assert.Equal(twin, errors);
+                else
+                    Assert.Equal(missed.Split('|'), twin.Select(Use));
+                var kept = (await Parser.ParseAsync(eager, new RunOptions { SourceProcessingLimits = new SourceProcessingLimits { MaxDiagnosticCount = 1 } })).Diagnostics;
+                AssertLimited(twin, kept, 1);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A FIXED RECEIVER MAKES THE EDGE A CERTAIN USE. <c>Y</c> declares <c>X</c> itself, so the module it opens cannot change where
+    /// <c>Y.X</c> leads. The edge then carries the report as the first use, with its own wording and before <c>missing</c>, and only a
+    /// bare use before it comes first. Both eager twins report the same.
+    /// </summary>
+    [Theory]
+    [InlineData("Y.X.foo + foo", "8:9 foo on Y.X")]
+    [InlineData("Y.X.foo + missing + foo", "8:9 foo on Y.X|8:15 missing")]
+    [InlineData("foo + Y.X.foo", "8:5 foo")]
+    public async Task AFixedReceiver_MakesItsMissTheFirstCertainUse(string row, string uses)
+    {
+        var source = WaitingEdge("foo", "open $MODULE\n        public X = 5", row);
+        foreach (var module in new[] { "public k = 5", "public unrelated = 1" })
+            Assert.Equal(Parser.Parse(Pending(source, module).Eager + "H(1)").Diagnostics, await RefusedBeforeSelection(source, module, uses.Split('|')));
+    }
+
+    /// <summary>
+    /// THE OTHER FORMS OF AN UNCERTAIN USE give way to a later certain one alike: the clause's load value itself, whose module may
+    /// export a <c>string</c> of its own too, a receiver whose miss only implicit-argument resolution decides (<c>B.foo</c>), a receiver
+    /// the runtime decides (<c>n.foo</c>), in a clause and in a body with a written list, and before a marked extension, whose callee is
+    /// met before the names of its receiver. The result of a call declares no member, whichever member the module gives the call. The
+    /// eager twin gives <paramref name="eagerUses"/> according to the members supplied by the module.
+    /// </summary>
+    [Theory]
+    [InlineData("T.foo + foo", "4:13 foo", "4:7 foo on T")]
+    [InlineData("T.foo + foo", "4:13 foo", "4:13 foo", "public foo = 7")]
+    [InlineData("T.string.foo + foo", "4:20 foo", "4:14 foo on T.string")]
+    [InlineData("T.foo(1).foo + foo", "4:14 foo on T.foo(...)", "4:7 foo on T")]
+    [InlineData("n.foo + foo", "4:13 foo", "4:13 foo")]
+    [InlineData("G(p) = T.foo + p.foo + foo\n    G(n)", "4:28 foo", "4:14 foo on T")]
+    [InlineData("Mk(t) = t + 1\n    F(z) = z\n    B = Mk(F + 0).Algorithm\n    B.foo + foo", "7:13 foo", "7:7 foo on B")]
+    [InlineData("Pair(a, b)* = a, b\n    T.missing + Pair(missing, 2).foo(other) + foo",
+        "5:34 foo on Pair(...)|5:22 missing|5:38 other", "5:7 missing on T|5:34 foo on Pair(...)|5:38 other")]
+    public async Task AnUncertainUseOfAnyKind_GivesWayToACertainOne(string rows, string uses, string eagerUses, string module = "public unrelated = 1")
+    {
+        var source = "H(0) = 42\nH(n) = {\n    T = $LOAD\n    " + rows + "\n}\n";
+        await RefusedBeforeSelection(source, module, uses.Split('|'));
+        Assert.Equal(eagerUses.Split('|'), Parser.Parse(Pending(source, module).Eager + "H(1)").Diagnostics.Select(Use));
+    }
+
+    /// <summary>
+    /// THE REPORT IS WORDED AS THE USE IT STANDS AT. The eager twin stands at the waiting edge and suggests the member of its
+    /// receiver. The bare use says nothing of a receiver, and a certain edge suggests a member of its own. The edges that wait use up
+    /// none of the suggestions one check may offer, however many they are.
+    /// </summary>
+    [Theory]
+    [InlineData("Y.X.foo + foo", "9:15 foo", "9:9 foo on Y.X, or Y.X.food")]
+    [InlineData("Y.X.foo + S.foo + foo", "9:17 foo on S, or S.fool", "9:9 foo on Y.X, or Y.X.food")]
+    [InlineData("Y.X.foo$MANY + S.foo", "9:1105 foo on S, or S.fool", "9:9 foo on Y.X, or Y.X.food")]
+    public async Task TheReport_IsWordedAsTheUseItStandsAt(string row, string use, string twin)
+    {
+        row = row.Replace("$MANY", string.Concat(Enumerable.Range(100, NameSuggestions.MaxSuggestionsPerBody).Select(static i => $" + Y.X.missing{i}")), StringComparison.Ordinal);
+        const string module = "public k = { public food = 1 }";
+        var source = "open { public k = { public food = 1 } }\nS = { public fool = 1 }\nH(0) = 42\nH(n) = {\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    " + row + "\n}\n";
+        var error = Assert.Single(await RefusedBeforeSelection(source, module, use));
+        if (use == "9:15 foo")
+            Assert.Equal("Identifier 'foo' is used in conditional branch 'H', but it is not declared in the branch pattern.\n"
+                + "If you want to use a parameter, declare it in the pattern, for example: `A(y) = y`.", error.Message.ReplaceLineEndings("\n"));
+        Assert.Equal(twin, Use(Parser.Parse(Pending(source, module).Eager + "H(0)").Diagnostics[0]));
+    }
+
+    /// <summary>
+    /// WITHOUT A CERTAIN USE THE NAME WAITS, whichever clause runs, and selection gives what the eager twin gives. The only use is an
+    /// edge on the load value, on a member it may export, or on the directive itself; or the module the clause opens can supply the
+    /// bare name as well.
+    /// </summary>
+    [Theory]
+    [InlineData("T = $LOAD\n    T.foo", "public foo = 7", null, "7")]
+    [InlineData("T = $LOAD\n    T.foo", "public unrelated = 1", "4:7 foo on T")]
+    [InlineData("T = $LOAD\n    T.string.foo", "public string = { public foo = 7 }", null, "7")]
+    [InlineData("T = $LOAD\n    T.string.foo", "public unrelated = 1", "4:14 foo on T.string")]
+    [InlineData("$LOAD.foo", "public foo = 7", null, "7")]
+    [InlineData("$LOAD.foo", "public unrelated = 1", "3:45 foo on {...}")]
+    [InlineData("open $MODULE\n    T = $LOAD\n    T.foo + foo", "public foo = 7", null, "14")]
+    [InlineData("open $MODULE\n    T = $LOAD\n    T.foo + foo", "public unrelated = 1", "5:7 foo on T")]
+    public Task WithoutACertainUse_TheNameWaits(string rows, string module, string? refused, string value = "")
+        => SelectionDecides("H(0) = 42\nH(n) = {\n    " + rows + "\n}\n",
+            // As long in place as its directive, so the twin keeps every column.
+            module.PadRight($"load('{InferenceUrl}')".Length - "{  }".Length), refused is null ? null : twin => Refusal(twin, refused), fallback: null, value);
+
+    private static Diagnostic Refusal(IReadOnlyList<Diagnostic> diagnostics, string use)
+    {
+        Assert.Equal([use], diagnostics.Select(Use));
+        return diagnostics[0];
+    }
+
+    /// <summary>
+    /// The edge of <see cref="ANameIsReported_AtItsFirstCertainUse"/> alone waits in every clause of <see cref="WaitingEdges"/>.
+    /// </summary>
+    [Fact]
+    public async Task AWaitingEdgeAlone_GivesWhatItsModuleDecides()
+    {
+        foreach (var (member, x, hit, miss) in WaitingEdges)
+        {
+            var source = WaitingEdge(member, x, "Y.X.foo");
+            await SelectionDecides(source, hit, null, fallback: null, member == "foo" ? "1" : "7");
+            await SelectionDecides(source, miss, static twin => Refusal(twin, "8:9 foo on Y.X"), fallback: null);
+        }
+    }
+
+    /// <summary>
+    /// A REFERENCE BACK TO ITSELF, directly or through a member path, is an ordinary property without members (FWD-03). No module changes
+    /// where its links lead, so the miss of <c>A.foo</c> is the first certain use, even beside a module that can change the list of
+    /// <c>Outer</c>. Under both modules that is the eager twin's report.
+    /// </summary>
+    [Theory]
+    [InlineData("B = A", "11:17 foo on A")]
+    [InlineData("B = D.R\n        D = { public R = A }", "12:17 foo on A")]
+    public async Task AReferenceBackToItself_HasNoMemberAModuleCanSupply(string link, string use)
+    {
+        var source = "open { public k = { public bar = 1 } }\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            open $MODULE\n            public X = k\n        }\n        A = B\n        " + link + "\n        G() = A.foo + foo\n        G() + Y.X.bar\n    }\n    n\n}\n";
+        foreach (var module in new[] { "public k = 5", "public unrelated = 1" })
+            Assert.Equal(Parser.Parse(Pending(source, module).Eager + "H(1)").Diagnostics, await RefusedBeforeSelection(source, module, use));
+    }
+
+    /// <summary>
+    /// A PATH INTO A REFERENCE CYCLE. <c>E</c> is a reference to <c>D</c> unless the chase through the row of <c>D</c> returns there (OD-D).
+    /// That row reads <c>X</c> through a reference whose own chain returns, or leads into one that does. Such a reference forms none and
+    /// has no member <c>X</c>, but the chase still follows it to the <c>X</c> of <c>B</c>. There <c>Nm</c> leads back to <c>D</c>, unless
+    /// the module supplies a nearer one. So <c>E.foo</c> waits: under a module with <c>Nm</c> the program is valid.
+    /// </summary>
+    [Theory]
+    [InlineData("A = B", "A.X", "19:13 foo on E")]
+    [InlineData("F = B\n    A = C\n    C = A", "F.X", "21:13 foo on E")]
+    public async Task APathIntoAReferenceCycle_WaitsForTheMemberItReads(string links, string path, string refused)
+    {
+        var source = "X(v) = 0\nH(0) = 42\nH(n) = {\n    open P0\n    P0 = { public Nm = D }\n    " + links + "\n    B = {\n        public X = {\n            open $MODULE\n            Nm\n        }\n        A\n    }\n    D = {\n        public foo = 7\n        "
+            + path + "\n    }\n    E = D\n    G() = E.foo\n    G()\n}\n";
+        await SelectionDecides(source, "public Nm = 5", null, fallback: null, "7");
+        await SelectionDecides(source, "public unrelated = 1", twin => Refusal(twin, refused), fallback: null);
+    }
+
+    /// <summary>
+    /// A PROOF THAT FAILS LEAVES NO ANSWER BEHIND. <c>Outer</c> infers <c>Nm</c> from <c>Y.X.Nm</c>, and <c>R</c> reads that parameter. A
+    /// module whose <c>k</c> has <c>Nm</c> takes it away. Then <c>Nm</c> is <c>Outer.D</c>, the chains of <c>D</c> and <c>T</c> return,
+    /// and <c>In</c> infers <c>baz</c> and <c>foo</c>: the program is valid. The question about <c>baz</c> follows <c>T</c> through <c>D</c>
+    /// back to <c>A</c> before it meets <c>Nm</c> and fails. What it met on the way must not answer the question about <c>foo</c>.
+    /// </summary>
+    [Fact]
+    public async Task AProofThatFails_LeavesNoAnswerBehind()
+    {
+        const string source = "open { public k = { public other = 1 } }\nR(v) = 0\nH(0) = 42\nH(n) = {\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    P0 = { public Nm = Outer.D }\n    Outer = {\n        public D = S\n        S = {\n            public foo = 7\n            public R = {\n                open P0\n                Nm\n            }\n            A\n        }\n        A = D.R\n        T = Q\n        Q = {\n            public baz = 7\n            A\n        }\n        In = {\n            G() = baz + foo\n            G() + T.baz + D.foo\n        }\n        Y.X.Nm\n    }\n    n\n}\n";
+        await SelectionDecides(source, "public k = { public Nm = 5 }", null, fallback: null);
+        Assert.Equal(["27:19 baz", "27:25 foo"], Parser.Parse(Pending(source, "public unrelated = 1").Eager + "H(1)").Diagnostics.Select(Use));
+    }
+
+    /// <summary>
+    /// A CYCLE THROUGH AN INFERRED NAME PROVES NOTHING. Where <c>E</c> leads depends on the row of <c>A</c>, which reads <c>bar</c>, and
+    /// <c>Outer</c> infers <c>bar</c> only from <c>E.bar</c>. A module can reach the list of <c>Outer</c>, so <c>bar</c> is provisional and
+    /// <c>E.foo</c> waits (reason 2), although no module changes its answer. It holds back no later use.
+    /// </summary>
+    [Fact]
+    public async Task ACycleThroughAnInferredName_IsNoEvidence()
+    {
+        static string Source(string row) => "H(0) = 42\nH(n) = {\n    T = $LOAD\n    Outer = {\n        A = {\n            public a = 1\n            bar\n        }\n        E = A\n        G() = "
+            + row + "\n        G() + E.bar + T\n    }\n    n\n}\n";
+        const string module = "public unrelated = 1";
+        await SelectionDecides(Source("E.foo"), module, static twin => Refusal(twin, "10:17 foo on E"), fallback: null);
+        await RefusedBeforeSelection(Source("E.foo + foo"), module, "10:23 foo");
+    }
+
+    /// <summary>
+    /// A CALLEE MET BEFORE ITS RECEIVER. <c>N</c> is marked, so <c>Y.X.N.foo(foo)</c> is written for the call <c>foo(Y.X.N*, foo)</c>, whose
+    /// callee is met first. A module can supply a <c>k</c> whose <c>N</c> has that member, so the callee waits: it gives <c>foo</c> neither
+    /// its position nor a place before <c>missing</c>. No module gives <c>(missing + 5).N</c> a member. There the callee is certain, and it
+    /// is reported before the receiver's name.
+    /// </summary>
+    [Theory]
+    [InlineData("Y.X.N.foo(foo)", "public k = { public N = { public foo(v) = v } }", "9:15 foo", "9:15 foo")]
+    [InlineData("Y.X.N.foo(missing) + foo", "public unrelated = 1", "9:15 missing|9:26 foo", "9:11 foo on Y.X.N|9:15 missing")]
+    [InlineData("(missing + 5).N.foo(foo)", "public unrelated = 1", "9:21 foo on (missing + 5).N|9:6 missing", "9:21 foo on (missing + 5).N|9:6 missing")]
+    public async Task TheCalleeOfAMarkedReceiver_IsReportedOnlyWhereNoModuleGivesItsMember(string row, string module, string uses, string twin)
+    {
+        var source = "open { public k = { public bar = 1 } }\nN(v)* = v, 2\nH(0) = 42\nH(n) = {\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    " + row + "\n}\n";
+        await RefusedBeforeSelection(source, module, uses.Split('|'));
+        Assert.Equal(twin.Split('|'), Parser.Parse(Pending(source, module).Eager + "H(1)").Diagnostics.Select(Use));
+    }
+
+    /// <summary>
+    /// A NAME AN ENCLOSING LIST CAN GAIN WAITS AT EVERY USE. Under <c>public k = 5</c> each <c>Y.X.foo</c> falls back to <c>foo</c>,
+    /// <c>Outer</c> infers it, and both uses in <c>G</c> read that parameter. So the later bare use is no more certain than the edge
+    /// before it. The other module leaves the edge its member, and the bare use is refused at selection.
+    /// </summary>
+    [Theory]
+    [InlineData("public k = 5", null)]
+    [InlineData("public unrelated = 1", "10:25 foo")]
+    public Task ABareUseAnEnclosingListCanBind_IsNotCertain(string module, string? refused)
+        => SelectionDecides("open { public k = { public foo = 1 } }\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            open $MODULE\n            public X = k\n            0\n        }\n        G() = Y.X.foo + foo\n        G() + Y.X.foo\n    }\n    n\n}\n",
+            module, refused is null ? null : twin => Refusal(twin, refused), fallback: null, "1");
+
+    /// <summary>
+    /// A REFERENCE A MODULE CAN UNDO (OD-D). <c>W.Ref</c> leads to <c>P</c> until a module's <c>X</c> closes its chase, so the route of
+    /// <c>W.Ref.foo</c> waits, whether <c>P</c> has the member <c>foo</c> or not. No module changes where <c>W.Fixed</c> leads: its miss
+    /// is certain, as a later bare use is.
+    /// </summary>
+    [Fact]
+    public async Task AnEdgeThroughAReferenceAModuleCanUndo_WaitsAndTheNextUseDoesNot()
+    {
+        static string Source(string member, string row) => "H(0) = 42\nH(n) = {\n    W = {\n        open $MODULE, Back\n        Back = { public N = G.R }\n        G = {\n            public R = C\n            C = {\n                public X = Ref\n                N\n            }\n            0\n        }\n        F = { open G.R\n            X }\n        P = { public "
+            + member + " = 7\n            F }\n        public Ref = P\n        Five = 5\n        public Fixed = Five\n        0\n    }\n    " + row + "\n}\n";
+        foreach (var (member, module, hit) in new[] { ("foo", "public unrelated = 1", true), ("foo", "public X = 1", false), ("bar", "public unrelated = 1", false) })
+        {
+            await SelectionDecides(Source(member, "W.Ref.foo"), module, hit ? null : static twin => Refusal(twin, "23:11 foo on W.Ref"), fallback: null, "7");
+            await RefusedBeforeSelection(Source(member, "W.Ref.foo + foo"), module, "23:17 foo");
+            await RefusedBeforeSelection(Source(member, "W.Ref.foo + W.Fixed.foo + foo"), module, "23:25 foo on W.Fixed");
+        }
+    }
+
+    /// <summary>
+    /// A LOADED MODULE'S CLAUSE KEEPS THE SAME ORDER (MOD-06). Every report stands at the program's import site and names the module, so
+    /// the spans are equal and only the order tells the uses apart: <c>missing</c>, then the bare <c>foo</c>. The waiting edge before
+    /// them takes no place, and alone it waits. The outer module is fetched once, and the clause's own module never.
+    /// </summary>
+    [Theory]
+    [InlineData("foo")]
+    [InlineData("bar")]
+    public async Task InALoadedModule_TheFirstCertainUsesKeepTheirOrder(string member)
+    {
+        const string outer = "https://mods.test/outer.kat";
+        foreach (var (row, names) in new (string, string[])[] { ("Y.X.foo + missing + foo", ["missing", "foo"]), ("Y.X.foo + foo", ["foo"]), ("Y.X.foo", []) })
+        foreach (var call in new[] { 0, 1 })
+        {
+            var module = WaitingEdge(member, "open $MODULE\n        public X = k", row).Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal)
+                .Replace("\nH(", "\npublic H(", StringComparison.Ordinal);
+            var program = $"O = load('{outer}')\nO.H({call})";
+            foreach (var limit in new int?[] { null, 1 })
+            {
+                var served = new ModuleRouteAgreement.Modules((outer, module));
+                var errors = (await Parser.ParseAsync(program, new RunOptions
+                {
+                    DownloadCode = served.Download, AllowedHosts = ["mods.test"],
+                    SourceProcessingLimits = new SourceProcessingLimits { MaxDiagnosticCount = limit },
+                })).Diagnostics;
+                Assert.Equal(new Dictionary<string, int> { [outer] = 1 }, served.Fetches);
+                if (limit < names.Length)
+                {
+                    Assert.Equal((DiagnosticCode.DiagnosticCountExceeded, DiagnosticSeverity.Error, null), (errors[^1].Code, errors[^1].Severity, errors[^1].Span));
+                    errors = [.. errors.SkipLast(1)];
+                }
+
+                Assert.Equal(names.Take(limit ?? names.Length), errors.Select(static d => d.Message.Split('\'')[1]));
+                Assert.All(errors, d =>
+                {
+                    Assert.Equal((DiagnosticCode.UndeclaredIdentifier, DiagnosticSeverity.Error, new SourceSpan(1, 1, 1, 2)), (d.Code, d.Severity, d.Span));
+                    Assert.Equal(new RelatedModuleLocation(outer, null, null), d.RelatedModule);
+                    Assert.StartsWith($"[while loading {outer}] Identifier '", d.Message, StringComparison.Ordinal);
+                });
+            }
+
+            foreach (var force in names.Length == 0 ? [] : new[] { false, true })
+            {
+                var served = new ModuleRouteAgreement.Modules((outer, module));
+                var failure = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force))));
+                Assert.Equal(names, failure.Errors.Select(static e => e.Message.Split('\'')[1]));
+                Assert.Equal(new Dictionary<string, int> { [outer] = 1 }, served.Fetches);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A CLAUSE INSIDE A LOADING CLAUSE. Its certain use refuses the program before either clause is selected when the outer clause
+    /// only holds a load value, which binds no name. An outer <c>open</c> can supply the name: it then waits for its own clause,
+    /// through the selection of the outer one, and is reported where the loaded text first uses it.
+    /// </summary>
+    [Theory]
+    [InlineData("T = load('$OUTER')", null)]
+    [InlineData("open '$OUTER'", "public unrelated = 1")]
+    [InlineData("open '$OUTER'", "public foo = 6")]
+    public async Task ANestedClausesCertainUse_IsRefusedUnlessTheOuterModuleMayBindIt(string load, string? supplied)
+    {
+        const string outer = "https://mods.test/outer.kat", inner = "https://mods.test/inner.kat";
+        var source = "open { public k = { public bar = 1 } }\nH(0) = 42\nH(n) = {\n    " + load.Replace("$OUTER", outer, StringComparison.Ordinal)
+            + $"\n    I(0) = 7\n    I(m) = {{\n        Y = {{\n            open '{inner}'\n            public X = k\n        }}\n        Y.X.foo + foo\n    }}\n    I(n - 1)\n}}\n";
+        foreach (var (module, misses) in new[] { ("public k = { public foo = 1 }", false), ("public other = 1", true) })
+        foreach (var (call, fetches) in new (int, string[])[] { (0, []), (1, [outer]), (2, [outer, inner]) })
+        foreach (var force in new[] { false, true })
+        {
+            var program = source + $"H({call})";
+            Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+            var served = new ModuleRouteAgreement.Modules((outer, supplied ?? NeutralModule), (inner, module));
+            var parsed = await Parser.ParseAsync(program, served.Options());
+            Assert.Equal(supplied is null ? ["11:19 foo"] : [], parsed.Diagnostics.Select(Use));
+            Assert.Empty(served.Fetches);
+            served = new ModuleRouteAgreement.Modules((outer, supplied ?? NeutralModule), (inner, module));
+            var run = await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)));
+            if (supplied is null)
+            {
+                Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(run).Errors));
+                Assert.Empty(served.Fetches);
+                continue;
+            }
+
+            Assert.Equal(fetches.ToDictionary(static url => url, static _ => 1), served.Fetches);
+            if (call == 2 && supplied == "public unrelated = 1")
+            {
+                var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+                Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, misses ? new SourceSpan(11, 13, 11, 16) : new SourceSpan(11, 19, 11, 22)), (refusal.Code, refusal.Span));
+            }
+            else if (call == 2 && misses)
+                Assert.Equal(KatLangErrorCode.ArityMismatch, Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors).Code);
+            else
+                Assert.Equal(call == 0 ? "42" : "7", Assert.IsType<RunResult.Success>(run).ToDisplayString());
+        }
+    }
+
+    /// <summary>
+    /// ONE WALK FINDS EVERY NAME'S FIRST CERTAIN USE. The row reads many names, each first through an edge and then on its own. The edge's
+    /// receiver is the load value, or a long chain that ends at a number, at the load value or at its own first link. Another entry may
+    /// read the load value. Twice as many names over a chain twice as long take at most twice the work.
+    /// </summary>
+    [Theory]
+    [InlineData("T", "5", ", T", false)]
+    [InlineData("R1", "5", "", true)]
+    [InlineData("R1", "5", ", T", true)]
+    [InlineData("R1", "T", ", T", false)]
+    [InlineData("R1", "R1", ", T", true)]
+    public async Task ManyNamesOverOneReceiver_TakeLinearWork(string receiver, string end, string entry, bool certain)
+    {
+        async Task<long> Work(int n)
+        {
+            var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"R{i} = R{i + 1}\n"));
+            var row = string.Join(", ", Enumerable.Range(1, n).Select(i => $"{receiver}.foo{i}").Concat(Enumerable.Range(1, n).Select(static i => $"foo{i}")));
+            var observations = new FrontEndTraversalObservations();
+            var fetched = new List<string>();
+            var parsed = await FrontEndPipeline.ProcessAsync($"H(0) = []\nH(n) = {{\nT = load('{ModuleUrl}')\n{links}R{n} = {end}\n[{row}{entry}]\n}}\nH(0)", Serving(fetched), comparisonObservations: null, observations);
+            Assert.Equal(Enumerable.Range(1, n).Select(static i => $"foo{i}"), parsed.Diagnostics.Select(static d => d.Message.Split('\'')[1]));
+            Assert.All(parsed.Diagnostics, d => Assert.Equal(certain, Use(d).EndsWith(" on " + receiver, StringComparison.Ordinal)));
+            Assert.Empty(fetched);
+            return observations.DetectorCollectExpansions + observations.DetectorSpanSearchExpansions + observations.StaticQueryReads;
+        }
+
+        var (small, large) = (await Work(40), await Work(80));
+        Assert.InRange(large, small, 2 * small);
     }
 
     /// <summary>
     /// A LOADING CLAUSE IN A MODULE THE PROGRAM LOADS is judged before its selection too, at the program's import site
-    /// (module text has no positions of its own), as its eager twin is. A name the rows do not show at a position carries no
-    /// edge, so it is fixed only when every edge it is the certain fallback of has a receiver the written text fixes:
+    /// (module text has no positions of its own), as its eager twin is. A use needs no position to be judged:
     /// <c>S.X</c> on the clause's own load value waits for the module, and <c>Missing</c> is refused before selection.
     /// </summary>
     [Fact]

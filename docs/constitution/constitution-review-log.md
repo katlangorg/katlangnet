@@ -3860,3 +3860,46 @@ Two policies were compared.
 - **Wait for the first occurrence.** The report then matches eager source. A clause that no module can repair stays unnoticed until it is selected, and its error costs a request. A prototype of this policy, which is not part of the change, gives `42` for the program above and still reports an independent `missing` on admission. Over 4,000 of the generated clauses, a module moves six initial reports of an undeclared name today and none with the prototype. The prototype withheld 11 initial reports and accepted one more clause.
 
 The recommendation is to keep the immediate report and to say in MOD-10 that it stands at the first certain use. That serves the purpose of the decisions of 2026-12-12 and 2026-12-14, which refuse a clause that no module can repair. The owner would have to qualify the promise of the same position, which [evaluator and hosting](../design/language-rules/evaluator-and-hosting.md), [editor semantics](../design/language-rules/editor-semantics.md) and `AGENTS.md` repeat. The owner would also decide whether the clauses that wait although a later use is certain should be refused in the same way. That would refuse more clauses early and change **Several errors** for them. The [question](open-questions.md) is open.
+
+## MOD-10 — First certain use of an undeclared name — 2026-12-28
+
+Applied the [owner decision](decision-lineages.md#first-certain-use-of-an-undeclared-name--2026-12-28) over `288a6dd1`. It answers the question of the [section above](#mod-10--where-a-certain-undeclared-name-is-reported--2026-12-28). [MOD-10](constitution.md#law-mod-10) gains the rule **First certain use** and loses its *Open* note and the index suffix. **Dot fallback in a closed body**, reasons 2 and 5 of **What waits** and **Several errors** follow it, and so do PAR-04, PAT-04 and the [error index](constitution-summary.md). The title, anchor and scope note are unchanged.
+
+`CollectUndeclaredNames` kept each name once, at the use it met first, and `ReportFixedUndeclaredNames` then judged that one use. If its receiver could change, the whole name waited. A miss that awaits implicit arguments held back a later bare use in the same way, and in an imported module every checked edge of the name had to be fixed. The walk now leaves uncertain uses out before it orders, positions or words anything. `FixedVerdicts.FixesMiss` decides a closed body's own dot edge with the dependency walk that already served the edges of enclosing lists.
+
+The witness has the row `Y.X.foo + foo` on line 8, as in the law's example **A certain use after an uncertain one**.
+
+| `k` in the program | Calls | Before | Now |
+| --- | --- | --- | --- |
+| `public foo = 1` | `H(0)`, `H(1)` | the bare `foo` at 8:15–18 on admission, no request | the same |
+| `public bar = 1` | `H(0)` | `42`, no request | the bare `foo` at 8:15–18 on admission, no request |
+| `public bar = 1` | `H(1)` | one request, then `foo` at 8:15–18 if the module supplies the member and at 8:9–12 if it does not | the same as `H(0)` |
+
+The other forms, each beside `H(0) = 42` and with no request on admission now. End columns are exclusive.
+
+| Row of the clause | Before, on admission | Now, on admission |
+| --- | --- | --- |
+| `T.foo + foo`, `T` the clause's load value | nothing | the bare `foo` |
+| `Y.X.foo + missing + foo`, `k` with `bar` | `missing` | `missing`, then the bare `foo` |
+| `Y.X.foo + 5.foo`, `k` with `bar` | nothing | the `foo` of `5.foo` |
+| `A.bar + bar`, where only lifting settles the miss of `A.bar` | nothing | the bare `bar` |
+| `(1 + 2).foo`, `A(1).foo` or `[1].foo`, alone | nothing | the only `foo` |
+| `A.foo.bar`, with `A = 5` | `foo` | `foo`, then `bar` |
+| `T.foo`, `Y.X.foo` or `A.bar`, alone | nothing | nothing |
+
+The last row holds the controls. `H(0)` still gives `42` for them and `H(1)` gives the result of eager source after one request.
+
+- **One evidence for every use.** A single use is judged like the first of several. A fallback on a computed value, on the result of a fixed miss, on an opened receiver no module can displace or on a module the program has loaded waited before, although no module could repair it. So did one through a reference of the clause, unless every module sat in an unread property. The witness table has a new row for each kind of receiver, and `Witness_NoModuleChangesTheVerdict` checks them against generated providers.
+- **References back to themselves.** With `A = B` and `B = A`, `A` has no members under any module ([FWD-03](constitution.md#law-fwd-03)). The dependency walk took every circle for missing evidence, so `A.foo` would have waited. A chain that returns through references alone now settles the question. A circle through an inferred name still proves nothing.
+- **A path into such a circle waits.** The first reading of the cycle test follows references that the second refuses, so a lone row that reads a member there can still lead to a module. The first draft of this change overlooked that. With `P0 = { public Nm = D }` opened, `A = B`, `B = { public X = { open 'lib' ⏎ Nm } ⏎ A }`, `D = { public foo = 7 ⏎ A.X }` and `E = D` it refused `E.foo` before selection, although a module with `public Nm = 5` makes the program valid. Reviewing two faults that no test caught led to the case. `APathIntoAReferenceCycle_WaitsForTheMemberItReads` holds it, and a new generator covers such circles.
+- **Tests.** [FixedVerdictTests](../../dotnet/tests/KatLang.Tests/FixedVerdictTests.cs) compares both calls, both engines, every diagnostic limit up to the number of reports, the request count and the source budget with eager source. `ANameIsReported_AtItsFirstCertainUse`, `AnUncertainUseOfAnyKind_GivesWayToACertainOne`, `AFixedReceiver_MakesItsMissTheFirstCertainUse`, `TheReport_IsWordedAsTheUseItStandsAt` and `WithoutACertainUse_TheNameWaits` hold the rule and its controls. `InALoadedModule_TheFirstCertainUsesKeepTheirOrder` covers the import site, `ANestedClausesCertainUse_IsRefusedUnlessTheOuterModuleMayBindIt` a nested clause and `ManyNamesOverOneReceiver_TakeLinearWork` the cost. [LoadingClauseSharedBodyTests](../../dotnet/tests/KatLang.Tests/LoadingClauseSharedBodyTests.cs) covers a shared row (`PendingRow_ReportsEachCertainNameOnce`).
+- **Changed expectations.** `ACheckThatWaitsOnAMiss_ReportsItsOtherNamesBeforeSelection` required the bare `R` of `Box.R + R` to wait with the edge. It now requires both reports of eager source. `FixedErrorsOfSeveralClauses_FollowThePassOrder` gained a second program. No other earlier assertion changed.
+- **Regression evidence.** In the initial comparison, 46 of 372 tests in the two classes failed with the library of `288a6dd1`. All 46 were new or changed here. All 372 passed on the candidate. Each of sixteen faults introduced separately caused at least one test to fail. Review added the direct-load case with `public foo = 7` and a host tree with distinct edges sharing one receiver path. With these additions, 48 of 374 tests failed on the original library. `PendingEdges_CheckTheirSharedReceiverOnce` also found repeated work in the first implementation. Adding 15 edges took 165 static reads at depth 2 and 435 at depth 20. Remembering the receiver verdict within one check removes the dependence on path length for those extra edges.
+- **Generated programs.** Each program was compared with eager source under every module content its generator lists. No initial report was lost, and no module makes an added one wrong.
+  - Rows that mix certain and uncertain uses: 360 programs with 35 module contents. They give 798 initial reports of the tested names against 375 before, 126 of them past an earlier use that a module decides.
+  - Circles of references: 4,800 programs with 13 or 18 module contents. They give 6,622 initial reports of undeclared names against 5,007 before. In four of them eager source stops at a circular inference before the check whose error the loading program reports, which was so before this change.
+  - The generators of the two earlier sections: 2,666 programs. 187 initial reports are new, and the results after selection are the same.
+- **Left in place, other codes.** `AmbiguousOpen` and `UnboundLoadReference` at a dot edge still require a receiver with a fixed owner and structure. On a computed receiver they wait although no module can change them. The decision concerns undeclared names alone.
+- **Left in place, reasons 2 and 5.** A dot use can be certain although the check cannot show it. This happens where only lifting settles the miss, and where a module may undo a reference whose target lacks the member too. Those uses wait as before, and a later certain use carries the report.
+
+When C# fetches and reports remains outside the [Lean boundary](../../lean/KatLang.lean). No proof or numbered question changed.
