@@ -26,7 +26,10 @@ namespace KatLang.Tests;
 /// <para>AN ENCLOSING LIST (2026-12-28). A name a closed body misses, bare or as a dot fallback, may still become a parameter
 /// that a list inferred around the body gains, when a module changes the route of one of that list's dot edges
 /// (<see cref="AModuleThatMovesAnEnclosingInference_DecidesTheNameAClosedBodyReads"/>). Such a name waits; one that no
-/// module can bind there, directly or through such a list, is still refused before selection.</para>
+/// module can bind there, directly or through such a list, is still refused before selection. The same list decides a name two
+/// nearer providers supply, since the owner walk finds a parameter before any <c>open</c>
+/// (<see cref="AModuleThatMovesAnEnclosingInference_DecidesTheNameTwoProvidersSupply"/>): that ambiguity waits, and one no farther
+/// list can gain is refused before selection.</para>
 /// </summary>
 public sealed class FixedVerdictTests
 {
@@ -37,6 +40,47 @@ public sealed class FixedVerdictTests
     private const string HeldModule = "public G(x) = {\n    public F(z) = z + x\n    0\n}";
 
     private sealed record Witness(string Program, DiagnosticCode Code, SourceSpan Span);
+
+    // With X supplied, the reference chase returns to Ref (OD-D), so open Ref no longer supplies Q.
+    // The rows of Outer and the other opens determine whether Outer can then infer Q.
+    private static string ChangeableOpen(string use, string call, string extraOpen = "", string targets = "Ref") => $$"""
+        H(0) = 42
+        H(n) = {
+            open $MODULE, Back{{extraOpen}}
+            Back = { public N = G.R }
+            G = {
+                public R = C
+                C = {
+                    public X = Ref
+                    N
+                }
+                0
+            }
+            F = {
+                open G.R
+                X
+            }
+            P = {
+                public Q = 42
+                F
+            }
+            Ref = P
+            Known = { public Q = 3 }
+            Stable = Known
+            U = { public Q = 2 }
+            V = { public Q = 3 }
+            Outer = {
+                open {{targets}}
+                K() = {
+                    open U, V
+                    Q
+                }
+                K() + {{use}}
+            }
+            n
+        }
+        {{call}}
+        """;
 
     /// <summary>
     /// The kinds, numbered as the owner decision of 2026-12-12 lists them, and the forms the owner decision of 2026-12-14
@@ -170,6 +214,46 @@ public sealed class FixedVerdictTests
             DiagnosticCode.UndeclaredIdentifier, new SourceSpan(6, 19, 6, 22)),
         ["one certain miss keeps a parameter even if the other edge can hit"] = new("H(0) = 42\nH(n) = {\n    Far = {\n        T = $LOAD\n        K(a) = a\n        Near = {\n            G() = foo\n            x.foo\n        }\n        Near + T.x + K.x\n    }\n    n\n}\nH(0)",
             DiagnosticCode.UndeclaredIdentifier, new SourceSpan(7, 19, 7, 22)),
+        // An enclosing list outranks two providers only through a name it can gain (2026-12-28). None of these can.
+        ["6: two written providers, beside a list that may gain another name"] = new("open P\nP = {\n    public k = {\n        public other = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    A = x\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            foo\n        }\n        G() + Y.X.other\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(22, 13, 22, 16)),
+        ["6: a fallback two written providers supply, beside a list that may gain another name"] = new("open P\nP = {\n    public k = {\n        public other = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    A = x\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            A.foo\n        }\n        G() + Y.X.other\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(22, 15, 22, 18)),
+        ["6: two written providers inside a written list"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer(q) = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            foo\n        }\n        G() + Y.X.foo + q\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(21, 13, 21, 16)),
+        ["6: two written providers, beside a nested body's edge"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            foo\n        }\n        Z = Y.X.foo\n        G() + Z\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(21, 13, 21, 16)),
+        ["6: two written providers at the level whose own edge the module moves"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        open U, V\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = foo\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(20, 15, 20, 18)),
+        ["6: two written providers opened around the clause"] = new("open P, U, V\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nU = { public foo = 2 }\nV = { public foo = 3 }\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = foo\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(19, 15, 19, 18)),
+        // A module's open on the outer level supplies names there. It cannot move an edge whose receiver the level declares.
+        ["6: two written providers under a module's open beside edges that keep their routes"] = new("H(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        $OPEN\n        Known = { public foo = 1 }\n        G() = {\n            open U, V\n            foo\n        }\n        G() + Known.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(10, 13, 10, 16)),
+        // The outer level's own open keeps binding the name, so its list never gains it (PAR-03), also through a reference.
+        ["6: two written providers inside a list whose own open supplies the name"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nQ = { public foo = 9 }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        open Q\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            foo\n        }\n        G() + foo + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(23, 13, 23, 16)),
+        ["6: two written providers inside a list whose own open supplies the name through a reference"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nQ = { public Sub = { public foo = 9 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Ref = Q.Sub\n    Outer = {\n        open Ref\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            foo\n        }\n        G() + foo + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(24, 13, 24, 16)),
+        ["6: two written providers, beside an opened receiver a farther list cannot gain"] = new("R = { public other = { public foo = 4 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Far = {\n        $OPEN\n        Known = { public other = 1 }\n        Near = {\n            open R\n            G() = {\n                open U, V\n                foo\n            }\n            G() + other.foo\n        }\n        Near + Known.other\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(13, 17, 13, 20)),
+        // The module may undo the reference `Ref` (OD-D), but `P.Q` finds its member either way, so no use can bring `Q` in.
+        ["6: two written providers inside a list whose own open may go but whose only use is a certain member"] = new(ChangeableOpen("P.Q", "H(0)"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        ["6: a fixed member through a reference even if the outer open goes"] = new(ChangeableOpen("Stable.Q", "H(0)"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        ["6: a farther open still supplies the name if the outer open goes"] = new(ChangeableOpen("Q", "H(0)", ", Known"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        ["6: a farther reference supplies the name even if the outer open and member both go"] = new(ChangeableOpen("Ref.Q", "H(0)", ", Stable"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        // Both targets reach P. Its direct spelling keeps Q bound in either order if Ref stops reaching P.
+        ["6: a fixed path to the same provider follows the changeable one"] = new(ChangeableOpen("Q", "H(0)", targets: "Ref, P"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        ["6: a fixed path to the same provider precedes the changeable one"] = new(ChangeableOpen("Q", "H(0)", targets: "P, Ref"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14)),
+        // An inline open block is a region at the prelude: the owner walk of its rows never reaches `Outer`.
+        ["6: two written providers in an inline open block"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open {\n                open { public foo = 2 }, { public foo = 3 }\n                public Z = foo\n                0\n            }\n            Z\n        }\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(20, 28, 20, 31)),
     };
 
     public static TheoryData<string> WitnessNames => [.. Witnesses.Keys];
@@ -257,6 +341,26 @@ public sealed class FixedVerdictTests
         // The marker is refused either way, for another reason and with another diagnostic beside it.
         ["(c): a Grace marker on a name an enclosing list may gain"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = ~foo\n        G() + Y.X.foo\n    }\n    n\n}\n$CALL",
             DiagnosticCode.UndeclaredIdentifier, new SourceSpan(17, 16, 17, 19), "public k = 5", nameof(KatLangErrorCode.InvalidGraceMarker)),
+        // `Ref` keeps `Q` out of the list of `Outer` only while it is a reference. A module that supplies `X` undoes it (OD-D):
+        // `open Ref` then provides nothing, and `Outer` infers `Q` from a row that reads it, directly or as a certain fallback.
+        ["6: two written providers of a name an enclosing list may gain, once the module undoes the reference its open follows"] = new(ChangeableOpen("Q", "$CALL"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14), "public X = 1", "1"),
+        ["6: two written providers of a name an enclosing list may gain, by a certain fallback once its open goes"] = new(ChangeableOpen("1.Q", "$CALL"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14), "public X = 1", "1"),
+        ["6: the outer open and member both go with no farther provider"] = new(ChangeableOpen("Ref.Q", "$CALL"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14), "public X = 1", "1"),
+        ["6: repeating a changeable target still lets the outer list gain the name"] = new(ChangeableOpen("Q", "$CALL", targets: "Ref, Ref"),
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(30, 13, 30, 14), "public X = 1", "1"),
+        // Two providers near the use decide the name only while no list farther out has it as a parameter (2026-12-28).
+        ["6: two written providers of a name an enclosing list may gain, through a closed body between"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        Mid(q) = {\n            G() = {\n                open U, V\n                foo\n            }\n            G() + q\n        }\n        Mid(1) + Y.X.foo\n    }\n    n\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(22, 17, 22, 20), "public k = 5", "1"),
+        ["6: two written providers of a name an enclosing list may gain, in a clause body"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        F(0) = {\n            open U, V\n            foo\n        }\n        F(m) = m\n        F(0) + Y.X.foo\n    }\n    n\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(21, 13, 21, 16), "public k = 5", "1"),
+        // The open of `Near` keeps `foo` out of its list. The owner walk goes on to `Far`, which that open does not serve.
+        ["6: two written providers of a name a farther list may gain, past a nearer open that supplies it"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nQ = { public foo = 9 }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Far = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        Near = {\n            open Q\n            G() = {\n                open U, V\n                foo\n            }\n            G() + foo\n        }\n        Near + Y.X.foo\n    }\n    n\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(24, 17, 24, 20), "public k = 5", "1"),
+        ["6: two written providers of a name an enclosing list may gain, after a farther one gains the head of the edge"] = new("open P\nP = {\n    public k = {\n        public other = 1\n        0\n    }\n    0\n}\nR = { public other = { public foo = 4 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    V = { public foo = 3 }\n    Far = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        Near = {\n            open R\n            G() = {\n                open U, V\n                foo\n            }\n            G() + other.foo\n        }\n        Near + Y.X.other\n    }\n    n\n}\n$CALL",
+            DiagnosticCode.AmbiguousOpen, new SourceSpan(24, 17, 24, 20), "public k = 5", "1"),
     };
 
     public static TheoryData<string> ControlNames => [.. Controls.Keys];
@@ -332,6 +436,15 @@ public sealed class FixedVerdictTests
         Assert.Empty(fetched);
     }
 
+    private static Diagnostic Ambiguous(IReadOnlyList<Diagnostic> diagnostics, string name, string providers, int line, int column)
+    {
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCode.AmbiguousOpen, DiagnosticSeverity.Error, new SourceSpan(line, column, line, column + name.Length)),
+            (error.Code, error.Severity, error.Span));
+        Assert.StartsWith($"'{name}' is ambiguous: 2 different opened algorithms provide it at the same open level ({providers}), ", error.Message, StringComparison.Ordinal);
+        return error;
+    }
+
     private static Diagnostic MissingFoo(IReadOnlyList<Diagnostic> diagnostics, int line, int column = 13)
     {
         var error = Assert.Single(diagnostics);
@@ -395,12 +508,45 @@ public sealed class FixedVerdictTests
     [InlineData("~x", "public unrelated = 1", false)]
     [InlineData("x~", "public k = 5", true)]
     [InlineData("x~", "public unrelated = 1", false)]
-    public async Task AModuleThatMovesAnEnclosingInference_DecidesTheNameAClosedBodyReads(string? receiver, string module, bool binds)
-    {
-        var source = "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n"
+    public Task AModuleThatMovesAnEnclosingInference_DecidesTheNameAClosedBodyReads(string? receiver, string module, bool binds)
+        => SelectionDecides("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n"
             + (receiver is null ? "" : $"    A = {receiver}\n")
             + "    Outer = {\n        Y = {\n            open $MODULE\n            public X = k\n            0\n        }\n        G() = "
-            + (receiver is null ? "foo" : "A.foo") + "\n        G() + Y.X.foo\n    }\n    n\n}\n";
+            + (receiver is null ? "foo" : "A.foo") + "\n        G() + Y.X.foo\n    }\n    n\n}\n",
+            module, binds ? null : twin => MissingFoo(twin, receiver is null ? 17 : 18, receiver is null ? 15 : 17), receiver is not null);
+
+    /// <summary>
+    /// THE SAME MODULE DECIDES A NAME TWO NEARER PROVIDERS SUPPLY (2026-12-28). <c>U</c> and <c>V</c> both supply <c>foo</c>
+    /// to <c>G</c>, and no module can change them. But the owner walk finds a parameter on any level before it reads an
+    /// <c>open</c>, so once <c>Outer</c> infers <c>foo</c>, <c>G</c> captures it and the providers are never read. The
+    /// ambiguity therefore waits, bare and as the fallback of a receiver with its own input in either Grace spelling. With
+    /// the module that moves the inference the completed <c>G</c> holds the captured parameter, not merely the same value.
+    /// With the other one selection gives the eager twin's <see cref="DiagnosticCode.AmbiguousOpen"/>.
+    /// </summary>
+    [Theory]
+    [InlineData("x", "foo", "public k = 5", true)]
+    [InlineData("x", "foo", "public unrelated = 1", false)]
+    [InlineData("x", "A.foo", "public k = 5", true)]
+    [InlineData("x", "A.foo", "public unrelated = 1", false)]
+    [InlineData("~x", "A.foo", "public k = 5", true)]
+    [InlineData("~x", "A.foo", "public unrelated = 1", false)]
+    [InlineData("x~", "A.foo", "public k = 5", true)]
+    [InlineData("x~", "A.foo", "public unrelated = 1", false)]
+    public Task AModuleThatMovesAnEnclosingInference_DecidesTheNameTwoProvidersSupply(string receiver, string row, string module, bool binds)
+        => SelectionDecides("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n"
+            + $"    A = {receiver}\n    U = {{ public foo = 2 }}\n    V = {{ public foo = 3 }}\n"
+            + "    Outer = {\n        Y = {\n            open $MODULE\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            "
+            + row + "\n        }\n        G() + Y.X.foo\n    }\n    n\n}\n",
+            module, binds ? null : twin => Ambiguous(twin, "foo", "U, V", 22, row == "foo" ? 13 : 15), row != "foo");
+
+    /// <summary>
+    /// Runs <c>H(0)</c> and <c>H(1)</c> over <paramref name="source"/>, whose <c>$MODULE</c> is the module the clause opens.
+    /// Neither call reports or fetches anything before selection. <c>H(0)</c> never selects the clause. <c>H(1)</c> fetches
+    /// the module once and gives what the eager twin gives: the diagnostic <paramref name="refused"/> checks, or, when it is
+    /// null, the value 1 and a clause whose <c>Outer</c> infers <c>foo</c> and whose <c>G</c> captures it.
+    /// </summary>
+    private static async Task SelectionDecides(string source, string module, Func<IReadOnlyList<Diagnostic>, Diagnostic>? refused, bool fallback)
+    {
         foreach (var call in new[] { 0, 1 })
         {
             var program = source.Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal) + $"H({call})";
@@ -408,8 +554,8 @@ public sealed class FixedVerdictTests
             Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
             Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
             var twin = Parser.Parse(eager);
-            var missing = binds ? null : MissingFoo(twin.Diagnostics, receiver is null ? 17 : 18, receiver is null ? 15 : 17);
-            if (binds) Assert.Empty(twin.Diagnostics);
+            var refusal = refused?.Invoke(twin.Diagnostics);
+            if (refusal is null) Assert.Empty(twin.Diagnostics);
             Dictionary<string, int> requests = call == 0 ? [] : new() { [InferenceUrl] = 1 };
 
             var served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
@@ -425,12 +571,12 @@ public sealed class FixedVerdictTests
             Assert.Equal(requests, served.Fetches);
             Assert.Equal((call, program.Length + call * module.Length),
                 (region.Loader.SourceBudget.ModuleCount, region.Loader.SourceBudget.AggregateSource));
-            Assert.Equal(call == 1 && binds, region.TryGetMaterialized(out var completed));
-            if (missing is not null && call == 1)
+            Assert.Equal(call == 1 && refusal is null, region.TryGetMaterialized(out var completed));
+            if (refusal is not null && call == 1)
                 Assert.Equal(twin.Diagnostics, Assert.IsType<EvalError.ModuleRegionMaterializationFailed>(result.Error.UnwrapContext()).Diagnostics);
             else
                 Assert.Equal(call == 0 ? "42" : "1", SixRouteAgreement.Neutral(result.Value.Value));
-            foreach (var body in binds ? new[] { completed, LoadingClause(twin) } : [])
+            foreach (var body in refusal is null ? new[] { completed, LoadingClause(twin) } : [])
             {
                 if (body is null) continue; // the clause was not selected
                 var outer = Assert.IsType<Algorithm.User>(Assert.Single(body.Properties, static p => p.Name == "Outer").Value);
@@ -438,7 +584,7 @@ public sealed class FixedVerdictTests
                 var closed = Assert.IsType<Algorithm.User>(Assert.Single(outer.Properties, static p => p.Name == "G").Value);
                 Assert.Empty(closed.Params);
                 var row = Assert.Single(closed.Output);
-                Assert.Equal("foo", Assert.IsType<Expr.Param>(receiver is null ? row : Assert.IsType<Expr.DotCall>(row).EffectiveLexicalFallback).Name);
+                Assert.Equal("foo", Assert.IsType<Expr.Param>(fallback ? Assert.IsType<Expr.DotCall>(row).EffectiveLexicalFallback : row).Name);
                 var edge = Assert.IsType<Expr.DotCall>(Assert.IsType<Expr.Binary>(Assert.Single(outer.Output)).Right);
                 Assert.Equal("foo", Assert.IsType<Expr.Param>(edge.EffectiveLexicalFallback).Name);
             }
@@ -447,11 +593,11 @@ public sealed class FixedVerdictTests
             {
                 served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
                 var run = await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)));
-                if (missing is not null && call == 1)
+                if (refusal is not null && call == 1)
                 {
-                    var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
-                    Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, missing.Span, "while evaluating call to H: " + missing.Message),
-                        (refusal.Code, refusal.Span, refusal.Message));
+                    var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
+                    Assert.Equal((Enum.Parse<KatLangErrorCode>(refusal.Code.ToString()), refusal.Span, "while evaluating call to H: " + refusal.Message),
+                        (error.Code, error.Span, error.Message));
                 }
                 else
                     Assert.Equal(call == 0 ? "42" : "1", Assert.IsType<RunResult.Success>(run).ToDisplayString());
@@ -500,6 +646,75 @@ public sealed class FixedVerdictTests
     }
 
     /// <summary>
+    /// A FARTHER OPEN CANNOT DISPLACE NEARER PROVIDERS, not even a module that exports the very name: open lookup stops at the
+    /// first level that supplies it (RES-03). No list around <c>C</c> infers a parameter, so the ambiguity is fixed and refuses
+    /// both calls before anything is fetched or charged.
+    /// </summary>
+    [Theory]
+    [InlineData("        G() = X\n        G()\n", 15)]
+    [InlineData("        G() = 1.X\n        G()\n", 17)]
+    [InlineData("        X\n", 9)]
+    public async Task AFartherModuleOpen_CannotDisplaceTwoNearerProviders(string rows, int column)
+    {
+        foreach (var module in new[] { "public X = 3", "public Other = 1" })
+        foreach (var call in new[] { 0, 1 })
+        {
+            var source = "A1 = { public X = 1 }\nB1 = { public X = 2 }\nH(0) = 42\nH(n) = {\n    open $MODULE\n    C = {\n        open A1, B1\n"
+                + rows + $"    }}\n    C\n}}\nH({call})";
+            var program = source.Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal);
+            var eager = source.Replace("$MODULE", "{ " + module + " }", StringComparison.Ordinal);
+            Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
+            Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+            var expected = Ambiguous(Parser.Parse(eager).Diagnostics, "X", "A1, B1", 8, column);
+
+            var served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
+            var parsed = await Parser.ParseAsync(program, served.Options());
+            Assert.Equal([expected], parsed.Diagnostics);
+            var budget = Assert.IsType<DeferredModuleRegion>(LoadingClause(parsed).DeferredRegion).Loader.SourceBudget;
+            Assert.Equal((0, program.Length), (budget.ModuleCount, budget.AggregateSource));
+            foreach (var force in new[] { false, true })
+                Assert.Equal(Reports([expected]), Reports(Assert.IsType<RunResult.ParseFailure>(
+                    await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)))).Errors));
+            Assert.Empty(served.Fetches);
+        }
+    }
+
+    /// <summary>
+    /// AN AMBIGUITY THAT WAITS HOLDS NOTHING BACK. <c>U</c> and <c>V</c> also supply <c>bar</c>, which no edge around
+    /// <c>G</c> can bring into a list, and nothing supplies <c>missing</c>. Those errors are given before selection, in the
+    /// place and order the eager twin gives them under a module that binds <c>foo</c>. Under one that does not, the twin adds
+    /// the ambiguity of <c>foo</c>, in its own place, and changes nothing else.
+    /// </summary>
+    [Theory]
+    [InlineData("foo + bar", "AmbiguousOpen foo", "AmbiguousOpen bar")]
+    [InlineData("bar + foo", "AmbiguousOpen bar", "AmbiguousOpen foo")]
+    [InlineData("bar + A.foo + bar", "AmbiguousOpen bar", "AmbiguousOpen foo", "AmbiguousOpen bar")]
+    [InlineData("foo + missing", "UndeclaredIdentifier missing", "AmbiguousOpen foo")]
+    public async Task AnAmbiguityThatWaits_DoesNotHoldBackAFixedError(string row, params string[] all)
+    {
+        foreach (var call in new[] { 0, 1 })
+        {
+            var source = "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    A = x\n    U = { public foo = 2\n        public bar = 2 }\n    V = { public foo = 3\n        public bar = 3 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open U, V\n            "
+                + row + $"\n        }}\n        G() + Y.X.foo\n    }}\n    n\n}}\nH({call})";
+            var (program, bound) = Forms(source, "public k = 5");
+            var (_, unbound) = Forms(source);
+            static string Name(Diagnostic d) => $"{d.Code} {d.Message.Split('\'')[1]}";
+            var twin = Parser.Parse(unbound).Diagnostics;
+            Assert.Equal(all, twin.Select(Name));
+
+            var fetched = new List<string>();
+            var parsed = await Parser.ParseAsync(program, Serving(fetched));
+            Assert.NotEmpty(parsed.Diagnostics);
+            Assert.Equal(twin.Where(static d => Name(d) != "AmbiguousOpen foo"), parsed.Diagnostics);
+            Assert.Equal(Parser.Parse(bound).Diagnostics, parsed.Diagnostics);
+            foreach (var force in new[] { false, true })
+                Assert.Equal(Reports(parsed.Diagnostics), Reports(Assert.IsType<RunResult.ParseFailure>(
+                    await KatLangEngine.RunAsync(program, Serving(fetched, forceAsyncTwin: force))).Errors));
+            Assert.Empty(fetched);
+        }
+    }
+
+    /// <summary>
     /// A RECEIVER TWO WRITTEN PROVIDERS OFFER is refused whatever the modules hold, so its edge falls back to nothing and the
     /// list gains no name: both errors are given before selection, in the eager twin's order.
     /// </summary>
@@ -519,12 +734,15 @@ public sealed class FixedVerdictTests
     /// EACH CLAUSE'S NAME WAITS FOR THE CLAUSE THAT DECIDES IT. In the first form the inner clause <c>I(m)</c> opens the module
     /// that moves the inference around <c>G</c>; in the second the outer clause does, and <c>I(m)</c> holds <c>G</c> and an
     /// unread load of its own. Selecting <c>H(n)</c> loads its module and reports nothing about <c>I(m)</c>, whose text the
-    /// outer clause already examined; the name is refused, or bound, when <c>I(m)</c> is selected in its turn.
+    /// outer clause already examined; the name is refused, or bound, when <c>I(m)</c> is selected in its turn. A name two
+    /// written providers supply waits alike.
     /// </summary>
     [Theory]
-    [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = foo\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true)]
-    [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = foo\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false)]
-    public async Task ANestedClausesName_WaitsForItsOwnSelection(string body, bool innerDecides)
+    [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = foo\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true, KatLangErrorCode.UndeclaredIdentifier, 20, 19)]
+    [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = foo\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false, KatLangErrorCode.UndeclaredIdentifier, 20, 19)]
+    [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = {\n                    open { public foo = 2 }, { public foo = 3 }\n                    foo\n                }\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true, KatLangErrorCode.AmbiguousOpen, 22, 21)]
+    [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = {\n                    open { public foo = 2 }, { public foo = 3 }\n                    foo\n                }\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false, KatLangErrorCode.AmbiguousOpen, 22, 21)]
+    public async Task ANestedClausesName_WaitsForItsOwnSelection(string body, bool innerDecides, KatLangErrorCode code, int line, int column)
     {
         const string outer = "https://mods.test/outer.kat", inner = "https://mods.test/inner.kat";
         var source = "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n"
@@ -542,7 +760,7 @@ public sealed class FixedVerdictTests
             if (call == 2 && !binds)
             {
                 var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
-                Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, new SourceSpan(20, 19, 20, 22)), (refusal.Code, refusal.Span));
+                Assert.Equal((code, new SourceSpan(line, column, line, column + 3)), (refusal.Code, refusal.Span));
                 Assert.Contains("'foo'", refusal.Message, StringComparison.Ordinal);
             }
             else
@@ -1089,12 +1307,15 @@ public sealed class FixedVerdictTests
 
     /// <summary>
     /// THE SAME RULE HOLDS IN IMPORTED TEXT: a name a list around the closed body may gain waits for the clause's selection,
-    /// and one no list can gain is refused before it, both at the program's import site.
+    /// and one no list can gain is refused before it, both at the program's import site. So does a name two written providers
+    /// supply.
     /// </summary>
     [Theory]
-    [InlineData("foo")]
-    [InlineData("A.foo")]
-    public async Task ANameOfALoadingClauseInALoadedModule_WaitsOnlyForAnInferenceItsModuleCanMove(string row)
+    [InlineData("foo", DiagnosticCode.UndeclaredIdentifier)]
+    [InlineData("A.foo", DiagnosticCode.UndeclaredIdentifier)]
+    [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            foo\n        }", DiagnosticCode.AmbiguousOpen)]
+    [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            A.foo\n        }", DiagnosticCode.AmbiguousOpen)]
+    public async Task ANameOfALoadingClauseInALoadedModule_WaitsOnlyForAnInferenceItsModuleCanMove(string row, DiagnosticCode code)
     {
         const string outer = "https://mods.test/outer.kat";
         string Module(string receiver) => "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\npublic F(0) = 42\npublic F(n) = {\n    A = x\n    Outer = {\n        Y = {\n            open '"
@@ -1114,13 +1335,13 @@ public sealed class FixedVerdictTests
             else
             {
                 var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
-                Assert.Equal((KatLangErrorCode.UndeclaredIdentifier, site), (refusal.Code, refusal.Span));
+                Assert.Equal((Enum.Parse<KatLangErrorCode>(code.ToString()), site), (refusal.Code, refusal.Span));
                 Assert.Contains("'foo'", refusal.Message, StringComparison.Ordinal);
             }
 
             var kept = new ModuleRouteAgreement.Modules((outer, Module("k")), (InferenceUrl, module));
             var error = Assert.Single((await Parser.ParseAsync(program, kept.Options())).Diagnostics);
-            Assert.Equal((DiagnosticCode.UndeclaredIdentifier, site), (error.Code, error.Span));
+            Assert.Equal((code, site), (error.Code, error.Span));
             Assert.Equal([outer], kept.Fetches.Keys);
         }
     }
@@ -1128,23 +1349,26 @@ public sealed class FixedVerdictTests
     /// <summary>
     /// THE WORK OF THE DECISION IS LINEAR. Many edges share one chain of references, and many closed bodies miss one name
     /// under one list: each reference is followed once and each list is asked about a name once, so the program twice as large
-    /// reads at most twice as many facts. Nothing is fetched.
+    /// reads at most twice as many facts. Nothing is fetched. The bodies either miss the name or read it from two providers.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ManyEdgesOverOneChainOfReferences_TakeLinearWork(bool manyBodies)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ManyEdgesOverOneChainOfReferences_TakeLinearWork(bool manyBodies, bool ambiguous)
     {
+        var body = ambiguous ? "{ open U, V\nfoo }" : "foo";
         async Task<long> Reads(int n)
         {
             var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"R{i} = R{i + 1}\n"));
-            var bodies = string.Concat(Enumerable.Range(1, manyBodies ? n : 1).Select(static i => $"G{i}() = foo\n"));
+            var bodies = string.Concat(Enumerable.Range(1, manyBodies ? n : 1).Select(i => $"G{i}() = {body}\n"));
             var edges = string.Concat(Enumerable.Range(1, n).Select(static i => $"R{i}.foo\n"));
-            var program = $"P = {{ public k = {{ public foo = 1 }} }}\nH(0) = 42\nH(n) = {{\nOuter = {{\nY = {{ open '{ModuleUrl}'\npublic X = 1\n0 }}\n{links}R{n} = P.k\n{bodies}{edges}Y.X\n}}\nn\n}}\nH(0)";
+            var program = $"P = {{ public k = {{ public foo = 1 }} }}\nU = {{ public foo = 2 }}\nV = {{ public foo = 3 }}\nH(0) = 42\nH(n) = {{\nOuter = {{\nY = {{ open '{ModuleUrl}'\npublic X = 1\n0 }}\n{links}R{n} = P.k\n{bodies}{edges}Y.X\n}}\nn\n}}\nH(0)";
             var fetched = new List<string>();
             var observations = new FrontEndTraversalObservations();
             var parsed = await FrontEndPipeline.ProcessAsync(program, Serving(fetched), comparisonObservations: null, observations);
-            Assert.Equal(Enumerable.Repeat(DiagnosticCode.UndeclaredIdentifier, manyBodies ? n : 1), parsed.Diagnostics.Select(static d => d.Code));
+            Assert.Equal(Enumerable.Repeat(ambiguous ? DiagnosticCode.AmbiguousOpen : DiagnosticCode.UndeclaredIdentifier, manyBodies ? n : 1), parsed.Diagnostics.Select(static d => d.Code));
             Assert.Empty(fetched);
             return observations.StaticQueryReads;
         }

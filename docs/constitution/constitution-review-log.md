@@ -3786,3 +3786,77 @@ The first implementation was compared with `6d9013d5` on 34,993 test programs in
 - **Left in place, position.** An edge earlier in the closed body itself can change its route too. If the name stays undeclared either way, the report is still immediate, and under such a module eager source places it at the earlier occurrence.
 
 [ModuleDifferential.lean](../../lean/CoreTests/ModuleDifferential.lean) evaluates one completed program of this form, `enclosing_inference`, to `14` as derived by hand. Lean and C# agree on that elaborated tree. When C# fetches and reports remains outside the [Lean boundary](../../lean/KatLang.lean). No proof or numbered question changed.
+
+## MOD-10 — Ambiguous names an enclosing list may gain — 2026-12-28
+
+Applied the [owner decision](decision-lineages.md#ambiguous-names-an-enclosing-list-may-gain--2026-12-28) over `c7bf4f8a`. It settles **Left in place, ambiguity** of the [section on undeclared names](#mod-10--names-an-enclosing-list-may-gain--2026-12-28). [MOD-10](constitution.md#law-mod-10) now says why a newly inferred parameter bypasses two fixed providers and why a more distant module `open` alone cannot. [RES-03](constitution.md#law-res-03) points to it, and the [error index](constitution-summary.md) follows. The title, anchor and scope note are unchanged.
+
+The witness is the program of the law's example **Two providers under an enclosing list**, with output rows in `P`, `k` and `Y`. `FixedVerdicts` asked only whether a module's `open` could intervene up to the providers' level. C# therefore refused the program, although one of the two modules makes `Outer` infer `foo` and the owner walk finds that parameter before it consults either provider.
+
+| `G` reads `foo`, or `A.foo` over `A = x`, `A = ~x` or `A = x~` | Module `public k = 5` | Module `public unrelated = 1` |
+| --- | --- | --- |
+| Before, `H(0)` and `H(1)` | `AmbiguousOpen` at `foo` in `G` on admission, no request | the same |
+| Now, `H(0)` | `42`, no request | `42`, no request |
+| Now, `H(1)` | `1`, one request | one request, then `AmbiguousOpen` at `foo` in `G` on materialization |
+
+[FixedVerdictTests](../../dotnet/tests/KatLang.Tests/FixedVerdictTests.cs) compares each cell with eager source. `AModuleThatMovesAnEnclosingInference_DecidesTheNameTwoProvidersSupply` also checks the completed clause. Under `public k = 5`, `Outer` takes `foo` and `G` captures that parameter. `AFartherModuleOpen_CannotDisplaceTwoNearerProviders` keeps the verdict immediate when a module is only opened farther out. `AnAmbiguityThatWaits_DoesNotHoldBackAFixedError` keeps an independent error in its place. In the first implementation, twelve new rows of the witness table were still refused before selection and six new controls waited. Against the unchanged library, 22 of those 266 tests failed.
+
+- **Boundary.** Only inferring levels outside the providers' level are asked. A nested body between the use and that level finds the name at the same two providers, so it infers nothing. Asking it too would delay fixed ambiguities. An `open` farther out matters only for what it keeps out of a list.
+- **Generated programs.** The search over the first implementation generated 15,000 clauses aimed at this boundary and compared their initial reports with eager source under ten module contents. On `c7bf4f8a`, 4,358 of them report an ambiguity before selection. The change delays 46 ambiguities in 42 clauses. Each of the 46 is missing from the eager report of at least one module. No initial report was added or reordered. Clauses without an initial error were also selected under some of the modules and gave the value or first error of eager source after one request. Another 2,956 generated loading programs behaved the same before and after.
+- **Review, 2026-12-28.** In `ChangeableOpen`, a module supplying `X` can stop `open Ref` from providing `Q`. The first implementation let `H(0)` return `42` even when `Outer` could never gain `Q`. Three new witnesses failed. In one, `Stable.Q` always selects a member through a fixed reference. In the other two, a farther `open` still supplies `Q`, directly or through that reference. All three now report `AmbiguousOpen` at the `Q` in `K` before selection with no request. A new control removes the farther provider and reads `Ref.Q`, whose member can disappear too. This one waits. The tests also exposed a difference between `open Ref, P` and `open P, Ref`. Both targets reach one provider before selection. The spelling `P` still supplies `Q` even if `Ref` changes. Both orders now keep the ambiguity in `K` immediate. With `open Ref, Ref` the verdict still waits. Of the 278 tests in the expanded class, 24 failed on `c7bf4f8a` and all passed after repair.
+- **Left in place, Grace wording.** `~foo` is invalid in `G` under every module, so `InvalidGraceMarker` still precedes selection. Its reason says that `foo` resolves to an opened property. A module that makes an enclosing list infer `foo` changes this reason, but neither the code nor the position.
+
+When C# fetches and reports remains outside the [Lean boundary](../../lean/KatLang.lean). No proof or numbered question changed.
+
+## MOD-10 — Where a certain undeclared name is reported — 2026-12-28
+
+This section records evidence on **Left in place, position** of the [section on undeclared names](#mod-10--names-an-enclosing-list-may-gain--2026-12-28). It decides nothing. [MOD-10](constitution.md#law-mod-10) now states the question in an *Open* note, and its [index entry](constitution-summary.md) carries the suffix. Every observation is the same on `c7bf4f8a` and after the change for ambiguous names.
+
+A closed body reports an undeclared name once, at its first occurrence. In the smallest program found, the module decides which occurrence comes first.
+
+```katlang
+open { public k = { public foo = 1 } }
+H(0) = 42
+H(n) = {
+    Y = {
+        open 'https://mods.test/inference.kat'
+        public X = k
+    }
+    Y.X.foo + foo
+}
+H(0)
+```
+
+| `UndeclaredIdentifier` for `foo` | Module `public k = 5` | Module `public unrelated = 1` |
+| --- | --- | --- |
+| On admission, `H(0)` and `H(1)` | line 8, column 15, no request | line 8, column 15, no request |
+| Eager source | line 8, column 9 | line 8, column 15 |
+
+At column 15 the message says that the branch pattern does not declare `foo`. At column 9 it first says that `Y.X` has no property `foo`. If the module's `k` declares `food`, it also suggests `Y.X.food`. Admission refuses the clause, so selection is never reached. The second row comes from the same program with the module written inline.
+
+In the proposed program, `G() = Y.X.foo + foo` is on line 16 beside `Y` in the clause. Admission reports the bare `foo` at 16:21–24 with no request. Inline `public k = 5` moves the error to the dot fallback at 16:15–18. Inline `public unrelated = 1` keeps it at 16:21–24. The following variants change the row of `G()` or fix the receiver.
+
+| Rows of `G()` | On admission | Eager source, `public k = 5` |
+| --- | --- | --- |
+| `foo + Y.X.foo` | the first `foo` | the first `foo` |
+| `Y.X.foo + 5.foo` | the last `foo` | the first `foo` |
+| `Y.X.foo + missing + foo` | `missing`, then the last `foo` | the first `foo`, then `missing` |
+| `Y.X.foo + foo`, with `public X = 5` | the first `foo` | the first `foo` |
+| `Y.X.foo` | nothing, so the clause waits | the only `foo` |
+
+With `public unrelated = 1`, eager source agrees with admission in every row. The reversed row starts with `foo` at 16:11–14. The row with `missing` reports `missing` at 16:21–28 then `foo` at 16:31–34 on admission, with no request. The inline `public k = 5` reports `foo` at 16:15–18 then `missing` at 16:21–28. End columns are exclusive. With a limit of one diagnostic, the first name in each order survives and `DiagnosticCountExceeded` follows without a span. Inside a module imported by `O = load('…')`, both reports stand at the import site 1:1–2 and use the branch wording. Only the order differs. The outer module was fetched once and the inner module was never requested.
+
+In [ParameterDetector](../../dotnet/src/KatLang/ParameterDetector.cs), `CollectUndeclaredNames` collects each name once in encounter order and `FindFirstResolveSpans` identifies the first occurrence. `ReportFixedUndeclaredNames` checks that occurrence in the text without the module. It reports it if certain and waits otherwise. For a miss that awaits implicit arguments, the check compares the first uses with and without those misses. `DeferredUndeclaredNames` completes the check after resolution. `ACheckThatWaitsOnAMiss_ReportsItsOtherNamesBeforeSelection` in [FixedVerdictTests](../../dotnet/tests/KatLang.Tests/FixedVerdictTests.cs) covers the independent names.
+
+- **Reported at once.** The earlier edge has its member without the module, so the later certain use comes first. The program above is an example.
+- **Waits although a later use is certain.** The earlier edge misses without the module, and the module can supply the member. An example is `public bar = 1` in place of `public foo = 1`. The same happens if the edge starts at the clause's own load value, as in `T = load('…') ⏎ T.foo + foo`. `H(0)` gives `42`. `H(1)` gives the report of eager source after one request.
+- **Waits by law.** Only implicit-argument resolution can decide the earlier miss. Reason 2 of **What waits** names this case and its later bare use.
+
+**Lookups** fixes the absence of `foo` at every later certain use above, so no module can repair these clauses. **Several errors** keeps the order and sites of the text without the load, which is what C# does. The [decision of 2026-12-12](decision-lineages.md#mod-10-fixed-verdicts--every-verdict-of-a-loading-clauses-written-text-that-no-module-can-change-is-reported-before-selection-owner-decision-of-2026-12-12-option-b--implemented-and-recorded-2026-12-13-by-the-task-whose-brief-states-it) adds that an early report has the code, message, fields and position that selection gives. These rules part where the verdict is fixed and its first occurrence is not. Spans, order and the number of diagnostics are presentation unless a law specifies them ([Scope](constitution.md#scope) 1).
+
+Two policies were compared.
+
+- **Report at the first certain use.** A clause that no module can repair fails before selection without a request, even if another clause is selected. Its place, its wording and the error that survives a small limit can differ from eager source.
+- **Wait for the first occurrence.** The report then matches eager source. A clause that no module can repair stays unnoticed until it is selected, and its error costs a request. A prototype of this policy, which is not part of the change, gives `42` for the program above and still reports an independent `missing` on admission. Over 4,000 of the generated clauses, a module moves six initial reports of an undeclared name today and none with the prototype. The prototype withheld 11 initial reports and accepted one more clause.
+
+The recommendation is to keep the immediate report and to say in MOD-10 that it stands at the first certain use. That serves the purpose of the decisions of 2026-12-12 and 2026-12-14, which refuse a clause that no module can repair. The owner would have to qualify the promise of the same position, which [evaluator and hosting](../design/language-rules/evaluator-and-hosting.md), [editor semantics](../design/language-rules/editor-semantics.md) and `AGENTS.md` repeat. The owner would also decide whether the clauses that wait although a later use is certain should be refused in the same way. That would refuse more clauses early and change **Several errors** for them. The [question](open-questions.md) is open.

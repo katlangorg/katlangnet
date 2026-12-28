@@ -3039,7 +3039,8 @@ internal static class ParameterDetector
     /// when the edge certainly selects it (<see cref="RewriteDotCall"/>). Once per occurrence per
     /// region: written leaves are memoized by <see cref="RewriteParams(Expr, ElaboratedPropertyScope, ParameterOwnership, RewriteWalkMemo)"/>.
     /// A provisional walk (a deferred region's eager elaboration) reports only an ambiguity no module of the clause can
-    /// change: written providers at the deciding level, with no open of a module at or before it (MOD-10, FixedVerdicts).
+    /// change: written providers at the deciding level, no open of a module at or before it, and no list inferred farther out
+    /// that can gain the name, whose parameter the owner walk would find first (MOD-10, FixedVerdicts).
     /// </summary>
     private static Expr.Resolve ReportAmbiguousOpenUse(Expr.Resolve resolve, ElaboratedPropertyScope scope, RewriteWalkMemo memo)
     {
@@ -3049,7 +3050,7 @@ internal static class ParameterDetector
             return resolve;
 
         // A loading clause's provisional text: the ambiguity is fixed when every open its lookup reads, up to the level that
-        // decides it, is one the written text fixes (MOD-10).
+        // decides it, is one the written text fixes, and no list inferred farther out can gain the name (MOD-10).
         if (memo.Diagnostics is null && !memo.Run.FixedVerdicts!.Fixes(scope, resolve.Name, FixedVerdicts.NameRead.Opened,
                 deciding: ElaboratedScopeLookup.SelectFirstOpenLevel(scope, resolve.Name).Level, path: memo.FallbackReceiver))
             return resolve;

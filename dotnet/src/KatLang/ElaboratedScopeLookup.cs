@@ -345,7 +345,10 @@ internal sealed class ResolvedOpenProvider
     /// <summary>The provider's semantic identity (<see cref="OpenProviderIdentity"/>), as its level resolved it.</summary>
     public OpenProviderIdentity Identity { get; }
 
-    /// <summary>The first written open target of the level that resolved to this provider (diagnostics only).</summary>
+    /// <summary>
+    /// The first written open target of the level that resolved to this provider, for diagnostics: their wording, and
+    /// whether a verdict is fixed (<see cref="FixedVerdicts"/>). Lookup never reads it.
+    /// </summary>
     public Expr? Written { get; init; }
 
     /// <summary>
