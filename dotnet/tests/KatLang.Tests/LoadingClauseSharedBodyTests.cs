@@ -221,6 +221,45 @@ public class LoadingClauseSharedBodyTests
     });
 
     /// <summary>
+    /// A SHARED MARKER IS JUDGED ONCE for why it is refused (the second owner decision of 2026-12-29). <c>U</c> supplies <c>foo</c>, and
+    /// the module opened beside it could supply another. The reason is fixed, so the one marker of the clause's row, a diamond, is
+    /// refused before selection once, while the row written out has as many markers as rows. The ambiguity the module could bring in is
+    /// not reported. The work grows by a constant per level.
+    /// </summary>
+    [Theory]
+    [InlineData(ShallowDepth)]
+    [InlineData(DeepDepth)]
+    public Task PendingMarker_OnANameTheModuleMaySupplyToo_IsRefusedOnce(int depth) => Guarded(depth, async () =>
+    {
+        static async Task<(int Reports, long Work)> Check(int depth, bool copied = false)
+        {
+            Expr row = new Expr.Grace(Name("foo"), 1);
+            for (var level = 0; level < depth; level++)
+                row = Add(row, copied ? Marked(level) : row);
+            var clause = Body([new Property("U", Body([Public("foo", Body([], Number(2)))], Number(0)))], row) with { Opens = [Name("U"), Load()] };
+            var root = Body([new Property("H", Family((new Pattern.LitInt(0), Body([], Number(42))), (new Pattern.Bind("n"), clause)))], Call("H", 0));
+            var diagnostics = new DiagnosticBag();
+            var pending = await new ModuleLoader(diagnostics, static (url, _) => throw new InvalidOperationException(url), ["mods.test"]).ElaborateAsync(root);
+            var observations = new FrontEndTraversalObservations();
+            _ = ParameterDetector.DetectPrevalidated(pending, observations: observations, diagnostics: diagnostics);
+            Assert.All(diagnostics, static error =>
+            {
+                Assert.Equal((DiagnosticCode.InvalidGraceMarker, null), (error.Code, error.Span));
+                Assert.StartsWith("Grace cannot reorder 'foo' because it already resolves to an opened property. ", error.Message, StringComparison.Ordinal);
+            });
+            return (diagnostics.Count, observations.DetectorCollectExpansions + observations.DetectorSpanSearchExpansions + observations.StaticQueryReads);
+        }
+
+        // The diamond of that many levels with a node of its own at every place.
+        static Expr Marked(int levels) => levels == 0 ? new Expr.Grace(Name("foo"), 1) : Add(Marked(levels - 1), Marked(levels - 1));
+
+        var (single, twice, shared) = (await Check(0), await Check(1), await Check(depth));
+        Assert.Equal((1, 1, 1), (single.Reports, twice.Reports, shared.Reports));
+        Assert.Equal(8, (await Check(3, copied: true)).Reports);
+        Assert.Equal(single.Work + depth * (twice.Work - single.Work), shared.Work);
+    });
+
+    /// <summary>
     /// The host gives distinct edges the same receiver path. A loaded module can declare the first
     /// <c>string</c> and every subsequent member, so only the bare names count. Checking more edges
     /// must cost the same number of reads however long that shared path is.

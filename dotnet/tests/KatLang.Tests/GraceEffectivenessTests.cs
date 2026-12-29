@@ -534,7 +534,7 @@ public class GraceEffectivenessTests
 
     // ── The text of a clause that loads a module ────────────────────────────
 
-    private static RunOptions Loading(List<string> fetched, string module = "public Q = 1") => new()
+    private static RunOptions Loading(List<string> fetched, string module = "public Q = 1", bool forceAsyncTwin = false) => new()
     {
         AllowedHosts = ["modules.example"],
         DownloadCode = (url, _) =>
@@ -542,6 +542,10 @@ public class GraceEffectivenessTests
             fetched.Add(url);
             return ValueTask.FromResult(module);
         },
+        // An asynchronous host operation the program never calls: it forces the run onto the async twin.
+        HostOperations = forceAsyncTwin
+            ? HostOperations.Create(HostOperation.CreateAsync("unused", (_, _) => throw new InvalidOperationException("never called")))
+            : null,
     };
 
     /// <summary>
@@ -609,32 +613,97 @@ public class GraceEffectivenessTests
         Assert.Empty(fetched);
     }
 
+    // `Lib` supplies `Z`, and the module opened nearer may supply its own first.
+    private const string ModuleNearerThanTheProvider = "Lib = { public Z(p) = p * 2 }\nF(p) = {\n    open Lib\n    public G(0) = 1\n    public G(n) = {\n        open 'https://modules.example/m.kat'\n        A = ~Z\n        A + 1\n    }\n    0\n}\nF.G(0)";
+
+    // `L` supplies `Z`, and the module opened beside it may supply another.
+    private const string ModuleBesideTheProvider = "F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        H = { open { open L, 'https://modules.example/m.kat'\n                L = { public Z(p) = p * 2 }\n                public A = ~Z }\n            A + 1 }\n        H\n    }\n    0\n}\nF.G(0)";
+
+    /// <summary>Whether the module stands beside the provider, the marked name, the clause called, and the module's text.</summary>
+    public static TheoryData<bool, string, int, string> ProvidersAModuleMayChange
+    {
+        get
+        {
+            var cases = new TheoryData<bool, string, int, string>();
+            foreach (var beside in new[] { false, true })
+                foreach (var marked in new[] { "~Z", "Z~" })
+                    foreach (var call in new[] { 0, 1 })
+                        foreach (var module in new[] { "public Q = 1", "public Z(p) = p * 3" })
+                            cases.Add(beside, marked, call, module);
+            return cases;
+        }
+    }
+
     /// <summary>
-    /// A marker on an opened name waits for the selection while a module of the clause is opened no farther out than the
-    /// name's provider (MOD-10): the module may supply the name first, or beside that provider. Until then the marker's row
-    /// stays the calculation it is written as. Read as a reference it would charge the family with the parameter `A`
-    /// forwards, and refuse a program whose marker nobody has judged; the unmarked text is refused for exactly that.
+    /// A CHANGE OF PROVIDER ALONE DOES NOT KEEP A MARKER WAITING (MOD-10, the second owner decision of 2026-12-29). A module opened
+    /// nearer than the provider of `Z` may supply `Z` first, and one opened beside it may make the name ambiguous. Some `open`
+    /// supplies `Z` either way, and that is the whole reason. So the marker is refused before the selection, whichever clause
+    /// is called and whatever the module holds, and nothing is fetched, charged or materialized. The ambiguity stays open: only
+    /// the eager twin, whose module text is in place, can report it. The marked row stays the calculation it is written as. Read as
+    /// a reference it would forward the parameter of `Z`, and `G` would be a member only the inside of `F` can read.
     /// </summary>
     [Theory]
-    [InlineData("Lib = { public Z(p) = p * 2 }\nF(p) = {\n    open Lib\n    public G(0) = 1\n    public G(n) = {\n        open 'https://modules.example/m.kat'\n        A = ~Z\n        A + 1\n    }\n    0\n}\nF.G(0)")]
-    [InlineData("F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        H = { open { open L, 'https://modules.example/m.kat'\n                L = { public Z(p) = p * 2 }\n                public A = ~Z }\n            A + 1 }\n        H\n    }\n    0\n}\nF.G(0)")]
-    public async Task WaitingMarkerOfAnUnselectedClause_ChangesNothingBeforeTheSelection(string source)
+    [MemberData(nameof(ProvidersAModuleMayChange))]
+    public async Task MarkerWhoseProviderAModuleMayChange_IsRefusedBeforeTheSelection(bool beside, string marked, int call, string module)
     {
+        var source = (beside ? ModuleBesideTheProvider : ModuleNearerThanTheProvider)
+            .Replace("~Z", marked, StringComparison.Ordinal).Replace("F.G(0)", $"F.G({call})", StringComparison.Ordinal);
+        var eager = source.Replace("'https://modules.example/m.kat'", "{ " + module + " }", StringComparison.Ordinal);
+        Assert.Empty(Parser.ParseSyntax(source).Diagnostics);
+        Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+        var (line, column) = beside ? (6, 28) : (7, 13);
+
         var fetched = new List<string>();
-        Assert.Empty((await Parser.ParseAsync(source, Loading(fetched))).Diagnostics);
-        Assert.Equal("1", Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(source, Loading(fetched))).ToDisplayString());
-        var twin = await Parser.ParseAsync(source.Replace('~', ' '), Loading(fetched));
-        Assert.Equal(DiagnosticCode.LocalOnlyProperty, Assert.Single(twin.Diagnostics).Code);
+        var parsed = await Parser.ParseAsync(source, Loading(fetched, module));
+        var refusal = Assert.Single(parsed.Diagnostics);
+        Assert.Equal((DiagnosticCode.InvalidGraceMarker, DiagnosticSeverity.Error, new SourceSpan(line, column, line, column + 2)),
+            (refusal.Code, refusal.Severity, refusal.Span));
+        Assert.Equal($"Grace cannot reorder 'Z' because {AnOpenedProperty}. Grace `~` only reorders the parameters an algorithm infers from its own free names; remove the marker.",
+            refusal.Message);
+        var family = FamilyG(parsed);
+        Assert.Equal(PropertyExposure.Exported, family.Exposure);
+        var region = Assert.IsType<DeferredModuleRegion>(Assert.IsType<Algorithm.Conditional>(family.Value).Branches[1].Body.DeferredRegion);
+        Assert.Equal((0, source.Length), (region.Loader.SourceBudget.ModuleCount, region.Loader.SourceBudget.AggregateSource));
+        Assert.False(region.TryGetMaterialized(out _));
+
+        foreach (var force in new[] { false, true })
+        {
+            var run = await KatLangEngine.RunAsync(source, Loading(fetched, module, force));
+            var error = Assert.Single(Assert.IsType<RunResult.ParseFailure>(run).Errors);
+            Assert.Equal((KatLangErrorCode.InvalidGraceMarker, refusal.Span, refusal.Message), (error.Code, error.Span, error.Message));
+        }
         Assert.Empty(fetched);
 
-        // Selected, the clause is judged with its module, and the marker is refused where it is written.
-        var selected = await KatLangEngine.RunAsync(source.Replace("F.G(0)", "F.G(1)", StringComparison.Ordinal), Loading(fetched));
-        var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(selected).Errors);
-        var index = source.IndexOf('~');
-        var (line, column) = (source[..index].Count(static c => c == '\n') + 1, index - source.LastIndexOf('\n', index));
-        Assert.Equal((KatLangErrorCode.InvalidGraceMarker, new SourceSpan(line, column, line, column + 2)), (error.Code, error.Span));
-        Assert.Equal(["https://modules.example/m.kat"], fetched);
+        // Written in place, each module leaves the same refusal, and one that exports `Z` beside `L` makes the read ambiguous too.
+        var twin = Parser.Parse(eager).Diagnostics;
+        Assert.Equal(refusal, twin[0]);
+        if (beside && module.Contains('Z', StringComparison.Ordinal))
+        {
+            var name = marked.IndexOf('Z') + column;
+            Assert.Equal((DiagnosticCode.AmbiguousOpen, new SourceSpan(line, name, line, name + 1)), (twin[1].Code, twin[1].Span));
+            Assert.Equal(2, twin.Count);
+        }
+        else Assert.Single(twin);
     }
+
+    /// <summary>
+    /// The same programs without the marker. `A` is a reference there and forwards the parameter of `Z`, which makes `G` such a member.
+    /// </summary>
+    [Theory]
+    [InlineData(ModuleNearerThanTheProvider)]
+    [InlineData(ModuleBesideTheProvider)]
+    public async Task UnmarkedTwinOfARefusedMarker_ReadsItsRowAsAReference(string source)
+    {
+        var fetched = new List<string>();
+        var twin = await Parser.ParseAsync(source.Replace('~', ' '), Loading(fetched));
+        var error = Assert.Single(twin.Diagnostics);
+        Assert.Equal((DiagnosticCode.LocalOnlyProperty, new SourceSpan(12, 1, 12, 7)), (error.Code, error.Span));
+        Assert.Equal(PropertyExposure.LocalOnlyCapturedAncestorParameters, FamilyG(twin).Exposure);
+        Assert.Empty(fetched);
+    }
+
+    private static Property FamilyG(ParseResult parsed)
+        => Assert.Single(Assert.Single(parsed.Root.Properties, static property => property.Name == "F").Value.Properties, static property => property.Name == "G");
 
     /// <summary>The same valid chain as text of a loading clause: accepted before the selection, and at it.</summary>
     [Theory]
