@@ -79,11 +79,37 @@ impl Union {
     }
 }
 
+fn submitted_names(g: &Graph) -> Index<()> {
+    let mut declared = Index::new();
+    for property in g.members.iter() {
+        declared.insert(property.name.0, 0, ());
+    }
+    declared
+}
+
+/// A dotted receiver can read an ordinary property. When none of
+/// a list's heads are declared anywhere, no lexical path can supply
+/// one. Keep the full free-name lists for each part and record that
+/// fact once per list, including any names supplied by host parents.
+fn absent(g: &Graph, lists: &[Vec<Name>]) -> Vec<bool> {
+    let declared = submitted_names(g);
+    let mut unused = Vec::new();
+    for names in lists {
+        let mut missing = true;
+        for &name in names.iter() {
+            missing = missing && declared.get(name.0, 0).is_none();
+        }
+        unused.push(missing);
+    }
+    unused
+}
+
 pub(super) struct Regions {
     /// The list at zero is empty. An expression whose operands read the
     /// same names shares their list.
     lists: Vec<Vec<Name>>,
     places: Index<usize>,
+    absent: Vec<bool>,
 }
 
 impl Regions {
@@ -92,11 +118,15 @@ impl Regions {
         let mut regions = Self {
             lists: Vec::new(),
             places: Index::new(),
+            absent: Vec::new(),
         };
         regions.lists.push(Vec::new());
         let aliases = alias_names(g);
         for &part in order.after.iter() {
             regions.record(g, order, &aliases, part, clock);
+        }
+        if regions.has_dependencies() {
+            regions.absent = absent(g, &regions.lists);
         }
         regions
     }
@@ -112,6 +142,10 @@ impl Regions {
 
     pub(super) fn has_dependencies(&self) -> bool {
         self.lists.len() > 1
+    }
+
+    pub(super) fn independent(&self, part: Part) -> bool {
+        matches!(self.absent.get(self.place(part)), Some(true))
     }
 
     pub(super) fn names(&self, part: Part) -> &[Name] {
@@ -196,9 +230,15 @@ impl Regions {
         {
             found.add(order, name);
         }
+        // The same list can occur on many edges. It contributes once
+        // per parent, even if other lists occur between those edges.
+        let mut joined = Index::new();
         let mut i = 0usize;
         while let Some(edge) = child(g, part, i, true) {
-            found.join(order, self.names(edge.part), clock);
+            let place = self.place(edge.part);
+            if joined.insert(place, 0, ()) {
+                found.join(order, self.names(edge.part), clock);
+            }
             i = i.saturating_add(1);
         }
         let size = found.names.len();

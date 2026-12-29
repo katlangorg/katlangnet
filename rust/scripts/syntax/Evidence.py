@@ -1,9 +1,11 @@
 """Bind replay evidence to the sorted, full working-tree manifest and its live inputs."""
 import argparse
 import hashlib
+import io
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 M2 = "f9c3810114715d51a97127c310ca56ad17b9427af5f6b0b8864f5b49b1b8fa08"
@@ -45,32 +47,98 @@ def observer_inputs(baseline):
     return baseline | {SOLUTION: blob_id(linked)}
 
 
-def repaired_inputs():
-    """Bind the repaired compiler and its tests by bytes on later Rust branches."""
+MERGED = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
+SOURCES = ["README.md", "LICENSE", "NOTICE", "PATENTS", "dotnet/", "conformance/", "global.json",
+           "KatLangVersion.props", "lean/KatLangArityLaws/SignatureCompletion.lean"]
+# The reference test assembly locates the corpus using the grammar file.
+# These auxiliary files are verified separately from the original 1,873.
+AUXILIARY = ["KatLang.ebnf", "tutorial.md"]
+
+
+def objects(revision):
+    raw = subprocess.check_output(["git", "ls-tree", "-r", "-z", revision, "--", *SOURCES], cwd=ROOT)
+    return {s.split("\t", 1)[1]: s.split(" ", 2)[2].split("\t", 1)[0]
+            for s in raw.decode().split("\0") if s}
+
+
+def reference_inputs(root, revision):
+    """Verify compiler and corpus bytes independently for each comparison."""
     def require(test, detail):
         if not test:
             raise ValueError(detail)
 
-    paths = ["README.md", "LICENSE", "NOTICE", "PATENTS", "dotnet/", "conformance/", "global.json", "KatLangVersion.props",
-             "lean/KatLangArityLaws/SignatureCompletion.lean"]
-
-    def objects(revision):
-        raw = subprocess.check_output(["git", "ls-tree", "-r", "-z", revision, "--", *paths], cwd=ROOT)
-        return {s.split("\t", 1)[1]: s.split(" ", 2)[2].split("\t", 1)[0]
-                for s in raw.decode().split("\0") if s}
-
-    baseline = objects(REPAIRED)
+    baseline = objects(revision)
     expected = observer_inputs(baseline)
-    require(len(baseline) == 1873 and objects("HEAD") in (baseline, expected), "reference revision changed")
-    pending = subprocess.check_output(
-        ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", *paths], cwd=ROOT)
-    require(not pending, "untracked reference inputs")
+    require(len(baseline) == {REPAIRED: 1873, MERGED: 1877}[revision], "reference inventory changed")
+    if root == ROOT:
+        require(objects("HEAD") in (baseline, expected), "reference revision changed")
+        pending = subprocess.check_output(
+            ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", *SOURCES], cwd=ROOT)
+        require(not pending, "untracked reference inputs")
     results = {}
     for key, blob in sorted(expected.items()):
-        data = (ROOT / key).read_bytes()
+        data = (root / key).read_bytes()
         require(blob_id(data) == blob, key)
         results[key] = hashlib.sha256(data).hexdigest()
     return results
+
+
+def merged_inputs():
+    return reference_inputs(ROOT, MERGED)
+
+
+def repaired_inputs(root, *, create=False):
+    """Materialize the historical C# baseline without moving the checkout.
+
+    Verify the original blob before adding only the four observer registrations.
+    Only the semantic generator needs build products under artifacts/validation.
+    """
+    if root.resolve().is_relative_to(ROOT):
+        raise ValueError("use an isolated reference outside the checkout")
+    if create:
+        root.mkdir()
+    baseline = objects(REPAIRED)
+    auxiliary = {p: git("rev-parse", REPAIRED + ":" + p).strip() for p in AUXILIARY}
+    if create:
+        files = subprocess.check_output(["git", "archive", "--format=zip", REPAIRED,
+                                         "--", *SOURCES, *AUXILIARY], cwd=ROOT)
+        with zipfile.ZipFile(io.BytesIO(files)) as source:
+            for entry in source.infolist():
+                if entry.is_dir():
+                    continue
+                key = entry.filename
+                data = source.read(entry)
+                if (not (root / key).resolve().is_relative_to(root.resolve()) or
+                        blob_id(data) != baseline.get(key, auxiliary.get(key))):
+                    raise ValueError("unexpected historical input: " + key)
+                if key == SOLUTION:
+                    data = data.removesuffix(b"</Solution>\n") + OBSERVERS + b"</Solution>\n"
+                target = root / key
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open("xb") as out:
+                    out.write(data)
+    for key, blob in auxiliary.items():
+        if blob_id((root / key).read_bytes()) != blob:
+            raise ValueError(key)
+    scripts = ROOT / "rust/scripts"
+    adapters = [p for folder in ("syntax/Public", "syntax/Reference", "semantic/Inputs", "semantic/Reference")
+                for p in (scripts / folder).iterdir() if p.suffix in (".cs", ".csproj")]
+    # These generators read files relative to their location.
+    adapters += [scripts / "semantic" / name for name in ("Programs.py", "ReviewCases.py", "DeferredCases.py")]
+    for path in adapters:
+        target = root / path.relative_to(ROOT)
+        if create:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("xb") as out:
+                out.write(path.read_bytes())
+        if digest(path) != digest(target):
+            raise ValueError("observer drift: " + str(path))
+    expected = baseline.keys() | auxiliary.keys() | {p.relative_to(ROOT).as_posix() for p in adapters}
+    actual = {p.relative_to(root).as_posix() for p in root.rglob("*")
+              if p.is_file() and not p.is_relative_to(root / "artifacts/validation")}
+    if actual != expected:
+        raise ValueError("unexpected file in historical observer tree")
+    return reference_inputs(root, REPAIRED)
 
 
 def header():

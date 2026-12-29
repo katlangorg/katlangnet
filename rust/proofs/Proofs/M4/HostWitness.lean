@@ -41,9 +41,8 @@ printer. These guards contribute no equality lemma to another proof. -/
   | some .hostMisplaced => true
   | _ => false
 
-/- The canonical declaration comparison uses the printer for target
-views, parameter lists and clause heads. Keep both equality and conflict
-controls for each path. None proves the universal Printed premise. -/
+/- Closed examples for output, parameters and branch heads exercise both
+directions of the structural comparison on actual declaration conflicts. -/
 private def user (id : Nat) (truth : Bool) (ps : List ParameterPattern := []) : Algorithm :=
   .mk none ps [] [] [.boolLiteral truth] (some (.shared id))
 

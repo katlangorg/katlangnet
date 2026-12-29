@@ -1,4 +1,6 @@
 import Relations.M4.ContextCost
+import Relations.M4.Initial
+import Relations.M4.ClosedRows
 import Relations.M4.SourceAdmission
 import Relations.M4.SourceImage
 import Relations.M4.CallerTables
@@ -10,6 +12,7 @@ import Relations.Embedding
 import Relations.Encoding
 import Relations.M4.RowSource
 import Relations.M4.Forest
+import Relations.M4.DottedRequests
 import Relations.M4.SheetFrame
 import Relations.M4.Reports
 
@@ -81,6 +84,11 @@ def SelectedBody (a : Analysis) (body : graph.Instance) (table : modules.source.
 /-- The configured operation includes cancellation, missing modules,
 provisional bodies and a possible root refusal before syntax. -/
 def SourceProgress : Prop :=
+  (∀ text keep errors links, Required.SupportCase text keep errors links →
+    ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation,
+      ∃ a, t.val = RustM2.Encoding.units text ∧ ops.val = [] ∧
+        with_modules t cap profile ops ⟨1073741824#usize,none⟩ none = .ok a ∧
+        Required.SupportDecision a keep errors links) ∧
   ∀ (t : RustM3.Units) (cap : Usize) (profile : reader.Profile)
       (ops : Slice prelude.Operation) (policy : budget.Policy) (inputs : Option modules.source.Inputs),
     CallerTables.Fits ops inputs →
@@ -122,6 +130,28 @@ def Settled (a : Analysis) : Prop :=
               ∀ r, (∃ d, «structure».queries.Facts.resolve f g s i n mode c = .ok (r,d)) ↔
                 Lookup.Answer g s f n (spell n) rs mode r))
 
+/-- The order, parent links, declarations and signatures for an acquired
+program come from its graph. Pending inspection can mark reachability,
+module opens and fixed lists. It cannot change who owns a name. -/
+def ScopeOrigins (g : graph.Graph) (p : prelude.Prelude) (root : Option graph.Instance)
+    (s : scope.Scopes) : Prop :=
+  ∃ base math initial entered,
+    Ownership.Outer g p base math ∧ Ownership.Initial initial g p base math ∧
+    Ownership.namespaces g p base math initial.properties ∧
+    initial.inferred.entries.val = [] ∧ Ownership.Directory g initial ∧
+    (match root with
+    | none => entered = initial
+    | some i => ∃ a, g.bodies.val[i.val]? = some a ∧
+        Ownership.Prefix g p initial (Ownership.firstTask p i a) entered []) ∧
+    s.properties = entered.properties ∧ s.captures = entered.captures ∧
+    s.indexed = entered.indexed ∧ s.inferred = entered.inferred ∧
+    s.sites = entered.sites ∧ s.order = entered.order ∧ s.regions = entered.regions ∧
+    List.Forall₂ (fun old now : scope.Level =>
+      now = {old with
+        reaches := now.reaches
+        opens_module := now.opens_module
+        fixed_list := now.fixed_list}) entered.levels.val s.levels.val
+
 /-- Ownership answers on the graph handed to the passes, including lexical
 levels shadowing a prelude name. No scope table or chain is supplied. -/
 def SourceLookup : Prop :=
@@ -142,7 +172,7 @@ def SourceLookup : Prop :=
       SourceImage.Acquired t d profile ops inputs l ∧
       (a.rewrites.complete = true → Settled a ∧
         ∃ s, scope.build l.program l.prelude l.root = .ok s ∧
-        Ownership.Directory l.program s ∧
+        Ownership.Directory l.program s ∧ ScopeOrigins l.program l.prelude l.root s ∧
         ∀ spell : Ownership.Spell, Function.Injective spell →
         ∀ (mode : scope.Chain) (i : graph.Instance), i.val < l.program.bodies.val.length →
         ∀ n, ∃ levels rs, Ownership.Parents s spell mode (some i) levels ∧
@@ -170,6 +200,24 @@ def Survey (s : signature.Selection) (g : graph.Graph) (refs : Roles.References)
       (l.region.val = 0 →
         eq.reads.val = Equations.assemble s.system.signatures.val s.system.uses.val recorded.val [])
 
+/-- Rewrites of written functions and branch bodies receive no equation.
+An enclosing inferred parameter can nevertheless let the closed consumer
+supply an entire lifting signature. Require its ordered reads and roles on
+the actual selection, including the case of zero occurrences. -/
+def WrittenSurvey (s : signature.Selection) (g : graph.Graph) (refs : Roles.References)
+    (m : Roles.Inputs) : Prop :=
+  ∀ (id : graph.Instance) (b : graph.Algorithm) (l : scope.Level),
+    g.bodies.val[id.val]? = some b → Roles.closed b.kind = true →
+    refs.scopes.levels.val[id.val]? = some l →
+    id ∈ refs.scopes.order.val → Lifting.blocked s l.region = false →
+    b.assignment = none → refs.facts.recovered.entries.val = [] →
+    id ∈ s.system.order.val ∧ ∃ out xs recorded, Ownership.containsRows g b.output out ∧
+      Roles.Uses g refs m id l out l.written.val xs ∧
+      s.system.rows.val[id.val]? = some recorded ∧ recorded.val = xs.map Prod.fst ∧
+      ∀ pair ∈ xs, ∃ u, s.system.uses.val[pair.1.val]? = some u ∧ u.role = pair.2 ∧
+        (∀ e, g.nodes.val[pair.1.val]? = some e → Roles.bare e.term = true →
+          u.callee = Roles.callee g refs pair.1)
+
 /-- Construct the reading and the complete ordered plans on the selected
 graph. The owner and target names used by each plan come from this same
 selection, including blocked regions. -/
@@ -189,7 +237,8 @@ def SignatureConstruction : Prop :=
         ∀ spell : Ownership.Spell, Function.Injective spell → ∃ m,
           Roles.Queries staged.selection staged.program
             ⟨staged.scopes,staged.facts,staged.map⟩ spell m ∧
-          Survey staged.selection staged.program ⟨staged.scopes,staged.facts,staged.map⟩ m)
+          Survey staged.selection staged.program ⟨staged.scopes,staged.facts,staged.map⟩ m ∧
+          WrittenSurvey staged.selection staged.program ⟨staged.scopes,staged.facts,staged.map⟩ m)
 
 /-- The published access graph needs actual physical parents and one row
 table on the same program. A stored row certificate must refer to this
@@ -225,6 +274,10 @@ def AccessConstruction : Prop :=
 /-- Count the entire history even when storage is empty. A withheld
 diagnostic prefix cannot erase the source history or a terminal limit. -/
 def ReportHistory : Prop :=
+  (∀ text keep errors links, Required.SupportCase text keep errors links →
+    ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ a,
+      t.val = RustM2.Encoding.units text ∧ analyze t cap profile = .ok a ∧
+      Required.SupportDecision a keep errors links) ∧
   (∀ cap : Usize, ∃ t : RustM3.Units, ∃ a,
     t.val = RustM2.Encoding.units "open \"here\"\n2" ∧
     analyze t cap .Native = .ok a ∧ Loading.Skipped a.modules true ∧ a.admission = none ∧
@@ -256,6 +309,46 @@ def ReportHistory : Prop :=
       a.modules.deferred.val = [pending] ∧
       materialization.select_clause a pending.body table = .ok (some b) ∧
       Required.afterOwner a b cap.val row dot supplied pending.body) ∧
+  (∀ (cap : Usize), ∀ row ∈ ["x","~x","x~"], ∀ dot supplied : Bool,
+    ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation, ∃ table : modules.source.Inputs,
+    ∃ resource a,
+      t.val = RustM2.Encoding.units (Required.stableText row dot) ∧
+      ops.val = [] ∧ table.resources.val = [resource] ∧ table.limits = ⟨64#usize,256#usize,8388608#usize⟩ ∧
+      Required.Provided resource "https://katlang.org/fixed-verdicts/a.kat"
+        (if supplied then "public k = 5" else "public Other = 5") ∧
+      with_modules t cap .Native ops ⟨1073741824#usize,none⟩ (some table) = .ok a ∧
+      Required.StableAbsent a cap.val row dot) ∧
+  (∀ (cap : Usize), ∀ row ∈ ["x","~x","x~"], ∀ dot changeable supplied : Bool,
+    ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation, ∃ table : modules.source.Inputs,
+    ∃ resource a,
+      t.val = RustM2.Encoding.units (Required.ambiguityText row dot changeable) ∧
+      ops.val = [] ∧ table.resources.val = [resource] ∧ table.limits = ⟨64#usize,256#usize,8388608#usize⟩ ∧
+      Required.Provided resource "https://katlang.org/fixed-verdicts/a.kat"
+        (if supplied then "public k = 5" else "public Other = 5") ∧
+      with_modules t cap .Native ops ⟨1073741824#usize,none⟩ (some table) = .ok a ∧
+      Required.AmbiguityTiming a cap.val row dot changeable ∧
+      ∃ pending, a.modules.deferred.val = [pending] ∧
+        (changeable = true → ∃ b,
+          materialization.select_clause a pending.body table = .ok (some b) ∧
+          Required.afterAmbiguity b cap.val row dot supplied pending.body)) ∧
+  (∀ (cap : Usize) (kind : Required.MarkerScope) (prefixMark supplied : Bool),
+    ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation, ∃ table : modules.source.Inputs,
+    ∃ resource a,
+      t.val = RustM2.Encoding.units (Required.graceText kind prefixMark) ∧
+      ops.val = [] ∧ table.resources.val = [resource] ∧ table.limits = ⟨64#usize,256#usize,8388608#usize⟩ ∧
+      Required.Provided resource "https://katlang.org/fixed-verdicts/a.kat"
+        (Required.graceModule kind supplied) ∧
+      with_modules t cap .Native ops ⟨1073741824#usize,none⟩ (some table) = .ok a ∧
+      Required.GraceTiming a cap.val kind ∧
+      ∃ pending, a.modules.deferred.val = [pending] ∧
+        (kind = .gain → ∃ b, materialization.select_clause a pending.body table = .ok (some b) ∧
+          Required.afterGrace b cap.val supplied pending.body)) ∧
+  (∀ (cap : Usize), ∀ key ∈ ["string","Algorithm","Invoke","Arguments"], ∀ two : Bool,
+    ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation, ∃ table : modules.source.Inputs, ∃ a,
+      t.val = RustM2.Encoding.units (Required.intrinsicText key two) ∧
+      ops.val = [] ∧ table.resources.val = [] ∧ table.limits = ⟨64#usize,256#usize,8388608#usize⟩ ∧
+      with_modules t cap .Native ops ⟨1073741824#usize,none⟩ (some table) = .ok a ∧
+      Required.IntrinsicTiming a cap.val key two) ∧
   (∀ (cap : Usize), ∀ sample ∈ [("Q","Fam.Q","Q",false),
       ("Hidden","Fam.Hidden.Q","Hidden",false),("Hidden","1.Q","P",true)],
     ∃ t : RustM3.Units, ∃ a, t.val = RustM2.Encoding.units (Required.failedRead sample.1 sample.2.1) ∧
@@ -303,6 +396,14 @@ unreachable storage included. Independently of this minimum, every
 graph within the submitted context and path allowances must reach a
 decision before a resource stop, including graphs with aliases. -/
 def HostDecisionBound : Prop :=
+  (∀ (count depth uses : Nat) (block : Bool), 0 < count →
+    ((count ≤ 120 ∧ 0 < depth ∧ depth ≤ 290 ∧ uses = 1) ∨
+     (count ≤ 7000 ∧ depth = 0 ∧ uses = count)) →
+    ∃ qs e ids s g a,
+      List.Forall₂ Host.Input.Dotted.matchesWrite (Host.Input.Dotted.requests count depth uses block) qs ∧
+      Host.Input.Dotted.entry count depth block e ∧ Host.Input.Room qs ∧ Host.Input.FitsKeys qs ∧
+      Host.Input.Calls qs ids s ∧ Host.Input.Record qs ids s ∧
+      host.submit s e = .ok ⟨g,a,e,.Admitted⟩) ∧
   ∃ bound : Nat, 8 ≤ bound ∧
     ∀ (qs : List Host.Input.Request) (e : host.Entry), Host.Input.Room qs →
       Host.Input.FitsKeys qs →

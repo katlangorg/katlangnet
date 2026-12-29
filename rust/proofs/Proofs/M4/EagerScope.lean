@@ -14,6 +14,21 @@ theorem Ambient.initial (amb : Ambient s g p base math) : Initial s g p base mat
   exact ⟨⟨vacant,u,v,rfl,rfl,rfl,rfl,rfl,eq⟩,amb.width,amb.noInput,amb.length,
     amb.sites,amb.order,amb.regions,amb.unused⟩
 
+/-- The first traversal already establishes the graph origin of the
+tables when there are waiting clauses. Keep the actual pending inspection
+in the result. The theorem returned_origins carries the records through it. -/
+theorem construct_before_inspection (data : Outer g p base math)
+    (read : g.bodies.val[root.val]? = some a) (bounds : SafeGraph g p root a base math) :
+    ∃ beginScope t, Initial beginScope g p base math ∧ namespaces g p base math beginScope.properties ∧
+      beginScope.inferred.entries.val = [] ∧ Directory g beginScope ∧
+      Prefix g p beginScope (firstTask p root a) t [] ∧ Tables t ∧ Directory g t ∧
+      scope.build g p (some root) = inspected t g p := by
+  obtain ⟨s,w,init,_,pending,run⟩ := start data read
+  obtain ⟨t,done,events,tabs,dir⟩ :=
+    traverse (bounds s init.initial) .refl init.tables init.directory pending
+  exact ⟨s,t,init.initial,init.names,init.inferred,init.directory,events,tabs,dir,
+    by rw [run,done,bind_ok]; rfl⟩
+
 theorem construct_scopes (data : Outer g p base math) (read : g.bodies.val[root.val]? = some a)
     (bounds : SafeGraph g p root a base math) (eager : ∀ b ∈ g.bodies.val, b.pending = false) :
     ∃ start t h, scope.build g p (some root) = .ok t ∧

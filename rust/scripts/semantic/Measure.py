@@ -32,9 +32,11 @@ def build(project, output):
 
 
 def inputs(folder, output):
+    root = folder / "source"
+    here = root / HERE.relative_to(ROOT)
     run(*PY, HERE / "Corpus.py", "inventory", folder)
-    build(HERE / "Inputs/Inputs.csproj", output)
-    build(HERE.parent / "syntax/Reference/Raw.csproj", output)
+    build(here / "Inputs/Inputs.csproj", output)
+    build(here.parent / "syntax/Reference/Raw.csproj", output)
     generator = output / "bin/Inputs/debug/Inputs.dll"
     raw = output / "bin/Raw/debug/KatLang.Tests.dll"
     run("dotnet", generator, folder / "decisions.jsonl")
@@ -46,10 +48,10 @@ def inputs(folder, output):
     run(*PY, HERE / "AlgorithmEntries.py", folder / "host.jsonl", folder / "algorithm-controls.jsonl",
         folder / "algorithm-inputs.jsonl")
     run("dotnet", generator, "--structure", folder / "structure.jsonl")
-    run("dotnet", raw, "--suites", ".", HERE / "Suites.txt", folder / "suites.jsonl")
-    run(*PY, HERE / "Programs.py", folder / "decisions.jsonl", folder / "semantic.jsonl")
-    run(*PY, HERE / "ReviewCases.py", folder / "integration.jsonl")
-    run(*PY, HERE / "DeferredCases.py", folder / "fixed.jsonl")
+    run("dotnet", raw, "--suites", root, HERE / "Suites.txt", folder / "suites.jsonl")
+    run(*PY, here / "Programs.py", folder / "decisions.jsonl", folder / "semantic.jsonl")
+    run(*PY, here / "ReviewCases.py", folder / "integration.jsonl")
+    run(*PY, here / "DeferredCases.py", folder / "fixed.jsonl")
     run(*PY, HERE / "Variants.py", folder)
     run(*PY, HERE / "Corpus.py", "join", folder)
     run(*PY, HERE / "ReviewInputs.py", folder / "review-inputs.jsonl")
@@ -57,7 +59,9 @@ def inputs(folder, output):
 
 
 def reference(folder, output):
-    build(HERE / "Reference/Passes.csproj", output)
+    from Corpus import inventory
+    inventory(folder / "source")
+    build(folder / "source" / HERE.relative_to(ROOT) / "Reference/Passes.csproj", output)
     observer = output / "bin/Passes/debug/KatLang.Tests.dll"
     run("dotnet", observer, folder / "all.jsonl", folder / "reference.jsonl")
     Grace.write(folder)
@@ -108,13 +112,12 @@ def measure(folder, mode):
     if mode in ("inputs", "all"):
         folder.mkdir(parents=True, exist_ok=False)
     require(folder.is_dir(), folder)
-    # The test corpus locates the checkout from the observer assembly.
-    # Restrict output to an ignored validation directory under that root.
+    # The reference assembly locates the pinned tree from its output path.
     if mode in ("inputs", "all", "reference"):
-        import tempfile
-        ignored = ROOT / "artifacts/validation"
-        ignored.mkdir(parents=True, exist_ok=True)
-        output = Path(tempfile.mkdtemp(prefix="m4-semantic-", dir=ignored))
+        if folder.is_relative_to(ROOT):
+            raise ValueError("use a new external evidence directory")
+        # Inputs.dll walks up to the pinned KatLang.ebnf.
+        output = folder / "source" / "artifacts" / "validation"
         print("Observer binaries", output, flush=True)
     for stage in stages if mode == "all" else (mode,):
         if stage == "inputs":

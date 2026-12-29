@@ -283,13 +283,13 @@ theorem reference_related (table : Table g d) (here : root ∈ d.nodes) {x : Ite
 
 theorem stands_compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [root] xs)
     (faithful : Faithful g acc xs lab) (names : Words.Identifies g.names) (plain : P → Plain g)
-    (printed : P → Printed) {o o' : Occurrence} {c c' : DeclarationOccurrence}
+    {o o' : Occurrence} {c c' : DeclarationOccurrence}
     (one : Stands g acc word d root lab o c) (two : Stands g acc word d root lab o' c') :
     Compared P o o' c c' := by
   cases one with
   | intro r get user view =>
     cases two with
     | intro r' get' user' view' =>
-      exact compared table here t faithful names plain printed r r' get get' view view' user user'
+      exact compared table here t faithful names plain r r' get get' view view' user user'
 
 end RustM4.HostTree

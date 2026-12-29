@@ -10,9 +10,9 @@ variable (root : graph.Instance) (g : graph.Graph) (s : scope.Scopes)
 private theorem holder (id target : graph.Instance) :
     ∀ it x, Preserves root x (exposure.collect.Flow.collect_loop0_loop0_loop0 it x g
       s.levels s.order s.earlier s.start s.regions s.unused s.sites s.properties
-      s.captures s.inferred s.excluded s.indexed facts map id target) := by
+      s.captures s.inferred s.excluded s.indexed s.module_reads facts map id target) := by
   apply exposure.collect.Flow.collect_loop0_loop0_loop0.fixpoint_induct g s.levels s.order s.earlier s.start
-    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed facts map id target
+    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads facts map id target
     (motive := fun loop => ∀ it x, Preserves root x (loop it x))
   · frame_admissible
   · intro loop ih it x
@@ -23,7 +23,7 @@ theorem assignments (id : graph.Instance) :
     ∀ it x, Preserves root x (holders it x g s facts map id) := by
   unfold holders
   apply exposure.collect.Flow.collect_loop0_loop0.fixpoint_induct g s.levels s.order s.earlier s.start
-    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed facts map id
+    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads facts map id
     (motive := fun loop => ∀ it x, Preserves root x (loop it x))
   · frame_admissible
   · intro loop ih it x

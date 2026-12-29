@@ -315,9 +315,8 @@ impl Facts {
         row: Node,
         changes: &mut Changes,
     ) -> Namespace {
-        if !super::static_path(arena, row) {
-            return Namespace::Known(id);
-        }
+        // This is a structural projection. An ineffective marker inside
+        // a path cannot hide a written binding or truncate its suffix.
         let head = path_head(arena, row);
         #[expect(
             clippy::wildcard_enum_match_arm,
@@ -362,7 +361,7 @@ impl Facts {
         } = arena.expr(n).term
         {
             steps.push(member);
-            n = receiver;
+            n = super::plain(arena, receiver);
         }
         let mut last = base;
         let mut target = Some(base);
@@ -426,7 +425,7 @@ impl Facts {
 
     /// The length of the shorter side: the providers of the level, or the
     /// bodies that declare the name.
-    fn breadth(&self, id: Instance, name: Name) -> usize {
+    pub(super) fn breadth(&self, id: Instance, name: Name) -> usize {
         let providers = self.summary(id).providers.len();
         let declaring = self.offers.declaring(name).len();
         if declaring < providers {
@@ -437,7 +436,7 @@ impl Facts {
     }
 
     /// An entry of the shorter side, if it is on the other one as well.
-    fn candidate(&self, id: Instance, name: Name, i: usize) -> Option<Instance> {
+    pub(super) fn candidate(&self, id: Instance, name: Name, i: usize) -> Option<Instance> {
         let providers = &self.summary(id).providers;
         let declaring = self.offers.declaring(name);
         if declaring.len() < providers.len() {

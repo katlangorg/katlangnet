@@ -75,28 +75,62 @@ theorem first (sv : Surveyed g d root s)
     | some marker => exact iff_of_true rfl ((sv.multiple q).mp ((hit ()).mp (by cases marker; rfl)))
   by_cases present : Multiple d root q ∨ 1 < v.regions.lists.val.length
   · have active : o.isSome = true ∨ 1 < v.regions.lists.val.length := by rwa [flag]
-    obtain ⟨_,_,read,_⟩ := reg.source _ ((sv.reached q).mpr seen)
-    obtain ⟨names,pick,eq⟩ := read.names reg.ok
-    obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
-    obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe memo q r
-    have keep : Placed g v.regions v.chains.slots.val q r p := by
-      refine ⟨path,held,?_⟩
-      intro n use
-      exact same.keeps (by rw [eq]; exact (read.free reg.ok).mp use.2)
-    have cut : ∃ suffix, Coded v.chains.slots.val r suffix ∧
-        Regions.Cut g (fun n => Regions.External g d n q) p suffix := by
-      refine ⟨path,held,?_⟩
+    have key_result : ∃ (r : Usize) (a : Meter),
+        (do
+          let ignored ← admission.regions.Regions.independent v.regions q
+          if ignored then Result.ok (v.clock,0#usize) else
+            let names ← admission.regions.Regions.names v.regions q
+            let (j,w) ← admission.aliases.Chains.region v.chains s names k v.clock
+            Result.ok (w,j)) = .ok (a,r) ∧ Advances v.clock a ∧
+        Placed g v.regions v.chains.slots.val q r p ∧
+        (Multiple d root q → ∃ suffix, Coded v.chains.slots.val r suffix ∧
+          Regions.Cut g (fun n => Regions.External g d n q) p suffix) := by
+      obtain ⟨idx,ns,read,_⟩ := reg.source _ ((sv.reached q).mpr seen)
+      obtain ⟨names,pick,eq⟩ := read.names reg.ok
+      have check : admission.regions.Regions.independent v.regions q =
+          .ok (v.regions.absent.val[idx.val]?.getD false) := by
+        cases hit : v.regions.absent.val[idx.val]? with
+        | none =>
+          simp [admission.regions.Regions.independent,read.place reg.ok,fetch,hit]
+        | some b =>
+          cases b <;> simp [admission.regions.Regions.independent,read.place reg.ok,fetch,hit]
+      by_cases skip : v.regions.absent.val[idx.val]? = some true
+      · obtain ⟨_,row,no⟩ := reg.screened _ skip
+        cases read.2.same row
+        have miss (n) (hit : Regions.Free v.regions q n) (i : graph.Instance) :
+            declared g i n = none := no n ((read.free reg.ok).mp hit) i
+        have empty : Regions.Cut g (Regions.Free v.regions q) p [] := by
+          clear code known
+          induction p with
+          | nil => exact .empty
+          | cons i _ ih => exact .drop (fun n hit => miss n hit i) ih
+        refine ⟨0#usize,v.clock,by simp [check,skip],.refl _,
+          ⟨[],.nil,fun _ use => empty.keeps use.2⟩,fun _ => ⟨[],.nil,empty.change needs⟩⟩
+      have use : v.regions.absent.val[idx.val]?.getD false = false := by
+        cases h : v.regions.absent.val[idx.val]? with
+        | none => rfl
+        | some b => cases b with
+          | false => rfl
+          | true => exact (skip h).elim
+      obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
+      refine ⟨r,a,by simp [check,use,pick,find],adv,
+        ⟨path,held,?_⟩,fun _ => ⟨path,held,?_⟩⟩
+      · intro n use
+        exact same.keeps (by rw [eq]; exact (read.free reg.ok).mp use.2)
       apply same.change
       intro n
       rw [eq]
       exact (read.free reg.ok).symm.trans (needs n)
+    obtain ⟨r,a,firstRegion,adv,keep,cut⟩ := key_result
+    obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe memo q r
     have go (empty : o = none) : 1 < v.regions.lists.val.length := by simpa [empty] using active
-    simp only [admission.regions.Regions.has_dependencies,bind_ok,pick,find,pair,pushed,probeAt,
+    simp only [admission.regions.Regions.has_dependencies,bind_ok,firstRegion,
+      pair,pushed,probeAt,
       uncurry_apply_pair]
     cases out with
     | some j =>
       exact ⟨false,v.visited,a,by simp [core.option.Option.is_some]; exact go,adv,memo.grow adv,by simp,
-        fun _ => ⟨r,keep,.reuse present (law.mp rfl),fun _ => cut⟩⟩
+        fun _ => ⟨r,keep,.reuse present (law.mp rfl),cut⟩⟩
     | none =>
       obtain ⟨b,w,alloc,paid,clean,size⟩ := allocated a budget.ENTRY
       have moves := adv.trans paid
@@ -114,7 +148,7 @@ theorem first (sv : Surveyed g d root s)
           intro empty short
           exact (Nat.not_lt.mpr short (go empty)).elim,
           moves,ok,fun _ => clean.mp rfl,
-          fun _ => ⟨r,keep,.active present noted,fun _ => cut⟩⟩
+          fun _ => ⟨r,keep,.active present noted,cut⟩⟩
   have absent := not_or.mp present
   have off : o = none := by
     cases o with
@@ -122,6 +156,6 @@ theorem first (sv : Surveyed g d root s)
     | some _ => exact (absent.1 (flag.mp rfl)).elim
   refine ⟨true,v.visited,v.clock,?_,.refl _,memo,fun _ => live,
     fun _ => ⟨_,⟨p,code,fun _ _ => rfl⟩,.skip present ..,fun h => (absent.1 h).elim⟩⟩
-  simp [off,admission.regions.Regions.has_dependencies,core.option.Option.is_none,UScalar.lt_equiv,absent.2]
+  simp [off,admission.regions.Regions.has_dependencies,core.option.Option.is_some,UScalar.lt_equiv,absent.2]
 
 end RustM4.HostRules

@@ -22,7 +22,8 @@ theorem unbound (g : graph.Graph) :
   obtain ⟨t,captures,exactly,cs,miss⟩ := empty scope.Binding
   obtain ⟨excluded,no,_,_,_⟩ := empty Unit
   let seed : scope.Scopes := ⟨alloc.vec.Vec.new _,alloc.vec.Vec.new _,0#usize,0#usize,
-    alloc.vec.Vec.new _,alloc.vec.Vec.new _,alloc.vec.Vec.new _,props,t,t,excluded,alloc.vec.Vec.new _⟩
+    alloc.vec.Vec.new _,alloc.vec.Vec.new _,alloc.vec.Vec.new _,props,t,t,excluded,
+    alloc.vec.Vec.new _,alloc.vec.Vec.new _⟩
   obtain ⟨levels,build,size⟩ := new_levels g seed rfl
   obtain ⟨sites,init,whereAt⟩ := new_sites g seed.sites
   obtain ⟨bits,base,blank⟩ := new_bits g seed.indexed

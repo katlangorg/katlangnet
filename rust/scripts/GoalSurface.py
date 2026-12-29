@@ -15,10 +15,10 @@ import tempfile
 from ClaimSurface import SCRIPT, check, closure, digest, inspect, surfaces, table
 
 
-NAMES = "2ce29e0102c5bce7fc52e99d16bf3bba82177ed88d18c28bf834a3c1c98efc80"
-BASELINE = "e5dd0cf73c7019fbd87d77760175b8b69eea6aec958bdd30c50542d3260d9626"
-REQUIRED = "139fc0cfbbc24e9d655916d0a3f05713d1be080b8f2d9c804a48662893a72b5e"
-STATEMENTS = "aa46c39fec687cdaf5306e6c2f69c7f8540d3d525e319d8ca182b3924437d266"
+NAMES = "2306a4bc76b28c5cffffae164264a1c803cbbd468081f5ae853f4e0b27443e91"
+BASELINE = "042b8a8a70683eefbaff6a4bf363932a651d33cfe9ba8e76543c9440fcdb62c3"
+REQUIRED = "e7f491b35e3b96dca4e8fc41bbd5a3ea3ab9c5fb230a62f820a8fb52f0861ecf"
+STATEMENTS = "af1ba1c31c47a92fc5c9dd9671c62af656ef947878af1ce10fe561204aeef274"
 LEAN = ["lean", "-DwarningAsError=true"]
 PROOFS = Path(__file__).resolve().parents[1] / "proofs"
 
@@ -56,7 +56,7 @@ def required_claims(env):
     root = (PROOFS / "KatLangRust.lean").read_text(encoding="utf8")
     names = sorted(re.findall(r"^#print axioms (RustM4\.\S+)$", root, re.M))
     data = "".join(n + "\n" for n in names).encode()
-    check(len(set(names)) == len(names) == 363, "Incomplete M4 theorem list")
+    check(len(set(names)) == len(names) == 395, "Incomplete M4 theorem list")
     check(digest(data) == REQUIRED, "Changed M4 theorem list")
     with tempfile.TemporaryDirectory(prefix="katlang-statements-") as directory:
         request = Path(directory) / "roots.txt"
@@ -120,6 +120,23 @@ def control(lib, env, expected, case):
                 "def SourceVerdict : Prop := True\n\n", s, count=1), root, env)
             compile_changed("Proofs/M4/ActualRows", lambda s:
                             s + f"\ntheorem RustM4.Fixture.weakened : {goal} := trivial\n", root, env)
+        elif case == "structural":
+            goal = "RustM4.HostTree.StructuralAgreement"
+            reason = "dependency"
+            compile_changed("Relations/M4/HostImage", lambda s:
+                            s.replace("clausePatternsAgree p q = true ↔ p = q",
+                                      "clausePatternsAgree p q = true → p = q", 1), root, env)
+        elif case == "numeric":
+            # Make the numeric precondition impossible for a shared identity.
+            # Both public verdict statements must detect the change.
+            compile_changed("Relations/M4/Obligations", lambda s:
+                            s.replace("HostTree.Distinct g e ∨ HostTree.Plain g",
+                                      "HostTree.Distinct g e ∨ (HostTree.Plain g ∧ False)", 1), root, env)
+            diff = changes(expected, measure(env))
+            check(diff == {"RustM4.HostVerdict": "dependency", "RustM4.SubmissionVerdict": "dependency"},
+                  f"Inconclusive M4 numeric control: {diff}")
+            print("Rejected impossible numeric condition in both M4 host verdicts")
+            return
         elif case == "modules":
             goal = "RustM4.Completion.SourceLookup"
             reason = "dependency"
@@ -191,7 +208,7 @@ def main():
     print(f"Verified {len(theorems)} M4 required theorem digests {STATEMENTS}")
     if args.controls:
         check(args.library is not None, "Use a fresh library for controls")
-        for case in ("direct", "site", "modules"):
+        for case in ("direct", "site", "modules", "structural", "numeric"):
             control(lib, env, old, case)
         false_premise(lib, env, old_claims)
 

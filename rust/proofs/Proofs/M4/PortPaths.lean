@@ -38,11 +38,14 @@ theorem opened_name (x : Flow) (site : graph.Instance) (k : Slot) (r : «structu
   unfold exposure.paths.Flow.opened_name
   repeat' first | apply Ports.opened | check_step
 
+private theorem repeated_loop :
+    exposure.paths.Flow.trail_loop1 = exposure.paths.Flow.trail_loop0 := by rfl'
+
 set_option maxHeartbeats 2600000 in
 theorem paths (site : graph.Instance) (k : Slot) (mode : exposure.paths.Trail) :
     ∀ x node cross, Checks g k x
-      (exposure.paths.Flow.trail_loop x g s facts map site k mode node cross) := by
-  apply exposure.paths.Flow.trail_loop.fixpoint_induct g s facts map site k mode
+      (exposure.paths.Flow.trail_loop0 x g s facts map site k mode node cross) := by
+  apply exposure.paths.Flow.trail_loop0.fixpoint_induct g s facts map site k mode
     (motive := fun loop => ∀ x node cross, Checks g k x (loop x node cross))
   · frame_admissible
   · intro loop ih x node cross
@@ -52,13 +55,13 @@ theorem paths (site : graph.Instance) (k : Slot) (mode : exposure.paths.Trail) :
 theorem trail (x : Flow) (site : graph.Instance) (k : Slot) (n : graph.Node)
     (mode : exposure.paths.Trail) :
     Checks g k x (exposure.paths.Flow.trail x g s facts map site k n mode) := by
-  unfold exposure.paths.Flow.trail
+  simp only [exposure.paths.Flow.trail,repeated_loop]
   repeat' first | apply Ports.paths | check_step
 
 theorem path (x : Flow) (atRow : graph.Instance × Slot) (n : graph.Node) :
     Checks g atRow.2 x (exposure.paths.Flow.path x g s facts map atRow n) := by
   unfold exposure.paths.Flow.path
-  repeat' first | apply Ports.paths | check_step
+  repeat' first | apply Ports.trail | check_step
 
 theorem reference (x : Flow) (id : graph.Instance) (n : graph.Node) :
     Checks g id x (exposure.paths.Flow.reference x g s facts map id n) := by

@@ -46,7 +46,6 @@ pub struct Occurrence {
     pub position: Position,
     pub container: Instance,
     pub in_open: bool,
-    pub reads_module: bool,
 }
 
 impl Occurrence {
@@ -324,6 +323,9 @@ pub struct Scopes {
     inferred: Index<Binding>,
     excluded: Index<()>,
     indexed: Vec<bool>,
+    /// Dependence on pending modules is discovered after ownership.
+    /// Marks survive selection. Nodes beyond this prefix are unmarked.
+    module_reads: Vec<bool>,
 }
 
 impl Scopes {
@@ -341,6 +343,7 @@ impl Scopes {
             inferred: Index::new(),
             excluded: Index::new(),
             indexed: Vec::new(),
+            module_reads: Vec::new(),
         }
     }
 
@@ -717,7 +720,6 @@ impl Builder {
                     position: row.position,
                     container: row.container,
                     in_open: false,
-                    reads_module: false,
                 };
                 self.work.push(Task::Visit(row.value, edge));
             }
@@ -736,7 +738,6 @@ impl Builder {
                     position: Position::Open,
                     container: body,
                     in_open: true,
-                    reads_module: false,
                 };
                 self.work.push(Task::Visit(n, edge));
             }

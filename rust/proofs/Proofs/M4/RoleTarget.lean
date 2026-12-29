@@ -78,11 +78,14 @@ theorem structured (unique : refs.facts.recovered.entries.val = [])
     roles.References.structure refs g n = .ok value := by
   have known := space_read h
   obtain ⟨x,r,get,ref,_⟩ := h
-  rw [roles.References.structure,(Admit.expr_iff g _ _).mpr get,bind_ok]
-  cases kind : x.term <;> try exact known
-  simp only [reference ref,bind_ok]
-  cases r.resolution <;> try exact known
-  simpa [«structure».Facts.recovered_member,scope.Index.len,unique] using known
+  have noLast : roles.References.redeclared refs g n = .ok none := by
+    rw [roles.References.redeclared,(Admit.expr_iff g _ _).mpr get,bind_ok]
+    cases x.term <;> try rfl
+    simp only [reference ref,bind_ok]
+    cases r.resolution <;> try rfl
+    simp [«structure».Facts.recovered_member,scope.Index.len,unique]
+  rw [roles.References.structure,noLast,bind_ok]
+  exact known
 
 theorem declaration (unique : refs.facts.recovered.entries.val = [])
     (at' : Space g refs.facts n value) (h : carrier refs.scopes value decl) :

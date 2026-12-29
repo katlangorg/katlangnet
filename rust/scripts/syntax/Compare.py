@@ -1,4 +1,4 @@
-"""Raw differential for the working-tree C# syntax stage. No engine execution."""
+"""Raw differential for the repaired C# syntax stage. No engine execution."""
 import argparse
 import collections
 from Evidence import candidate as verify_candidate, digest, git, REPAIRED, repaired_inputs
@@ -41,8 +41,8 @@ def records(path):
             yield json.loads(row)
 
 
-def portable():
-    base = ROOT / "conformance"
+def portable(root):
+    base = root / "conformance"
     manifest = read(base / "cases.json")
     if manifest["schemaVersion"] != 3:
         raise RuntimeError("unrecognized manifest")
@@ -477,15 +477,16 @@ def run(out, manifest):
         raise ValueError("use a new directory outside the checkout")
     out.mkdir(parents=True)
     identity = verify_candidate(manifest)
-    write_json(out / "reference-inputs.json", repaired_inputs())
+    root = out / "source"
+    write_json(out / "reference-inputs.json", repaired_inputs(root, create=True))
     print("Working-tree manifest", identity, flush=True)
     (out / "manifest.tsv").write_bytes(manifest.read_bytes())
     env = environment()
-    reader, table = build_reader(ROOT, out, env)
+    reader, table = build_reader(root, out, env)
     env.update(KATLANG_UNIT_TABLE=str(table))
     checked_test(["cargo","test","--locked","-p","katlang-kernel","--test","lexical",
                   "--","--ignored","--exact","compare_all_units"], env)
-    selected = (portable(), generated(), suites(reader, out, env))
+    selected = (portable(root), generated(), suites(reader, out, env, root))
     write_json(out / "generator.json", {"seed": SEED, "python": sys.version, "script": digest(Path(__file__)),
                                        "candidate": identity, "units": digest(table),
                                        "reference": REPAIRED, "checkout": git("rev-parse", "HEAD").strip()})
@@ -494,13 +495,15 @@ def run(out, manifest):
     reference = out / "reference.jsonl"
     candidate = out / "rust.jsonl"
     try:
-        subprocess.run(["dotnet", reader, input_file, reference], cwd=ROOT, env=env, check=True)
+        subprocess.run(["dotnet", reader, input_file, reference], cwd=root, env=env, check=True)
         env.update(KATLANG_RAW_INPUT=str(input_file), KATLANG_RAW_OUTPUT=str(candidate))
         checked_test(["cargo", "test", "--locked", "-p", "katlang", "--lib", "--", "--ignored",
                       "--nocapture", "--exact", "frontend::raw_tests::export"], env)
     finally:
         if verify_candidate(manifest) != identity:
             raise RuntimeError("candidate changed during the comparison")
+        if repaired_inputs(root) != read(out / "reference-inputs.json"):
+            raise RuntimeError("repaired observer inputs changed")
         coverage(input_file, reference, candidate, out)
     summaries(out)
 

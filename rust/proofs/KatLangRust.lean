@@ -14,6 +14,12 @@ import Proofs.Host
 import Proofs.LiteralOrigin
 import Proofs.M4.Entry
 import Proofs.M4.FixedMiss
+import Proofs.M4.FixedGain
+import Proofs.M4.GainAnswer
+import Proofs.M4.GraceReason
+import Proofs.M4.GainExample
+import Proofs.M4.Origins
+import Proofs.M4.ClosedRows
 import Proofs.M4.FixedLists
 import Proofs.M4.SpliceSite
 import Proofs.M4.ActualRows
@@ -123,6 +129,7 @@ example : RustM4.RegisteredLevels := RustM4.registered_levels
 example : RustM4.ParentOrder := RustM4.parent_order
 example : RustM4.HostBounds := RustM4.host_bounds
 example : RustM4.HostPreflight := RustM4.host_preflight
+example : RustM4.HostTree.StructuralAgreement := RustM4.HostTree.structural_agreement
 example : RustM4.HostVerdict := RustM4.host_verdict
 example : RustM4.SubmissionVerdict := RustM4.submission_verdict
 example : RustM4.IntrinsicMiss := RustM4.intrinsic_miss
@@ -252,6 +259,12 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Ownership.consumes
 #print axioms RustM4.Ownership.traverse
 #print axioms RustM4.Ownership.construct_scopes
+#print axioms RustM4.Ownership.construct_before_inspection
+#print axioms RustM4.Ownership.Deferred.reserve
+#print axioms RustM4.Ownership.Deferred.module_bit
+#print axioms RustM4.Ownership.inspection_keeps_sites
+#print axioms RustM4.Ownership.returned_origins
+#print axioms RustM4.Ownership.empty_origins
 #print axioms RustM4.Ownership.eager_lookup
 #print axioms RustM4.Ownership.Leaf.bounded
 #print axioms RustM4.Ownership.Sample.constructed
@@ -283,6 +296,8 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Roles.visit
 #print axioms RustM4.Roles.walk
 #print axioms RustM4.Roles.fill
+#print axioms RustM4.Roles.closed_reader
+#print axioms RustM4.Roles.close_run
 #print axioms RustM4.Roles.answers
 #print axioms RustM4.Support.scan
 #print axioms RustM4.Support.assign
@@ -335,6 +350,7 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostTree.image_grows
 #print axioms RustM4.HostTree.program_one
 #print axioms RustM4.HostTree.validated_follows
+#print axioms RustM4.HostTree.structural_agreement
 #print axioms RustM4.HostTree.declared_follows
 #print axioms RustM4.HostTree.repeats_follow
 #print axioms RustM4.HostTree.submitted_tokens
@@ -348,6 +364,7 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostRules.Regions.alias_names
 #print axioms RustM4.HostRules.lexical_terminal
 #print axioms RustM4.HostRules.Regions.external_heads
+#print axioms RustM4.HostRules.Regions.screen_flags
 #print axioms RustM4.HostRules.Regions.Cut.only
 #print axioms RustM4.HostRules.first_from_graph
 #print axioms RustM4.HostRules.Lookup.hit_iff
@@ -368,6 +385,7 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Host.Storage.stored
 #print axioms RustM4.Host.Storage.from_builder
 #print axioms RustM4.intrinsic_miss
+#print axioms RustM4.Lookup.canonical_miss
 #print axioms RustM4.Lookup.failed_path
 #print axioms RustM4.Lookup.exposure_step
 #print axioms RustM4.Lookup.pending_step
@@ -479,12 +497,33 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Loading.eager_output
 #print axioms RustM4.FixedMiss.question
 #print axioms RustM4.FixedMiss.own_input
+#print axioms RustM4.FixedMiss.own_calculation
+#print axioms RustM4.FixedMiss.calculation_receiver
 #print axioms RustM4.FixedMiss.other_head
 #print axioms RustM4.FixedMiss.Opens.run
 #print axioms RustM4.FixedMiss.candidates
 #print axioms RustM4.FixedMiss.lookup
 #print axioms RustM4.FixedMiss.fixed_lists
 #print axioms RustM4.FixedMiss.Receiver.miss
+#print axioms RustM4.FixedMiss.Receiver.retains
+#print axioms RustM4.FixedMiss.can_promote
+#print axioms RustM4.FixedMiss.Candidates.raw
+#print axioms RustM4.FixedMiss.Asked.raw
+#print axioms RustM4.FixedMiss.keeps_member
+#print axioms RustM4.FixedMiss.Candidates.run
+#print axioms RustM4.FixedMiss.immediate
+#print axioms RustM4.FixedMiss.residual
+#print axioms RustM4.FixedMiss.all_roots
+#print axioms RustM4.FixedMiss.ambiguity
+#print axioms RustM4.Propagation.closure
+#print axioms RustM4.Propagation.settle
+#print axioms RustM4.Propagation.ambiguity
+#print axioms RustM4.Propagation.Example.both
+#print axioms RustM4.GraceReason.opened
+#print axioms RustM4.GraceReason.enclosing
+#print axioms RustM4.GraceReason.fixed
+#print axioms RustM4.GraceReason.supply
+#print axioms RustM4.GraceReason.decision
 #print axioms RustM4.SourceImage.splice
 #print axioms RustM4.Lowering.target
 #print axioms RustM4.Lowering.assignment
@@ -656,7 +695,7 @@ run_cmd do
     ``RustM4.Completion.ReportHistory,
     ``RustM4.Completion.SourceVerdict,
     ``RustM4.Completion.HostDecisionBound,
-    ``RustM4.HostTree.Printed]
+    ``RustM4.HostTree.StructuralAgreement]
   for goal in required do
     unless obligations.contains goal do throwError "Missing completion goal {goal}"
   for goal in obligations do

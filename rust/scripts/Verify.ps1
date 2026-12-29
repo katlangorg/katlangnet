@@ -18,11 +18,15 @@ try {
     $lock = Get-Content 'lake-manifest.json' -Raw | ConvertFrom-Json
     $pins = @{
         aeneas = '95baf674552ed4872d51d1ca54966d9a12cb8eaf'
-        katlang = '572356ded0acf1957603f9c0c3dfc720b422ef79'
+        katlang = 'c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5'
         mathlib = 'fc4f59e577feb1a4956671bc04ac18aaaf8cd842'
     }
     foreach ($pkg in $lock.packages) {
         if ($pkg.type -ne 'git' -or $pkg.rev -cnotmatch '^[0-9a-f]{40}$') { throw "Unpinned package $($pkg.name)" }
+        if ($pkg.name -ceq 'katlang') {
+            if ($pkg.inputRev -cne $pins.katlang -or $pkg.subDir -cne 'lean' -or
+                $pkg.url -cne 'https://github.com/katlangorg/katlangnet.git') { throw 'Unexpected KatLang dependency' }
+        }
         if ($pins.ContainsKey($pkg.name)) {
             if ($pkg.rev -cne $pins[$pkg.name]) { throw "Unexpected revision for $($pkg.name)" }
             $pins.Remove($pkg.name)
@@ -66,10 +70,10 @@ try {
     }
     if ((Get-FileHash 'lake-manifest.json').Hash -ne $lockHash) { throw 'The proof lock changed' }
     $warnings = @($messages -match '^warning:')
-    if ($warnings -notmatch '^warning: KatLang\.lean:(3317:26|3322:10|3365:27): `String\.le_(trans|total|antisymm)` has been deprecated') {
+    if ($warnings.Count) {
         throw 'Unexpected Lean warning. Review the proof package and its dependencies.'
     }
-    Write-Output "KatLang dependency deprecations $($warnings.Count)"
+    Write-Output "Lean build warnings $($warnings.Count)"
 
     Assert-ProofInventory -Messages $messages
     $argsForClaims = @('-X', 'utf8', '-B', (Join-Path $PSScriptRoot 'ClaimSurface.py'))

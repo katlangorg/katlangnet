@@ -199,37 +199,49 @@ probes remain required. The additional probe is
 `dot-receiver-passes-a-value` at zero-based index 12. It uses a fluent
 spread that produces an empty argument supply for a collector.
 
-M4 requires **at least 194 cases**. The five original cases, 53 raw
-refusals and 136 later refusals are disjoint sets checked by ID. The
-189 refusals receive front-end credit. All 15 publication checks still
-require an observation before they can earn execution credit. The
-runner also tests publication comparisons on an in-fragment error.
+M4 requires **at least 201 cases** on the merged corpus. The historical
+floor of five executions, 53 raw refusals and 136 later refusals remains
+intact. Of the 14 new cases, one fails in the parser and six fail during
+elaboration. All 196 refusals earn front-end credit only. The 54 files
+now contain 1,102 cases, 2,012 probes, 683 displays and 15 publication
+checks. A display or publication needs its own observation.
 
 The [raw comparison](SYNTAX.md#comparing-the-raw-stage) and
-[semantic comparison](ELABORATION.md#comparing-the-stages) use all 3,091
-sources independently. Neither awards execution credit.
+[semantic comparison](ELABORATION.md#comparing-the-stages) preserve the
+3,091 original portable sources. The merged comparison records the 14
+new cases and nine probes separately. These comparisons stop before
+runtime grading.
 
 ## Reference and tools
 
-The extraction package imports the language model at
-[`572356ded0acf1957603f9c0c3dfc720b422ef79`](https://github.com/katlangorg/katlangnet/commit/572356ded0acf1957603f9c0c3dfc720b422ef79).
-The subsequent Q-56 change [`3db93d45`](https://github.com/katlangorg/katlangnet/commit/3db93d45781636cf946cc66d0ab10f64eb14dc04)
-affects the C# lexer and its numeric tests only. The raw comparison records
-both revisions. They share the Git tree for `lean/`, `0d10d75cddd3b5d7531e3a1c20927453dcff0d60`, and for `conformance/` it is
-`a3cc6ae33fe406ee91be2d87eb66881914b7e511`, including all feature files.
+The proof package imports the language model and its structural laws at
+[`c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5`](https://github.com/katlangorg/katlangnet/commit/c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5).
+The Git trees of `lean/` and `conformance/` are respectively
+`cfa52f79f02d63a16d47b4e712496158bed902bf` and `462c2ef9f0f017a5a07b03f4a9c3cd043422a1b8`.
+Lake resolves the Git package independently of changes in the checkout.
+Lean 4.36.0 checks the proof build with zero warnings.
 
 | Git input at that revision | SHA-256 of LF bytes |
 | --- | --- |
-| `lean/KatLang.lean` | `560cce795281127b31bb3859971986282f2250401030386b24eed9e27b92b8d6` |
+| `lean/KatLang.lean` | `5efea22443385cf9b3a2c39cc8889479299136bec46076481a2092941a6501b7` |
 | `lean/KatLangArityLaws.lean` | `3a173fb725e66d8056ca9d3b630a8d0b212b18ab2d9e0d96df65a6f2ab35f937` |
+| `lean/KatLangArityLaws/WrittenTargetView.lean` | `366dee9a320a94a0b9415a9b1d450aa554cc24ccd21a58a654dcb36c733083fb` |
+| `lean/KatLangArityLaws/WrittenDeclarationLaws.lean` | `46a42473aadc2fd62247813496c4522daf7ded9af1e67178eb4f77e45b0efd00` |
 | `conformance/cases.json` | `05f7119c0b5d6d747b4b14dc355371f4ddc4dcc14767f3ae974c3e902679cf4e` |
 
-The Git dependency cannot see local changes. At selection these were a toolchain
-change from 4.35.0 to 4.36.0 and three substitutions of `Std` lemmas for deprecated
-`String` order lemmas in duplicate-name proofs. There was no change to the binder
-or corpus. Expect those three deprecation warnings from the pinned KatLang
-dependency on Lean 4.36.0. The independent proof package treats its own warnings
-as errors. Leave the canonical Lean package on its own toolchain and dependency graph.
+The [MOD-10 comparison](ELABORATION.md#when-an-enclosing-owner-can-resolve-an-ambiguity)
+uses a separate source archive at `288a6dd1` for ambiguity timing.
+[SuiteDelta.py](scripts/semantic/SuiteDelta.py) compares the same
+owner-sensitive lookups across three revisions. It also checks the
+additional suite inputs on the newer compiler. The
+[Grace timing decision](ELABORATION.md#when-grace-names-an-opened-property)
+records the remaining difference in the reason for an invalid marker.
+It leaves the Lean package at `c7bf4f8a` and keeps the earlier C# tapes.
+
+The [historical Q-56 comparison](SYNTAX.md#original-q-56-comparison)
+retains the original `572356de` and the repaired C# `3db93d45`.
+Both have Git tree `0d10d75cddd3b5d7531e3a1c20927453dcff0d60` for
+`lean/` and `a3cc6ae33fe406ee91be2d87eb66881914b7e511` for `conformance/`.
 
 | Component | Pin |
 | --- | --- |
@@ -325,8 +337,9 @@ disposable copies and tests incomplete and contradictory audit transcripts.
 checks the compiled claims, the declaration audit and the M3 comparison.
 It gives no M4 completion verdict. The [end-to-end goals](proofs/Relations/M4/Completion.lean)
 include hypotheses inside the named propositions so their absence from
-the proof inventory is visible. The printer correspondence
-`RustM4.HostTree.Printed` is also required. These are necessary checks.
+the proof inventory is visible. The eleventh requirement, `RustM4.HostTree.StructuralAgreement`,
+has a [proof from the three canonical equivalences](proofs/Proofs/M4/TreeCompared.lean).
+`HostTree.Plain` remains a separate condition on stored numbers.
 The success output limits the claim to the named proofs. Independent
 review must still check the scope and premises, including the actual
 charges behind each resource stop and the admission of joined and selected
@@ -336,10 +349,11 @@ bound](proofs/Relations/M4/CallerTables.lean) for configured inputs.
 
 [GoalSurface](scripts/GoalSurface.py) compares the 45 compiled M4
 propositions and their local dependencies with the [M4 table](proofs/M4-surfaces.tsv).
-It also compares the 363 required theorem types and their dependencies
+It also compares the 395 required theorem types and their dependencies
 with the [theorem table](proofs/M4-theorems.tsv). The fresh run must
 detect a trivialized goal, a missing diagnostic site, exchanged module
-destinations and an added false premise. Changes to statements or their
+destinations, a one-way comparison law, an impossible numeric
+condition and an added false premise. Changes to statements or their
 local definitions need new proposals and independent review. Verification
 only reads the tables.
 To produce a separate proposal, from `rust/proofs` run

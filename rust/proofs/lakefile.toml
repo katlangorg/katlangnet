@@ -5,7 +5,7 @@ leanOptions = { warningAsError = true }
 [[require]]
 name = "katlang"
 git = "https://github.com/katlangorg/katlangnet.git"
-rev = "572356ded0acf1957603f9c0c3dfc720b422ef79"
+rev = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
 subDir = "lean"
 
 [[require]]

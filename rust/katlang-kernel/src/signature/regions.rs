@@ -11,8 +11,11 @@ use super::{Key, Outcome, Pending, System, Target};
 pub(super) enum Local {
     /// Whether the component also has a rejected reading.
     Selected(bool),
-    Refused(Outcome),
-    Blocked,
+    /// The second field records whether any grounded row exists.
+    /// Undetermined can have either zero or one.
+    Refused(Outcome, bool),
+    /// An acyclic, unguarded reader cannot change a choice below it.
+    Blocked(bool),
 }
 
 struct Part {
@@ -33,6 +36,48 @@ pub(super) struct Region {
     pub(super) rejected: Vec<(usize, Outcome)>,
     /// Whether a selected component also has a rejected reading.
     pub(super) flexible: bool,
+    grounded_product: bool,
+    passive_readers: bool,
+}
+
+impl Region {
+    /// Each rejected component read only selected components. An
+    /// acyclic tail of plain readers extends every consistent row
+    /// uniquely and cannot introduce a link or change its support.
+    /// Only in that case apply G6 to the product without enumerating it.
+    pub(super) fn independent(&self) -> Option<Outcome> {
+        if !self.passive_readers || self.rejected.len() < 2 {
+            return None;
+        }
+        let mut empty = false;
+        let mut unsettled = false;
+        let mut unsupported = false;
+        let mut ambiguous = false;
+        for &(_, outcome) in self.rejected.iter() {
+            match outcome {
+                Outcome::Contradiction => empty = true,
+                Outcome::NonSettling => unsettled = true,
+                Outcome::UngroundedOnly => unsupported = true,
+                Outcome::Ambiguous => ambiguous = true,
+                Outcome::Undetermined => {}
+            }
+        }
+        // First ask whether the product has a row, a consistent row,
+        // and a row without an unsupported component, in that order.
+        // Two grounded products require a grounded row in every table
+        // and at least two such rows in one of them.
+        if empty {
+            Some(Outcome::Contradiction)
+        } else if unsettled {
+            Some(Outcome::NonSettling)
+        } else if unsupported {
+            Some(Outcome::UngroundedOnly)
+        } else if self.grounded_product && ambiguous {
+            Some(Outcome::Ambiguous)
+        } else {
+            Some(Outcome::Undetermined)
+        }
+    }
 }
 
 pub(super) struct Regions {
@@ -160,6 +205,8 @@ impl Regions {
             report: Vec::new(),
             rejected: Vec::new(),
             flexible: false,
+            grounded_product: true,
+            passive_readers: true,
         });
         let mut stack = Pending::new();
         stack.push(start);
@@ -196,11 +243,15 @@ impl Regions {
                             region.flexible = true;
                         }
                     }
-                    Local::Refused(category) => {
+                    Local::Refused(category, grounded) => {
+                        region.grounded_product = region.grounded_product && grounded;
                         region.open.push(i);
                         region.rejected.push((i, category));
                     }
-                    Local::Blocked => region.open.push(i),
+                    Local::Blocked(passive) => {
+                        region.passive_readers = region.passive_readers && passive;
+                        region.open.push(i);
+                    }
                 }
             }
             i = i.saturating_add(1);
@@ -211,7 +262,7 @@ impl Regions {
         if let Some(i) = groups.parent(key)
             && let Some(id) = self.at(i).region
         {
-            let own = matches!(self.at(i).outcome, Local::Refused(_));
+            let own = matches!(self.at(i).outcome, Local::Refused(..));
             if let Some(region) = self.entries.get_mut(id) {
                 region.keys.push(key);
                 if own {

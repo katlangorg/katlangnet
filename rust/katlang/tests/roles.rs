@@ -94,6 +94,37 @@ fn undecided(source: &str) -> Vec<(usize, usize)> {
 }
 
 #[test]
+fn a_repeated_name_checks_both_graphs_for_possible_lifting() {
+    for (declarations, use_site, needs_call) in [
+        ("S = 1\nS = Q + 0", "S", true),
+        ("S = Q + 0\nS = 1", "S", true),
+        ("S = 1\nS = Q + 0", "S(1)", false),
+        ("S = Q + 0\nS = 1", "S(1)", false),
+        // Only one reading treats the argument as a value.
+        ("S = 1\nS = sum", "S(Q)", true),
+        ("S = sum\nS = 1", "S(Q)", true),
+        ("S = reduce\nS = repeat", "S(1, Q)", true),
+        ("S = repeat\nS = reduce", "S(1, Q)", true),
+    ] {
+        let text = format!(
+            "Q(x) = [x]\n{declarations}\nP* = {use_site} + 0\nAdd(a, b) = a + b\nInc(x) = x + 1\nH = reduce(P, Add, Inc)\n0"
+        );
+        let Outcome::SyntaxErrors(list) = eval(&text).outcome else {
+            panic!("{text}")
+        };
+        let mut expected = vec![Code::DuplicateProperty];
+        if needs_call {
+            expected.push(Code::OutputSpreadReferenceNeedsCall);
+        }
+        assert_eq!(
+            list.iter().map(|d| d.code).collect::<Vec<_>>(),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn inference_must_not_decide_where_a_later_argument_goes() {
     let shared = "Q(y) = y\nAdd(a, b) = a + b\nInc(x) = x + 1\n";
     for (tail, places) in [

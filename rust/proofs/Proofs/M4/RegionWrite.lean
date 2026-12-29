@@ -20,6 +20,7 @@ structure Wrote (r t : Store) (p : Part) (k : Usize) : Prop where
   ok : Aligned t.places
   size : t.places.entries.val.length ≤ r.places.entries.val.length + 1
   lists : t.lists = r.lists
+  flags : t.absent = r.absent
   current : ∃ o, Exact t.places (address p).1 (address p).2 o ∧ o.getD 0#usize = k
   other : ∀ q, q ≠ p → ∀ o, Exact r.places (address q).1 (address q).2 o →
     Exact t.places (address q).1 (address q).2 o
@@ -29,13 +30,13 @@ theorem write (ok : Aligned r.places) (new : Exact r.places (address p).1 (addre
     ∃ t, save p r w k = .ok (t,w) ∧ Wrote r t p k := by
   by_cases zero : k = 0#usize
   · subst k
-    exact ⟨r,by simp [save],ok,by omega,rfl,⟨none,new,rfl⟩,fun _ _ _ a => a⟩
+    exact ⟨r,by simp [save],ok,by omega,rfl,rfl,⟨none,new,rfl⟩,fun _ _ _ a => a⟩
   obtain ⟨b,i,put,held,novel,more⟩ :=
     Ownership.insert ok (address p).1 (address p).2 k room
   have yes : b = true := novel.mpr (by rintro ⟨v,hit⟩; cases (new v).mpr hit)
   subst b
   simp only [↓reduceIte] at more
-  refine ⟨{r with places := i},?_,held,by simp [more.1],rfl,⟨some k,?_,rfl⟩,?_⟩
+  refine ⟨{r with places := i},?_,held,by simp [more.1],rfl,rfl,⟨some k,?_,rfl⟩,?_⟩
   · cases pair : address p with
     | mk a b =>
       rw [pair] at put
@@ -81,7 +82,7 @@ theorem Recorded.step (before : Recorded g d root r xs m)
   have here : ReadsAt t p k out := by
     obtain ⟨v,read,eq⟩ := entry
     exact ⟨put.current,v,by rw [put.lists]; exact read,eq⟩
-  refine ⟨⟨put.ok,?_,?_,keep before.storage.zero,?_,?_⟩,?_,?_,?_⟩
+  refine ⟨⟨put.ok,?_,?_,keep before.storage.zero,?_,?_,?_⟩,?_,?_,?_⟩
   · have := put.size
     rw [found.same] at this
     simp only [List.length_append,List.length_singleton]
@@ -90,6 +91,10 @@ theorem Recorded.step (before : Recorded g d root r xs m)
     have := found.size
     have := before.storage.width
     omega
+  · intro i hit
+    rw [put.flags,found.flags] at hit
+    obtain ⟨ns,here,miss⟩ := before.storage.screened i hit
+    exact ⟨ns,keep here,miss⟩
   · intro q mem
     rcases List.mem_append.mp mem with prior|last
     · obtain ⟨i,ns,read,src⟩ := before.storage.source q prior

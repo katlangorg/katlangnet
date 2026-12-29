@@ -68,10 +68,12 @@ theorem vacant (table : Table g d) (plain : ∀ p ∈ s.after.val, simple p)
   obtain ⟨ix,make,ok,_,absent⟩ := empty Usize
   obtain ⟨v,push,eq⟩ := RustM2.push (alloc.vec.Vec.new (alloc.vec.Vec graph.Name))
     (alloc.vec.Vec.new _) (by simp;have := RustM2.room;omega)
-  have holds : Vacant ⟨v,ix⟩ :=
+  have holds : Vacant ⟨v,ix,alloc.vec.Vec.new _⟩ :=
     ⟨by simp [eq],ok,fun _ => ⟨⟨none,absent _ _,rfl⟩,alloc.vec.Vec.new _,by simp [eq],by simp⟩⟩
   have rest : Rest ⟨alloc.vec.Vec.deref s.after,0⟩ s.after.val := by simp [Rest]
-  exact ⟨_,by simpa [admission.regions.Regions.new,make,push,index,core.slice.Slice.iter]
-    using empty_loop (s := s) links table holds plain all rest m,holds⟩
+  have run := empty_loop (s := s) links table holds plain all rest m
+  refine ⟨_,?_,holds⟩
+  simp [admission.regions.Regions.new,make,push,index,core.slice.Slice.iter,
+    run,admission.regions.Regions.has_dependencies,UScalar.lt_equiv,holds.one]
 
 end RustM4.HostRules.Regions

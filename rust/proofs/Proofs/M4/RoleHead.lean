@@ -13,16 +13,22 @@ variable {spell : Spell} {ps early : Option graph.Patterns} {m : Inputs} {b : Bo
 abbrev scanning (s : signature.Selection) (v : alloc.vec.Vec Use) (t : Gates) :
     signature.Selection := {s with system := {s.system with uses := v}, gates := t}
 
-theorem Guarded.reset {k} {sys : signature.System} (h : Guarded sys g refs n k)
-    (v : alloc.vec.Vec Use) : Guarded {sys with uses := v} g refs n k := by
+theorem Guarded.resetRecords {k} {sys : signature.System} (h : Guarded sys g refs n k)
+    (v : alloc.vec.Vec Use) (r : alloc.vec.Vec (alloc.vec.Vec graph.Node)) :
+    Guarded {sys with uses := v, rows := r} g refs n k := by
   induction h with
   | inserted p q => exact .inserted p q
   | link p q t u => exact .link p q ⟨t.input,t.link⟩ u
   | last p q t u x y => exact .last p q ⟨t.input,t.link⟩ u x y
   | earlier p q t u x y _ ih => exact .earlier p q ⟨t.input,t.link⟩ u x y ih
 
-theorem Query.reset (h : Query s g refs spell m n) (v : alloc.vec.Vec Use) (t : Gates) :
-    Query (scanning s v t) g refs spell m n := by
+theorem Guarded.reset {k} {sys : signature.System} (h : Guarded sys g refs n k)
+    (v : alloc.vec.Vec Use) : Guarded {sys with uses := v} g refs n k :=
+  h.resetRecords v sys.rows
+
+theorem Query.resetRecords (h : Query s g refs spell m n) (v : alloc.vec.Vec Use) (t : Gates)
+    (r : alloc.vec.Vec (alloc.vec.Vec graph.Node)) :
+    Query {s with system := {s.system with uses := v, rows := r}, gates := t} g refs spell m n := by
   unfold Query at h ⊢
   cases site : original refs n <;> simp only [site] at h
   case none => exact h
@@ -39,6 +45,10 @@ theorem Query.reset (h : Query s g refs spell m n) (v : alloc.vec.Vec Use) (t : 
       | family hit => exact .family hit
       | external hit => exact .external hit
       | localHead a b => exact .localHead a b
+
+theorem Query.reset (h : Query s g refs spell m n) (v : alloc.vec.Vec Use) (t : Gates) :
+    Query (scanning s v t) g refs spell m n :=
+  h.resetRecords v t s.system.rows
 
 theorem location (refs : References) {i : graph.Node} (writtenAt : written refs.map n = some i) :
     scope.Scopes.site refs.scopes i = .ok (original refs n) := by

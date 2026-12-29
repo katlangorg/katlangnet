@@ -132,6 +132,26 @@ fn reference_and_carrier_are_distinct_providers() {
 }
 
 #[test]
+fn an_ineffective_marker_on_a_path_keeps_the_direct_provider() {
+    for row in ["Lib.Sub", "Lib~.Sub", "~Lib.Sub"] {
+        let text = format!(
+            "Lib = {{ public Sub = {{ public X = 5 }} }}\nA = {row}\nUse() = {{ open A\nX }}\nUse()"
+        );
+        let a = input(&text);
+        let root = a.root.unwrap();
+        let wanted = property(&a, property(&a, root, "Lib"), "Sub");
+        let reader = property(&a, root, "Use");
+        let providers = &a.facts.summary(reader).providers;
+        assert_eq!(
+            providers.iter().map(|p| p.key.0).collect::<Vec<_>>(),
+            [wanted.0],
+            "{text}"
+        );
+        assert_eq!(a.reports.errors, row.matches('~').count(), "{text}");
+    }
+}
+
+#[test]
 fn public_open_steps_and_distinct_providers() {
     let a = input(
         "open A.P, B, C\nA = { P = { public X = 1 } }\nB = { public Q = 2 }\nC = { public Q = 2 }\nQ",
@@ -403,7 +423,8 @@ fn undeclared(source: &str) -> Vec<String> {
 }
 
 // A closed list reports the ordinary callee first even when only
-// one notice fits. In particular it cannot blame a missing member.
+// one notice fits. A written dot retains its location and spelling for
+// the diagnostic even when its callee comes first.
 #[test]
 fn a_marked_receiver_keeps_the_callee_report_at_capacity_one() {
     for decl in ["Closed()", "Closed(true)"] {
@@ -421,11 +442,20 @@ fn a_marked_receiver_keeps_the_callee_report_at_capacity_one() {
                 assert_eq!(a.reports.dropped.is_some(), cap == 1, "{text}");
                 assert_eq!(a.reports.prefix.len(), cap.min(2), "{text}");
                 for (report, expected) in a.reports.prefix.iter().zip(["f", "u"]) {
-                    let Reason::Detection(detection::Issue::Undeclared(_, n, None)) = report.reason
+                    let Reason::Detection(detection::Issue::Undeclared(_, n, written)) =
+                        report.reason
                     else {
                         panic!("{text}")
                     };
                     assert_eq!(n.0, name(&a, expected).0, "{text}");
+                    assert_eq!(
+                        written.is_some(),
+                        call == "A(u).f(3)" && expected == "f",
+                        "{text}"
+                    );
+                    if let Some(dot) = written {
+                        assert!(a.facts.reference(dot).lowered.is_some());
+                    }
                 }
             }
         }

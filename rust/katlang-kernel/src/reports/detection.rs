@@ -53,6 +53,7 @@ enum Step {
 struct State {
     work: Pending<Step>,
     seen: Index<()>,
+    gains: structure::Gains,
     // A refused selection never decides the misses detection left open.
     // The reports that wait for one are then not made.
     decided: bool,
@@ -159,10 +160,11 @@ fn fixed_marker(
     facts: &Facts,
     map: &Map,
     at: (Node, Instance),
-    dot: Option<Node>,
-    why: Ineffective,
+    reason: (Option<Node>, Ineffective),
+    gains: &mut structure::Gains,
 ) -> bool {
     let (core, owner) = at;
+    let (dot, why) = reason;
     if scopes.level(owner).region == 0 {
         return true;
     }
@@ -172,7 +174,22 @@ fn fixed_marker(
         && let Term::Dot { receiver, .. } = arena.expr(edge).term
     {
         supplied = fixed_parameter(arena, scopes, facts, structure::plain(arena, receiver));
-        if !supplied && !scopes.fixed_receiver(owner, receiver) {
+        // A marker on the lexical fallback also needs a settled
+        // receiver. Detection can establish a miss independently of
+        // an unrelated open on the path to the written use.
+        let lexical = matches!(why, Ineffective::Opened | Ineffective::Enclosing);
+        if !(supplied
+            || scopes.fixed_receiver(owner, receiver)
+            || lexical
+                && gains.marker_miss(
+                    arena,
+                    scopes,
+                    facts,
+                    owner,
+                    receiver,
+                    facts.reference(edge).route,
+                ))
+        {
             return false;
         }
         open = confirmed(map, edge);
@@ -181,11 +198,32 @@ fn fixed_marker(
         Ineffective::Intrinsic(Miss::May) => supplied,
         Ineffective::Intrinsic(Miss::Always) => !open,
         Ineffective::Structural | Ineffective::Property | Ineffective::Builtin => true,
-        Ineffective::Enclosing | Ineffective::Explicit | Ineffective::Head => {
-            fixed_parameter(arena, scopes, facts, core)
+        Ineffective::Explicit | Ineffective::Head => fixed_parameter(arena, scopes, facts, core),
+        Ineffective::Enclosing => {
+            let Term::Read(name) = arena.expr(core).term else {
+                return false;
+            };
+            let Resolution::Parameter(at) = facts.reference(core).resolution else {
+                return false;
+            };
+            gains.enclosing_reason(arena, scopes, facts, at, name)
         }
-        Ineffective::Opened | Ineffective::Closed | Ineffective::Branch => {
-            scopes.fixed_opened(owner, None)
+        Ineffective::Opened => {
+            let Term::Read(name) = arena.expr(core).term else {
+                return false;
+            };
+            let (Resolution::Opened(level, _) | Resolution::Ambiguous(level)) =
+                facts.reference(core).resolution
+            else {
+                return false;
+            };
+            gains.opened_reason(arena, scopes, facts, owner, name, level)
+        }
+        Ineffective::Closed | Ineffective::Branch => {
+            let Term::Read(name) = arena.expr(core).term else {
+                return false;
+            };
+            gains.settled(arena, scopes, facts, owner, name, None)
         }
         Ineffective::Uninferred => false,
     }
@@ -209,7 +247,7 @@ fn grace(
     facts: &Facts,
     map: &Map,
     n: Node,
-    decided: bool,
+    state: &mut State,
     notices: &mut Reports,
 ) {
     if let Some(site) = scopes.site(n)
@@ -219,17 +257,33 @@ fn grace(
         let dot = edge(arena, scopes, facts, core);
         if let Term::Read(name) = arena.expr(core).term
             && let Some(why) = ineffective(arena, facts, map, (core, name), site.owner, dot)
-            && (decided
+            && (state.decided
                 || scopes.level(site.owner).region != 0
                 || !matches!(why, Ineffective::Intrinsic(Miss::May)))
-            && fixed_marker(arena, scopes, facts, map, (core, site.owner), dot, why)
+            && fixed_marker(
+                arena,
+                scopes,
+                facts,
+                map,
+                (core, site.owner),
+                (dot, why),
+                &mut state.gains,
+            )
         {
             notices.detect(arena, n, Issue::Grace(name, why));
         }
     }
 }
 
-fn read(arena: &Graph, scopes: &Scopes, facts: &Facts, map: &Map, n: Node, notices: &mut Reports) {
+fn read(
+    arena: &Graph,
+    scopes: &Scopes,
+    facts: &Facts,
+    map: &Map,
+    n: Node,
+    notices: &mut Reports,
+    gains: &mut structure::Gains,
+) {
     if let Term::Read(name) = arena.expr(n).term
         && let Some(site) = scopes.site(n)
     {
@@ -239,7 +293,7 @@ fn read(arena: &Graph, scopes: &Scopes, facts: &Facts, map: &Map, n: Node, notic
         }
         match facts.reference(n).resolution {
             Resolution::Ambiguous(level) => {
-                if facts.fixed_lookup(scopes, site.owner, name, Some(level))
+                if gains.settled(arena, scopes, facts, site.owner, name, Some(level))
                     && facts.fixed_miss(arena, scopes, site.owner, dot)
                 {
                     notices.detect(arena, n, Issue::Ambiguous(name, level));
@@ -351,6 +405,7 @@ fn closed(
     map: &Map,
     id: Instance,
     notices: &mut Reports,
+    gains: &mut structure::Gains,
 ) {
     let waiting = scopes.level(id).region != 0;
     let open = if waiting {
@@ -359,8 +414,8 @@ fn closed(
         Index::new()
     };
     let mut missing = Index::new();
-    // An edge that spreads its receiver is a call from detection on (D1).
-    // Its callee comes first, and is an ordinary name in the report.
+    // A marked extension reads the callee first (D1). Keep the written
+    // dot for the diagnostic explanation even when detection lowers it.
     for &n in facts.summary(id).detected.iter() {
         if let Term::Read(name) = arena.expr(n).term
             && let Some(at) = scopes.site(n)
@@ -377,11 +432,10 @@ fn closed(
                 && missing.insert(name.0, 0, ())
                 && !late
                 && settled
-                && facts.fixed_lookup(scopes, id, name, None)
+                && gains.settled(arena, scopes, facts, id, name, None)
                 && facts.fixed_miss(arena, scopes, id, fallback)
             {
-                let step = edge(arena, scopes, facts, n);
-                notices.detect(arena, n, Issue::Undeclared(id, name, step));
+                notices.detect(arena, n, Issue::Undeclared(id, name, fallback));
             }
         }
     }
@@ -457,10 +511,10 @@ impl State {
     ) {
         let e = arena.expr(n);
         match e.term {
-            Term::Read(_) => read(arena, scopes, facts, map, n, notices),
+            Term::Read(_) => read(arena, scopes, facts, map, n, notices, &mut self.gains),
             Term::Grace(inner, ..) => {
                 if edge(arena, scopes, facts, n).is_none() {
-                    grace(arena, scopes, facts, map, n, self.decided, notices);
+                    grace(arena, scopes, facts, map, n, self, notices);
                 }
                 self.work.push(Step::Visit(inner));
             }
@@ -547,13 +601,13 @@ impl State {
                     || scopes.level(id).region != 0
                     || !withheld(arena, scopes, facts, map, id))
                 {
-                    closed(arena, scopes, facts, map, id, notices);
+                    closed(arena, scopes, facts, map, id, notices, &mut self.gains);
                 }
                 self.nodes(scopes, id, true);
                 self.nodes(scopes, id, false);
                 self.enter(&declared(arena, id));
             }
-            Step::MemberGrace(n) => grace(arena, scopes, facts, map, n, self.decided, notices),
+            Step::MemberGrace(n) => grace(arena, scopes, facts, map, n, self, notices),
             Step::Visit(n) => {
                 if self.seen.insert(1, n.0, ()) {
                     self.expression(arena, scopes, facts, map, n, notices);
@@ -596,6 +650,7 @@ impl Reports {
         let mut state = State {
             work: Pending::new(),
             seen: Index::new(),
+            gains: structure::Gains::new(),
             decided,
         };
         if let Some(body) = root {

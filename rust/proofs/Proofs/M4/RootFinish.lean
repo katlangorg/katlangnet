@@ -52,7 +52,7 @@ theorem finished (s : scope.Scopes) (f : Facts) (m : budget.Meter) :
   unfold «structure».solve.finish
   refine carry (heads root g f _ _ _) ?_ ?_
   · exact h
-  rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_⟩ ok
+  rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_⟩ ok
   repeat' first | (refine Deferred.final ?_; exact ok) | root_step
 
 theorem solved (s : scope.Scopes) (f : Facts) (l : Layers) (m : budget.Meter) :
@@ -61,7 +61,7 @@ theorem solved (s : scope.Scopes) (f : Facts) (l : Layers) (m : budget.Meter) :
   intro h
   unfold «structure».solve.run
   repeat' first
-    | (refine carry (rounds root g _ _ _ _ _ _ _) ?_ ?_; assumption; rintro ⟨_,_,_,_⟩ ok)
+    | (refine carry (rounds root g _ _ _ _ _ _) ?_ ?_; assumption; rintro ⟨_,_,_,_⟩ ok)
     | (refine carry (finished root g _ _ _) ?_ ?_; assumption; rintro ⟨_,_,_⟩ ok)
     | root_step
 

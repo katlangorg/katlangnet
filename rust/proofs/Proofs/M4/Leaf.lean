@@ -19,8 +19,8 @@ structure Leaf (g : graph.Graph) (p : prelude.Prelude) (i : graph.Instance) (a :
   targets : containsRows g a.opens []
   output : containsRows g a.output [n]
   stored : g.nodes.val[n.val]? = some x
-  step : continues g p n ⟨i,none,.Output 0#usize,i,false,false⟩ x.term =
-    some (.Children n ⟨i,none,.Output 0#usize,i,false,false⟩ 0#usize)
+  step : continues g p n ⟨i,none,.Output 0#usize,i,false⟩ x.term =
+    some (.Children n ⟨i,none,.Output 0#usize,i,false⟩ 0#usize)
   leaf : children g x.term = some []
 
 variable {g : graph.Graph} {s : scope.Scopes} {p : prelude.Prelude}
@@ -55,7 +55,7 @@ theorem Leaf.row (input : Leaf g p i a n x) {rows} (fact : Written g i rows) :
   exact single rfl endAt
 
 def sourceEdge (i : graph.Instance) : scope.Occurrence :=
-  ⟨i,none,.Output 0#usize,i,false,false⟩
+  ⟨i,none,.Output 0#usize,i,false⟩
 
 theorem Leaf.ready (input : Leaf g p i a n x) (data : Outer g p base math)
     (initial : Initial s g p base math) :

@@ -232,7 +232,7 @@ theorem letters_exist
   obtain ⟨word,h⟩ := Classical.axiomOfChoice all
   exact ⟨word,h⟩
 
-/-- The canonical printer gives every alias target its labels. -/
+/-- The canonical naming functions give each alias target its diagnostic labels. -/
 theorem labels_exist (word : graph.Name → String) :
     ∃ l : Admit.Labels, l.word = word ∧ Renders g acc l := by
   have pick (f : Expr → String) : ∃ t : graph.Node → String,

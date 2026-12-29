@@ -11,12 +11,12 @@ variable {g : graph.Graph} {s : scope.Scopes} {facts : «structure».Facts}
 def holders (it : Iter graph.Member) (f : Flow) (g : graph.Graph) (s : scope.Scopes)
     (facts : «structure».Facts) (map : overlay.Map) (id : graph.Instance) :=
   exposure.collect.Flow.collect_loop0_loop0 it f g s.levels s.order s.earlier s.start
-    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed facts map id
+    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads facts map id
 
 def later (it : Iter graph.Instance) (f : Flow) (g : graph.Graph) (s : scope.Scopes)
     (facts : «structure».Facts) (map : overlay.Map) (id : graph.Instance) :=
   exposure.collect.Flow.collect_loop0 it f g s.levels s.order s.earlier s.start
-    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed facts map (some id)
+    s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads facts map (some id)
 
 /-- The root is the first scope the builder enlists. Its opens are
 processed before output. Holder expressions and other scopes follow. -/

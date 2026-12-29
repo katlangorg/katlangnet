@@ -1,4 +1,4 @@
-import Proofs.M4.RegionWrite
+import Proofs.M4.RegionScreen
 
 namespace RustM4.HostRules.Regions
 
@@ -114,12 +114,16 @@ theorem build (table : Table g d) (sv : Surveyed g d root s)
   obtain ⟨ix,make,ok,len,absent⟩ := empty Usize
   obtain ⟨v,push,eq⟩ := RustM2.push (alloc.vec.Vec.new (alloc.vec.Vec graph.Name))
     (alloc.vec.Vec.new _) (by simp;have := RustM2.room;omega)
-  have init : Recorded g d root ⟨v,ix⟩ [] m :=
+  have init : Recorded g d root ⟨v,ix,alloc.vec.Vec.new _⟩ [] m :=
     ⟨⟨ok,by simp [len],by simp [eq],⟨alloc.vec.Vec.new _,by simp [eq],by simp⟩,
-      by simp,fun _ _ => absent _ _⟩,by simp,by simp,by simp⟩
+      by simp [Absent],by simp,fun _ _ => absent _ _⟩,by simp,by simp,by simp⟩
   have rest : Rest ⟨alloc.vec.Vec.deref s.after,0⟩ s.after.val := by simp [Rest]
   obtain ⟨r,w,run,adv,ready⟩ := loop table sv tracked all one (by simp) rest init
-  exact ⟨r,w,by simpa [admission.regions.Regions.new,make,push,index,core.slice.Slice.iter,
-    scan_order] using run,adv,ready⟩
+  obtain ⟨t,check,record⟩ := screen ready
+  refine ⟨t,w,?_,adv,record⟩
+  unfold scan_order at run
+  simp only [admission.regions.Regions.new,make,push,index,core.slice.Slice.iter,
+    bind_ok,run,uncurry_apply_pair]
+  exact check
 
 end RustM4.HostRules.Regions

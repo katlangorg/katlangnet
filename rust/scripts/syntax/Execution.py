@@ -64,15 +64,17 @@ def run(out, manifest):
         raise ValueError("use a new directory outside the checkout")
     out.mkdir(parents=True)
     identity = candidate(manifest)
-    write_json(out / "reference-inputs.json", repaired_inputs())
+    root = out / "source"
+    write_json(out / "reference-inputs.json", repaired_inputs(root, create=True))
     print("Working-tree manifest", identity, flush=True)
     (out / "manifest.tsv").write_bytes(manifest.read_bytes())
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith(("KATLANG_REGENERATE_", "KATLANG_FORCE_INVOCATION_PLANS"))}
     build = out / "artifacts"
-    for project in [HERE / "Public/Public.csproj", ROOT / "dotnet/src/KatLang.CLI/KatLang.CLI.csproj"]:
+    for project in [root / HERE.relative_to(ROOT) / "Public/Public.csproj",
+                    root / "dotnet/src/KatLang.CLI/KatLang.CLI.csproj"]:
         subprocess.run(["dotnet", "build", project, "--artifacts-path", build, "-c", "Debug", "--nologo"],
-                       cwd=ROOT, env=env, check=True)
+                       cwd=root, env=env, check=True)
     reader = build / "bin/Public/debug/Public.dll"
     reference = build / "bin/KatLang.CLI/debug/KatLang.CLI.exe"
     library = reader.with_name("KatLang.dll")
@@ -137,6 +139,8 @@ def run(out, manifest):
                                           evidence={p.name: digest(p) for p in out.iterdir() if p.is_file()}))
     if candidate(manifest) != identity:
         raise RuntimeError("working tree changed")
+    if repaired_inputs(root) != json.loads((out / "reference-inputs.json").read_bytes()):
+        raise ValueError("repaired public observer inputs changed")
     check_stage_boundary(differences, expected[-19:], actual[-19:], pairs)
 
 

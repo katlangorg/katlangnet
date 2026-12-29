@@ -71,7 +71,7 @@ def audit_record(case, ref, live):
     return dict(id=key, source=source, oracle=verify_number(literal), reference=first_ref, rust=first_live)
 
 
-def check_stream(folder, identity, gen, historical, sources):
+def check_stream(folder, identity, gen, historical, sources, repaired):
     require(gen["seed"] == Compare.SEED and gen["script"] == Compare.digest(Path(Compare.__file__))
             and gen["candidate"] == identity and gen["units"] == Compare.digest(folder / "units.bin")
             == "3260c2f4ac609f13cd341f6fe102e93d302fe16d03fee4d54e7f4f45fee3d0af",
@@ -99,7 +99,7 @@ def check_stream(folder, identity, gen, historical, sources):
     raw = hashlib.sha256()
     observed_tags = {stem: Compare.observed(folder / (stem + ".jsonl")) for stem in ("reference", "rust")}
     require(observed_tags == Compare.read(folder / "observations.json"), "tag coverage drift")
-    planned = {"portable": Compare.portable(), "generated": Compare.generated(),
+    planned = {"portable": Compare.portable(repaired), "generated": Compare.generated(),
                "suites": Compare.records(folder / "suite-literals.jsonl")}
     for group, count in counts.items():
         here = folder / group
@@ -167,7 +167,7 @@ def audit(folder, current):
     gen = Compare.read(folder / "generator.json")
     new = Compare.read(current / "generator.json")
     inputs = Compare.read(current / "reference-inputs.json")
-    require(inputs == Compare.repaired_inputs(), "changed repaired reference")
+    require(inputs == Compare.repaired_inputs(current / "source"), "changed repaired reference")
     # Independently pin the solution after the four observer registrations.
     require(inputs["dotnet/KatLang.slnx"] == "1fd724e8c3a60734a1d1dc3c8ad1534dffef83fcd36408418328cb593183bba7",
             "unexpected observer projects or solution edits")
@@ -178,9 +178,9 @@ def audit(folder, current):
     sources = Historical.archive()
     require(sources == Compare.read(folder / "original.json"), "pinned source hash drift")
     tests = (Compare.HERE / "Suites.txt").read_text(encoding="utf-8").splitlines()
-    live_sources = {p: Compare.digest(Compare.ROOT / p) for p in tests}
-    old = check_stream(folder, identity, gen, True, sources)
-    live = check_stream(current, identity, new, False, live_sources)
+    live_sources = {p: Compare.digest(current / "source" / p) for p in tests}
+    old = check_stream(folder, identity, gen, True, sources, current / "source")
+    live = check_stream(current, identity, new, False, live_sources, current / "source")
     for path, expected in sources.items():
         require(Compare.digest(folder / "source" / path) == expected, "changed archived source " + path)
     for name in Historical.ADAPTER:

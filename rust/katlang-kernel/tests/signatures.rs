@@ -164,6 +164,170 @@ fn nonsettling_does_not_accuse_its_reader() {
     assert!(matches!(a.program.expr(n).term, Term::Read(_)));
 }
 
+fn support_system(rows: &[String], reverse: bool) -> Analysis {
+    let mut ordered = rows.to_vec();
+    if reverse {
+        ordered.reverse();
+    }
+    observe(&format!(
+        "Cap(meta op) = op\nId(v) = v\nC(a, *p) = a\nA0 = C + 0\nB(p) = p\nD(z) = z\nX(x) = x\nY(y) = y\nZ(x, y) = x\nK() = 5\nOuter(a) = {{\n{}\n0\n}}\n0",
+        ordered.join("\n")
+    ))
+}
+
+#[test]
+fn closing_links_to_a_fixed_zero_argument_read_cannot_change_support() {
+    for count in 1..=40 {
+        for retained in [true, false] {
+            let mut rows = vec![
+                "G = Cap(Id(M + 0)).Algorithm".to_owned(),
+                "H = Cap(Id(J + 0)).Algorithm".to_owned(),
+                "J = G.repeat(A0) + B".to_owned(),
+                "N = M + Y".to_owned(),
+            ];
+            if retained {
+                rows.extend([
+                    "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
+                    "Q = P.repeat(D) + S".to_owned(),
+                    "U = Cap(Id(V + 0)).Algorithm".to_owned(),
+                    "V = P.repeat(A0) + B".to_owned(),
+                ]);
+            }
+            let extra = if retained { "U.repeat(Z) + " } else { "" };
+            rows.push(format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S"));
+            let mut guarded = Vec::new();
+            for i in 0..count {
+                rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
+                guarded.push(format!("L{i}.repeat(K)"));
+            }
+            rows.push(format!("S = {} + 0", guarded.join(" + ")));
+            for reverse in [false, true] {
+                let a = support_system(&rows, reverse);
+                assert!(a.meter.failure.is_none());
+                assert_eq!(a.admission.is_some(), retained);
+                if retained {
+                    assert_eq!(a.reports.errors, 0);
+                } else {
+                    let rejected = &a.selected().unwrap().refusals;
+                    assert_eq!(a.reports.errors, count + 6);
+                    assert_eq!(rejected.len(), 1);
+                    assert!(matches!(rejected[0].outcome, Outcome::Undetermined));
+                    assert_eq!(rejected[0].links.len(), count + 2);
+                    assert_eq!(rejected[0].equations.len(), count + 6);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reader_without_meaning_cannot_require_independent_guard_choices() {
+    for count in 1..=40 {
+        for (retained, last) in [(true, false), (true, true), (false, false)] {
+            let mut rows = Vec::new();
+            if last {
+                rows.push("E = Cap(Id(1 + 0)).Algorithm".to_owned());
+            }
+            rows.extend([
+                "G = Cap(Id(M + 0)).Algorithm".to_owned(),
+                "H = Cap(Id(J + 0)).Algorithm".to_owned(),
+                "J = G.repeat(A0) + B".to_owned(),
+            ]);
+            if retained {
+                rows.extend([
+                    "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
+                    "Q = P.repeat(D) + S".to_owned(),
+                    "U = Cap(Id(V + 0)).Algorithm".to_owned(),
+                    "V = P.repeat(A0) + B".to_owned(),
+                ]);
+            }
+            let extra = if retained { "U.repeat(Z) + " } else { "" };
+            let m = format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S");
+            let n = "N = M + Y".to_owned();
+            rows.extend(if last { [m, n] } else { [n, m] });
+            let mut guarded = Vec::new();
+            for i in 0..count {
+                rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
+                guarded.push(format!("L{i}.repeat(D)"));
+            }
+            let terms = guarded.join(" + ");
+            if last {
+                rows.push(format!("T = {terms} + M"));
+                rows.push("S = E.repeat(T) + 0".to_owned());
+            } else {
+                rows.push("S = T.repeat(K) + 0".to_owned());
+                rows.push("T = Cap(Id(R + 0)).Algorithm".to_owned());
+                rows.push(format!("R = M + {terms}"));
+            }
+            for reverse in [false, true] {
+                let a = support_system(&rows, reverse);
+                assert!(
+                    a.meter.failure.is_none(),
+                    "{count} {retained} {last} {reverse}"
+                );
+                let selection = a.selected().unwrap();
+                assert!(selection.classifications <= 64 + 4 * count);
+                assert_eq!(a.admission.is_some(), retained);
+                if retained {
+                    assert_eq!(a.reports.errors, 0);
+                } else {
+                    assert_eq!(selection.refusals.len(), 1);
+                    assert!(matches!(
+                        selection.refusals[0].outcome,
+                        Outcome::Undetermined
+                    ));
+                    let refused = &selection.refusals[0];
+                    assert_eq!(refused.links.len(), count + 3);
+                    assert_eq!(refused.equations.len(), count + 8);
+                    assert_eq!(a.reports.errors, count + 8);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn independent_refusals_with_a_shared_settled_dependency_do_not_multiply() {
+    for count in 1..=30 {
+        let mut rows = vec!["S = 1".to_owned()];
+        for i in 1..=count {
+            rows.extend([
+                format!("G{i} = Cap(Id(M{i} + 0)).Algorithm"),
+                format!("H{i} = Cap(Id(J{i} + 0)).Algorithm"),
+                format!("J{i} = G{i}.repeat(A0) + B"),
+                format!("M{i} = G{i}.repeat(Z) + H{i}.repeat(Z) + N{i} + X + S"),
+                format!("N{i} = M{i} + Y"),
+            ]);
+        }
+        let sum = (1..=count)
+            .map(|i| format!("M{i}"))
+            .collect::<Vec<_>>()
+            .join(" + ");
+        for extra in [
+            None,
+            Some("R = M1 + 0".to_owned()),
+            Some(format!("Total = {sum}")),
+        ] {
+            let mut group = rows.clone();
+            group.extend(extra);
+            for reverse in [false, true] {
+                let a = support_system(&group, reverse);
+                assert!(
+                    a.meter.failure.is_none() && a.admission.is_none(),
+                    "{group:?}"
+                );
+                assert!(a.selected().unwrap().classifications <= 32 * count + 16);
+                assert_eq!(a.reports.errors, 5 * count);
+                let rejected = &a.selected().unwrap().refusals;
+                assert_eq!(rejected.len(), 1);
+                assert_eq!(rejected[0].links.len(), 2 * count);
+                assert_eq!(rejected[0].equations.len(), 5 * count);
+                assert!(matches!(rejected[0].outcome, Outcome::Undetermined));
+            }
+        }
+    }
+}
+
 #[test]
 fn counterfactuals_distinguish_unsupported_and_unknown() {
     for (trigger, unknown) in [("K", false), ("K+A", true)] {

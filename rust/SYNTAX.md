@@ -275,12 +275,16 @@ python -B ./scripts/syntax/Execution.py "$out/public" $manifest
 python -B ./scripts/syntax/Evidence.py $manifest --check
 ```
 
-[Evidence.py](scripts/syntax/Evidence.py) checks 1,872 files byte for byte
-against the repaired reference below. For the remaining file, the .NET
+[Evidence.py](scripts/syntax/Evidence.py) extracts the repaired Git revision
+`3db93d45` under each external output directory. It checks 1,872 files
+byte for byte against that revision. For the remaining file, the .NET
 solution, it derives the expected bytes by inserting the four Rust observer
 project entries into the pinned solution. The audit checks the resulting
 solution hash independently. The reference inventory records the actual
-hash of every file. The drivers build the observer projects directly.
+hash of every file. The drivers check the observer sources against the
+candidate and build the projects in the isolated tree. The merged
+[comparison](ELABORATION.md#comparing-the-stages) uses a separate inventory
+and reports additions independently.
 
 [Compare.py](scripts/syntax/Compare.py) runs the full portable set,
 generated including hostile inputs (seed `0x4B61744C616E67`) and the

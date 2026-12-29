@@ -7,7 +7,7 @@ open Aeneas.Std katlang_kernel RustM2
 
 def padded (s : scope.Scopes) (g : graph.Graph) :=
   (s.levels,s.order,s.earlier,s.start,s.regions,s.unused,s.sites,s.properties,s.captures,
-    s.inferred,s.excluded,s.indexed,g.nodes,g.patterns)
+    s.inferred,s.excluded,s.indexed,s.module_reads,g.nodes,g.patterns)
 
 theorem new_levels (g : graph.Graph) (s : scope.Scopes) {k : Nat}
     (distance : g.bodies.val.length - s.levels.val.length = k) :

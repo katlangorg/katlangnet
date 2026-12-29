@@ -6,8 +6,8 @@
 use super::solve::Changes;
 use super::{Facts, Graph, Instance, Layers, Meter, Name, Resolution, Scopes, settle};
 use crate::budget::{Policy, Stop};
-use crate::graph::Spelling;
-use crate::{Profile, lexer};
+use crate::graph::{Node, Spelling, Term};
+use crate::{Profile, lexer, modules};
 use std::fmt::Write;
 
 struct Settled {
@@ -104,4 +104,59 @@ fn a_refused_operation_has_nothing_left() {
     assert!(a.meter.unspent() > 0 && a.meter.unread() > 0);
     a.meter.stop(Stop::Cancelled);
     assert_eq!((a.meter.unspent(), a.meter.unread()), (0, 0));
+}
+
+#[test]
+fn pending_open_marks_only_the_dependent_receiver_chain() {
+    let inputs = modules::Inputs {
+        limits: modules::Limits::standard(),
+        resources: Vec::new(),
+    };
+    for (path, marked) in [("Y.X.foo", true), ("P.k.foo", false)] {
+        let source = format!(
+            "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+             H(0) = 42\nH(n) = {{\n\
+             U = {{ public foo = 2 }}\nV = {{ public foo = 3 }}\n\
+             Outer = {{\nY = {{ open 'https://katlang.org/fixed-verdicts/a.kat'\n\
+             public X = k\n0 }}\nG() = {{ open U, V\nfoo }}\nG() + {path}\n}}\nn\n}}\nH(0)"
+        );
+        let text = source.encode_utf16().collect::<Vec<_>>();
+        let document = crate::parse(&text, lexer::MAX_NOTICES, Profile::Native);
+        let input = crate::acquire(
+            &text,
+            document,
+            Profile::Native,
+            &[],
+            Policy::standard(),
+            Some(&inputs),
+        );
+        let graph = &input.program;
+        let scopes = crate::scope::build(graph, input.prelude, input.root);
+        assert_eq!(scopes.regions.len(), 1);
+        let mut opens = 0;
+        let mut sums = 0;
+        for (i, expr) in graph.nodes.iter().enumerate() {
+            let Some(site) = scopes.site(Node(i)) else {
+                continue;
+            };
+            if site.in_open && scopes.reads_module(Node(i)) {
+                opens += 1;
+            }
+            if let Term::Binary(_, left, outer) = expr.term {
+                sums += 1;
+                let Term::Dot { receiver: mid, .. } = graph.expr(outer).term else {
+                    panic!("outer dot")
+                };
+                let Term::Dot { receiver: base, .. } = graph.expr(mid).term else {
+                    panic!("inner dot")
+                };
+                assert!(!scopes.reads_module(left));
+                for node in [base, mid, outer, Node(i)] {
+                    assert_eq!(scopes.reads_module(node), marked, "{path}");
+                }
+            }
+        }
+        assert_eq!((opens, sums), (1, 1));
+        assert!(!scopes.reads_module(Node(graph.nodes.len())));
+    }
 }

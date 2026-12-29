@@ -673,6 +673,83 @@ fn a_single_edge_into_alias_free_content_does_not_repeat_the_whole_list() {
     }
 }
 
+/// Each B sees the N of a different holder. The sibling C is
+/// reached by one edge, and its only alias head belongs to the root.
+fn shared_siblings(holders: usize, paths: usize, depth: usize, block: bool) -> (Submission, Entry) {
+    let mut p = submission();
+    let [a, b, c, n, m, k] = ["A", "B", "C", "N", "M", "K"].map(|s| name(&mut p, s));
+    let value = one(&mut p, 1, None, Expr::Boolean(true));
+    let provider = holder(&mut p, 2, &[(m, value)]);
+    let mut id = 2;
+    let path = |p: &mut Submission, id: &mut usize, head| {
+        let receiver = p.expression(Expr::Read(head), None);
+        let fallback = p.expression(Expr::Read(m), None);
+        let dot = p.expression(
+            Expr::Dot {
+                receiver,
+                member: m,
+                fallback,
+                arguments: None,
+            },
+            None,
+        );
+        *id += 1;
+        alias(p, *id, dot)
+    };
+    let target = path(&mut p, &mut id, n);
+    let sibling = if depth == 0 {
+        let q = name(&mut p, "Q");
+        let link = path(&mut p, &mut id, k);
+        id += 1;
+        let inside = holder(&mut p, id, &[(q, link)]);
+        let item = p.expression(Expr::Block(inside), None);
+        let many = p.rows(vec![item; paths]);
+        id += 1;
+        one(&mut p, id, None, Expr::List(many))
+    } else {
+        let mut items = Vec::new();
+        for j in 0..paths {
+            let key = name(&mut p, &format!("L{j}"));
+            let mut child = path(&mut p, &mut id, k);
+            for _ in 1..depth {
+                id += 1;
+                child = holder(&mut p, id, &[(key, child)]);
+            }
+            items.push((key, child));
+        }
+        id += 1;
+        holder(&mut p, id, &items)
+    };
+    id += 1;
+    let shared = holder(&mut p, id, &[(a, target), (c, sibling)]);
+    let mut items = Vec::new();
+    for i in 0..holders {
+        id += 1;
+        let local = holder(&mut p, id, &[(n, provider), (b, shared)]);
+        items.push((name(&mut p, &format!("H{i}")), local));
+    }
+    items.push((k, provider));
+    let root = holder(&mut p, 0, &items);
+    let entry = if block {
+        Entry::Expression(p.expression(Expr::Block(root), None))
+    } else {
+        Entry::Algorithm(root)
+    };
+    (p, entry)
+}
+
+#[test]
+fn a_single_edge_cuts_unrelated_owners_even_with_an_external_alias_head() {
+    for block in [false, true] {
+        for (holders, paths, depth) in [(1000, 8000, 0), (1000, 2000, 1), (3000, 200, 10)] {
+            let (p, entry) = shared_siblings(holders, paths, depth, block);
+            if let Err(e) = admit(p, entry) {
+                panic!("{holders} holders, {paths} paths, depth {depth}, block={block}: {e:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_shared_alias_is_checked_once_for_all_paths_that_read_the_same_name() {
     let mut p = submission();
@@ -796,6 +873,88 @@ fn shared_contexts_that_can_continue_are_still_metered() {
             && !error.message.contains("aliases"),
         "{error:?}"
     );
+}
+
+/// Unrelated active Z levels do not change the answer to X_i.M. Both
+/// the path and the number of declarations of the same child may grow.
+fn dotted_heads(
+    count: usize,
+    depth: usize,
+    uses: usize,
+    block: bool,
+    twin: bool,
+) -> (Submission, Entry) {
+    let mut p = submission();
+    let [member, z, q, inside] = ["M", "Z", "Q", "Inside"].map(|s| name(&mut p, s));
+    let value = one(&mut p, 1, None, Expr::Boolean(true));
+    let bare = p.expression(Expr::Read(z), None);
+    let alias_z = alias(&mut p, 2, bare);
+    let mut names = Vec::new();
+    for i in 0..count {
+        let x = name(&mut p, &format!("X{i}"));
+        let receiver = p.expression(Expr::Read(x), None);
+        let fallback = p.expression(Expr::Read(member), None);
+        let dot = p.expression(
+            Expr::Dot {
+                receiver,
+                member,
+                fallback,
+                arguments: None,
+            },
+            None,
+        );
+        names.push((name(&mut p, &format!("A{i}")), alias(&mut p, 3 + i, dot)));
+    }
+    let mut next = 3 + count;
+    if depth > 0 {
+        names.push((z, value));
+    }
+    let mut child = holder(&mut p, next, &names);
+    for _ in 1..depth {
+        next += 1;
+        let mut parts = vec![(z, value), (inside, child)];
+        if twin {
+            parts.push((name(&mut p, "Twin"), child));
+        }
+        child = holder(&mut p, next, &parts);
+    }
+    let mut outer = vec![(z, value), (q, alias_z)];
+    for i in 0..uses {
+        outer.push((name(&mut p, &format!("H{i}")), child));
+    }
+    let root = holder(&mut p, next + 1, &outer);
+    let entry = if block {
+        Entry::Expression(p.expression(Expr::Block(root), None))
+    } else {
+        Entry::Algorithm(root)
+    };
+    (p, entry)
+}
+
+#[test]
+fn dotted_heads_below_unrelated_active_levels() {
+    for block in [false, true] {
+        let (p, entry) = dotted_heads(120, 290, 1, block, false);
+        assert!(admit(p, entry).is_ok());
+    }
+}
+
+#[test]
+fn missing_heads_need_no_search_on_repeated_edges() {
+    for block in [false, true] {
+        for (n, depth, uses) in [(11_300, 0, 11_300), (120, 290, 1)] {
+            let (p, entry) = dotted_heads(n, depth, uses, block, true);
+            assert!(admit(p, entry).is_ok());
+        }
+    }
+}
+
+#[test]
+fn a_shared_body_with_many_dotted_heads() {
+    for block in [false, true] {
+        let (p, entry) = dotted_heads(7000, 0, 7000, block, false);
+        assert!(admit(p, entry).is_ok());
+    }
 }
 
 /// P is always an ordinary body. Its member M can be an alias, so the

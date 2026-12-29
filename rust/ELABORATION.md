@@ -124,6 +124,26 @@ count and overflow marker when the internal report capacity is zero.
    component. Either choice partitions the same admissible assignments.
    Reporting a rejected group before selection requires a fixed verdict
    for every member. Guard choices need support.
+   [Support search](katlang-kernel/src/signature/select.rs) retains the
+   full guard limit and diagnostic links. A guard for a settled read
+   that cannot contribute a binding no longer forces a split. The same
+   relevance test controls delayed reads. A component that already
+   reads a settled dependency without a meaning has no meaning either.
+   This holds even when the decisive read follows a guarded one.
+   If a trial consults no remaining guard, every completion gives the
+   same answers. A support check then prefers removing a link known
+   to be empty. Removing a link without a meaning can establish
+   uncertainty but cannot establish lack of support.
+   [Independent groups](katlang-kernel/src/signature/regions.rs)
+   that share only settled dependencies can combine their answers
+   when every blocked reader is acyclic, has no guards and introduces
+   no link. Such readers extend each consistent choice uniquely.
+   An undetermined group can have one grounded answer or none.
+   That distinction matters when combining refusals.
+   The [bounded examples](proofs/Relations/M4/RequiredViews.lean)
+   exercise 1 to 40 irrelevant guards and 1 to 30 independent groups in
+   both declaration orders. A general proof of the search and its cost
+   on systems constructed from source is still open.
    A cycle in an inferred answer or ambiguity
    among grounded answers differs from exhausting a host budget.
    [Rewriting](katlang-kernel/src/rewrite.rs) uses the selected table.
@@ -349,15 +369,31 @@ part lists exactly its [external names](proofs/Relations/M4/ExternalHeads.lean).
 A shared part uses a [key](proofs/Proofs/M4/RegionKey.lean) made from its
 handle and the suffix of the incoming path that starts at the nearest
 owner declaring any listed name. With no match the suffix is empty.
-When any region depends on a name, the walk memoizes even a part with
-only one incoming edge. Its parent can be entered in many contexts.
-When every region is empty, only shared parts need an entry.
 Adding unrelated owners before that match on either side of a diamond
-gives the same key. Completed visits retain it. Two different owners
+gives the same key. When any region depends on a name, the walk also
+memoizes parts with one incoming edge. A shared ancestor can send
+many contexts down that edge. Its key uses the same suffix rule.
+A [precomputed bit](proofs/Proofs/M4/RegionScreen.lean) per free-name
+list identifies lists for which no submitted property can answer any
+name. That guarantees an empty suffix even for a long dotted path
+below many unrelated owners. The list still records each head.
+When every region is empty, only shared parts need an entry.
+For each parent, the [union](katlang-kernel/src/admission/regions.rs)
+includes a stored child list on its first appearance. A repeat of the
+same slot contributes no new names, including when other slots intervene.
+The [host tests](katlang/tests/host.rs) exercise 120 dotted heads under
+290 levels with one or two links per level, a body with 11,300 heads
+shared by 11,300 declarations, and siblings with different free names
+below a shared ancestor. Both host entries are covered. When a name
+is declared somewhere, repeated suffix searches can still be expensive.
+The [bound for these families](proofs/Relations/M4/DottedRequests.lean)
+and the general decision bound remain open. Two different owners
 of the same name can [change an alias from valid to cyclic](proofs/Proofs/M4/RegionPair.lean).
-There is at most one temporary index entry per physical property.
-The initial scan is a separate linear pass over the existing member
-array. The work meter applies to region unions, visits and alias chains.
+Each of two temporary name indexes has at most one entry per physical
+property. One collects alias names. The other checks the stored lists
+against all declarations, including host parents. Each scan encounters
+each member once. The second also scans the stored names once.
+The work meter applies to region unions, visits and alias chains.
 An unreachable property can add a name to the index. The number of
 distinct paths can still grow when a head can reach another alias.
 A limit stops validation and gives no language verdict.
@@ -427,28 +463,25 @@ use `checkProgramAdmission`. Only these entries have the
 `withAdmittedProgram` result for evaluation and unchanged state on refusal.
 Algorithm entries use `checkAlgorithmAdmission` with their label.
 
-A declaration conflict with repeated identities needs two extra premises
-for canonical agreement. `HostTree.Plain` requires all occurrences of an
-integer in the graph to have the same stored record. `HostTree.Printed`
-assumes that printing distinguishes different expressions, parameter lists
-and clause patterns. This printer assumption remains unproved. In the
-identity 14 example, `1` and `1.0` both project to the integer one, so
-`Plain` fails. Their output conflict follows the
-[full-record rule](proofs/Relations/M4/Written.lean).
+For declaration conflicts the [structural proof](proofs/Proofs/M4/TreeCompared.lean)
+uses three results from the pinned canonical package at `c7bf4f8a`.
+[WrittenTargetView.agree_iff](../lean/KatLangArityLaws/WrittenTargetView.lean)
+characterizes expression comparison by the written target view. A nested
+block contributes its identity. The separate wiring check still applies.
+[WrittenDeclarationLaws](../lean/KatLangArityLaws/WrittenDeclarationLaws.lean)
+gives `parameterPatternListsAgree_iff` and `clausePatternsAgree_iff` for
+the ordered parameter list and clause head. `HostTree.structural_agreement`
+proves all three equivalences without hypotheses. The host verdicts use
+these laws directly. Rendering diagnostic labels needs no injectivity.
 
-The printer dependency remains an **open M4 blocker** by the owner's
-decision of 2026-12-26. The [canonical comparison](../lean/KatLang.lean)
-uses `reprStr` for written expression views (15158), clause patterns
-(15209) and parameter lists (15382). The layout function is opaque to
-the proof. [Executable controls](proofs/Proofs/M4/HostWitness.lean)
-call `declarationConflict?` on equal and changed copies. Two bodies
-with the same shared identity 14 and respective rows `true` and
-`false` must conflict on output. Distinct identities do not conflict.
-Changing a single binder or a branch literal tests the other two
-comparisons. Passing these finite checks cannot prove the three
-injectivity statements in [`HostTree.Printed`](proofs/Relations/M4/HostImage.lean).
-The M4 proof of structural differences retains the written records.
-Canonical Lean remains unchanged. See E-18.13 and RS-37 in the
+On a declaration refusal the [canonical guarantee](proofs/Relations/M4/Obligations.lean)
+retains `HostTree.Distinct g e ∨ HostTree.Plain g`. For repeated identities
+`Plain` requires one stored record per represented integer across numeric
+expressions and clause patterns. In the identity 14 example, `1` and `1.0`
+both project to the integer one, so `Plain` fails. Their output conflict
+follows the [full-record rule](proofs/Relations/M4/Written.lean).
+The [boolean conflict and equality controls](proofs/Proofs/M4/HostWitness.lean)
+exercise the canonical comparisons. See E-18.13 and RS-37 in the
 [proof ledger](../docs/design/formal-correspondence-ledger.md).
 
 ## Bounds
@@ -490,13 +523,30 @@ the main counter.
 ## Comparing the stages
 
 Run from the checkout root with an unused output path. The differential
-driver builds C# observers under the ignored validation tree. It runs
-each Rust observer separately, including the ignored host test.
+driver materializes the repaired C# revision `3db93d45` in that directory.
+It runs each Rust observer separately, including the ignored host test.
+The second command compares the merged C# revision `c7bf4f8a` on the same
+80,272 source and 177 review inputs. It also measures the 14 new cases
+and nine probes separately. It checks the merged compiler and corpus
+before and after observation and allows none of the historical Grace or
+MOD-10 differences. The original source, host and control tapes stay intact.
+The third command checks [owner-sensitive ambiguity](#when-an-enclosing-owner-can-resolve-an-ambiguity)
+separately at `288a6dd1`. Its fresh archive includes that revision's
+Constitution and compiler. The fourth command measures additional C#
+suite programs and replays the same 32 owner cases on the two earlier
+compilers. Keep both output directories. The commands need the named Git
+objects.
 
 ```powershell
 $out = Join-Path ([IO.Path]::GetTempPath()) ("katlang-semantic-" + [guid]::NewGuid())
 python -X utf8 -B ./rust/scripts/semantic/Measure.py $out
 if ($LASTEXITCODE -ne 0) { throw "Semantic comparison failed" }
+python -X utf8 -B ./rust/scripts/semantic/Merged.py $out
+if ($LASTEXITCODE -ne 0) { throw "Merged comparison failed" }
+python -X utf8 -B ./rust/scripts/semantic/Mod10.py "$out-mod10"
+if ($LASTEXITCODE -ne 0) { throw "MOD-10 comparison failed" }
+python -X utf8 -B ./rust/scripts/semantic/SuiteDelta.py $out "$out-mod10"
+if ($LASTEXITCODE -ne 0) { throw "Additional comparisons failed" }
 ```
 
 * [Corpus](scripts/semantic/Corpus.py) authenticates the reference inputs.
@@ -584,7 +634,7 @@ if ($LASTEXITCODE -ne 0) { throw "Semantic comparison failed" }
   grades a fresh run for every case and probe. A required rejection can
   pass without a value. A successful front end earns no runtime credit.
 
-## Intrinsic misses and the canonical exposure gap
+## Intrinsic misses and canonical exposure
 
 The owner resolved this discrepancy on 2026-12-24. M4 excludes the lexical fallback from exposure when dispatch cannot reach it. Keep the receiver, arguments and stored fallback binding. A declared structural member wins, including a member named `Algorithm`. On an intrinsic miss, both a certain miss and the missing arm of a dynamic choice bypass the fallback. On an extension miss, either kind of miss still charges it.
 
@@ -598,11 +648,22 @@ F.V
 
 The binding stored on the dot is the parameter `string`. The repaired C# front end and Rust publish `V` as exported with no captured owner and admit this program. Changing both occurrences of `string` to `ext` makes the parameter reachable on the extension path. Then `V` needs `ext` from owner 0, and the final read reports `LocalOnlyProperty`. The comparison ends before evaluation. The same choice applies to `Invoke`, `Arguments` and `Algorithm`, regardless of whether a particular intrinsic would succeed at runtime.
 
-The controlling rules are [Q-17 and E-18](../docs/design/language-rules/ownership-and-lookup.md) at lines 181 and 92. [AstHelpers.cs](../dotnet/src/KatLang/AstHelpers.cs) lines 679–716 distinguishes possible lexical selection from a structural miss. [PropertyDependencyGraph.cs](../dotnet/src/KatLang/PropertyDependencyGraph.cs) consumes that distinction. [LeanAstEncoder.cs](../dotnet/tests/KatLang.Tests/LeanAstEncoder.cs) lines 655–677 keeps the captured fallback.
+[Q-17 and RES-08](../docs/design/language-rules/ownership-and-lookup.md)
+specify when a fallback can be read. The historical Lean package at
+`572356de` charged the unreachable fallback for all four intrinsic names.
+At `c7bf4f8a`, [`dotRequirements`](../lean/KatLang.lean#L16851) keeps
+the receiver requirements alone on these misses. The direct and
+list-wrapped [canonical guards](proofs/Proofs/M4/Intrinsic.lean) check
+the owners and `neverPassingReads` for all four names and for `ext`.
 
-[Canonical Lean](../lean/KatLang.lean) lines 16699–16703 and 16760–16768 return the combined receiver and fallback requirements on this miss. At lines 17348–17353 the judgment reaches a fixed point with `some [some [("string", some 0)], none]` for the two members' owners, and `neverPassingReads` returns the offending member `V`. The same extra requirement occurs for each other intrinsic above. The ordinary extension control has the expected charge in both models. No canonical definition or shared case changes here.
-
-[Intrinsic.lean](proofs/Proofs/M4/Intrinsic.lean) records all five names both directly and inside a list using the imported judgment. Its guards are executable evidence. The separate theorem `RustM4.intrinsic_miss` checks the extracted miss route and the exposure predicate for every name and both miss kinds against the [M4 rule](proofs/Relations/M4/Intrinsic.lean). It does not show general agreement with canonical Lean. Any use of the exposure round bridge still needs the stated one-step agreement hypothesis, which fails on the differing inputs. [Variants.py](scripts/semantic/Variants.py) generates the minimized controls and [Witness.py](scripts/semantic/Witness.py) checks the selected route, retained binding, owner list and eligibility.
+`RustM4.intrinsic_miss` proves the extracted route and exposure decision
+for every name and both miss kinds against the [M4 rule](proofs/Relations/M4/Intrinsic.lean).
+`Lookup.canonical_miss` connects those decisions to `dotRequirements`
+given name identity, the prelude catalogue, the spelling and a canonical
+miss or runtime result. The general round correspondence still requires
+agreement of the other steps. [Variants.py](scripts/semantic/Variants.py)
+generates the examples and [Witness.py](scripts/semantic/Witness.py) checks
+the selected route, retained binding, owner list and eligibility.
 
 ### Branch-only members and failed receivers
 
@@ -631,15 +692,15 @@ write `Fam.Hidden.Q` in `P`. For the last row, keep `Hidden` and use `1.Q`.
 
 | Expression in `P` | Owner requirement on `P` in M4 | C# and Rust `LocalOnlyProperty` sites | Canonical Lean `neverPassingReads` members |
 | --- | --- | --- | --- |
-| `Fam.Q` | none | `Fam.Q` | `Q`, `P` |
-| `Fam.Hidden.Q` | none | `Fam.Hidden` | `Hidden`, `P` |
+| `Fam.Q` | none | `Fam.Q` | `Q` |
+| `Fam.Hidden.Q` | none | `Fam.Hidden` | `Hidden` |
 | `1.Q` | `x` from owner 0 | `G.P` | `P` |
 
 All three programs are refused. The first stops at a branch-only member.
-The second stops before the last dot can select anything. In both,
-[canonical Lean](../lean/KatLang.lean) lines 16699–16703 and 16760–16768
-charge the outer `Q`, which makes `P` depend on `x` and adds the refusal
-of `G.P`. The control really can call that `Q`. Q-17 and
+The second stops before the last dot can select anything. In both, the
+historical Lean judgment at `572356de` charged the outer `Q` and added a
+refusal of `G.P`. The merged judgment excludes that unreachable path.
+The control really can call that `Q`. Q-17 and
 [`ChargeFallback`](../dotnet/src/KatLang/PropertyDependencyGraph.cs)
 check whether a lexical fallback can be selected at each edge.
 
@@ -657,10 +718,16 @@ inside the two production walks. Given the stored route and the indicated
 reads, the receiver and arguments keep their ordinary treatment. The
 additional work item for the fallback occurs only on extension dispatch.
 The [production tests](katlang/tests/roles/required.rs) check both retained
-fallbacks, the refused nodes and the report spans. The correspondence gap
-concerns the canonical exposure walk and remains outside these theorems.
+fallbacks, the refused nodes and the report spans. The guards exercise the merged canonical walk on these
+trees. The production step theorems retain their table and route premises.
 
-## Remaining differences from the C# passes
+## Historical differences from the C# passes
+
+Here and in the historical MOD-10 observations below, C# denotes the
+repaired reference at `3db93d45`. These observations describe that
+revision only. The [merged comparison](scripts/semantic/Merged.py)
+checks the answers at `c7bf4f8a` separately, with no inferred results for
+programs outside its input set.
 
 **Ineffective Grace on a fixed reference.** [Q-16](../docs/design/language-rules/ownership-and-lookup.md#grace)
 restricts Grace to an owner's own inferred parameters. A marker on a
@@ -690,7 +757,7 @@ graph and names as well. Every other shared field must agree. Keep the
 original tapes and `grace-differences.jsonl`. Those 23 comparisons rely
 on the rule and the controls, and are excluded from raw agreement.
 
-**Two further contrasts outside those controls.** The
+**Two further contrasts with the historical compiler at `3db93d45`.** The
 [structural tests](katlang-kernel/tests/structural.rs) pin both.
 
 * With `A(x)* = x, x`, the marked `Closed() = A(u).f(3)` has the
@@ -701,7 +768,7 @@ on the rule and the controls, and are excluded from raw agreement.
   Rust can open the alias's own namespace. Opening `p` directly still
   fails. The later demand for a missing root input remains separate.
 
-**Exposure of a repeated name.** `DuplicateProperty` refuses every program
+**Exposure of a repeated name at `3db93d45`.** `DuplicateProperty` refuses every program
 that declares a name twice at one level. The C# passes still publish
 exposure facts for it, from tables keyed by name:
 
@@ -716,10 +783,26 @@ F(1), N, M
 ```
 
 Here C# records that `t` needs `M` and that `F` needs `N`, although `F`
-reaches `k` only through `t`. Rust gives every read the last declaration
+reaches `k` only through `t`. Rust charges the last declaration's equation for a value
 ([collect.rs](katlang-kernel/src/exposure/collect.rs)), so both need `M`.
 The reports and the refusal agree. Only the published requirements and
 the root row inputs differ.
+
+The [additional comparisons](scripts/semantic/SuiteDelta.py) check
+the newer rules separately. In the marked call the original fallback
+site supplies the member diagnostic even after lowering.
+A [path](katlang-kernel/src/exposure/paths.rs) through a repeated
+name selects the first declaration. A block stops the crossing.
+A bare reference follows its lexical target. A value crossing that
+reaches a terminal reference charges the last equation of the
+terminal name, while an open follows the target it selected. With
+`k = Box.D1` then `k = Box.D2`, the terminal charge for `k.v` is
+that of `D2`. Opening `k` follows `D1`. The
+[recovery tests](katlang-kernel/tests/exposure.rs) check both
+`F.t` and the inputs of each root row.
+A possible lifting use must still account for both declarations
+when determining the role of a subsequent read. The duplicate itself
+continues to block admission.
 
 **Programs on which the C# front end throws.** Rust returns an ordinary
 result for each of these. The message is that of the
@@ -775,8 +858,8 @@ through a load, a captured input, a structural hit, an existing
 extension and the provisional miss in `Box.R + R`. The latter reports
 only `Box` initially. Bare forwarding has its own check.
 
-**C# difference and follow-up.** At the repaired reference,
-[WrittenProvider](../dotnet/src/KatLang/FixedVerdicts.cs#L599)
+**Historical C# difference.** At the repaired reference,
+[WrittenProvider](https://github.com/katlangorg/katlangnet/blob/3db93d45781636cf946cc66d0ab10f64eb14dc04/dotnet/src/KatLang/FixedVerdicts.cs#L599)
 follows the unmarked name as a possible transparent reference. C#
 admits the document and reports the same error only on selection.
 Both marked forms already report it before selection. The
@@ -788,18 +871,12 @@ preserves even the column of `x`, so the entire recovered graph and
 all other shared fields must agree. Count this as a timing
 discrepancy, separate from the 23 Q-16 controls.
 
-Align C# by consulting the fixed, own inferred binding when proving
-receiver structure in the closed-body check. Extend
-[FixedVerdictTests](../dotnet/tests/KatLang.Tests/FixedVerdictTests.cs)
-with the three spellings, selection and fetch assertions, and the
-module-dependent controls above. Clarify the interaction of
-[MOD-10](../docs/constitution/constitution.md#law-mod-10) lines
-4543–4545 and 4553 in the constitutional records and the
-[source-loading rules](../docs/design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules).
-Only a miss that still needs implicit-argument resolution waits on
-that ground. Other permitted reasons to wait remain in force. These
-C# and constitutional edits are outside M4. Canonical Lean has no
-deferred module form.
+The merged [MOD-10](../docs/constitution/constitution.md#law-mod-10)
+and [source-loading rules](../docs/design/language-rules/evaluator-and-hosting.md#source-loading-and-deferred-modules)
+distinguish a fixed miss from one that still needs implicit-argument
+resolution. The merged comparison requires the early verdict for all
+three spellings and retains the module-dependent controls. Canonical
+Lean has no deferred module form.
 
 The [module tests](katlang-kernel/tests/modules.rs) inspect the owning
 body, dot, fallback, span, report capacity and publication gate. The
@@ -866,32 +943,240 @@ An uncertain open through the deciding level can still delay the
 ambiguity. With `A = Tmp` the structure depends on the loaded body
 and both checks wait.
 
-**Separate alignment work.** C# [checks the consulted opens](../dotnet/src/KatLang/FixedVerdicts.cs#L369)
-for unbound names. It should also use the existing
-[absence check](../dotnet/src/KatLang/FixedVerdicts.cs#L331) for a
-potential earlier owner. In the example it currently rejects bare
-`foo` and both marked dot cases before selection for either module.
-It also delays the two fixed lexical errors on unmarked `A = x`.
-The supplementary cases preserve these eight additional differences.
-The comparison checks the original initial graph and the selected
-observations of the unmarked dot control. For bare `foo` it removes
-the dot and receiver, renumbers expression positions and keeps the
-same owner. For prefix Grace it moves the two sites of `x` by one
-column. The selected failure retains the original diagnostic.
-A control that changes the binding, retry, site or timing must fail.
+**Two comparison baselines.** The historical C# implementation checks
+consulted opens for absence. It rejects bare `foo` and both marked dot
+cases before selection for either module. It also delays the two fixed
+lexical errors on unmarked `A = x`. The historical comparison retains
+these eight differences, the original initial graph and the selected
+observations of the unmarked dot control. For bare `foo` it removes the
+dot and receiver, renumbers expression positions and keeps the same
+owner. For prefix Grace it moves the two sites of `x` by one column.
 
-Extend the C# tests with both module answers, fixed and changeable
-receivers and earlier-owner shadowing. Update MOD-10 lines 4539–4545
-and 4552–4553 to require absence on the entire owner walk before an
-undeclared verdict, and to cover fixed ambiguity and reserved names
-on a certain miss. Keep deferral for the listed uncertainties. These
-changes to C# and the constitutional records are separate work.
+The merged [FixedVerdicts](../dotnet/src/KatLang/FixedVerdicts.cs)
+checks whether an earlier owner could acquire the missing name.
+The merged comparison checks the actual initial and selected answers
+for either module and both fixed lexical errors across Grace spellings.
 
-The [lookup proof](proofs/Proofs/M4/FixedMiss.lean) checks both gates
-on the extracted scope walk given its level facts. The strengthened
-report-history goal requires the initial outcomes and both selected
+The [lookup proof](proofs/Proofs/M4/FixedMiss.lean) checks the initial occurrence and open gates
+on the extracted scope walk given its level facts. The [owner walk](proofs/Proofs/M4/FixedGain.lean)
+proves both immediate outcomes and the exact list of remaining questions
+for each lookup given those facts, an aligned index and enough slots.
+It also checks the final conjunction of the stored answers and the
+ambiguity report site given participation and the receiver decision.
+The [propagation proof](proofs/Proofs/M4/GainDrain.lean) starts at a
+[rule graph](proofs/Relations/M4/Propagation.lean) with its initial seeds,
+work stack, edges and remaining counts. It proves that the extracted
+worklist terminates and establishes exactly the least consequences of
+those rules. [A repeated premise and a self-edge](proofs/Proofs/M4/GainExample.lean)
+exercise both a supported claim and a cycle without a seed. Given the
+lookup, participation and graph construction facts,
+[`Propagation.ambiguity`](proofs/Proofs/M4/GainAnswer.lean) connects the
+nonempty owner case to the actual report site for both spellings.
+It remains to show that construction from the source supplies these
+graphs and counts, including after reuse, and that their conclusions
+capture which owners can gain the name.
+
+The report-history goal requires the initial outcomes and both selected
 outcomes on submitted text. Proving the inference and module facts
 and composing those outcomes through the entire front end remains open.
+
+**Markers on a lone name.** A marked name can be the body's own
+input. Detection needs a binding to justify looking through the marker.
+In an eager circular chain such as `R = C1`, `C1 = { b = 1\nCb }`,
+`Cb = ~b`, `R.b`, the unmarked reading cannot decide who owns `b`.
+The marked row ends the reference chain. The body then infers `b`.
+Before a loading clause is selected, only a written declaration or
+binder can establish that the marker is ineffective. In particular,
+a provisional opened name cannot make a family capture a parameter
+through an inserted call. Publication uses the recovered row after
+detection. Selection checks the marker again with the loaded module.
+[Materialization tests](katlang/tests/materialization.rs) cover the
+eager and deferred forms, their unmarked controls and an inline open.
+
+### When an enclosing owner can resolve an ambiguity
+
+The ownership walk records each occurrence once. Pending inspection
+keeps [module-dependency marks](katlang-kernel/src/scope/deferred.rs)
+in a separate table indexed by node. Missing entries mean no mark.
+[The growth proof](proofs/Proofs/M4/ModuleBits.lean) bounds the prefix
+by the site table and preserves its earlier bits. Selecting a clause
+preserves the earlier marks. A pending open can mark `Y`, both dots
+and the sum in `G() + Y.X.foo` without changing the owner or parent
+of any expression. [The control](katlang-kernel/src/structure/tests.rs)
+also checks `G() + P.k.foo`, whose right-hand path stays independent.
+
+The owner decision of 2026-12-28 follows
+[MOD-10 at `288a6dd1`](https://github.com/katlangorg/katlangnet/blob/288a6dd1ee8d147fc8dfc33257e1440a02011380/docs/constitution/constitution.md#law-mod-10).
+A parameter on the owner walk takes precedence over every open. Two
+providers at one level settle an ambiguity when no module can intervene
+through that level and no farther owner can still gain the name. Use
+the same test for a bare name and a certain extension fallback.
+
+```katlang
+open P
+P = { public k = { public foo = 1
+0 }
+0 }
+H(0) = 42
+H(n) = {
+    A = x
+    U = { public foo = 2 }
+    V = { public foo = 3 }
+    Outer = {
+        Y = { open 'https://katlang.org/fixed-verdicts/a.kat'
+            public X = k
+            0 }
+        G() = { open U, V
+            foo }
+        G() + Y.X.foo
+    }
+    n
+}
+H(0)
+```
+
+With loading enabled, initial admission makes no request. If selection
+loads `public k = 5`, the last edge of `Y.X.foo` falls back and `Outer`
+infers `foo`. That parameter wins inside `G`. If the module supplies only
+`public Other = 5`, the edge selects the member from `P.k` and the read
+in `G` reports `AmbiguousOpen` on selection. Changing the read to
+`A.foo` gives the same timing for `A = x`, `A = ~x` and `A = x~`.
+Changing the last edge to `P.k.foo` fixes the hit, so the ambiguity
+blocks initial admission without a request.
+
+The [detection check](katlang-kernel/src/structure/gain.rs) examines
+only uses in an inferring level's own rows. A direct read of a free
+name would already have bound it. On a structural miss, `.string`,
+`.Algorithm`, `.Invoke` and `.Arguments` never take the stored fallback.
+A bare use of one of those names still counts. In `A = D.bar` a
+certain ordinary fallback can give `A` its own input. That can settle
+the structure of `A` in `A.foo`. It can also keep an enclosing
+parameter in place even when another occurrence depends on a module. For a member use, follow the
+receiver's dependencies, including the binding of an inferred head and
+the reference rows that decide its structure. A braced carrier has its
+own members, but a reference through it still needs the target's cycle
+check. A cycle by itself establishes no fixed fact.
+
+An owner beyond the two providers may have opens of its own. Any
+stable supply on that owner's chain prevents promotion. Check the
+original paths even if several reach one provider. In `open Ref, P`,
+`P` can still supply the name after `Ref` changes. Repeating `Ref`
+cannot provide that guarantee. Provider identity and diagnostic order
+still come from the original open selection.
+
+The lookup index visits the original occurrences of each consulted
+level once. For a provider it retains every written target, even
+when several targets were combined for ordinary resolution. It consults
+the shorter of the provider list and the index of bodies declaring the
+name before testing those targets. The [growth case](katlang-kernel/tests/modules.rs)
+varies the number of competing names from 16 to 512. Building this
+index, following distinct supply paths and propagating the resulting
+claims have no separate work meter. The control bounds scans of the
+tested shapes. A general bound on all dependencies remains open.
+
+**Historical comparison.** The C# snapshot at `c7bf4f8a` reported the
+two-provider ambiguity before selection in both provisional forms for
+both module responses. Its original observations remain separate. The
+[later comparison](scripts/semantic/Mod10.py) checks C# at
+[`288a6dd1`](https://github.com/katlangorg/katlangnet/commit/288a6dd1ee8d147fc8dfc33257e1440a02011380)
+against the owner cases and that revision's fixed and changeable
+provider examples. It verifies source bytes, diagnostics, requests,
+admission and explicit clause selections. The observer can request
+a clause even when the last row says `H(0)`. These are front-end
+observations. They imply no evaluator result.
+
+The [three-revision check](scripts/semantic/SuiteDelta.py) holds all
+32 sources and module responses constant. With two providers and no
+way to gain `foo`, the older `3db93d45` compiler delayed the plain dot
+form. It also rejected the bare and marked forms when the owner could
+gain the name. At `c7bf4f8a` all 32 ambiguities were immediate. At
+`288a6dd1` exactly the 16 fixed cases were immediate, and the 16
+changeable cases waited. The Rust controls demand the latter behavior
+for a bare name, an unmarked receiver and either position of Grace.
+
+The same driver extracts 1,726 added literal occurrences across 28
+changed test suites. It adds 86 fixed-verdict dictionary controls,
+two receiver controls, 81 Grace controls, 32 imported-name controls,
+eight alias-chain inputs and 32 stable paths including the bare read
+without any declaration of `A`. It checks the reference front end
+and Rust with the same modules. The imported examples use permitted
+URLs of the same UTF-16 lengths in both observers. This measures
+front-end observations, leaving evaluation, internal C# query counts
+and execution of the C# test methods separate.
+
+### When Grace names an opened property
+
+The owner decision of 2026-12-29 applies to both `~foo` and `foo~`.
+Report `InvalidGraceMarker` before selection exactly when the reason
+is fixed. The [detector](katlang-kernel/src/reports/detection.rs)
+uses the same test for either position. A closed list cannot gain
+its own input, but its reason can still change.
+
+```katlang
+open P
+P = { public k = { public foo = 1
+0 }
+0 }
+H(0) = 42
+H(n) = {
+    U = { public foo = 2 }
+    Outer = {
+        Y = { open 'https://katlang.org/fixed-verdicts/a.kat'
+            public X = k
+            0 }
+        G() = { open U
+            ~foo }
+        G() + Y.X.foo
+    }
+    n
+}
+H(0)
+```
+
+With a loader, the program initially makes no request and leaves
+the clause eligible. If selected with `public k = 5`, the miss
+at `Y.X.foo` gives `Outer` the parameter `foo`. The marker names a
+parameter of an enclosing algorithm. With `public Other = 5`,
+`Y.X` still exposes the member of `P.k` and the marker names an opened property.
+Either selection reports the marker at its own written span.
+
+Replace `Y.X.foo` with `P.k.foo` and the reason is fixed. It is
+also fixed with just a farther module open in `Outer` and a nearer
+`open U` in `G`. A module may sometimes change which provider wins
+without changing the binding kind. In that case the
+[lookup](katlang-kernel/src/structure/gain.rs) checks that some
+supply must survive and that no enclosing owner can acquire the name.
+The detector decides independently whether it must also report an
+ambiguity. A marked dot fallback also requires evidence about its
+receiver. The [controls](katlang/tests/materialization.rs) inspect
+the reason, span, timing, requests and admission.
+
+**Separate C# alignment task.** At
+[`288a6dd1`](https://github.com/katlangorg/katlangnet/blob/288a6dd1ee8d147fc8dfc33257e1440a02011380/dotnet/src/KatLang/ParameterDetector.cs#L2835-L2875)
+`DescribeFixedGraceBinding` uses `FixesOpened`. It reports immediately
+in the example where the owner can acquire `foo`. It waits in the
+farther-open example where the reason cannot change. C# needs the same
+test of continued supply and enclosing owners for both marker positions.
+This discrepancy is distinct from the aligned two-provider ambiguity
+cases above. The original C# observations remain pinned.
+
+There is also a separate receiver difference on that revision.
+With `A = z` in `Far`, a certain `A.x` in its output can keep
+`x` bound even beside a provisional `T.other`. In a nested body
+containing `G() = foo` and `x.foo`, Rust reports the fixed absence
+of `foo` before selection for `z`, `~z` and `z~`. C# delays the
+two marked rows. A module that can actually remove the input or
+change the structural step still requires deferral.
+
+[GraceReason](proofs/Proofs/M4/GraceReason.lean) connects a stored
+bare occurrence of either weight to the extracted reporting path.
+The fixed case uses the owner walk and the open levels through the
+provider. The nonempty case follows propagation given the constructed
+graph, initial counts and ordered roots. The uncertain-open case
+also requires a surviving supply. The proof does not derive these
+inputs from text. [ReportHistory](proofs/Relations/M4/Completion.lean)
+requires the initial and selected outcomes from source at every
+diagnostic capacity. This obligation is open.
 
 ## Proof boundary
 
@@ -904,14 +1189,14 @@ An equation with that result as a premise does not establish progress.
 
 | Decision | Named entry points under `RustM4` | What the reader must still check at the caller |
 | --- | --- | --- |
-| Source and scope | `sourced`, `source_guards`, `outer_lookup`, `eager_lookup`, `provider_order`, `row_ownership` | Lowering shape, separate use of clause and ordinary body slots, graph addresses, spelling correspondence, prelude, provider paths and context of shared bodies. `CoreView.view_one` proves uniqueness of a decoded view. [Braced clauses](proofs/Proofs/M4/ClauseWrapper.lean) can keep an unused wrapper after the parser transfers its contents. The eager scope theorem excludes pending bodies. |
+| Source and scope | `sourced`, `source_guards`, `outer_lookup`, `eager_lookup`, `provider_order`, `row_ownership` | Lowering shape, separate use of clause and ordinary body slots, graph addresses, spelling correspondence, prelude, provider paths and context of shared bodies. `CoreView.view_one` proves uniqueness of a decoded view. [Braced clauses](proofs/Proofs/M4/ClauseWrapper.lean) can keep an unused wrapper after the parser transfers its contents. The eager scope theorem excludes pending bodies. For a returned scope table, [`returned_origins`](proofs/Proofs/M4/Origins.lean) preserves the entire site table and all level fields except the three inspection flags, even with pending bodies, given the graph and traversal hypotheses. It does not establish that inspection returns on every input. |
 | Signature and rewrite | `signature_reads`, `link_domain`, `complete_guards`, `selection_rule`, `grounded_selection`, `lifting_plans`, `Applied.join` | Correct installed heads, role paths, component partition, guarded reads, decoding, partial-assignment soundness and the defined reference comparison. The reference is the front-end signature kernel. Its completion fuel is separate from the Rust meter. |
-| Exposure | `physical_owners`, `exposure_setup`, `exposure_rounds`, `intrinsic_miss`, `Lookup.failed_path`, `access_reports`, `Access.source_gate`, `Access.source_rows` | Correspondence with the imported judgment needs the meaning of collected edges and seeds, valid acyclic physical parents, a matching decoded body and one-step agreement where applicable. See the [intrinsic](#intrinsic-misses-and-the-canonical-exposure-gap) and [failed-path](#branch-only-members-and-failed-receivers) exceptions. |
+| Exposure | `physical_owners`, `exposure_setup`, `exposure_rounds`, `intrinsic_miss`, `Lookup.canonical_miss`, `Lookup.failed_path`, `access_reports`, `Access.source_gate`, `Access.source_rows` | Correspondence with the imported judgment needs the meaning of collected edges and seeds, valid acyclic physical parents, a matching decoded body and one-step agreement where applicable. See the [intrinsic](#intrinsic-misses-and-canonical-exposure) and [failed-path](#branch-only-members-and-failed-receivers) controls. |
 | Root inputs | [`Rows.saved`](proofs/Proofs/M4/ActualRows.lean), [`Access.reached_rows`](proofs/Proofs/M4/ReachedRows.lean), `Access.root_inputs`, `Access.gate_from_passes` | From a returned source verdict and a saved table, the first occupied position and the length of the actual output require no decoding or forest. Reading the stored signature recovers its binder order. Given valid acyclic physical parents, the network determines each required list for the inferred root. Relating that network to arbitrary rewritten expressions remains open. |
-| Fixed miss | [`FixedMiss.question`, `own_input`, `other_head`, `Opens.run`, `lookup`, `Receiver.miss`](proofs/Proofs/M4/FixedMiss.lean) | The [direct receiver criterion](proofs/Relations/M4/FixedMiss.lean) starts at graph, scope and detection records. It covers missing and ambiguous names on the owner walk and a pending receiver whose one row reads its own inferred input. An extension selecting the reserved directive is checked by member identity. [Candidate indexing](proofs/Proofs/M4/PromotionIndex.lean) proves the exact owner and name entries added by scanning an occurrence list, given valid nodes, index invariants and room. [The last inspection pass](proofs/Proofs/M4/FixedLists.lean) computes the chain flags for valid slots in parent-before-child order, after marking module dependencies. Construction of the order, marks and detection records, settlement of repeated uses and the complete report sequence remain open. |
+| Fixed miss | [`FixedMiss.question`, `own_input`, `other_head`, `Opens.run`, `lookup`, `Receiver.miss`](proofs/Proofs/M4/FixedMiss.lean) | The [direct receiver criterion](proofs/Relations/M4/FixedMiss.lean) starts at graph, scope and detection records. It covers missing and ambiguous names on the owner walk and a pending receiver whose one row reads its own inferred input. An extension selecting the reserved directive is checked by member identity. [Candidate indexing](proofs/Proofs/M4/PromotionIndex.lean) proves the exact owner and name entries added by scanning an occurrence list, given valid nodes, index invariants and room. [The last inspection pass](proofs/Proofs/M4/FixedLists.lean) computes the chain flags for valid slots in parent-before-child order, after marking module dependencies. The [least closure](proofs/Proofs/M4/GainDrain.lean) covers a supplied graph with its initial counters. Construction of the order, marks, detection records and dependency graph, reuse of stored answers and the complete report sequence remain open. |
 | Clause selection | [`Clauses.requests`, `plain`, `paired`, `invalid`, `refused_host`, `unchanged`](proofs/Proofs/M4/ClauseRequest.lean) | The actual request is the first deferred item of the requested arm, after checking admission and the handle. An invalid request yields no body. A returned selection without admission preserves an admitted host's submission. These results leave the construction and admission of a loaded body open. |
 | Source admission | [`SourceAdmission.check_root`](proofs/Proofs/M4/SourceAdmission.lean), [`SourceAdmission.published`](proofs/Proofs/M4/PublicationDecision.lean) | For any returned analysis, the decision to enter admission and the absence of execution on refusal follow from the configured consumer. The first-violation theorem requires `Prepared` on the graph before admission. This includes bounds for the root wrapper, the storage tables and declaration keys, no host levels and no pending bodies. Establishing these facts from arbitrary source and checking bodies on selection remain open. |
-| Host and structure | `submission_verdict`, `Host.progress`, `host_literal`, `host_verdict`, `registered_levels`, `host_bounds`, `parent_order`, `host_preflight`, `incoming_tokens`, `structural_budget`, `structural_children`, `Host.AliasPair.submitted_verdict` | See [Host graph and first refusal](#host-graph-and-first-refusal) for the builder bounds, separate program and algorithm judgments, and the `Plain` and `Printed` premises. The host route does not cover materializing a body during a run. |
+| Host and structure | `submission_verdict`, `Host.progress`, `host_literal`, `host_verdict`, `registered_levels`, `host_bounds`, `parent_order`, `host_preflight`, `incoming_tokens`, `structural_budget`, `structural_children`, `Host.AliasPair.submitted_verdict` | See [Host graph and first refusal](#host-graph-and-first-refusal) for the builder bounds, separate program and algorithm judgments, the structural proof and the `Plain` numeric condition. The host route does not cover materializing a body during a run. |
 | Representations and refusals | `literal_records`, `stored_representations`, `admission_errors` | Stored records distinguish scale, signed zero, special values and payloads. An integer projection cannot justify written-number identity. Error translation takes an already selected violation. |
 | Handoff | `admitted_execution`, `RustM3.Projection.classification`, `RustM3.result_from_graph`, `RustM3.integrated_observation`, `Sheet.source_worksheet`, `Sheet.run_diagnosed`, `Access.run_cutoff`, `Access.beyond` | The forward proof still requires the returned native analysis and, for execution, admission, the lowering budget and the [frame](proofs/Relations/M4/SheetFrame.lean) connecting lowered and published positions. Progress at the cutoff uses the inferred kind of the root after admission. The classification of returned deliveries covers every root kind. |
 
@@ -963,8 +1248,8 @@ refusal for `G(x) = { public P = x + 1\n0 }\nG.P`. For `1\nx\n0` it
 requires the first input at the second row on the decoded program.
 The report goal requires both errors on `open "here"\n2` at every
 capacity, even when truncation hides one or both. These witnesses do
-not establish completeness of all reads, classifications or reports. The [printer correspondence](proofs/Relations/M4/HostImage.lean)
-is a separate requirement. The default verification command checks for
+not establish completeness of all reads, classifications or reports. The eleventh requirement, [structural agreement](proofs/Relations/M4/HostImage.lean),
+is proved independently. The default verification command checks for
 a compiled witness to each proposition. The [development option](README.md#read-only-verification)
 permits inspection of a partial build. Passing an individual stage
 theorem or a finite comparison never discharges these requirements.
@@ -978,7 +1263,9 @@ a proof by `trivial`. Another copy removes the required site from a
 report. The first must change the declaration digest. The second must
 change the dependency digest of `ReportHistory`. A third copy exchanges
 the modules installed at two sites. Only the dependency digest of
-`SourceLookup` may change. The [required theorem inventory](proofs/M4-theorems.tsv)
+`SourceLookup` may change. Dropping one implication of the structural
+comparison must change `StructuralAgreement`. Making `Plain` impossible
+must affect both host verdicts. The [required theorem inventory](proofs/M4-theorems.tsv)
 also pins each statement and its local dependencies. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

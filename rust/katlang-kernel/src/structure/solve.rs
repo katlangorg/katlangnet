@@ -204,7 +204,35 @@ fn restriction(first: Endpoint, second: Endpoint) -> Gate {
     }
 }
 
+fn unresolved_marker(arena: &Graph, scopes: &Scopes, facts: &Facts, id: Instance) -> bool {
+    let summary = facts.summary(id);
+    if !summary.complete
+        && !summary.held_marker
+        && summary.row.is_some()
+        && scopes.level(id).region == 0
+        && let Some((n, _)) = super::marked_name(arena, scopes, id)
+    {
+        return matches!(facts.reference(n).resolution, super::Resolution::Pending);
+    }
+    false
+}
+
 impl Layers {
+    /// The reading without markers has reached quiescence. It can only
+    /// justify stripping a marker with a binding. When the head itself
+    /// still waits for an enclosing list, end its reference chain here.
+    /// Install all such answers before waking any of the readers.
+    fn keep_markers(&mut self, arena: &Graph, scopes: &Scopes, facts: &mut Facts, q: &mut Queue) {
+        for &id in scopes.order.iter() {
+            if unresolved_marker(arena, scopes, facts, id) {
+                self.raw.edit(id).keep_marker(id);
+                self.lower.edit(id).keep_marker(id);
+                facts.edit(id).keep_marker(id);
+                q.changed(scopes, id);
+            }
+        }
+    }
+
     pub(crate) fn new(prelude: Prelude) -> Self {
         Self {
             raw: Facts::empty(prelude),
@@ -546,6 +574,9 @@ pub(super) fn run(
                     q.schedule(scopes, id);
                 }
             }
+        }
+        if q.entries.is_empty() && meter.failure.is_none() {
+            layers.keep_markers(arena, scopes, facts, &mut q);
         }
         if q.entries.is_empty() {
             break;

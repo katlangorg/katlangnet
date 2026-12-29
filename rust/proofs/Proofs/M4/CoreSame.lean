@@ -1,3 +1,4 @@
+import KatLangArityLaws.WrittenDeclarationLaws
 import Proofs.M4.CorePlaces
 
 /-! The one declaration rule finds no difference between a declaration and
@@ -32,7 +33,8 @@ theorem wired_self (xs : List Algorithm) : blocksWiredAlike xs xs = true := by
   | nil => rfl
   | cons a xs ih => simp [blocksWiredAlike,wiring_self,ih]
 
-theorem target_self (e : Expr) : aliasTargetsAgree e e = true := by simp [aliasTargetsAgree]
+theorem target_self (e : Expr) : aliasTargetsAgree e e = true :=
+  WrittenTargetView.agree_refl e
 
 theorem expr_self (e : Expr) : writtenExprsAgree e e = true := by
   simp [writtenExprsAgree,target_self,wired_self]
@@ -54,11 +56,12 @@ theorem branches_self (bs : List CondBranch) : declarationBranchesAgree bs bs = 
   have one : branchListsAgree bs bs = true := by
     induction bs with
     | nil => rfl
-    | cons b bs ih => simp [branchListsAgree,target_self,ih]
+    | cons b bs ih => simp [branchListsAgree,target_self,WrittenDeclarationLaws.clausePatternsAgree_iff,ih]
   simp [declarationBranchesAgree,one,wired_self]
 
 theorem body_self (a : Algorithm) : declarationBodyDifference? a a = none := by
-  cases a <;> simp [declarationBodyDifference?,exprs_self,branches_self]
+  cases a <;> simp [declarationBodyDifference?,exprs_self,branches_self,
+    WrittenDeclarationLaws.parameterPatternListsAgree_iff]
 
 theorem difference_self (o : DeclarationOccurrence) : declarationDifference? o o = none := by
   obtain ⟨id,al,os,ps⟩ := o

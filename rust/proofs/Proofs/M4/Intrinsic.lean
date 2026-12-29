@@ -1,10 +1,12 @@
 import Relations.M4.Intrinsic
+import Relations.M4.NativeContents
+import Proofs.M4.Letters
 import Proofs.M4.DotRoutes
 import Proofs.M4.Consumers
 
 /-! The declaration wins over any intrinsic, including Algorithm. Both
-certain and possible misses select the same name rule. A separate set
-of guards records where the imported exposure walk disagrees. -/
+certain and possible misses select the same name rule. Check the
+canonical charge at this edge and the resulting owners on small trees. -/
 
 namespace RustM4.Lookup
 
@@ -37,9 +39,40 @@ theorem failed_path {s : scope.Scopes} {f : Facts} {i : graph.Instance}
   ⟨Dotted.run table branches (.branch missing present), by rw [use_name]; rfl, rfl,
     Dotted.run table branches .stop, by rw [use_name]; rfl, rfl⟩
 
-namespace Difference
-
 open KatLang KatLang.NavigationSourceDomain
+
+/-- At a structural miss, the extracted decision to consult the stored
+fallback selects exactly the canonical requirement list. Both forms of
+miss have the same behavior. The prelude and the edge need only their
+spelling facts, with equal words represented by equal name handles. -/
+theorem canonical_miss {g : graph.Graph} {ops : Slice prelude.Operation}
+    {f : Facts} {n : graph.Name} {key : String} (names : Words.Identifies g.names)
+    (pre : SourceImage.Catalogue g f.prelude ops) (spells : Heads.readsText g n key)
+    (gap : Miss) {outer inner : KatLang.NavigationSourceDomain.Stack}
+    {edge : Expr} {checked : List Located}
+    (miss : dottedRequirements outer inner edge = .miss checked ∨
+      dottedRequirements outer inner edge = .runtime checked) (receiver extra : Reqs) :
+    ∃ r b, queries.Facts.miss_route f n gap = .ok r ∧
+      exposure.collect.reads_fallback r = .ok b ∧
+      (b = true ↔ DotMiss.ofName key = .extension) ∧
+      dotRequirements outer inner edge key receiver extra =
+        if b then Reqs.cat receiver extra else receiver := by
+  obtain ⟨r,route,_,read⟩ := permitted f n gap
+  have named {i : graph.Name} {s : String} (h : Words.Spells g.names i
+      (.text (RustM2.Encoding.units s))) : n = i ↔ key = s := by
+    refine (names _ _ _ _ spells h).trans ⟨fun eq =>
+      RustM2.Encoding.units_injective (Words.Word.text.inj eq), ?_⟩
+    rintro rfl
+    rfl
+  obtain ⟨str,algorithm,invoke,args,_⟩ := pre
+  have same : ordinary f.prelude n = true ↔ DotMiss.ofName key = .extension := by
+    simp only [ordinary,Bool.and_eq_true,bne_iff_ne,ne_eq,named str,named invoke,
+      named args,named algorithm,DotMiss.ofName]
+    split_ifs <;> simp_all
+  refine ⟨r,_,route,read,same,?_⟩
+  rcases miss with h|h <;> simp only [dotRequirements,h,same]
+
+namespace Difference
 
 /-- The two rows of F(k) declare public V = 1.k and return 0. The root reads F.V. The parser
 stores the fallback even when dispatch can never use it. -/
@@ -49,12 +82,14 @@ def program (key : String) (boxed : Bool) : Expr :=
   let f := alg [key] [] [publicProp "V" v] [.num 0]
   .algorithmExpr (alg [] [] [privateProp "F" f] [.dotCall (.resolve "F") "V" none])
 
-/-- In the imported model every name here charges the unused fallback.
-The final name is an ordinary extension and must keep that charge. -/
+/-- The extension captures its enclosing binding. Each intrinsic keeps
+the same written fallback but charges no owner. -/
 def recorded (key : String) (boxed : Bool) : Bool :=
   let e := program key boxed
-  (derivedExposures e).map (·.map (·.owners)) == some [some [(key,some 0)],none] &&
-    (neverPassingReads e).map (·.map (·.member)) == some ["V"]
+  let owners := if key == "ext" then some [(key,some 0)] else none
+  let denied := if key == "ext" then ["V"] else []
+  (derivedExposures e).map (·.map (·.owners)) == some [owners,none] &&
+    (neverPassingReads e).map (·.map (·.member)) == some denied
 
 #guard ["string","Algorithm","Invoke","Arguments","ext"].all fun key =>
   recorded key false && recorded key true
@@ -76,14 +111,15 @@ private def failedEdge (mode : Nat) : Expr :=
 
 private def branchObservation (mode : Nat) (members : List String) : Bool :=
   let e := failedEdge mode
+  let captured := some [("x",some 0)]
   (derivedExposures e).map (·.map (·.owners)) ==
-    some [none,none,some [("x",some 0)],some [("x",some 0)],none] &&
+    some [none,none,captured,if mode == 2 then captured else none,none] &&
     (neverPassingReads e).map (·.map (·.member)) == some members
 
--- Both rejected routes still charge Q in canonical Lean. The third
--- program genuinely needs the fallback and both systems refuse P.
-#guard branchObservation 0 ["Q","P"]
-#guard branchObservation 1 ["Hidden","P"]
+-- A failed path stops at the offending edge. Only the extension
+-- reaches Q and prevents reading P.
+#guard branchObservation 0 ["Q"]
+#guard branchObservation 1 ["Hidden"]
 #guard branchObservation 2 ["P"]
 
 end Difference

@@ -21,9 +21,10 @@ pub(super) struct Potential {
     work: Pending<Key>,
 }
 
-/// The callee that the structural queries read, and whether the run
-/// chooses its callable.
-fn reading(arena: &Graph, refs: References<'_>, n: Node) -> Option<(Instance, bool)> {
+/// A repeated name has two relevant readings in the refused tree.
+/// Follow both the structural query and completion, for references
+/// and for the roles of the arguments of a call.
+fn reading(arena: &Graph, refs: References<'_>, n: Node, other: bool) -> Option<(Instance, bool)> {
     if let Some(m) = refs.member(arena, n)
         && m.0 == refs.facts.prelude.directive.0
     {
@@ -31,13 +32,21 @@ fn reading(arena: &Graph, refs: References<'_>, n: Node) -> Option<(Instance, bo
     }
     if let Some(raw) = refs.map.source(n) {
         let head = crate::structure::plain(arena, raw);
-        return match refs.facts.callee_structure(arena, head) {
-            Namespace::Known(id) => paired(refs.facts, id, false),
-            Namespace::Runtime(Some(id)) => paired(refs.facts, id, true),
-            Namespace::Runtime(None)
-            | Namespace::Value
-            | Namespace::Failure
-            | Namespace::Pending => None,
+        let target = if other {
+            refs.redeclared(arena, head)
+        } else {
+            Some(refs.facts.callee_structure(arena, head))
+        };
+        return match target {
+            Some(Namespace::Known(id)) => paired(refs.facts, id, false),
+            Some(Namespace::Runtime(Some(id))) => paired(refs.facts, id, true),
+            None
+            | Some(
+                Namespace::Runtime(None)
+                | Namespace::Value
+                | Namespace::Failure
+                | Namespace::Pending,
+            ) => None,
         };
     }
     None
@@ -50,8 +59,8 @@ fn paired(facts: &Facts, id: Instance, runtime: bool) -> Option<(Instance, bool)
     None
 }
 
-fn kind(arena: &Graph, refs: References<'_>, callee: Node) -> Slots {
-    match reading(arena, refs, callee) {
+fn kind(arena: &Graph, refs: References<'_>, callee: Node, other: bool) -> Slots {
+    match reading(arena, refs, callee, other) {
         Some((id, _)) => slots(arena, Some(id)),
         None => Slots::Neutral,
     }
@@ -62,7 +71,7 @@ enum Step {
     /// Whether the consumer reads the value of the expression.
     Visit(Node, bool),
     Children(Node, usize),
-    Slot(Rows, usize, Argument),
+    Slot(Rows, usize, Argument, Slots),
 }
 
 struct Walk {
@@ -89,19 +98,21 @@ impl Walk {
         }
         let mut value = false;
         let mut input = arguments(Slots::Neutral, None, 0, true);
+        let mut other = Slots::Neutral;
         match route {
             Route::Extension(_) => {
-                let slot = kind(arena, refs, fallback);
-                value = position(slot, 0, true);
+                let slot = kind(arena, refs, fallback, false);
+                other = kind(arena, refs, fallback, true);
+                value = position(slot, 0, true) || position(other, 0, true);
                 let spread = matches!(arena.expr(receiver).term, Term::Spread(..));
                 input = arguments(slot, None, 1, !spread);
             }
             Route::Intrinsic(..) => value = true,
-            Route::Declared(_) => input = arguments(kind(arena, refs, n), None, 0, true),
+            Route::Declared(_) => input = arguments(kind(arena, refs, n, false), None, 0, true),
             Route::Pending | Route::BranchOnly(_) | Route::Failure => {}
         }
         if let Some(list) = args {
-            self.work.push(Step::Slot(list, 0, input));
+            self.work.push(Step::Slot(list, 0, input, other));
         }
         self.work.push(Step::Visit(receiver, value));
     }
@@ -122,8 +133,9 @@ impl Walk {
             | Term::Empty
             | Term::Block(_) => {}
             Term::Call(function, args) => {
-                let input = arguments(kind(arena, refs, function), None, 0, true);
-                self.work.push(Step::Slot(args, 0, input));
+                let input = arguments(kind(arena, refs, function, false), None, 0, true);
+                let other = kind(arena, refs, function, true);
+                self.work.push(Step::Slot(args, 0, input, other));
                 self.work.push(Step::Visit(function, false));
             }
             Term::Dot {
@@ -157,12 +169,14 @@ impl Walk {
                     self.work.push(Step::Visit(child, true));
                 }
             }
-            Step::Slot(list, i, arg) => {
+            Step::Slot(list, i, arg, other) => {
                 if let Some(&n) = arena.bundle_items(list).get(i) {
                     let known = arg.known && !matches!(arena.expr(n).term, Term::Spread(..));
                     let next = arguments(arg.kind, None, arg.index.saturating_add(1), known);
-                    self.work.push(Step::Slot(list, i.saturating_add(1), next));
-                    let value = position(arg.kind, arg.index, arg.known);
+                    self.work
+                        .push(Step::Slot(list, i.saturating_add(1), next, other));
+                    let value = position(arg.kind, arg.index, arg.known)
+                        || position(other, arg.index, arg.known);
                     self.work.push(Step::Visit(n, value));
                 }
             }
@@ -240,9 +254,22 @@ impl Potential {
         key: Key,
         n: Node,
     ) {
-        let Some((id, runtime)) = reading(arena, refs, n) else {
-            return;
-        };
+        if let Some((id, runtime)) = reading(arena, refs, n, false) {
+            self.consider(arena, choices, key, id, runtime);
+        }
+        if let Some((id, runtime)) = reading(arena, refs, n, true) {
+            self.consider(arena, choices, key, id, runtime);
+        }
+    }
+
+    fn consider(
+        &mut self,
+        arena: &Graph,
+        choices: &Selection,
+        key: Key,
+        id: Instance,
+        runtime: bool,
+    ) {
         if let Some(k) = choices.peer(id) {
             if runtime || requires(arena, choices.system.equation(k).own) {
                 self.record(key);

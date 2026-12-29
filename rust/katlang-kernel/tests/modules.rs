@@ -651,3 +651,34 @@ fn a_loaded_root_provides_only_its_own_declarations() {
     let a = run("open 'm'\nF() = X\n0", vec![source("m", "X = 2\nX")]);
     assert_eq!(unknown(&a), ["X"]);
 }
+
+/// A single consultation of a level must not rescan the entire output
+/// for each of the names that could displace two providers. The
+/// separate growth probe counts visits to original occurrences.
+#[test]
+fn many_ambiguities_share_the_same_provisional_receiver() {
+    for count in [16, 32, 64, 128, 256, 512] {
+        let names = (0..count).map(|i| format!("a{i}")).collect::<Vec<_>>();
+        let declarations = names
+            .iter()
+            .map(|n| format!("public {n} = 1\n"))
+            .collect::<String>();
+        let reads = names.join(", ");
+        let steps = names
+            .iter()
+            .map(|n| format!("Y.X.{n}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let text = format!(
+            "open P\nP = {{ public k = {{\n{declarations}0 }}\n0 }}\n\
+             H(0) = 42\nH(n) = {{\nU = {{\n{declarations}0 }}\nV = {{\n{declarations}0 }}\n\
+             Outer = {{\nY = {{ open 'm'\npublic X = k\n0 }}\nG() = {{ open U, V\n[{reads}]\n}}\n\
+             [{steps}]\n}}\nn\n}}\nH(0)"
+        );
+        let a = run(&text, vec![source("m", "public k = 5")]);
+        assert!(a.admission.is_some() && a.meter.failure.is_none());
+        assert_eq!(a.reports.errors, 0);
+        assert!(trace(&a).is_empty() && !a.provisional);
+        assert_eq!(a.modules.deferred.len(), 1);
+    }
+}

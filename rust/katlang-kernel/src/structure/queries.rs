@@ -567,6 +567,42 @@ impl Facts {
         }
     }
 
+    /// Detection has removed the marker. Only now may this row provide
+    /// a target for publication. The signature equations keep the raw
+    /// endpoint, so this cannot insert a call in an unselected clause.
+    fn recovered_marker(&self, arena: &Graph, id: Instance, row: Node) -> (Link, Endpoint) {
+        let first = self.successor(arena, id, row);
+        let mut at = id;
+        let mut next = first;
+        let mut seen = super::Index::new();
+        loop {
+            if !seen.insert(at.0, 0, ()) {
+                return (Link::Calculation, Endpoint::Refused);
+            }
+            match next {
+                Link::Runtime(_) => return (first, Endpoint::Runtime(at)),
+                Link::Calculation => return (first, Endpoint::Body(at)),
+                Link::Pending => return (first, Endpoint::Pending),
+                Link::Target(target) => {
+                    let end = self.summary(target).endpoint;
+                    let Endpoint::Body(body) = end else {
+                        return (first, end);
+                    };
+                    let s = self.summary(body);
+                    if s.held_marker
+                        && !s.has_input
+                        && let Some(n) = s.row
+                    {
+                        at = body;
+                        next = self.successor(arena, body, n);
+                    } else {
+                        return (first, end);
+                    }
+                }
+            }
+        }
+    }
+
     /// The transport that alias formation reads from the detected row.
     /// The equations stop at a body whose receiver leads back to it. Its
     /// row still names a callable that the run supplies.
@@ -574,6 +610,12 @@ impl Facts {
         let s = self.summary(id);
         if s.hoisted {
             return (Link::Calculation, Endpoint::Body(id));
+        }
+        if s.held_marker
+            && !s.has_input
+            && let Some(row) = s.row
+        {
+            return self.recovered_marker(arena, id, row);
         }
         if let Some(row) = s.row
             && !s.has_input

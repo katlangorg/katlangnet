@@ -28,16 +28,32 @@ theorem question (r : Route) (b : Resolution) (directive : graph.Member) :
     split <;> rfl
   | _ => simp [deferred.receiver_question,Certain]
 
+theorem own_calculation (id : graph.Instance) (a : Summary) :
+    deferred.own_calculation id a = .ok (decide (Own id a)) := by
+  cases link : a.link <;> cases view : a.surface <;>
+    simp [deferred.own_calculation,Own,link,view] <;> split_ifs <;> simp_all
+
 theorem own_input (id : graph.Instance) (a : Summary) :
     deferred.input_receiver id a (.Parameter id) =
       .ok (some (if Own id a then .Own else .Undecided)) := by
-  cases link : a.link <;> cases view : a.surface <;>
-    simp [deferred.input_receiver,Own,link,view]
-  split_ifs <;> simp_all
+  by_cases ok : Own id a <;> simp [deferred.input_receiver,own_calculation,ok]
 
 theorem other_head (id : graph.Instance) (a : Summary) (h : Resolution)
     (other : h ≠ .Parameter id) : deferred.input_receiver id a h = .ok none := by
   cases h <;> simp_all [deferred.input_receiver]
+
+/-- Only the summary's own inputs and namespace matter on a path
+whose head names a different declaration. A miss can contribute
+an input even though the head contributes none. -/
+theorem calculation_receiver (id : graph.Instance) (a : Summary) (head : Resolution) :
+    deferred.calculation_receiver id a head =
+      .ok (if Own id a then some .Own else
+        if head = .Parameter id then some .Undecided else none) := by
+  by_cases own : head = .Parameter id
+  · subst head
+    by_cases ok : Own id a <;> simp [deferred.calculation_receiver,own_input,ok]
+  by_cases ok : Own id a <;>
+    simp [deferred.calculation_receiver,other_head id a head own,own,own_calculation,ok]
 
 theorem Consulted.run {i through} (chain : Consulted s through i clear) :
     scope.deferred.Scopes.fixed_opened_loop i s through = .ok clear := by
@@ -183,7 +199,7 @@ private theorem Receiver.shape (chain : Opens s (some p.body) clear) :
       simp [deferred.signature,place,stored,h.inferred,seen,h.pending,depends]
   unfold place at list ⊢
   simp [deferred.Facts.shape,stored,queries.Facts.lone,summary,h.lone,h.raw,
-    h.row_head,Roles.reference h.binding,h.own,own_input,list,opened,Stable]
+    h.row_head,Roles.reference h.binding,h.own,deferred.calculation_receiver,own_input,list,opened,Stable]
   split_ifs <;> simp_all
   rename_i waiting
   have blocked : ¬ (Own p.body h.facts ∧ h.level.reaches = false ∧
@@ -213,6 +229,50 @@ private theorem Use.direct_check (u : Use g f m p edge) :
     question,u.certain]
 
 set_option maxHeartbeats 1400000 in
+private theorem Receiver.fixed
+    {receiver : graph.Node} {expr : graph.Expression} {path : Reference}
+    (head : g.nodes.val[receiver.val]? = some expr) (reads : expr.term = .Read p.name)
+    (selected : f.references.val[receiver.val]? = some path) (direct : path.resolution = .Direct m)
+    (level : s.levels.val[site.val]? = some whereAt)
+    (waiting : whereAt.region ≠ 0#usize) (chain : Opens s (some p.body) clear) :
+    deferred.Facts.fixed f g s site receiver .ClosedMiss =
+      .ok (decide (Stable p.body h.facts h.level clear)) := by
+  have seen : scope.Scopes.level s site = .ok whereAt := by
+    simp [scope.Scopes.level,fetch,level]
+  have get := (Admit.expr_iff ..).mpr head
+  have member : deferred.Place.member g m = .ok (place p) := by
+    simp [deferred.Place.member,(Admit.property_iff ..).mpr h.member,place]
+  have steps (w : walk.Pending graph.Name) :
+      deferred.Facts.fixed_loop0 g w receiver = .ok (w,receiver) := by
+    rw [deferred.Facts.fixed_loop0]
+    simp [get,reads]
+  have stop (w : walk.Pending graph.Name) (unused : Bool) :
+      deferred.Facts.fixed_loop1 none f g s site .ClosedMiss unused false .ClosedMiss
+        w (place p) none true = .ok (.ClosedMiss,place p,none,true) := by
+    rw [deferred.Facts.fixed_loop1]
+  rw [deferred.Facts.fixed,seen,bind_ok,ite_eq_right waiting,
+    Access.unused level,bind_ok]
+  simp [walk.Pending.new,bare head reads,steps,get,reads,Roles.reference selected,
+    direct,member,deferred.take_step,walk.Pending.pop,stop,h.written_miss chain,
+    deferred.hidden]
+  split <;> simp_all
+
+/-- A certain miss can keep an already bound input. Its fallback
+need not be a lexical error. The same written evidence applies. -/
+theorem Receiver.retains
+    {receiver : graph.Node} {expr : graph.Expression} {path : Reference}
+    (head : g.nodes.val[receiver.val]? = some expr) (reads : expr.term = .Read p.name)
+    (selected : f.references.val[receiver.val]? = some path) (direct : path.resolution = .Direct m)
+    (level : s.levels.val[site.val]? = some whereAt)
+    (waiting : whereAt.region ≠ 0#usize) (chain : Opens s (some p.body) clear) (route : Route) :
+    deferred.Facts.retains_input f g s site receiver route =
+      .ok (decide (route = .Extension .Always ∧ Stable p.body h.facts h.level clear)) := by
+  have result := h.fixed head reads selected direct level waiting chain
+  cases route with
+  | Extension gap => cases gap <;> simp [deferred.Facts.retains_input,result]
+  | _ => simp [deferred.Facts.retains_input]
+
+set_option maxHeartbeats 1400000 in
 /-- The actual closed-body gates for a pending direct receiver, with
 no hypothesis about whether any module holder in the clause is read.
 Both positive and negative outcomes follow from the same tables. -/
@@ -224,24 +284,7 @@ theorem Receiver.miss (u : Use g f m p edge)
     deferred.Facts.fixed_miss f g s site (some edge) =
       .ok (decide (Stable p.body h.facts h.level clear)) := by
   refine ⟨consulted.run,?_⟩
-  have seen : scope.Scopes.level s site = .ok whereAt := by
-    simp [scope.Scopes.level,fetch,level]
-  have get := (Admit.expr_iff ..).mpr u.head
-  have member : deferred.Place.member g m = .ok (place p) := by
-    simp [deferred.Place.member,(Admit.property_iff ..).mpr h.member,place]
-  have steps (w : walk.Pending graph.Name) :
-      deferred.Facts.fixed_loop0 g w u.receiver = .ok (w,u.receiver) := by
-    rw [deferred.Facts.fixed_loop0]
-    simp [get,u.reads]
-  have stop (w : walk.Pending graph.Name) (unused : Bool) :
-      deferred.Facts.fixed_loop1 none f g s site .ClosedMiss unused false .ClosedMiss
-        w (place p) none true = .ok (.ClosedMiss,place p,none,true) := by
-    rw [deferred.Facts.fixed_loop1]
-  rw [u.direct_check,deferred.Facts.fixed,seen,bind_ok,ite_eq_right waiting,
-    Access.unused level,bind_ok]
-  simp [walk.Pending.new,bare u.head u.reads,steps,get,u.reads,Roles.reference u.selected,
-    u.direct,member,deferred.take_step,walk.Pending.pop,stop,h.written_miss chain,
-    deferred.hidden]
-  split <;> simp_all
+  rw [u.direct_check]
+  exact h.fixed u.head u.reads u.selected u.direct level waiting chain
 
 end RustM4.FixedMiss

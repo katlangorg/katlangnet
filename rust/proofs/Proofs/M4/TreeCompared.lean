@@ -1,11 +1,12 @@
+import KatLangArityLaws.WrittenDeclarationLaws
 import Proofs.M4.TreeFields
 import Proofs.M4.TreeShared
 import Proofs.M4.CoreFields
 
 /-! Two stored algorithms with one identity, and the canonical algorithms
 behind them. If the kernel finds no difference, the canonical rule finds
-none. The way back needs two facts: equal integers are stored in one form,
-and the canonical printer separates two written forms. -/
+none. The way back needs equal integers stored in one form. The other
+comparisons follow from the canonical structural laws. -/
 
 namespace RustM4.HostTree
 
@@ -26,17 +27,21 @@ theorem Mirror.trans {a b c : Prop} (h : Mirror P a b) (h' : Mirror P b c) : Mir
 
 /-! The canonical comparisons. -/
 
-theorem view_agree (printed : P → Printed) {e f : Expr} :
-    Mirror P (e.writtenTargetView = f.writtenTargetView) (aliasTargetsAgree e f = true) :=
-  ⟨fun same => by simp [aliasTargetsAgree,same],
-    fun p h => (printed p).expressions _ _ (beq_iff_eq.mp h)⟩
+theorem structural_agreement : StructuralAgreement :=
+  ⟨KatLang.WrittenTargetView.agree_iff,
+   KatLang.WrittenDeclarationLaws.parameterPatternListsAgree_iff,
+   KatLang.WrittenDeclarationLaws.clausePatternsAgree_iff⟩
 
-theorem expr_agree (printed : P → Printed) {e f : Expr} :
+theorem view_agree {e f : Expr} :
+    Mirror P (e.writtenTargetView = f.writtenTargetView) (aliasTargetsAgree e f = true) :=
+  .exact (structural_agreement.expressions e f).symm
+
+theorem expr_agree {e f : Expr} :
     Mirror P (Agree e f) (writtenExprsAgree e f = true) := by
-  refine ((view_agree printed).and (.exact Iff.rfl)).of Iff.rfl ?_
+  refine (view_agree.and (.exact Iff.rfl)).of Iff.rfl ?_
   rw [writtenExprsAgree,Bool.and_eq_true]
 
-theorem exprs_agree (printed : P → Printed) {es fs : List Expr} :
+theorem exprs_agree {es fs : List Expr} :
     Mirror P (List.Forall₂ Agree es fs) (writtenExprListsAgree es fs = true) := by
   induction es generalizing fs with
   | nil => cases fs <;> exact .exact (by simp [writtenExprListsAgree])
@@ -44,12 +49,12 @@ theorem exprs_agree (printed : P → Printed) {es fs : List Expr} :
     cases fs with
     | nil => exact .exact (by simp [writtenExprListsAgree])
     | cons f fs =>
-      exact ((expr_agree printed).and ih).of List.forall₂_cons
+      exact (expr_agree.and ih).of List.forall₂_cons
         (by rw [writtenExprListsAgree,Bool.and_eq_true])
 
-theorem member_agree (printed : P → Printed) {p q : PropDef} :
+theorem member_agree {p q : PropDef} :
     Mirror P (Shares p q) (declarationMembersAgree p q = true) := by
-  have inner := view_agree printed (e := .algorithmExpr p.alg) (f := .algorithmExpr q.alg)
+  have inner := view_agree (P := P) (e := .algorithmExpr p.alg) (f := .algorithmExpr q.alg)
   constructor
   · rintro ⟨a,b,⟨c,e⟩,f,h⟩
     simp [declarationMembersAgree,KatLang.aliasMembersAgree,a,b,c,e,h,inner.sound f]
@@ -58,7 +63,7 @@ theorem member_agree (printed : P → Printed) {p q : PropDef} :
     obtain ⟨⟨⟨⟨⟨a,b⟩,c⟩,e⟩,f⟩,h⟩ := same
     exact ⟨a,b,⟨c,e⟩,inner.complete p f,h⟩
 
-theorem members_agree (printed : P → Printed) {ps qs : List PropDef} :
+theorem members_agree {ps qs : List PropDef} :
     Mirror P (List.Forall₂ Shares ps qs) (declarationMemberListsAgree ps qs = true) := by
   induction ps generalizing qs with
   | nil => cases qs <;> exact .exact (by simp [declarationMemberListsAgree])
@@ -66,10 +71,10 @@ theorem members_agree (printed : P → Printed) {ps qs : List PropDef} :
     cases qs with
     | nil => exact .exact (by simp [declarationMemberListsAgree])
     | cons q qs =>
-      exact ((member_agree printed).and ih).of List.forall₂_cons
+      exact (member_agree.and ih).of List.forall₂_cons
         (by rw [declarationMemberListsAgree,Bool.and_eq_true])
 
-theorem clauses_agree (printed : P → Printed) {bs cs : List CondBranch} :
+theorem clauses_agree {bs cs : List CondBranch} :
     Mirror P (List.Forall₂ SameClause bs cs) (declarationBranchesAgree bs cs = true) := by
   induction bs generalizing cs with
   | nil => cases cs <;> exact .exact (by simp [declarationBranchesAgree,branchListsAgree,blocksWiredAlike])
@@ -77,20 +82,19 @@ theorem clauses_agree (printed : P → Printed) {bs cs : List CondBranch} :
     cases cs with
     | nil => exact .exact (by simp [declarationBranchesAgree,branchListsAgree])
     | cons c cs =>
-      have one : Mirror P (SameClause b c) ((reprStr b.pattern = reprStr c.pattern) ∧
+      have one : Mirror P (SameClause b c) (KatLang.clausePatternsAgree b.pattern c.pattern = true ∧
           aliasTargetsAgree (.algorithmExpr b.body) (.algorithmExpr c.body) = true ∧
             KatLang.sameBlockWiring b.body c.body = true) :=
-        Mirror.and ⟨fun same => by rw [same],fun p h => (printed p).heads _ _ h⟩
-          ((view_agree printed).and (.exact Iff.rfl))
+        Mirror.and (.exact (structural_agreement.heads _ _).symm)
+          (view_agree.and (.exact Iff.rfl))
       refine (one.and ih).of List.forall₂_cons ?_
       simp only [declarationBranchesAgree,branchListsAgree,List.map_cons,blocksWiredAlike,
-        Bool.and_eq_true,beq_iff_eq]
+        Bool.and_eq_true]
       tauto
 
-theorem parameters_agree (printed : P → Printed) {ps qs : List ParameterPattern} :
-    Mirror P (ps = qs) ((reprStr ps != reprStr qs) = false) :=
-  ⟨fun same => by simp [same],
-    fun p h => (printed p).parameters _ _ (by simpa using h)⟩
+theorem parameters_agree {ps qs : List ParameterPattern} :
+    Mirror P (ps = qs) (KatLang.parameterPatternListsAgree ps qs = true) :=
+  .exact (structural_agreement.parameters ps qs).symm
 
 /-! Two occurrences. -/
 
@@ -104,7 +108,7 @@ def level (a : Algorithm) : DeclarationOccurrence := ⟨a.declarationId,some a,a
 /-- The parts of two bodies beside their lists. -/
 def Bodies (P : Prop) : Form → Form → Option Algorithm → Option Algorithm → Prop
   | .rows p x,.rows q y,some (.mk _ ps _ _ xs _),some (.mk _ qs _ _ ys _) =>
-    Mirror P (p = q) ((reprStr ps != reprStr qs) = false) ∧
+    Mirror P (p = q) (KatLang.parameterPatternListsAgree ps qs = true) ∧
       Mirror P (x = y) (writtenExprListsAgree xs ys = true)
   | .family x,.family y,some (.conditional _ _ xs _),some (.conditional _ _ ys _) =>
     Mirror P (x = y) (declarationBranchesAgree xs ys = true)
@@ -148,7 +152,7 @@ theorem Compared.shared {x y : Occurrence} {a b : DeclarationOccurrence} (h : Co
   generalize a.algorithm = u at first bodies ⊢
   generalize b.algorithm = v at second bodies ⊢
   cases first <;> cases second <;> simp only [Bodies,Written.commonParts] at bodies ⊢
-  · exact ⟨bodies.1.reject p,bodies.2.decide p⟩
+  · exact ⟨bodies.1.decide p,bodies.2.decide p⟩
   · exact bodies.decide p
   · exact bodies.decide p
 
@@ -242,7 +246,7 @@ theorem user_form {i : graph.Instance} {a : Algorithm} (view : View g acc.val wo
 
 theorem compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [root] xs)
     (faithful : Faithful g acc xs lab) (names : Words.Identifies g.names) (plain : P → Plain g)
-    (printed : P → Printed) {i j : graph.Instance} {x y : graph.Algorithm} {a b : Algorithm}
+    {i j : graph.Instance} {x y : graph.Algorithm} {a b : Algorithm}
     (r : Reached d root (.Body i)) (r' : Reached d root (.Body j))
     (get : g.bodies.val[i.val]? = some x) (get' : g.bodies.val[j.val]? = some y)
     (one : View g acc.val word (.body i) (.body a)) (two : View g acc.val word (.body j) (.body b))
@@ -259,11 +263,11 @@ theorem compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [r
   have lists : Mirror P (lab 1#usize x.opens = lab 1#usize y.opens)
       (writtenExprListsAgree a.opens b.opens = true) :=
     (labelled table here t faithful names plain (.rows a.opens) x.opens y.opens b.opens ⟨_,left⟩
-      ⟨_,right⟩ opens opens').trans (exprs_agree printed)
+      ⟨_,right⟩ opens opens').trans exprs_agree
   have members : Mirror P (lab 3#usize i = lab 3#usize j)
       (declarationMemberListsAgree a.props b.props = true) :=
     (Mirror.exact (members_label t faithful names r r' get get' props props')).trans
-      (members_agree printed)
+      members_agree
   have stored {i : graph.Instance} {x : graph.Algorithm} (get : g.bodies.val[i.val]? = some x)
       (one : ∀ n r b, x.kind ≠ .Alias n r b) (two : x.kind ≠ .Family) :
       Written.Keys.format lab i x = .rows (lab 2#usize x.parameters) (lab 1#usize x.output) := by
@@ -300,9 +304,9 @@ theorem compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [r
       have out' := pay' _ List.mem_cons_self
       have heads := pay _ (List.mem_cons_of_mem _ List.mem_cons_self)
       have heads' := pay' _ (List.mem_cons_of_mem _ List.mem_cons_self)
-      refine ⟨Mirror.trans (.exact ?_) (parameters_agree printed),
+      refine ⟨Mirror.trans (.exact ?_) parameters_agree,
         (labelled table here t faithful names plain (.rows es) x.output y.output es' ⟨_,out⟩
-          ⟨_,out'⟩ rows rows').trans (exprs_agree printed)⟩
+          ⟨_,out'⟩ rows rows').trans exprs_agree⟩
       rw [group_label t faithful heads heads' pats pats']
       exact parameters_same table here t faithful names params params'
         (grouped table here heads pats) (grouped table here heads' pats')
@@ -323,7 +327,7 @@ theorem compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [r
     · exact .family
     · exact .family
     · exact (arms_label table here t faithful names plain r r' get get' kind kind' arms arms').trans
-        (clauses_agree printed)
+        clauses_agree
   · refine ⟨?_,?_,members,lists,?_⟩ <;>
       simp only [occurrence,link kind',family kind,level,Bodies]
     · exact .family
@@ -342,6 +346,6 @@ theorem compared (table : Table g d) (here : root ∈ d.nodes) (t : Tour d [] [r
     · exact .link
     · exact .link
     · exact (labelled table here t faithful names plain (.expr e) n n' e' target target' row
-        row').trans (expr_agree printed)
+        row').trans expr_agree
 
 end RustM4.HostTree

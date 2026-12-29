@@ -120,7 +120,7 @@ theorem solid {word : graph.Name → String} (table : Table g d) (here : root �
 theorem against_related (table : Table g d) (here : root ∈ d.nodes) {x : Item}
     (twin : Twin g acc.val l.word root x) (t : Tour d [] [root] xs)
     (faithful : Faithful g acc xs lab) (names : Words.Identifies g.names) (plain : P → Plain g)
-    (printed : P → Printed) (renders : Renders g acc.val l) (p : P) {o : Occurrence}
+    (renders : Renders g acc.val l) (p : P) {o : Occurrence}
     {c : DeclarationOccurrence} (stands : Stands g acc l.word d root lab o c)
     (ident : c.identity? = some (.shared o.identity.val)) :
     Option.Rel (Reports l g) (Written.compareWith (xs.filterMap (listed g lab)) o)
@@ -134,7 +134,7 @@ theorem against_related (table : Table g d) (here : root ∈ d.nodes) {x : Item}
   | none => exact .none
   | @some o₀ c₀ stands₀ =>
     have law := Written.law
-      ((stands_compared table here t faithful names plain printed stands₀ stands).shared p)
+      ((stands_compared table here t faithful names plain stands₀ stands).shared p)
     simp only [Option.bind_some,law]
     cases eq : KatLang.declarationDifference? c₀ c with
     | none => exact .none
@@ -156,7 +156,7 @@ theorem rank_filter {u : Option admission.Conflict} {v : Option DeclarationField
 theorem conflict_related (table : Table g d) (here : root ∈ d.nodes) {x : Item}
     (twin : Twin g acc.val l.word root x) (t : Tour d [] [root] xs)
     (faithful : Faithful g acc xs lab) (names : Words.Identifies g.names) (plain : P → Plain g)
-    (printed : P → Printed) (renders : Renders g acc.val l) (p : P) :
+    (renders : Renders g acc.val l) (p : P) :
     Option.Rel (Reports l g)
       (Written.selected (Written.differences [] (xs.filterMap (listed g lab))))
       ([0,1,2,3,4].findSome? fun k =>
@@ -167,7 +167,7 @@ theorem conflict_related (table : Table g d) (here : root ∈ d.nodes) {x : Item
   refine first_related table here twin t (fun c none' => by simp [against,none']) ?_
   intro o c stands ident
   exact rank_filter
-    (against_related table here twin t faithful names plain printed renders p stands ident) k
+    (against_related table here twin t faithful names plain renders p stands ident) k
 
 theorem none_selected {us : List admission.Conflict} (h : Written.selected us = none) : us = [] := by
   cases us with
@@ -205,7 +205,7 @@ theorem quiet_tree {word : graph.Name → String} (table : Table g d) (here : ro
   cases first with
   | none => rfl
   | @some o₀ c₀ stands₀ =>
-    refine (stands_compared (P := False) table here t faithful names False.elim False.elim stands₀
+    refine (stands_compared (P := False) table here t faithful names False.elim stands₀
       stands).quiet ?_
     cases eq : Written.difference o₀ o with
     | none => rfl
@@ -218,7 +218,7 @@ theorem declared_follows (table : Table g d) (here : root ∈ d.nodes) {x : Item
     (run : Written.Keys.FirstConflict g acc d root first) {e : KatLang.Expr}
     (same : KatLang.declarationOccurrencesExpr e = occurs x) :
     (first = none → KatLang.declarationViolation? e = none) ∧
-      ∀ c, first = some c → Plain g → Printed → ∃ w, KatLang.declarationViolation? e = some w ∧
+      ∀ c, first = some c → Plain g → ∃ w, KatLang.declarationViolation? e = some w ∧
         Admit.means l g (.Declaration c) = some w := by
   obtain ⟨xs,os,t,⟨lab,faithful,items⟩,rfl⟩ := run
   have rows : os = xs.filterMap (listed g lab) := by
@@ -233,9 +233,8 @@ theorem declared_follows (table : Table g d) (here : root ∈ d.nodes) {x : Item
   · intro none'
     rw [KatLang.declarationViolation?,tree,quiet_tree table here twin t faithful names none']
     rfl
-  · intro c eq plain printed
-    have h := conflict_related (P := True) table here twin t faithful names (fun _ => plain)
-      (fun _ => printed) renders trivial
+  · intro c eq plain
+    have h := conflict_related (P := True) table here twin t faithful names (fun _ => plain) renders trivial
     rw [eq,←tree] at h
     cases hit : KatLang.declarationConflict? e with
     | none =>

@@ -19,7 +19,8 @@ inductive Variant : Form → Option KatLang.Algorithm → Prop where
 
 def commonParts : Form → Form → Option KatLang.Algorithm → Option KatLang.Algorithm → Prop
   | .rows p x,.rows q y,some (.mk _ ps _ _ xs _),some (.mk _ qs _ _ ys _) =>
-    (reprStr ps != reprStr qs) = (p != q) ∧ KatLang.writtenExprListsAgree xs ys = (x == y)
+    KatLang.parameterPatternListsAgree ps qs = (p == q) ∧
+      KatLang.writtenExprListsAgree xs ys = (x == y)
   | .family x,.family y,some (.conditional _ _ xs _),some (.conditional _ _ ys _) =>
     KatLang.declarationBranchesAgree xs ys = (x == y)
   | .link x _,.link y _,some (.alias _ _ _ l _ _),some (.alias _ _ _ r _ _) =>

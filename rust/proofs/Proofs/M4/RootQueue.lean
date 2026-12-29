@@ -36,13 +36,13 @@ theorem process (q : Queue) (s : scope.Scopes) (l : Layers) (f : Facts) (m : bud
 
 set_option maxHeartbeats 2300000 in
 theorem rounds (count : Usize) :
-    ∀ s f a b m q, RootIndex s root → Returns (fun p => RootIndex p.1 root)
-      («structure».solve.run_loop0 g s f a b m count q) := by
+    ∀ s f a m q, RootIndex s root → Returns (fun p => RootIndex p.1 root)
+      («structure».solve.run_loop0 g s f a m count q) := by
   apply «structure».solve.run_loop0.fixpoint_induct g count
-    (motive := fun loop => ∀ s f a b m q, RootIndex s root →
-      Returns (fun p => RootIndex p.1 root) (loop s f a b m q))
+    (motive := fun loop => ∀ s f a m q, RootIndex s root →
+      Returns (fun p => RootIndex p.1 root) (loop s f a m q))
   · frame_admissible
-  · intro loop ih s f a b m q h
+  · intro loop ih s f a m q h
     dsimp only
     refine carry (process root g _ _ _ _ _) ?_ ?_
     · exact h

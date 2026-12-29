@@ -163,6 +163,16 @@ impl Flow {
             let recovered = facts.recovered_member(arena, m);
             if recovered.0 != m.0 {
                 self.read(arena, recovered, reader);
+                // Only the value equation is shared. A receiver or
+                // open can still follow this declaration's own target.
+                if let Definition::Alias {
+                    target,
+                    reference: true,
+                    ..
+                } = body.kind
+                {
+                    self.reference(arena, scopes, facts, map, id, target);
+                }
                 return;
             }
         }

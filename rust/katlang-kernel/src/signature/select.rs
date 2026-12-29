@@ -4,7 +4,10 @@ use super::components::{Domain, Partition};
 use super::regions::{Local, Region, Regions};
 use super::rounds::{self, Reading};
 use super::search::Verdict;
-use super::{Answer, Facts, Graph, Key, Map, Meter, Outcome, Refusal, Scopes, Selection};
+use super::{
+    Answer, Facts, Graph, Index, Key, Map, Meter, Outcome, Refusal, Scopes, Selection, System,
+    Target,
+};
 use crate::budget::Stop;
 use crate::completion::{Completion, Event};
 
@@ -34,6 +37,74 @@ fn union(groups: &Partition, parts: &[usize], until: usize) -> Vec<Key> {
         }
     }
     out
+}
+
+/// A blocked reader needs no choice of its own only if every
+/// dependency is strictly below it and no guard controls a read.
+#[expect(clippy::get_first, reason = "K2: pinned extraction models slice.get")]
+fn passive(system: &System, keys: &[Key]) -> bool {
+    if keys.len() != 1 {
+        return false;
+    }
+    let Some(&k) = keys.get(0) else {
+        return false;
+    };
+    let equation = system.equation(k);
+    if equation.link {
+        return false;
+    }
+    let mut i = 0usize;
+    while let Some(&r) = equation.reads.get(i) {
+        i = i.saturating_add(1);
+        if r.guard.is_some() || matches!(r.target, Target::Equation(next) if next.0 == k.0) {
+            return false;
+        }
+    }
+    true
+}
+
+impl Domain {
+    /// Keep all equations. Only a classification that can affect a read
+    /// needs a choice. The guards of fixed zero-supply reads cannot
+    /// change a cell, even in a counterfactual. Removing just those links
+    /// leaves each removed open link open. Removing any other links
+    /// already tests the same support without the inert choices.
+    ///
+    /// The caller checks the full link count first and uses the original
+    /// domain for diagnostics. A previously calculated cell *inside* the
+    /// domain is never a reason to omit its guard.
+    fn search(
+        mut self,
+        arena: &mut Graph,
+        scopes: &Scopes,
+        system: &System,
+        state: &mut Reading,
+        meter: &mut Meter,
+    ) -> Verdict {
+        if !self.links.is_empty() {
+            // The partition is used only for membership, independent
+            // of how the current reading splits it into components.
+            let groups = self.groups(system, &state.classes, false);
+            let mut observed = Index::new();
+            for &k in self.keys.iter() {
+                for read in system.equation(k).reads.iter() {
+                    if let Some(guard) = read.guard
+                        && state.relevant(arena, &groups, read.target)
+                    {
+                        observed.insert(guard.0, 0, ());
+                    }
+                }
+            }
+            let mut needed = Vec::new();
+            for &k in self.links.iter() {
+                if observed.get(k.0, 0).is_some() {
+                    needed.push(k);
+                }
+            }
+            self.links = needed;
+        }
+        self.solve(arena, scopes, system, state, meter)
+    }
 }
 
 impl Selection {
@@ -71,7 +142,7 @@ impl Selection {
         let links = domain.links.len();
         if links >= LINKS {
             meter.stop(Stop::Alternatives(links));
-            return Local::Blocked;
+            return Local::Blocked(false);
         }
         if links == 0 {
             if keys.len() == 1 {
@@ -82,15 +153,15 @@ impl Selection {
             }
             for &k in keys {
                 if state.get(k).is_none() {
-                    return Local::Refused(Outcome::NonSettling);
+                    return Local::Refused(Outcome::NonSettling, false);
                 }
             }
             self.record_local(state, keys);
             return Local::Selected(false);
         }
-        let verdict = domain.solve(arena, scopes, &self.system, state, meter);
+        let verdict = domain.search(arena, scopes, &self.system, state, meter);
         if let Some(failure) = verdict.failure {
-            return Local::Refused(failure);
+            return Local::Refused(failure, !verdict.chosen.is_empty());
         }
         self.publish(state, keys, &verdict.chosen);
         Local::Selected(verdict.others)
@@ -144,10 +215,10 @@ impl Selection {
     ) -> Verdict {
         let Some((end, links)) = self.crowded(groups, parts) else {
             let domain = Domain::of(&self.system, &union(groups, parts, parts.len()));
-            return domain.solve(arena, scopes, &self.system, state, meter);
+            return domain.search(arena, scopes, &self.system, state, meter);
         };
         let below = Domain::of(&self.system, &union(groups, parts, end));
-        let verdict = below.solve(arena, scopes, &self.system, state, meter);
+        let verdict = below.search(arena, scopes, &self.system, state, meter);
         if !matches!(verdict.failure, Some(Outcome::Contradiction)) {
             meter.stop(Stop::Alternatives(links));
         }
@@ -170,7 +241,15 @@ impl Selection {
             self.refuse_separately(groups, region);
             return;
         }
-        let first = self.region(arena, scopes, state, groups, &region.open, meter);
+        let first = if let Some(reason) = region.independent() {
+            Verdict {
+                failure: Some(reason),
+                chosen: Vec::new(),
+                others: false,
+            }
+        } else {
+            self.region(arena, scopes, state, groups, &region.open, meter)
+        };
         if meter.failure.is_some() {
             return;
         }
@@ -212,7 +291,7 @@ impl Selection {
         {
             if meter.spend(keys.len()) {
                 if regions.blocked(i) {
-                    regions.mark(i, Local::Blocked);
+                    regions.mark(i, Local::Blocked(passive(&self.system, keys)));
                 } else {
                     let result = self.local(arena, scopes, state, keys, meter);
                     regions.mark(i, result);

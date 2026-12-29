@@ -135,7 +135,7 @@ structure catalog.Catalog where
   runs : alloc.vec.Vec (alloc.vec.Vec Std.Usize)
 
 /-- [katlang_kernel::scope::Index]
-    Source: 'katlang-kernel/src/scope.rs', lines 266:0-269:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 265:0-268:1 -/
 structure scope.Index (T : Type _) where
   keys : catalog.Catalog
   entries : alloc.vec.Vec T
@@ -528,7 +528,7 @@ def catalog.Key.new : Result catalog.Key := do
     }
 
 /-- [katlang_kernel::scope::pair]:
-    Source: 'katlang-kernel/src/scope.rs', lines 259:0-264:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 258:0-263:1 -/
 def scope.pair
   (first : Std.Usize) (second : Std.Usize) : Result catalog.Key := do
   let key ← catalog.Key.new
@@ -714,7 +714,7 @@ def catalog.Catalog.find
   catalog.Catalog.find_loop iter self.keys key
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Index<T>}::get]:
-    Source: 'katlang-kernel/src/scope.rs', lines 301:4-306:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 300:4-305:5 -/
 def scope.Index.get
   {T : Type _} (self : scope.Index T) (first : Std.Usize) (second : Std.Usize)
   :
@@ -792,7 +792,7 @@ def catalog.Catalog.new : Result catalog.Catalog := do
     }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Index<T>}::new]:
-    Source: 'katlang-kernel/src/scope.rs', lines 272:4-277:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 271:4-276:5 -/
 def scope.Index.new (T : Type _) : Result (scope.Index T) := do
   let c ← catalog.Catalog.new
   ok { keys := c, entries := (alloc.vec.Vec.new T) }
@@ -947,7 +947,7 @@ def catalog.Catalog.intern
   | some id => ok ((id, false), self)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Index<T>}::insert]:
-    Source: 'katlang-kernel/src/scope.rs', lines 283:4-289:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 282:4-288:5 -/
 def scope.Index.insert
   {T : Type _} (self : scope.Index T) (first : Std.Usize) (second : Std.Usize)
   (value : T) :
@@ -3284,7 +3284,7 @@ def admission.history.captured
   ok (host.Access.Captured (alloc.vec.Vec.new graph.Name) (some owners))
 
 /-- [katlang_kernel::scope::Binding]
-    Source: 'katlang-kernel/src/scope.rs', lines 155:0-159:1
+    Source: 'katlang-kernel/src/scope.rs', lines 154:0-158:1
     Visibility: public -/
 structure scope.Binding where
   capture : graph.Capture
@@ -3311,7 +3311,7 @@ inductive walk.Position where
 | Expanded : walk.Position
 
 /-- [katlang_kernel::scope::Row]
-    Source: 'katlang-kernel/src/scope.rs', lines 63:0-68:1
+    Source: 'katlang-kernel/src/scope.rs', lines 62:0-67:1
     Visibility: public -/
 structure scope.Row where
   value : graph.Node
@@ -3332,7 +3332,7 @@ inductive scope.Ingress where
 | Inline : graph.Node → scope.Ingress
 
 /-- [katlang_kernel::scope::Level]
-    Source: 'katlang-kernel/src/scope.rs', lines 70:0-90:1
+    Source: 'katlang-kernel/src/scope.rs', lines 69:0-89:1
     Visibility: public -/
 structure scope.Level where
   region : Std.Usize
@@ -3350,7 +3350,7 @@ structure scope.Level where
   serial : Std.Usize
 
 /-- [katlang_kernel::scope::Occurrence]
-    Source: 'katlang-kernel/src/scope.rs', lines 43:0-50:1
+    Source: 'katlang-kernel/src/scope.rs', lines 43:0-49:1
     Visibility: public -/
 structure scope.Occurrence where
   owner : graph.Instance
@@ -3358,10 +3358,9 @@ structure scope.Occurrence where
   position : walk.Position
   container : graph.Instance
   in_open : Bool
-  reads_module : Bool
 
 /-- [katlang_kernel::scope::Scopes]
-    Source: 'katlang-kernel/src/scope.rs', lines 311:0-327:1
+    Source: 'katlang-kernel/src/scope.rs', lines 310:0-329:1
     Visibility: public -/
 structure scope.Scopes where
   levels : alloc.vec.Vec scope.Level
@@ -3376,6 +3375,7 @@ structure scope.Scopes where
   inferred : scope.Index scope.Binding
   excluded : scope.Index Unit
   indexed : alloc.vec.Vec Bool
+  module_reads : alloc.vec.Vec Bool
 
 /-- [katlang_kernel::exposure::rows::RowInputs]
     Source: 'katlang-kernel/src/exposure/rows.rs', lines 18:0-27:1
@@ -3574,7 +3574,7 @@ def admission.history.History.new : Result admission.history.History := do
   ok { exact := s, original := i, variations := i1, unloaded := i2 }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::first]:
-    Source: 'katlang-kernel/src/scope.rs', lines 425:4-430:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 428:4-433:5 -/
 def scope.Scopes.first
   (self : scope.Scopes) : Result (Option graph.Instance) := do
   let s := alloc.vec.Vec.deref self.order
@@ -3586,7 +3586,7 @@ def scope.Scopes.first
   | some _ => ok o
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::site]:
-    Source: 'katlang-kernel/src/scope.rs', lines 449:4-454:5
+    Source: 'katlang-kernel/src/scope.rs', lines 452:4-457:5
     Visibility: public -/
 def scope.Scopes.site
   (self : scope.Scopes) (node : graph.Node) :
@@ -3601,7 +3601,7 @@ def scope.Scopes.site
   | some found => ok found
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::level]:
-    Source: 'katlang-kernel/src/scope.rs', lines 434:4-439:5
+    Source: 'katlang-kernel/src/scope.rs', lines 437:4-442:5
     Visibility: public -/
 def scope.Scopes.level
   (self : scope.Scopes) (owner : graph.Instance) : Result scope.Level := do
@@ -3744,8 +3744,9 @@ def scope.declarations.Scopes.provisional_loop
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (g : graph.Graph) (directive : graph.Name)
-  (eligible1 : scope.Index Unit) (unloaded : scope.Index Unit) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (g : graph.Graph)
+  (directive : graph.Name) (eligible1 : scope.Index Unit)
+  (unloaded : scope.Index Unit) :
   Result ((scope.Index Unit) × (scope.Index Unit))
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -3778,13 +3779,14 @@ def scope.declarations.Scopes.provisional_loop
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } g id1 directive eligible2 unloaded
       scope.declarations.Scopes.provisional_loop iter1 v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 g directive eligible3 unloaded1
+        i4 i5 v5 v6 g directive eligible3 unloaded1
     else
       scope.declarations.Scopes.provisional_loop iter1 v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 g directive eligible2 unloaded
+        i4 i5 v5 v6 g directive eligible2 unloaded
 partial_fixpoint
 
 /-- [katlang_kernel::scope::declarations::{katlang_kernel::scope::Scopes}::provisional]:
@@ -3809,8 +3811,8 @@ def scope.declarations.Scopes.provisional
   let iter ← core.slice.Slice.iter s
   scope.declarations.Scopes.provisional_loop iter self.levels self.order
     self.earlier self.start self.regions self.unused self.sites self.properties
-    self.captures self.inferred self.excluded self.indexed g directive
-    eligible2 eligible1
+    self.captures self.inferred self.excluded self.indexed self.module_reads g
+    directive eligible2 eligible1
 
 /-- [katlang_kernel::admission::written::{katlang_kernel::admission::written::Shapes}::form]:
     Source: 'katlang-kernel/src/admission/written.rs', lines 262:4-286:5 -/
@@ -4879,7 +4881,7 @@ def admission.history.History.register
         ok ({ self with exact := s, variations := i1 }, g2)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Index<T>}::len]:
-    Source: 'katlang-kernel/src/scope.rs', lines 279:4-281:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 278:4-280:5 -/
 def scope.Index.len
   {T : Type _} (self : scope.Index T) : Result Std.Usize := do
   ok (alloc.vec.Vec.len self.entries)
@@ -5746,7 +5748,7 @@ structure admission.joining.Submitted where
   bodies : Std.Usize
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::member]:
-    Source: 'katlang-kernel/src/scope.rs', lines 488:4-493:5
+    Source: 'katlang-kernel/src/scope.rs', lines 491:4-496:5
     Visibility: public -/
 def scope.Scopes.member
   (self : scope.Scopes) (owner : graph.Instance) («name» : graph.Name) :
@@ -5758,7 +5760,7 @@ def scope.Scopes.member
   | some _ => ok o
 
 /-- [katlang_kernel::structure::Extent]
-    Source: 'katlang-kernel/src/structure.rs', lines 171:0-175:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 173:0-177:1 -/
 @[discriminant isize]
 inductive structure.Extent where
 | Waiting : structure.Extent
@@ -5766,7 +5768,7 @@ inductive structure.Extent where
 | Endless : structure.Extent
 
 /-- [katlang_kernel::structure::Gate]
-    Source: 'katlang-kernel/src/structure.rs', lines 162:0-166:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 164:0-168:1 -/
 @[discriminant isize]
 inductive structure.Gate where
 | Waiting : structure.Gate
@@ -5774,7 +5776,7 @@ inductive structure.Gate where
 | Refuse : structure.Gate
 
 /-- [katlang_kernel::structure::Input]
-    Source: 'katlang-kernel/src/structure.rs', lines 124:0-128:1
+    Source: 'katlang-kernel/src/structure.rs', lines 126:0-130:1
     Visibility: public -/
 structure structure.Input where
   «name» : graph.Name
@@ -5782,14 +5784,14 @@ structure structure.Input where
   fallback : Option graph.Node
 
 /-- [katlang_kernel::structure::Provider]
-    Source: 'katlang-kernel/src/structure.rs', lines 118:0-121:1
+    Source: 'katlang-kernel/src/structure.rs', lines 120:0-123:1
     Visibility: public -/
 structure structure.Provider where
   written : graph.Node
   key : graph.Instance
 
 /-- [katlang_kernel::structure::Endpoint]
-    Source: 'katlang-kernel/src/structure.rs', lines 100:0-105:1
+    Source: 'katlang-kernel/src/structure.rs', lines 102:0-107:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Endpoint where
@@ -5799,7 +5801,7 @@ inductive structure.Endpoint where
 | Runtime : graph.Instance → structure.Endpoint
 
 /-- [katlang_kernel::structure::Link]
-    Source: 'katlang-kernel/src/structure.rs', lines 92:0-97:1
+    Source: 'katlang-kernel/src/structure.rs', lines 94:0-99:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Link where
@@ -5809,7 +5811,7 @@ inductive structure.Link where
 | Target : graph.Instance → structure.Link
 
 /-- [katlang_kernel::structure::Namespace]
-    Source: 'katlang-kernel/src/structure.rs', lines 81:0-87:1
+    Source: 'katlang-kernel/src/structure.rs', lines 83:0-89:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Namespace where
@@ -5820,7 +5822,7 @@ inductive structure.Namespace where
 | Failure : structure.Namespace
 
 /-- [katlang_kernel::structure::Summary]
-    Source: 'katlang-kernel/src/structure.rs', lines 185:0-217:1
+    Source: 'katlang-kernel/src/structure.rs', lines 187:0-222:1
     Visibility: public -/
 structure structure.Summary where
   naming : Option graph.Node
@@ -5839,6 +5841,7 @@ structure structure.Summary where
   direct_miss : Option graph.Instance
   transparent : Bool
   row : Option graph.Node
+  held_marker : Bool
   hoisted : Bool
   inferred : Bool
   has_input : Bool
@@ -5847,7 +5850,7 @@ structure structure.Summary where
   returned : Bool
 
 /-- [katlang_kernel::structure::Open]
-    Source: 'katlang-kernel/src/structure.rs', lines 108:0-115:1
+    Source: 'katlang-kernel/src/structure.rs', lines 110:0-117:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Open where
@@ -5859,7 +5862,7 @@ inductive structure.Open where
 | Provider : graph.Instance → structure.Open
 
 /-- [katlang_kernel::structure::Miss]
-    Source: 'katlang-kernel/src/structure.rs', lines 65:0-68:1
+    Source: 'katlang-kernel/src/structure.rs', lines 67:0-70:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Miss where
@@ -5867,7 +5870,7 @@ inductive structure.Miss where
 | Always : structure.Miss
 
 /-- [katlang_kernel::structure::Intrinsic]
-    Source: 'katlang-kernel/src/structure.rs', lines 57:0-62:1
+    Source: 'katlang-kernel/src/structure.rs', lines 59:0-64:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Intrinsic where
@@ -5877,7 +5880,7 @@ inductive structure.Intrinsic where
 | Algorithm : structure.Intrinsic
 
 /-- [katlang_kernel::structure::Route]
-    Source: 'katlang-kernel/src/structure.rs', lines 71:0-78:1
+    Source: 'katlang-kernel/src/structure.rs', lines 73:0-80:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Route where
@@ -5889,7 +5892,7 @@ inductive structure.Route where
 | Extension : structure.Miss → structure.Route
 
 /-- [katlang_kernel::structure::Resolution]
-    Source: 'katlang-kernel/src/structure.rs', lines 30:0-39:1
+    Source: 'katlang-kernel/src/structure.rs', lines 32:0-41:1
     Visibility: public -/
 @[discriminant isize]
 inductive structure.Resolution where
@@ -5903,7 +5906,7 @@ inductive structure.Resolution where
 | Ambiguous : graph.Instance → structure.Resolution
 
 /-- [katlang_kernel::structure::Reference]
-    Source: 'katlang-kernel/src/structure.rs', lines 131:0-144:1
+    Source: 'katlang-kernel/src/structure.rs', lines 133:0-146:1
     Visibility: public -/
 structure structure.Reference where
   resolution : structure.Resolution
@@ -5935,7 +5938,7 @@ structure prelude.Prelude where
   arguments : graph.Name
 
 /-- [katlang_kernel::structure::Facts]
-    Source: 'katlang-kernel/src/structure.rs', lines 326:0-344:1
+    Source: 'katlang-kernel/src/structure.rs', lines 401:0-419:1
     Visibility: public -/
 structure structure.Facts where
   prelude : prelude.Prelude
@@ -8228,10 +8231,11 @@ inductive admission.validation.Task where
 | More : admission.validation.Frame → admission.validation.Task
 
 /-- [katlang_kernel::admission::regions::Regions]
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 82:0-87:1 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 107:0-113:1 -/
 structure admission.regions.Regions where
   lists : alloc.vec.Vec (alloc.vec.Vec graph.Name)
   places : scope.Index Std.Usize
+  absent : alloc.vec.Vec Bool
 
 /-- [katlang_kernel::admission::validation::Validation]
     Source: 'katlang-kernel/src/admission/validation.rs', lines 29:0-38:1 -/
@@ -8245,7 +8249,7 @@ structure admission.validation.Validation where
   todo : walk.Pending admission.validation.Task
 
 /-- [katlang_kernel::admission::validation::{katlang_kernel::admission::validation::Validation}::next]:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 118:4-142:5 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 123:4-147:5 -/
 def admission.validation.Validation.next
   (self : admission.validation.Validation) (g : graph.Graph)
   (f : admission.validation.Frame) :
@@ -8310,7 +8314,7 @@ def admission.validation.Validation.next
     ok { self with todo := p2 }
 
 /-- [katlang_kernel::admission::validation::{katlang_kernel::admission::validation::Validation}::algorithm]:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 62:4-74:5 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 67:4-79:5 -/
 def admission.validation.Validation.algorithm
   (self : admission.validation.Validation) (g : graph.Graph)
   (order : admission.order.Order) (id : graph.Instance)
@@ -8337,7 +8341,7 @@ def admission.validation.Validation.algorithm
     ok (problem1, { self with chains := c, heads := h, clock := m1 })
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::place]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 104:4-111:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 134:4-141:5 -/
 def admission.regions.Regions.place
   (self : admission.regions.Regions) (part : preflight.Part) :
   Result Std.Usize
@@ -8349,7 +8353,7 @@ def admission.regions.Regions.place
   | some i => ok i
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::names]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 117:4-122:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 151:4-156:5 -/
 def admission.regions.Regions.names
   (self : admission.regions.Regions) (part : preflight.Part) :
   Result (Slice graph.Name)
@@ -8363,15 +8367,31 @@ def admission.regions.Regions.names
   | none => fail panic
   | some names => ok (alloc.vec.Vec.deref names)
 
+/-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::independent]:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 147:4-149:5 -/
+def admission.regions.Regions.independent
+  (self : admission.regions.Regions) (part : preflight.Part) :
+  Result Bool
+  := do
+  let s := alloc.vec.Vec.deref self.absent
+  let i ← admission.regions.Regions.place self part
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s i
+  match o with
+  | none => ok false
+  | some b => if b
+              then ok true
+              else ok false
+
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::has_dependencies]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 113:4-115:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 143:4-145:5 -/
 def admission.regions.Regions.has_dependencies
   (self : admission.regions.Regions) : Result Bool := do
   let i := alloc.vec.Vec.len self.lists
   ok (i > 1#usize)
 
 /-- [katlang_kernel::admission::validation::{katlang_kernel::admission::validation::Validation}::first]:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 45:4-59:5 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 45:4-64:5 -/
 def admission.validation.Validation.first
   (self : admission.validation.Validation) (order : admission.order.Order)
   (part : preflight.Part) (context : admission.aliases.Scope) :
@@ -8379,16 +8399,49 @@ def admission.validation.Validation.first
   := do
   let (tag, id) ← preflight.Part.key part
   let o ← scope.Index.get order.shared tag id
-  let b := core.option.Option.is_none o
-  if b
+  let shared := core.option.Option.is_some o
+  if shared
   then
-    let b1 ← admission.regions.Regions.has_dependencies self.regions
+    let b ← admission.regions.Regions.independent self.regions part
+    let (m, region) ←
+      if b
+      then ok (self.clock, 0#usize)
+      else
+        do
+        let names ← admission.regions.Regions.names self.regions part
+        let (region1, m1) ←
+          admission.aliases.Chains.region self.chains order names context
+            self.clock
+        ok (m1, region1)
+    let key ← scope.pair tag id
+    let v ← alloc.vec.Vec.push key.symbols region
+    let o1 ← catalog.Catalog.find self.visited { key with symbols := v }
+    let b1 := core.option.Option.is_some o1
     if b1
+    then ok (false, { self with clock := m })
+    else
+      let (b2, m1) ← budget.Meter.allocate m budget.ENTRY
+      if b2
+      then
+        let ((_, fresh), c) ←
+          catalog.Catalog.intern self.visited { key with symbols := v }
+        ok (fresh, { self with visited := c, clock := m1 })
+      else ok (false, { self with clock := m1 })
+  else
+    let b ← admission.regions.Regions.has_dependencies self.regions
+    if b
     then
-      let names ← admission.regions.Regions.names self.regions part
-      let (region, m) ←
-        admission.aliases.Chains.region self.chains order names context
-          self.clock
+      let b1 ← admission.regions.Regions.independent self.regions part
+      let (m, region) ←
+        if b1
+        then ok (self.clock, 0#usize)
+        else
+          do
+          let names ← admission.regions.Regions.names self.regions part
+          let (region1, m1) ←
+            admission.aliases.Chains.region self.chains order names context
+              self.clock
+          ok (m1, region1)
       let key ← scope.pair tag id
       let v ← alloc.vec.Vec.push key.symbols region
       let o1 ← catalog.Catalog.find self.visited { key with symbols := v }
@@ -8404,28 +8457,9 @@ def admission.validation.Validation.first
           ok (fresh, { self with visited := c, clock := m1 })
         else ok (false, { self with clock := m1 })
     else ok (true, self)
-  else
-    let names ← admission.regions.Regions.names self.regions part
-    let (region, m) ←
-      admission.aliases.Chains.region self.chains order names context
-        self.clock
-    let key ← scope.pair tag id
-    let v ← alloc.vec.Vec.push key.symbols region
-    let o1 ← catalog.Catalog.find self.visited { key with symbols := v }
-    let b1 := core.option.Option.is_some o1
-    if b1
-    then ok (false, { self with clock := m })
-    else
-      let (b2, m1) ← budget.Meter.allocate m budget.ENTRY
-      if b2
-      then
-        let ((_, fresh), c) ←
-          catalog.Catalog.intern self.visited { key with symbols := v }
-        ok (fresh, { self with visited := c, clock := m1 })
-      else ok (false, { self with clock := m1 })
 
 /-- [katlang_kernel::admission::validation::{katlang_kernel::admission::validation::Validation}::enter]:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 76:4-116:5 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 81:4-121:5 -/
 def admission.validation.Validation.enter
   (self : admission.validation.Validation) (g : graph.Graph)
   (order : admission.order.Order) (frame : admission.validation.Frame) :
@@ -8617,26 +8651,37 @@ def admission.regions.dependency
   | graph.Definition.Native _ => admission.order.alias_head g id
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::union]: loop 0:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 200:8-203:9 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 237:8-243:9 -/
 @[rust_loop]
 def admission.regions.Regions.union_loop
   (self : admission.regions.Regions) (g : graph.Graph)
   (order : admission.order.Order) (part : preflight.Part)
-  (clock : budget.Meter) (found : admission.regions.Union) (i : Std.Usize) :
+  (clock : budget.Meter) (found : admission.regions.Union)
+  (joined : scope.Index Unit) (i : Std.Usize) :
   Result (budget.Meter × admission.regions.Union)
   := do
   let o ← preflight.edges.child g part i true
   match o with
   | none => ok (clock, found)
   | some edge =>
-    let s ← admission.regions.Regions.names self edge.part
-    let (found1, clock1) ← admission.regions.Union.join found order s clock
+    let place ← admission.regions.Regions.place self edge.part
+    let (b, joined1) ← scope.Index.insert joined place 0#usize ()
+    let (clock1, found1) ←
+      if b
+      then
+        do
+        let s ← admission.regions.Regions.names self edge.part
+        let (found2, clock2) ←
+          admission.regions.Union.join found order s clock
+        ok (clock2, found2)
+      else ok (clock, found)
     let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    admission.regions.Regions.union_loop self g order part clock1 found1 i1
+    admission.regions.Regions.union_loop self g order part clock1 found1
+      joined1 i1
 partial_fixpoint
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::union]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 179:4-211:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 213:4-251:5 -/
 def admission.regions.Regions.union
   (self : admission.regions.Regions) (g : graph.Graph)
   (order : admission.order.Order) (aliases : scope.Index Unit)
@@ -8667,8 +8712,9 @@ def admission.regions.Regions.union
           then admission.regions.Union.add found order «name»
           else ok found
         ok (clock2, u)
+  let joined ← scope.Index.new Unit
   let (clock2, found2) ←
-    admission.regions.Regions.union_loop self g order part clock1 found1
+    admission.regions.Regions.union_loop self g order part clock1 found1 joined
       0#usize
   let size := alloc.vec.Vec.len found2.names
   if size = 0#usize
@@ -8685,7 +8731,7 @@ def admission.regions.Regions.union
     else ok (0#usize, self, clock3)
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::below]: loop 0:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 163:8-171:9 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 197:8-205:9 -/
 @[rust_loop]
 def admission.regions.Regions.below_loop
   (self : admission.regions.Regions) (g : graph.Graph) (part : preflight.Part)
@@ -8714,7 +8760,7 @@ def admission.regions.Regions.below_loop
 partial_fixpoint
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::below]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 152:4-177:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 186:4-211:5 -/
 def admission.regions.Regions.below
   (self : admission.regions.Regions) (g : graph.Graph)
   (order : admission.order.Order) (aliases : scope.Index Unit)
@@ -8728,7 +8774,7 @@ def admission.regions.Regions.below
   else ok (held, self, clock)
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::record]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 124:4-150:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 158:4-184:5 -/
 def admission.regions.Regions.record
   (self : admission.regions.Regions) (g : graph.Graph)
   (order : admission.order.Order) (aliases : scope.Index Unit)
@@ -8774,6 +8820,82 @@ def admission.regions.Regions.record
     let (_, i) ← scope.Index.insert self1.places tag id place
     ok ({ self1 with places := i }, clock1)
   else ok (self1, clock1)
+
+/-- [katlang_kernel::admission::regions::submitted_names]: loop 0:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 84:4-86:5 -/
+@[rust_loop]
+def admission.regions.submitted_names_loop
+  (iter : core.slice.iter.Iter graph.Property) (declared : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok declared
+  | some property =>
+    let i := property.name
+    let (_, declared1) ← scope.Index.insert declared i 0#usize ()
+    admission.regions.submitted_names_loop iter1 declared1
+partial_fixpoint
+
+/-- [katlang_kernel::admission::regions::submitted_names]:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 82:0-88:1 -/
+def admission.regions.submitted_names
+  (g : graph.Graph) : Result (scope.Index Unit) := do
+  let declared ← scope.Index.new Unit
+  let s := alloc.vec.Vec.deref g.members
+  let iter ← core.slice.Slice.iter s
+  admission.regions.submitted_names_loop iter declared
+
+/-- [katlang_kernel::admission::regions::absent]: loop 1:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 99:8-101:9 -/
+@[rust_loop]
+def admission.regions.absent_loop0_loop0
+  (iter : core.slice.iter.Iter graph.Name) (declared : scope.Index Unit)
+  (missing : Bool) :
+  Result Bool
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok missing
+  | some «name» =>
+    if missing
+    then
+      let o1 ← scope.Index.get declared «name» 0#usize
+      let missing1 := core.option.Option.is_none o1
+      admission.regions.absent_loop0_loop0 iter1 declared missing1
+    else admission.regions.absent_loop0_loop0 iter1 declared false
+partial_fixpoint
+
+/-- [katlang_kernel::admission::regions::absent]: loop 0:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 97:4-103:5 -/
+@[rust_loop]
+def admission.regions.absent_loop0
+  (iter : core.slice.iter.Iter (alloc.vec.Vec graph.Name))
+  (declared : scope.Index Unit) (unused : alloc.vec.Vec Bool) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok unused
+  | some names =>
+    let s := alloc.vec.Vec.deref names
+    let iter2 ← core.slice.Slice.iter s
+    let missing ← admission.regions.absent_loop0_loop0 iter2 declared true
+    let unused1 ← alloc.vec.Vec.push unused missing
+    admission.regions.absent_loop0 iter1 declared unused1
+partial_fixpoint
+
+/-- [katlang_kernel::admission::regions::absent]:
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 94:0-105:1 -/
+def admission.regions.absent
+  (g : graph.Graph) (lists : Slice (alloc.vec.Vec graph.Name)) :
+  Result (alloc.vec.Vec Bool)
+  := do
+  let declared ← admission.regions.submitted_names g
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      lists
+  admission.regions.absent_loop0 iter declared (alloc.vec.Vec.new Bool)
 
 /-- [katlang_kernel::admission::regions::is_alias]:
     Source: 'katlang-kernel/src/admission/regions.rs', lines 12:0-17:1 -/
@@ -8844,7 +8966,7 @@ def admission.regions.alias_names
     g.nodes g.rows g.links g.patterns g.bodies g.members names
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::new]: loop 0:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 98:8-100:9 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 125:8-127:9 -/
 @[rust_loop]
 def admission.regions.Regions.new_loop
   (iter : core.slice.iter.Iter preflight.Part) (g : graph.Graph)
@@ -8853,11 +8975,11 @@ def admission.regions.Regions.new_loop
   (i1 : scope.Index Unit) (i2 : scope.Index Unit) (i3 : scope.Index Unit)
   (i4 : scope.Index Unit) (clock : budget.Meter)
   (regions : admission.regions.Regions) (aliases : scope.Index Unit) :
-  Result (admission.regions.Regions × budget.Meter)
+  Result (budget.Meter × admission.regions.Regions)
   := do
   let (o1, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o1 with
-  | none => ok (regions, clock)
+  | none => ok (clock, regions)
   | some part =>
     let (regions1, clock1) ←
       admission.regions.Regions.record regions g
@@ -8877,7 +8999,7 @@ def admission.regions.Regions.new_loop
 partial_fixpoint
 
 /-- [katlang_kernel::admission::regions::{katlang_kernel::admission::regions::Regions}::new]:
-    Source: 'katlang-kernel/src/admission/regions.rs', lines 91:4-102:5 -/
+    Source: 'katlang-kernel/src/admission/regions.rs', lines 117:4-132:5 -/
 def admission.regions.Regions.new
   (g : graph.Graph) (order : admission.order.Order) (clock : budget.Meter) :
   Result (admission.regions.Regions × budget.Meter)
@@ -8889,12 +9011,21 @@ def admission.regions.Regions.new
   let aliases ← admission.regions.alias_names g
   let s := alloc.vec.Vec.deref order.after
   let iter ← core.slice.Slice.iter s
-  admission.regions.Regions.new_loop iter g order.before order.after
-    order.duplicate order.members order.repeated order.heads order.active
-    order.shared order.identities clock { lists := v, places := i } aliases
+  let (clock1, regions) ←
+    admission.regions.Regions.new_loop iter g order.before order.after
+      order.duplicate order.members order.repeated order.heads order.active
+      order.shared order.identities clock
+      { lists := v, places := i, absent := (alloc.vec.Vec.new Bool) } aliases
+  let b ← admission.regions.Regions.has_dependencies regions
+  if b
+  then
+    let s1 := alloc.vec.Vec.deref regions.lists
+    let v1 ← admission.regions.absent g s1
+    ok ({ regions with absent := v1 }, clock1)
+  else ok (regions, clock1)
 
 /-- [katlang_kernel::admission::validation::check]: loop 0:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 162:4-170:5 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 167:4-175:5 -/
 @[rust_loop]
 def admission.validation.check_loop
   (g : graph.Graph) (order : admission.order.Order)
@@ -8927,7 +9058,7 @@ def admission.validation.check_loop
 partial_fixpoint
 
 /-- [katlang_kernel::admission::validation::check]:
-    Source: 'katlang-kernel/src/admission/validation.rs', lines 145:0-178:1 -/
+    Source: 'katlang-kernel/src/admission/validation.rs', lines 150:0-183:1 -/
 def admission.validation.check
   (g : graph.Graph) (order : admission.order.Order) (root : preflight.Part) :
   Result admission.Verdict
@@ -10951,7 +11082,7 @@ def completion.Completion.enter
   completion.Completion.enter_loop self list i
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::opened]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 459:8-466:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 462:8-469:9 -/
 @[rust_loop]
 def scope.Scopes.opened_loop
   (iter : core.slice.iter.Iter graph.Node) (self : scope.Scopes)
@@ -11004,7 +11135,7 @@ def scope.Scopes.opened_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::opened]:
-    Source: 'katlang-kernel/src/scope.rs', lines 457:4-468:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 460:4-471:5 -/
 def scope.Scopes.opened
   (self : scope.Scopes) (arena : graph.Graph) (id : graph.Instance) :
   Result (alloc.vec.Vec scope.Inner)
@@ -11015,7 +11146,7 @@ def scope.Scopes.opened
   scope.Scopes.opened_loop iter self arena (alloc.vec.Vec.new scope.Inner)
 
 /-- [katlang_kernel::scope::named]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 183:4-194:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 182:4-193:5 -/
 @[rust_loop]
 def scope.named_loop
   (iter : core.slice.iter.Iter graph.Member) (arena : graph.Graph)
@@ -11049,7 +11180,7 @@ def scope.named_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::named]:
-    Source: 'katlang-kernel/src/scope.rs', lines 181:0-196:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 180:0-195:1 -/
 def scope.named
   (arena : graph.Graph) (id : graph.Instance) :
   Result (alloc.vec.Vec scope.Inner)
@@ -11060,7 +11191,7 @@ def scope.named
   scope.named_loop iter arena (alloc.vec.Vec.new scope.Inner)
 
 /-- [katlang_kernel::scope::declared]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 201:4-206:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 200:4-205:5 -/
 @[rust_loop]
 def scope.declared_loop
   (iter : core.slice.iter.Iter graph.Arm) (found : alloc.vec.Vec scope.Inner) :
@@ -11077,7 +11208,7 @@ def scope.declared_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::declared]:
-    Source: 'katlang-kernel/src/scope.rs', lines 199:0-208:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 198:0-207:1 -/
 def scope.declared
   (arena : graph.Graph) (id : graph.Instance) :
   Result (alloc.vec.Vec scope.Inner)
@@ -11242,7 +11373,7 @@ def completion.Completion.visit
     ok { self with work := p }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::entered]:
-    Source: 'katlang-kernel/src/scope.rs', lines 376:4-378:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 379:4-381:5 -/
 def scope.Scopes.entered
   (self : scope.Scopes) (id : graph.Instance) : Result Bool := do
   let s := alloc.vec.Vec.deref self.levels
@@ -11256,7 +11387,7 @@ def scope.Scopes.entered
                   else ok false
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::current]:
-    Source: 'katlang-kernel/src/scope.rs', lines 371:4-373:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 374:4-376:5 -/
 def scope.Scopes.current
   (self : scope.Scopes) (id : graph.Instance) : Result Bool := do
   let s := alloc.vec.Vec.deref self.levels
@@ -11270,7 +11401,7 @@ def scope.Scopes.current
                   else ok false
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::before]:
-    Source: 'katlang-kernel/src/scope.rs', lines 382:4-384:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 385:4-387:5 -/
 def scope.Scopes.before
   (self : scope.Scopes) (id : graph.Instance) : Result Bool := do
   let b ← scope.Scopes.entered self id
@@ -13583,7 +13714,7 @@ def projection.parameters
     | some e => ok (core.result.Result.Err e)
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::reference]:
-    Source: 'katlang-kernel/src/structure.rs', lines 365:4-370:5
+    Source: 'katlang-kernel/src/structure.rs', lines 440:4-445:5
     Visibility: public -/
 def structure.Facts.reference
   (self : structure.Facts) (n : graph.Node) : Result structure.Reference := do
@@ -13596,7 +13727,7 @@ def structure.Facts.reference
   | some v => ok v
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::completed]:
-    Source: 'katlang-kernel/src/scope.rs', lines 514:4-524:5
+    Source: 'katlang-kernel/src/scope.rs', lines 517:4-527:5
     Visibility: public -/
 def scope.Scopes.completed
   (self : scope.Scopes) (arena : graph.Graph) (id : graph.Instance)
@@ -14870,7 +15001,7 @@ def exposure.checks.branch_only
     }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::summary]:
-    Source: 'katlang-kernel/src/structure.rs', lines 349:4-354:5
+    Source: 'katlang-kernel/src/structure.rs', lines 424:4-429:5
     Visibility: public -/
 def structure.Facts.summary
   (self : structure.Facts) (id : graph.Instance) :
@@ -14939,7 +15070,7 @@ def exposure.checks.targets_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
   (found : scope.Index graph.Node) :
   Result (scope.Index graph.Node)
   := do
@@ -14961,9 +15092,10 @@ def exposure.checks.targets_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } outer
-    exposure.checks.targets_loop1 l.parent v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+    exposure.checks.targets_loop1 l.parent v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
       facts found1
 partial_fixpoint
 
@@ -14987,7 +15119,7 @@ def exposure.checks.targets
   exposure.checks.targets_loop1 «at» scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed facts found1
+    scopes.indexed scopes.module_reads facts found1
 
 /-- [katlang_kernel::exposure::checks::edges]: loop 0:
     Source: 'katlang-kernel/src/exposure/checks.rs', lines 68:4-76:5 -/
@@ -15651,7 +15783,7 @@ def exposure.checks.Walk.note
     ok { self with denied := v }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::branch_member]:
-    Source: 'katlang-kernel/src/structure.rs', lines 402:4-404:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 477:4-479:5 -/
 def structure.Facts.branch_member
   (self : structure.Facts) (id : graph.Instance) («name» : graph.Name) :
   Result Bool
@@ -15660,7 +15792,7 @@ def structure.Facts.branch_member
   ok (core.option.Option.is_some o)
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::public_member]:
-    Source: 'katlang-kernel/src/structure.rs', lines 410:4-427:5
+    Source: 'katlang-kernel/src/structure.rs', lines 485:4-502:5
     Visibility: public -/
 def structure.Facts.public_member
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -15777,7 +15909,7 @@ def exposure.crossing.Crossings.select
   | graph.Term.Comparison _ _ => ok none
 
 /-- [katlang_kernel::structure::plain]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 598:4-600:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 673:4-675:5 -/
 @[rust_loop]
 def structure.plain_loop
   (arena : graph.Graph) (n : graph.Node) : Result graph.Node := do
@@ -15804,14 +15936,14 @@ def structure.plain_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::plain]:
-    Source: 'katlang-kernel/src/structure.rs', lines 596:0-602:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 671:0-677:1 -/
 @[reducible]
 def structure.plain
   (arena : graph.Graph) (node : graph.Node) : Result graph.Node := do
   structure.plain_loop arena node
 
 /-- [katlang_kernel::structure::queries::head]: loop 0:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 721:4-732:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 763:4-774:5 -/
 @[rust_loop]
 def structure.queries.head_loop
   (arena : graph.Graph) (skip_grace : Bool) (head : graph.Node) :
@@ -15848,7 +15980,7 @@ def structure.queries.head_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::queries::head]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 719:0-734:1 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 761:0-776:1 -/
 def structure.queries.head
   (arena : graph.Graph) («from» : graph.Node) (skip_grace : Bool) :
   Result graph.Node
@@ -15860,7 +15992,7 @@ def structure.queries.head
   structure.queries.head_loop arena skip_grace head
 
 /-- [katlang_kernel::structure::static_path]:
-    Source: 'katlang-kernel/src/structure.rs', lines 243:0-248:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 248:0-253:1 -/
 def structure.static_path
   (arena : graph.Graph) (row : graph.Node) : Result Bool := do
   let n ← structure.queries.head arena row false
@@ -15886,7 +16018,7 @@ def structure.static_path
   | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::structure::referring]:
-    Source: 'katlang-kernel/src/structure.rs', lines 229:0-239:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 234:0-244:1 -/
 def structure.referring (term : graph.Term) : Result Bool := do
   match term with
   | graph.Term.Number _ => ok false
@@ -15912,7 +16044,7 @@ def structure.referring (term : graph.Term) : Result Bool := do
   | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::structure::unbraced]:
-    Source: 'katlang-kernel/src/structure.rs', lines 221:0-227:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 226:0-232:1 -/
 def structure.unbraced
   (arena : graph.Graph) (id : graph.Instance) : Result Bool := do
   let body ← graph.Graph.body arena id
@@ -15931,7 +16063,7 @@ def structure.unbraced
     else ok false
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::lone]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 617:4-619:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 659:4-661:5 -/
 def structure.queries.Facts.lone
   (self : structure.Facts) (id : graph.Instance) :
   Result (Option graph.Node)
@@ -15940,7 +16072,7 @@ def structure.queries.Facts.lone
   ok s.row
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::algorithm]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 187:4-190:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 206:4-209:5 -/
 def structure.deferred.Facts.algorithm
   (self : structure.Facts) (arena : graph.Graph) (row : graph.Node) :
   Result Bool
@@ -15974,7 +16106,7 @@ def structure.deferred.Facts.algorithm
   | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::unresolved]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 194:4-208:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 213:4-227:5 -/
 def structure.deferred.Facts.unresolved
   (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance) :
   Result Bool
@@ -17563,8 +17695,8 @@ def exposure.levels.Levels.height_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (depths : alloc.vec.Vec Std.Usize)
-  (most : Std.Usize) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (depths : alloc.vec.Vec Std.Usize) (most : Std.Usize) :
   Result Std.Usize
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -17585,7 +17717,8 @@ def exposure.levels.Levels.height_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let (iter2, depth) ←
       match l.parent with
@@ -17614,10 +17747,10 @@ def exposure.levels.Levels.height_loop1
     if depth > most
     then
       exposure.levels.Levels.height_loop1 iter2 v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 depths1 depth
+        v5 v6 depths1 depth
     else
       exposure.levels.Levels.height_loop1 iter2 v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 depths1 most
+        v5 v6 depths1 most
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::levels::{katlang_kernel::exposure::levels::Levels}::height]:
@@ -17656,7 +17789,7 @@ def exposure.levels.Levels.height
   exposure.levels.Levels.height_loop1 iter1 scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed depths1 0#usize
+    scopes.indexed scopes.module_reads depths1 0#usize
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::new]:
     Source: 'katlang-kernel/src/exposure/crossing.rs', lines 111:4-120:5 -/
@@ -18268,7 +18401,7 @@ def exposure.clause.Clause.slots
   ok (self, work1)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::binding]:
-    Source: 'katlang-kernel/src/scope.rs', lines 528:4-537:5
+    Source: 'katlang-kernel/src/scope.rs', lines 531:4-540:5
     Visibility: public -/
 def scope.Scopes.binding
   (self : scope.Scopes) (owner : graph.Instance) («name» : graph.Name) :
@@ -19689,7 +19822,8 @@ def exposure.clause.read_loop0
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (clause : exposure.clause.Clause) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (clause : exposure.clause.Clause) :
   Result exposure.clause.Clause
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -19710,7 +19844,8 @@ def exposure.clause.read_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     if l.region != 0#usize
     then
@@ -19728,13 +19863,14 @@ def exposure.clause.read_loop0
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } id
       exposure.clause.read_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        clause1
+        v6 clause1
     else
       exposure.clause.read_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        clause
+        v6 clause
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]: loop 1:
@@ -19747,8 +19883,9 @@ def exposure.clause.read_loop1
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (f : structure.Facts) (m : overlay.Map)
-  (access : exposure.Exposure) (clause : exposure.clause.Clause) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (f : structure.Facts)
+  (m : overlay.Map) (access : exposure.Exposure)
+  (clause : exposure.clause.Clause) :
   Result exposure.clause.Clause
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -19759,7 +19896,7 @@ def exposure.clause.read_loop1
     match o1 with
     | none =>
       exposure.clause.read_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        f m access clause
+        v6 f m access clause
     | some targets =>
       let clause1 ←
         exposure.clause.Clause.opens clause arena
@@ -19777,13 +19914,14 @@ def exposure.clause.read_loop1
                 captures := i3,
                 inferred := i4,
                 excluded := i5,
-                indexed := v5
+                indexed := v5,
+                module_reads := v6
               },
             facts := f,
             map := m
           } access id targets
       exposure.clause.read_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        f m access clause1
+        v6 f m access clause1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]: loop 2:
@@ -19796,8 +19934,9 @@ def exposure.clause.read_loop2
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (f : structure.Facts) (m : overlay.Map)
-  (choices : signature.Selection) (clause : exposure.clause.Clause) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (f : structure.Facts)
+  (m : overlay.Map) (choices : signature.Selection)
+  (clause : exposure.clause.Clause) :
   Result exposure.clause.Clause
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -19818,7 +19957,8 @@ def exposure.clause.read_loop2
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     if l.region != 0#usize
     then
@@ -19839,7 +19979,8 @@ def exposure.clause.read_loop2
                 captures := i3,
                 inferred := i4,
                 excluded := i5,
-                indexed := v5
+                indexed := v5,
+                module_reads := v6
               },
             facts := f,
             map := m
@@ -19860,16 +20001,17 @@ def exposure.clause.read_loop2
                 captures := i3,
                 inferred := i4,
                 excluded := i5,
-                indexed := v5
+                indexed := v5,
+                module_reads := v6
               },
             facts := f,
             map := m
           } id
       exposure.clause.read_loop2 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        f m choices clause2
+        v6 f m choices clause2
     else
       exposure.clause.read_loop2 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-        f m choices clause
+        v6 f m choices clause
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]:
@@ -19894,7 +20036,7 @@ def exposure.clause.read
       around.scopes.order around.scopes.earlier around.scopes.start
       around.scopes.regions around.scopes.unused around.scopes.sites
       around.scopes.properties around.scopes.captures around.scopes.inferred
-      around.scopes.excluded around.scopes.indexed
+      around.scopes.excluded around.scopes.indexed around.scopes.module_reads
       {
         changes := (alloc.vec.Vec.new Bool),
         readers := (alloc.vec.Vec.new (alloc.vec.Vec exposure.clause.Part)),
@@ -19916,8 +20058,8 @@ def exposure.clause.read
       around.scopes.order around.scopes.earlier around.scopes.start
       around.scopes.regions around.scopes.unused around.scopes.sites
       around.scopes.properties around.scopes.captures around.scopes.inferred
-      around.scopes.excluded around.scopes.indexed around.facts around.map
-      access clause
+      around.scopes.excluded around.scopes.indexed around.scopes.module_reads
+      around.facts around.map access clause
   let s2 := alloc.vec.Vec.deref around.scopes.order
   let iter2 ← core.slice.Slice.iter s2
   let clause2 ←
@@ -19925,8 +20067,8 @@ def exposure.clause.read
       around.scopes.order around.scopes.earlier around.scopes.start
       around.scopes.regions around.scopes.unused around.scopes.sites
       around.scopes.properties around.scopes.captures around.scopes.inferred
-      around.scopes.excluded around.scopes.indexed around.facts around.map
-      choices clause1
+      around.scopes.excluded around.scopes.indexed around.scopes.module_reads
+      around.facts around.map choices clause1
   let clause3 ← exposure.clause.Clause.propagate clause2
   let b := core.option.Option.is_none clause3.paths.clock.failure
   ok { changes := clause3.changes, pieces := clause3.pieces, complete := b }
@@ -19944,8 +20086,8 @@ def exposure.checks.Exposure.check_loop
   (v6 : alloc.vec.Vec Bool) (v7 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v8 : alloc.vec.Vec Bool) (f : structure.Facts) (m : overlay.Map)
-  (cursor : exposure.checks.Walk) :
+  (v8 : alloc.vec.Vec Bool) (v9 : alloc.vec.Vec Bool) (f : structure.Facts)
+  (m : overlay.Map) (cursor : exposure.checks.Walk) :
   Result ((alloc.vec.Vec exposure.checks.Denied) ×
     exposure.crossing.Crossings)
   := do
@@ -19974,7 +20116,8 @@ def exposure.checks.Exposure.check_loop
                 captures := i3,
                 inferred := i4,
                 excluded := i5,
-                indexed := v8
+                indexed := v8,
+                module_reads := v9
               },
             facts := f,
             map := m
@@ -19988,7 +20131,7 @@ def exposure.checks.Exposure.check_loop
             solved := v2
           } task
       exposure.checks.Exposure.check_loop b v v1 o l v2 arena v3 v4 i i1 v5 v6
-        v7 i2 i3 i4 i5 v8 f m cursor1
+        v7 i2 i3 i4 i5 v8 v9 f m cursor1
     else ok (cursor.denied, { cursor.paths with clock := m1 })
 partial_fixpoint
 
@@ -20019,7 +20162,7 @@ def exposure.checks.Exposure.check
       around.scopes.start around.scopes.regions around.scopes.unused
       around.scopes.sites around.scopes.properties around.scopes.captures
       around.scopes.inferred around.scopes.excluded around.scopes.indexed
-      around.facts around.map
+      around.scopes.module_reads around.facts around.map
       {
         work := p1,
         bodies := i1,
@@ -20694,7 +20837,7 @@ def exposure.Flow.read
   exposure.Flow.edge self i reader
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Resolution}::member]:
-    Source: 'katlang-kernel/src/structure.rs', lines 43:4-53:5
+    Source: 'katlang-kernel/src/structure.rs', lines 45:4-55:5
     Visibility: public -/
 def structure.Resolution.member
   (self : structure.Resolution) : Result (Option graph.Member) := do
@@ -20730,7 +20873,7 @@ inductive exposure.paths.Trail where
 | Open : exposure.paths.Trail
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::crossing]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 84:4-100:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 104:4-120:5 -/
 def exposure.paths.Flow.crossing
   (self : exposure.Flow) (arena : graph.Graph) (id : graph.Instance)
   (reader : exposure.Slot) (mode : exposure.paths.Trail) :
@@ -20763,7 +20906,7 @@ def exposure.paths.Flow.crossing
   else ok self
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::opened_name]: loop 0:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 69:8-82:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 89:8-102:5 -/
 @[rust_loop]
 def exposure.paths.Flow.opened_name_loop
   (current : Option graph.Instance) (self : exposure.Flow)
@@ -20797,7 +20940,7 @@ def exposure.paths.Flow.opened_name_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::opened_name]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 57:4-82:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 77:4-102:5 -/
 def exposure.paths.Flow.opened_name
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (reader : exposure.Slot)
@@ -20815,6 +20958,84 @@ def exposure.paths.Flow.opened_name
     exposure.paths.Flow.opened_name_loop (some site) self arena scopes reader
       through m
   | structure.Resolution.Ambiguous _ => ok self
+
+/-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::recovered_member]:
+    Source: 'katlang-kernel/src/structure.rs', lines 555:4-563:5 -/
+def structure.Facts.recovered_member
+  (self : structure.Facts) (arena : graph.Graph) (m : graph.Member) :
+  Result graph.Member
+  := do
+  let i ← scope.Index.len self.recovered
+  if i != 0#usize
+  then
+    let p ← graph.Graph.property arena m
+    let i1 := p.owner
+    let i2 := p.name
+    let o ← scope.Index.get self.recovered i1 i2
+    match o with
+    | none => ok m
+    | some last => ok last
+  else ok m
+
+/-- [katlang_kernel::exposure::paths::repeated_terminal]:
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 59:0-74:1 -/
+def exposure.paths.repeated_terminal
+  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
+  (map : overlay.Map) (id : graph.Instance) (target : graph.Node) :
+  Result Bool
+  := do
+  let l ← scope.Scopes.level scopes id
+  match l.ingress with
+  | none => ok false
+  | some i =>
+    match i with
+    | scope.Ingress.Prelude => ok false
+    | scope.Ingress.Math => ok false
+    | scope.Ingress.Root => ok false
+    | scope.Ingress.Member m =>
+      let m1 ← structure.Facts.recovered_member facts arena m
+      if m1 != m
+      then
+        let e ← graph.Graph.expr arena target
+        let b ←
+          match e.term with
+          | graph.Term.Number _ => ok false
+          | graph.Term.Text _ _ => ok false
+          | graph.Term.Boolean _ => ok false
+          | graph.Term.Empty => ok false
+          | graph.Term.Read _ => ok true
+          | graph.Term.Parameter _ => ok false
+          | graph.Term.Hole => ok false
+          | graph.Term.Grace _ _ _ => ok false
+          | graph.Term.Block _ => ok false
+          | graph.Term.Capture _ => ok false
+          | graph.Term.List _ => ok false
+          | graph.Term.Call _ _ => ok false
+          | graph.Term.Dot _ _ _ _ _ => ok false
+          | graph.Term.Select _ _ => ok false
+          | graph.Term.Spread _ _ => ok false
+          | graph.Term.Unary _ _ => ok false
+          | graph.Term.Binary _ _ _ => ok false
+          | graph.Term.Comparison _ _ => ok false
+        if b
+        then
+          let r ← exposure.paths.selection facts map target
+          let b1 ←
+            match r with
+            | structure.Resolution.Unused => ok false
+            | structure.Resolution.Pending => ok false
+            | structure.Resolution.Present => ok false
+            | structure.Resolution.Missing => ok false
+            | structure.Resolution.Parameter _ => ok false
+            | structure.Resolution.Direct _ => ok true
+            | structure.Resolution.Opened _ _ => ok false
+            | structure.Resolution.Ambiguous _ => ok false
+          ok (¬ b1)
+        else ok true
+      else ok false
+    | scope.Ingress.Arm _ _ => ok false
+    | scope.Ingress.Block _ => ok false
+    | scope.Ingress.Inline _ => ok false
 
 /-- [katlang_kernel::exposure::paths::open_step]:
     Source: 'katlang-kernel/src/exposure/paths.rs', lines 27:0-37:1 -/
@@ -20883,9 +21104,9 @@ def exposure.paths.step
     | structure.Route.Extension _ => ok none
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::trail]: loop 0:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 119:8-151:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 143:8-175:5 -/
 @[rust_loop]
-def exposure.paths.Flow.trail_loop
+def exposure.paths.Flow.trail_loop0
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (site : graph.Instance)
   (reader : exposure.Slot) (mode : exposure.paths.Trail) (cursor : graph.Node)
@@ -21417,7 +21638,7 @@ def exposure.paths.Flow.trail_loop
       let o ← exposure.paths.step arena scopes facts map cursor mode
       match o with
       | none =>
-        exposure.paths.Flow.trail_loop { self with clock := m } arena scopes
+        exposure.paths.Flow.trail_loop0 { self with clock := m } arena scopes
           facts map site reader mode receiver true
       | some m1 =>
         let self1 ←
@@ -21427,10 +21648,778 @@ def exposure.paths.Flow.trail_loop
           let p ← graph.Graph.property arena m1
           let self2 ←
             exposure.paths.Flow.crossing self1 arena p.body reader mode
-          exposure.paths.Flow.trail_loop self2 arena scopes facts map site
+          exposure.paths.Flow.trail_loop0 self2 arena scopes facts map site
             reader mode receiver true
         else
-          exposure.paths.Flow.trail_loop self1 arena scopes facts map site
+          exposure.paths.Flow.trail_loop0 self1 arena scopes facts map site
+            reader mode receiver true
+    else ok { self with clock := m }
+  | graph.Term.Select _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Spread _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Unary _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Binary _ _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Comparison _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+partial_fixpoint
+
+/-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::trail]: loop 1:
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 143:8-175:5 -/
+@[rust_loop]
+def exposure.paths.Flow.trail_loop1
+  (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (map : overlay.Map) (site : graph.Instance)
+  (reader : exposure.Slot) (mode : exposure.paths.Trail) (cursor : graph.Node)
+  (cross : Bool) :
+  Result exposure.Flow
+  := do
+  let e ← graph.Graph.expr arena cursor
+  match e.term with
+  | graph.Term.Number _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Text _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Boolean _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Empty =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Read _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Parameter _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Hole =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Grace _ _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Block _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Capture _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.List _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Call _ _ =>
+    match e.term with
+    | graph.Term.Number _ => ok self
+    | graph.Term.Text _ _ => ok self
+    | graph.Term.Boolean _ => ok self
+    | graph.Term.Empty => ok self
+    | graph.Term.Read _ =>
+      let selected ← exposure.paths.selection facts map cursor
+      let b ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok true
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      let self1 ←
+        if b
+        then
+          exposure.paths.Flow.opened_name self arena scopes site reader
+            selected
+        else ok self
+      let o ← structure.Resolution.member selected
+      match o with
+      | none => ok self1
+      | some m =>
+        if cross
+        then
+          let p ← graph.Graph.property arena m
+          exposure.paths.Flow.crossing self1 arena p.body reader mode
+        else ok self1
+    | graph.Term.Parameter _ => ok self
+    | graph.Term.Hole => ok self
+    | graph.Term.Grace _ _ _ => ok self
+    | graph.Term.Block id =>
+      exposure.paths.Flow.crossing self arena id reader mode
+    | graph.Term.Capture _ => ok self
+    | graph.Term.List _ => ok self
+    | graph.Term.Call _ _ => ok self
+    | graph.Term.Dot _ _ _ _ _ => ok self
+    | graph.Term.Select _ _ => ok self
+    | graph.Term.Spread _ _ => ok self
+    | graph.Term.Unary _ _ => ok self
+    | graph.Term.Binary _ _ _ => ok self
+    | graph.Term.Comparison _ _ => ok self
+  | graph.Term.Dot receiver _ _ _ _ =>
+    let (b, m) ← budget.Meter.read self.clock 1#usize
+    if b
+    then
+      let o ← exposure.paths.step arena scopes facts map cursor mode
+      match o with
+      | none =>
+        exposure.paths.Flow.trail_loop1 { self with clock := m } arena scopes
+          facts map site reader mode receiver true
+      | some m1 =>
+        let self1 ←
+          exposure.Flow.read { self with clock := m } arena m1 reader
+        if cross
+        then
+          let p ← graph.Graph.property arena m1
+          let self2 ←
+            exposure.paths.Flow.crossing self1 arena p.body reader mode
+          exposure.paths.Flow.trail_loop1 self2 arena scopes facts map site
+            reader mode receiver true
+        else
+          exposure.paths.Flow.trail_loop1 self1 arena scopes facts map site
             reader mode receiver true
     else ok { self with clock := m }
   | graph.Term.Select _ _ =>
@@ -21651,7 +22640,7 @@ def exposure.paths.Flow.trail_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::trail]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 106:4-151:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 126:4-175:5 -/
 def exposure.paths.Flow.trail
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (site : graph.Instance)
@@ -21660,15 +22649,36 @@ def exposure.paths.Flow.trail
   := do
   let b ←
     match mode with
-    | exposure.paths.Trail.Value => ok true
-    | exposure.paths.Trail.Through => ok false
+    | exposure.paths.Trail.Value => ok false
+    | exposure.paths.Trail.Through => ok true
     | exposure.paths.Trail.Reference => ok false
     | exposure.paths.Trail.Open => ok false
-  exposure.paths.Flow.trail_loop self arena scopes facts map site reader mode n
-    (¬ b)
+  if b
+  then
+    let b1 ← exposure.paths.repeated_terminal arena scopes facts map site n
+    if b1
+    then exposure.Flow.edge self site reader
+    else
+      let b2 ←
+        match mode with
+        | exposure.paths.Trail.Value => ok true
+        | exposure.paths.Trail.Through => ok false
+        | exposure.paths.Trail.Reference => ok false
+        | exposure.paths.Trail.Open => ok false
+      exposure.paths.Flow.trail_loop0 self arena scopes facts map site reader
+        mode n (¬ b2)
+  else
+    let b1 ←
+      match mode with
+      | exposure.paths.Trail.Value => ok true
+      | exposure.paths.Trail.Through => ok false
+      | exposure.paths.Trail.Reference => ok false
+      | exposure.paths.Trail.Open => ok false
+    exposure.paths.Flow.trail_loop1 self arena scopes facts map site reader
+      mode n (¬ b1)
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::path]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 153:4-163:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 177:4-187:5 -/
 def exposure.paths.Flow.path
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map)
@@ -21896,24 +22906,6 @@ def exposure.collect.Flow.expression
   let work1 ← walk.Pending.push work (n, initial)
   exposure.collect.Flow.expression_loop work1 self arena scopes facts map site
 
-/-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::recovered_member]:
-    Source: 'katlang-kernel/src/structure.rs', lines 480:4-488:5 -/
-def structure.Facts.recovered_member
-  (self : structure.Facts) (arena : graph.Graph) (m : graph.Member) :
-  Result graph.Member
-  := do
-  let i ← scope.Index.len self.recovered
-  if i != 0#usize
-  then
-    let p ← graph.Graph.property arena m
-    let i1 := p.owner
-    let i2 := p.name
-    let o ← scope.Index.get self.recovered i1 i2
-    match o with
-    | none => ok m
-    | some last => ok last
-  else ok m
-
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::unfinished]:
     Source: 'katlang-kernel/src/structure/opens.rs', lines 192:4-207:5 -/
 def structure.opens.Facts.unfinished
@@ -21976,7 +22968,7 @@ def modules.discover.holder
   modules.discover.holding arena p.body «name»
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::loads]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 284:4-297:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 303:4-316:5 -/
 def structure.deferred.Facts.loads
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (view : structure.deferred.View) :
@@ -22019,13 +23011,13 @@ def structure.deferred.Facts.loads
   else ok found
 
 /-- [katlang_kernel::structure::queries::path_head]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 715:0-717:1 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 757:0-759:1 -/
 def structure.queries.path_head
   (arena : graph.Graph) («from» : graph.Node) : Result graph.Node := do
   structure.queries.head arena «from» true
 
 /-- [katlang_kernel::structure::deferred::held]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 122:4-127:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 141:4-146:5 -/
 @[rust_loop]
 def structure.deferred.held_loop0
   (cursor : Option graph.Instance) (scopes : scope.Scopes)
@@ -22048,7 +23040,7 @@ def structure.deferred.held_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::held]: loop 1:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 130:4-141:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 149:4-160:1 -/
 @[rust_loop]
 def structure.deferred.held_loop1
   (cursor : Option graph.Instance) (arena : graph.Graph)
@@ -22073,7 +23065,7 @@ def structure.deferred.held_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::held]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 116:0-141:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 135:0-160:1 -/
 def structure.deferred.held
   (arena : graph.Graph) (scopes : scope.Scopes) (site : graph.Instance)
   (level : graph.Instance) :
@@ -22088,13 +23080,13 @@ def structure.deferred.held
     structure.deferred.held_loop1 (some level) arena scopes around1 false
 
 /-- [katlang_kernel::structure::deferred::Place]
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 89:0-92:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 108:0-111:1 -/
 structure structure.deferred.Place where
   body : graph.Instance
   «at» : graph.Instance
 
 /-- [katlang_kernel::structure::deferred::signature]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 145:0-158:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 164:0-177:1 -/
 def structure.deferred.signature
   (arena : graph.Graph) (scopes : scope.Scopes) (site : graph.Instance)
   (found : structure.deferred.Place) :
@@ -22121,6 +23113,35 @@ def structure.deferred.signature
          then ok false
          else ok level.fixed_list
 
+/-- [katlang_kernel::structure::deferred::own_calculation]:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 85:0-90:1 -/
+def structure.deferred.own_calculation
+  (id : graph.Instance) (summary : structure.Summary) : Result Bool := do
+  if summary.complete
+  then
+    if summary.has_input
+    then
+      let b ←
+        match summary.link with
+        | structure.Link.Pending => ok false
+        | structure.Link.Calculation => ok true
+        | structure.Link.Runtime _ => ok false
+        | structure.Link.Target _ => ok false
+      if b
+      then
+        match summary.surface with
+        | structure.Namespace.Pending => ok false
+        | structure.Namespace.Known surface =>
+          if surface = id
+          then ok true
+          else ok false
+        | structure.Namespace.Runtime _ => ok false
+        | structure.Namespace.Value => ok false
+        | structure.Namespace.Failure => ok false
+      else ok false
+    else ok false
+  else ok false
+
 /-- [katlang_kernel::structure::deferred::Shape]
     Source: 'katlang-kernel/src/structure/deferred.rs', lines 42:0-47:1 -/
 @[discriminant isize]
@@ -22130,7 +23151,7 @@ inductive structure.deferred.Shape where
 | Reference : structure.deferred.Shape
 
 /-- [katlang_kernel::structure::deferred::input_receiver]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 71:0-84:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 71:0-80:1 -/
 def structure.deferred.input_receiver
   (id : graph.Instance) (summary : structure.Summary)
   (head : structure.Resolution) :
@@ -22153,38 +23174,30 @@ def structure.deferred.input_receiver
     | structure.Resolution.Ambiguous _ => ok (id, false)
   if b
   then
-    if summary.complete
-    then
-      if summary.has_input
-      then
-        let b1 ←
-          match summary.link with
-          | structure.Link.Pending => ok false
-          | structure.Link.Calculation => ok true
-          | structure.Link.Runtime _ => ok false
-          | structure.Link.Target _ => ok false
-        if b1
-        then
-          let b2 ←
-            match summary.surface with
-            | structure.Namespace.Pending => ok false
-            | structure.Namespace.Known surface =>
-              if surface = id1
-              then ok true
-              else ok false
-            | structure.Namespace.Runtime _ => ok false
-            | structure.Namespace.Value => ok false
-            | structure.Namespace.Failure => ok false
-          if b2
-          then ok (some structure.deferred.Shape.Own)
-          else ok (some structure.deferred.Shape.Undecided)
-        else ok (some structure.deferred.Shape.Undecided)
-      else ok (some structure.deferred.Shape.Undecided)
+    let b1 ← structure.deferred.own_calculation id1 summary
+    if b1
+    then ok (some structure.deferred.Shape.Own)
     else ok (some structure.deferred.Shape.Undecided)
   else ok none
 
+/-- [katlang_kernel::structure::deferred::calculation_receiver]:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 92:0-103:1 -/
+def structure.deferred.calculation_receiver
+  (id : graph.Instance) (summary : structure.Summary)
+  (head : structure.Resolution) :
+  Result (Option structure.deferred.Shape)
+  := do
+  let o ← structure.deferred.input_receiver id summary head
+  match o with
+  | none =>
+    let b ← structure.deferred.own_calculation id summary
+    if b
+    then ok (some structure.deferred.Shape.Own)
+    else ok none
+  | some _ => ok o
+
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_opened]: loop 0:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 256:8-272:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 261:8-277:5 -/
 @[rust_loop]
 def scope.deferred.Scopes.fixed_opened_loop
   (current : Option graph.Instance) (self : scope.Scopes)
@@ -22212,7 +23225,7 @@ def scope.deferred.Scopes.fixed_opened_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_opened]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 254:4-272:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 259:4-277:5 -/
 @[reducible]
 def scope.deferred.Scopes.fixed_opened
   (self : scope.Scopes) (start : graph.Instance)
@@ -22222,7 +23235,7 @@ def scope.deferred.Scopes.fixed_opened
   scope.deferred.Scopes.fixed_opened_loop (some start) self through
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::shape]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 211:4-279:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 230:4-298:5 -/
 def structure.deferred.Facts.shape
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (found : structure.deferred.Place)
@@ -22274,7 +23287,8 @@ def structure.deferred.Facts.shape
               let n1 ← structure.queries.path_head arena n
               let r ← structure.Facts.reference self n1
               let o1 ←
-                structure.deferred.input_receiver found.body s r.resolution
+                structure.deferred.calculation_receiver found.body s
+                  r.resolution
               match o1 with
               | none =>
                 let b4 ←
@@ -22416,7 +23430,8 @@ def structure.deferred.Facts.shape
               let n1 ← structure.queries.path_head arena n
               let r ← structure.Facts.reference self n1
               let o1 ←
-                structure.deferred.input_receiver found.body s r.resolution
+                structure.deferred.calculation_receiver found.body s
+                  r.resolution
               match o1 with
               | none =>
                 let b4 ←
@@ -22558,7 +23573,8 @@ def structure.deferred.Facts.shape
               let n1 ← structure.queries.path_head arena n
               let r ← structure.Facts.reference self n1
               let o1 ←
-                structure.deferred.input_receiver found.body s r.resolution
+                structure.deferred.calculation_receiver found.body s
+                  r.resolution
               match o1 with
               | none =>
                 let b4 ←
@@ -22700,7 +23716,8 @@ def structure.deferred.Facts.shape
               let n1 ← structure.queries.path_head arena n
               let r ← structure.Facts.reference self n1
               let o1 ←
-                structure.deferred.input_receiver found.body s r.resolution
+                structure.deferred.calculation_receiver found.body s
+                  r.resolution
               match o1 with
               | none =>
                 let b4 ←
@@ -22846,7 +23863,8 @@ def structure.deferred.Facts.shape
               let n1 ← structure.queries.path_head arena n
               let r ← structure.Facts.reference self n1
               let o1 ←
-                structure.deferred.input_receiver found.body s r.resolution
+                structure.deferred.calculation_receiver found.body s
+                  r.resolution
               match o1 with
               | none =>
                 let b4 ←
@@ -22988,7 +24006,7 @@ def structure.deferred.Facts.shape
             let n1 ← structure.queries.path_head arena n
             let r ← structure.Facts.reference self n1
             let o1 ←
-              structure.deferred.input_receiver found.body s r.resolution
+              structure.deferred.calculation_receiver found.body s r.resolution
             match o1 with
             | none =>
               let b4 ←
@@ -23094,7 +24112,7 @@ def structure.deferred.Facts.shape
       else ok structure.deferred.Shape.Own
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::deferred::Place}::member]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 95:4-101:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 114:4-120:5 -/
 def structure.deferred.Place.member
   (arena : graph.Graph) (m : graph.Member) :
   Result structure.deferred.Place
@@ -23103,7 +24121,7 @@ def structure.deferred.Place.member
   ok { body := p.body, «at» := p.owner }
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::written]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 314:8-341:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 333:8-360:9 -/
 @[rust_loop]
 def structure.deferred.Facts.written_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -23188,7 +24206,7 @@ def structure.deferred.Facts.written_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::written]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 303:4-342:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 322:4-361:5 -/
 def structure.deferred.Facts.written
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (first : structure.deferred.Place) (unused : Bool)
@@ -23200,7 +24218,7 @@ def structure.deferred.Facts.written
     first seen
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::deferred::Place}::block]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 103:4-109:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 122:4-128:5 -/
 def structure.deferred.Place.block
   (scopes : scope.Scopes) (body : graph.Instance) :
   Result structure.deferred.Place
@@ -23211,7 +24229,7 @@ def structure.deferred.Place.block
   | some parent => ok { body, «at» := parent }
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::independent]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 200:4-203:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 205:4-208:5 -/
 def scope.deferred.Scopes.independent
   (self : scope.Scopes) (id : graph.Instance) : Result Bool := do
   let l ← scope.Scopes.level self id
@@ -23229,7 +24247,7 @@ def scope.deferred.Scopes.independent
                 else ok false
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::completed_structure]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 348:4-360:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 367:4-379:5 -/
 def structure.deferred.Facts.completed_structure
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -23524,7 +24542,7 @@ def structure.opens.Facts.published_open
   structure.opens.Facts.published self arena scopes current1
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::intrinsic]:
-    Source: 'katlang-kernel/src/structure.rs', lines 379:4-391:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 454:4-466:5 -/
 def structure.Facts.intrinsic
   (self : structure.Facts) («name» : graph.Name) :
   Result (Option structure.Intrinsic)
@@ -23765,7 +24783,7 @@ def structure.opens.Offers.impl.declaring
   | some list => ok (alloc.vec.Vec.deref list)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::candidate]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 440:4-453:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 439:4-452:5 -/
 def structure.opens.Facts.candidate
   (self : structure.Facts) (id : graph.Instance) («name» : graph.Name)
   (i : Std.Usize) :
@@ -23798,7 +24816,7 @@ def structure.opens.Facts.candidate
     | some p => ok (some p.key)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::breadth]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 429:4-437:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 428:4-436:5 -/
 def structure.opens.Facts.breadth
   (self : structure.Facts) (id : graph.Instance) («name» : graph.Name) :
   Result Std.Usize
@@ -23820,7 +24838,7 @@ inductive structure.opens.Count where
 | Several : structure.opens.Count
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::count]: loop 0:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 493:8-508:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 492:8-507:5 -/
 @[rust_loop]
 def structure.opens.Facts.count_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -23865,7 +24883,7 @@ def structure.opens.Facts.count_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::count]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 482:4-508:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 481:4-507:5 -/
 def structure.opens.Facts.count
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) («name» : graph.Name)
@@ -23881,7 +24899,7 @@ def structure.opens.Facts.count
 @[global_simps, irreducible] def structure.opens.SHORT : Std.Usize := 8#usize
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::offers]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 510:4-544:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 509:4-543:5 -/
 def structure.opens.Facts.offers
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) («name» : graph.Name)
@@ -23936,7 +24954,7 @@ def structure.opens.Facts.offers
   | some known => ok (known, changes)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::opened]: loop 0:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 572:8-599:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 571:8-598:5 -/
 @[rust_loop]
 def structure.opens.Facts.opened_loop
   (owner : Option graph.Instance) (self : structure.Facts)
@@ -23992,7 +25010,7 @@ def structure.opens.Facts.opened_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::opened]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 562:4-599:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 561:4-598:5 -/
 @[reducible]
 def structure.opens.Facts.opened
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -24004,7 +25022,7 @@ def structure.opens.Facts.opened
     changes false
 
 /-- [katlang_kernel::scope::At]
-    Source: 'katlang-kernel/src/scope.rs', lines 174:0-177:1
+    Source: 'katlang-kernel/src/scope.rs', lines 173:0-176:1
     Visibility: public -/
 @[discriminant isize]
 inductive scope.At where
@@ -24012,7 +25030,7 @@ inductive scope.At where
 | Property : graph.Member → scope.At
 
 /-- [katlang_kernel::scope::choose]:
-    Source: 'katlang-kernel/src/scope.rs', lines 251:0-257:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 250:0-256:1 -/
 def scope.choose
   (parameter : Option scope.Binding) (property : Option graph.Member) :
   Result (Option scope.At)
@@ -24025,7 +25043,7 @@ def scope.choose
   | some p => ok (some (scope.At.Parameter p))
 
 /-- [katlang_kernel::scope::Chain]
-    Source: 'katlang-kernel/src/scope.rs', lines 168:0-171:1
+    Source: 'katlang-kernel/src/scope.rs', lines 167:0-170:1
     Visibility: public -/
 @[discriminant isize]
 inductive scope.Chain where
@@ -24033,7 +25051,7 @@ inductive scope.Chain where
 | OpenHead : scope.Chain
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::here]:
-    Source: 'katlang-kernel/src/scope.rs', lines 539:4-548:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 542:4-551:5 -/
 def scope.Scopes.here
   (self : scope.Scopes) (owner : graph.Instance) («name» : graph.Name)
   (chain : scope.Chain) :
@@ -24068,7 +25086,7 @@ def scope.Scopes.here
   scope.choose parameter o
 
 /-- [katlang_kernel::scope::Declaration]
-    Source: 'katlang-kernel/src/scope.rs', lines 162:0-165:1
+    Source: 'katlang-kernel/src/scope.rs', lines 161:0-164:1
     Visibility: public -/
 @[discriminant isize]
 inductive scope.Declaration where
@@ -24076,7 +25094,7 @@ inductive scope.Declaration where
 | Property : graph.Instance → graph.Member → scope.Declaration
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::select]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 555:8-563:5
+    Source: 'katlang-kernel/src/scope.rs', lines 558:8-566:5
     Visibility: public -/
 @[rust_loop]
 def scope.Scopes.select_loop
@@ -24099,7 +25117,7 @@ def scope.Scopes.select_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::select]:
-    Source: 'katlang-kernel/src/scope.rs', lines 553:4-563:5
+    Source: 'katlang-kernel/src/scope.rs', lines 556:4-566:5
     Visibility: public -/
 @[reducible]
 def scope.Scopes.select
@@ -24583,7 +25601,7 @@ def exposure.refused.Flow.refused
   exposure.refused.Flow.refused_loop work1 self arena scopes facts id
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::opens]: loop 1:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 210:12-217:13 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 234:12-241:13 -/
 @[rust_loop]
 def exposure.paths.Flow.opens_loop0_loop0
   (arena : graph.Graph) (head : graph.Node) : Result graph.Node := do
@@ -24613,7 +25631,7 @@ def exposure.paths.Flow.opens_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::opens]: loop 0:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 208:8-239:9 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 232:8-263:9 -/
 @[rust_loop]
 def exposure.paths.Flow.opens_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24713,7 +25731,7 @@ def exposure.paths.Flow.opens_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::opens]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 200:4-240:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 224:4-264:5 -/
 def exposure.paths.Flow.opens
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (id : graph.Instance) :
@@ -24726,7 +25744,7 @@ def exposure.paths.Flow.opens
   exposure.paths.Flow.opens_loop0 iter self arena scopes facts map id
 
 /-- [katlang_kernel::exposure::paths::{katlang_kernel::exposure::Flow}::reference]:
-    Source: 'katlang-kernel/src/exposure/paths.rs', lines 165:4-198:5 -/
+    Source: 'katlang-kernel/src/exposure/paths.rs', lines 189:4-222:5 -/
 def exposure.paths.Flow.reference
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (id : graph.Instance)
@@ -24741,7 +25759,7 @@ def exposure.paths.Flow.reference
     exposure.paths.Trail.Reference
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24779,7 +25797,7 @@ def exposure.collect.Flow.body_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 1:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop1
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24817,7 +25835,7 @@ def exposure.collect.Flow.body_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 2:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop2
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24855,7 +25873,7 @@ def exposure.collect.Flow.body_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 3:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop3
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -24872,7 +25890,7 @@ def exposure.collect.Flow.body_loop3
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 4:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop4
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24910,7 +25928,7 @@ def exposure.collect.Flow.body_loop4
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 5:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop5
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24948,7 +25966,7 @@ def exposure.collect.Flow.body_loop5
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 6:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop6
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -24986,7 +26004,7 @@ def exposure.collect.Flow.body_loop6
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 7:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop7
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25024,7 +26042,7 @@ def exposure.collect.Flow.body_loop7
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 8:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop8
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25041,7 +26059,7 @@ def exposure.collect.Flow.body_loop8
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 9:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop9
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25079,7 +26097,7 @@ def exposure.collect.Flow.body_loop9
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 10:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop10
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25117,7 +26135,7 @@ def exposure.collect.Flow.body_loop10
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 11:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop11
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25155,7 +26173,7 @@ def exposure.collect.Flow.body_loop11
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 12:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop12
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25193,7 +26211,7 @@ def exposure.collect.Flow.body_loop12
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 13:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop13
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25210,7 +26228,7 @@ def exposure.collect.Flow.body_loop13
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 14:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop14
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25248,7 +26266,7 @@ def exposure.collect.Flow.body_loop14
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 15:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop15
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25286,7 +26304,7 @@ def exposure.collect.Flow.body_loop15
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 16:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop16
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25324,7 +26342,7 @@ def exposure.collect.Flow.body_loop16
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 17:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop17
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25362,7 +26380,7 @@ def exposure.collect.Flow.body_loop17
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 18:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop18
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25379,7 +26397,7 @@ def exposure.collect.Flow.body_loop18
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 19:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop19
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25417,7 +26435,7 @@ def exposure.collect.Flow.body_loop19
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 20:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop20
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25455,7 +26473,7 @@ def exposure.collect.Flow.body_loop20
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 21:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop21
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25493,7 +26511,7 @@ def exposure.collect.Flow.body_loop21
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 22:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop22
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25531,7 +26549,7 @@ def exposure.collect.Flow.body_loop22
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 23:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop23
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25548,7 +26566,7 @@ def exposure.collect.Flow.body_loop23
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 24:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop24
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25586,7 +26604,7 @@ def exposure.collect.Flow.body_loop24
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 25:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop25
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25624,7 +26642,7 @@ def exposure.collect.Flow.body_loop25
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 26:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop26
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25662,7 +26680,7 @@ def exposure.collect.Flow.body_loop26
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 27:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop27
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25700,7 +26718,7 @@ def exposure.collect.Flow.body_loop27
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 28:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop28
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25717,7 +26735,7 @@ def exposure.collect.Flow.body_loop28
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 29:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop29
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25755,7 +26773,7 @@ def exposure.collect.Flow.body_loop29
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 30:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop30
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25793,7 +26811,7 @@ def exposure.collect.Flow.body_loop30
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 31:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop31
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25831,7 +26849,7 @@ def exposure.collect.Flow.body_loop31
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 32:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop32
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25869,7 +26887,7 @@ def exposure.collect.Flow.body_loop32
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 33:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop33
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25886,7 +26904,7 @@ def exposure.collect.Flow.body_loop33
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 34:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop34
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25924,7 +26942,7 @@ def exposure.collect.Flow.body_loop34
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 35:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop35
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25962,7 +26980,7 @@ def exposure.collect.Flow.body_loop35
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 36:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop36
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26000,7 +27018,7 @@ def exposure.collect.Flow.body_loop36
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 37:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop37
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26038,7 +27056,7 @@ def exposure.collect.Flow.body_loop37
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 38:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 179:12-181:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop38
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26055,7 +27073,7 @@ def exposure.collect.Flow.body_loop38
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 39:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 183:12-193:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop39
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26093,7 +27111,7 @@ def exposure.collect.Flow.body_loop39
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 151:4-195:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 151:4-205:5 -/
 def exposure.collect.Flow.body
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (id : graph.Instance)
@@ -26279,7 +27297,20 @@ def exposure.collect.Flow.body
     | scope.Ingress.Member m =>
       let recovered ← structure.Facts.recovered_member facts arena m
       if recovered != m
-      then exposure.Flow.read self arena recovered id
+      then
+        let self1 ← exposure.Flow.read self arena recovered id
+        match body.kind with
+        | graph.Definition.Inferred => ok self1
+        | graph.Definition.Written => ok self1
+        | graph.Definition.Branch => ok self1
+        | graph.Definition.Family => ok self1
+        | graph.Definition.Alias target b _ =>
+          if b
+          then
+            exposure.paths.Flow.reference self1 arena scopes facts map id
+              target
+          else ok self1
+        | graph.Definition.Native _ => ok self1
       else
         let self1 ← exposure.paths.Flow.opens self arena scopes facts map id
         match body.kind with
@@ -26455,7 +27486,7 @@ def exposure.collect.Flow.body
           root id
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 2:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 216:20-218:21 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 226:20-228:21 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0_loop0_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26465,8 +27496,8 @@ def exposure.collect.Flow.collect_loop0_loop0_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (map : overlay.Map)
-  (id : graph.Instance) (holder : graph.Instance) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (map : overlay.Map) (id : graph.Instance) (holder : graph.Instance) :
   Result exposure.Flow
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -26487,14 +27518,15 @@ def exposure.collect.Flow.collect_loop0_loop0_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } facts map (id, holder) n
     exposure.collect.Flow.collect_loop0_loop0_loop0 iter1 self1 arena v v1 i i1
-      v2 v3 v4 i2 i3 i4 i5 v5 facts map id holder
+      v2 v3 v4 i2 i3 i4 i5 v5 v6 facts map id holder
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 1:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 210:12-220:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 220:12-230:13 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0_loop0
   (iter : core.slice.iter.Iter graph.Member) (self : exposure.Flow)
@@ -26504,8 +27536,8 @@ def exposure.collect.Flow.collect_loop0_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (map : overlay.Map)
-  (id : graph.Instance) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (map : overlay.Map) (id : graph.Instance) :
   Result exposure.Flow
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -26533,16 +27565,16 @@ def exposure.collect.Flow.collect_loop0_loop0
           s
       let self1 ←
         exposure.collect.Flow.collect_loop0_loop0_loop0 iter3 self arena v v1 i
-          i1 v2 v3 v4 i2 i3 i4 i5 v5 facts map id p.body
+          i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 facts map id p.body
       exposure.collect.Flow.collect_loop0_loop0 iter2 self1 arena v v1 i i1 v2
-        v3 v4 i2 i3 i4 i5 v5 facts map id
+        v3 v4 i2 i3 i4 i5 v5 v6 facts map id
     else
       exposure.collect.Flow.collect_loop0_loop0 iter2 self arena v v1 i i1 v2
-        v3 v4 i2 i3 i4 i5 v5 facts map id
+        v3 v4 i2 i3 i4 i5 v5 v6 facts map id
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 205:8-222:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 215:8-232:5 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0
   (iter : core.slice.iter.Iter graph.Instance) (self : exposure.Flow)
@@ -26552,8 +27584,8 @@ def exposure.collect.Flow.collect_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (map : overlay.Map)
-  (root : Option graph.Instance) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (map : overlay.Map) (root : Option graph.Instance) :
   Result exposure.Flow
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -26577,21 +27609,22 @@ def exposure.collect.Flow.collect_loop0
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } facts map id root
       let a ← graph.Graph.body arena id
       let s := alloc.vec.Vec.deref a.properties
       let iter2 ← core.slice.Slice.iter s
       let self2 ←
         exposure.collect.Flow.collect_loop0_loop0 iter2 self1 arena v v1 i i1
-          v2 v3 v4 i2 i3 i4 i5 v5 facts map id
+          v2 v3 v4 i2 i3 i4 i5 v5 v6 facts map id
       exposure.collect.Flow.collect_loop0 iter1 self2 arena v v1 i i1 v2 v3 v4
-        i2 i3 i4 i5 v5 facts map root
+        i2 i3 i4 i5 v5 v6 facts map root
     else ok { self with clock := m }
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 197:4-222:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 207:4-232:5 -/
 def exposure.collect.Flow.collect
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (root : Option graph.Instance)
@@ -26603,7 +27636,7 @@ def exposure.collect.Flow.collect
   exposure.collect.Flow.collect_loop0 iter self arena scopes.levels
     scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
     scopes.sites scopes.properties scopes.captures scopes.inferred
-    scopes.excluded scopes.indexed facts map root
+    scopes.excluded scopes.indexed scopes.module_reads facts map root
 
 /-- [katlang_kernel::exposure::crossing::{impl core::clone::Clone for katlang_kernel::exposure::crossing::View}::clone]:
     Source: 'katlang-kernel/src/exposure/crossing.rs', lines 20:9-20:14
@@ -42790,7 +43823,7 @@ def structure.opens.Offers.new : Result structure.opens.Offers := do
     }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::empty]:
-    Source: 'katlang-kernel/src/structure.rs', lines 501:4-515:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 576:4-590:5 -/
 def structure.Facts.empty
   (prelude : prelude.Prelude) : Result structure.Facts := do
   let i ← scope.Index.new Unit
@@ -42852,7 +43885,7 @@ def signature.Selection.empty : Result signature.Selection := do
     }
 
 /-- [katlang_kernel::scope::Entry]
-    Source: 'katlang-kernel/src/scope.rs', lines 678:0-683:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 681:0-686:1 -/
 structure scope.Entry where
   body : graph.Instance
   parent : graph.Instance
@@ -42860,7 +43893,7 @@ structure scope.Entry where
   signature : graph.Patterns
 
 /-- [katlang_kernel::scope::Task]
-    Source: 'katlang-kernel/src/scope.rs', lines 686:0-690:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 689:0-693:1 -/
 @[discriminant isize]
 inductive scope.Task where
 | Enter : scope.Entry → scope.Task
@@ -42868,14 +43901,14 @@ inductive scope.Task where
 | Children : graph.Node → scope.Occurrence → Std.Usize → scope.Task
 
 /-- [katlang_kernel::scope::Builder]
-    Source: 'katlang-kernel/src/scope.rs', lines 692:0-696:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 695:0-699:1 -/
 structure scope.Builder where
   scopes : scope.Scopes
   work : walk.Pending scope.Task
   prelude : prelude.Prelude
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::begin]:
-    Source: 'katlang-kernel/src/scope.rs', lines 699:4-706:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 702:4-709:5 -/
 def scope.Builder.begin
   (self : scope.Builder) (arena : graph.Graph) (body : graph.Instance)
   (parent : graph.Instance) (ingress : scope.Ingress) :
@@ -42888,7 +43921,7 @@ def scope.Builder.begin
   ok { self with work := p }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::edit]:
-    Source: 'katlang-kernel/src/scope.rs', lines 441:4-446:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 444:4-449:5 -/
 def scope.Scopes.edit
   (self : scope.Scopes) (owner : graph.Instance) :
   Result (scope.Level × (scope.Level → scope.Scopes))
@@ -42908,7 +43941,7 @@ def scope.Scopes.edit
     ok (level, back)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::visit]:
-    Source: 'katlang-kernel/src/scope.rs', lines 821:4-839:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 822:4-840:5 -/
 def scope.Builder.visit
   (self : scope.Builder) (arena : graph.Graph) (n : graph.Node)
   (edge : scope.Occurrence) :
@@ -43032,7 +44065,7 @@ def scope.Builder.visit
         ok { self with scopes := s2, work := p }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::properties]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 765:8-773:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 766:8-774:9 -/
 @[rust_loop]
 def scope.Builder.properties_loop
   (self : scope.Builder) (arena : graph.Graph) (owner : graph.Instance)
@@ -43069,7 +44102,7 @@ def scope.Builder.properties_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::properties]:
-    Source: 'katlang-kernel/src/scope.rs', lines 762:4-774:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 763:4-775:5 -/
 def scope.Builder.properties
   (self : scope.Builder) (arena : graph.Graph) (owner : graph.Instance) :
   Result scope.Builder
@@ -43079,7 +44112,7 @@ def scope.Builder.properties
   scope.Builder.properties_loop self arena owner a.properties i
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::branches]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 749:8-759:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 750:8-760:9 -/
 @[rust_loop]
 def scope.Builder.branches_loop
   (self : scope.Builder) (family : graph.Instance) (parent : graph.Instance)
@@ -43109,7 +44142,7 @@ def scope.Builder.branches_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::branches]:
-    Source: 'katlang-kernel/src/scope.rs', lines 746:4-760:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 747:4-761:5 -/
 def scope.Builder.branches
   (self : scope.Builder) (arena : graph.Graph) (family : graph.Instance)
   (parent : graph.Instance) :
@@ -43120,7 +44153,7 @@ def scope.Builder.branches
   scope.Builder.branches_loop self family parent a.arms i
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::opens]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 730:8-743:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 732:8-744:9 -/
 @[rust_loop]
 def scope.Builder.opens_loop
   (self : scope.Builder) (body : graph.Instance) (items : Slice graph.Node)
@@ -43143,15 +44176,14 @@ def scope.Builder.opens_loop
             parent := none,
             position := walk.Position.Open,
             container := body,
-            in_open := true,
-            reads_module := false
+            in_open := true
           })
       scope.Builder.opens_loop { self with work := p } body items i1
   else ok self
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::opens]:
-    Source: 'katlang-kernel/src/scope.rs', lines 727:4-744:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 729:4-745:5 -/
 def scope.Builder.opens
   (self : scope.Builder) (arena : graph.Graph) (body : graph.Instance)
   (targets : graph.Rows) :
@@ -43162,7 +44194,7 @@ def scope.Builder.opens
   scope.Builder.opens_loop self body items i
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::rows]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 711:8-724:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 714:8-726:9 -/
 @[rust_loop]
 def scope.Builder.rows_loop
   (p : walk.Pending scope.Task) (body : graph.Instance)
@@ -43186,15 +44218,14 @@ def scope.Builder.rows_loop
             parent := none,
             position := row.position,
             container := row.container,
-            in_open := false,
-            reads_module := false
+            in_open := false
           })
       scope.Builder.rows_loop p1 body rows i1
   else ok p
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::rows]:
-    Source: 'katlang-kernel/src/scope.rs', lines 708:4-725:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 711:4-727:5 -/
 def scope.Builder.rows
   (self : scope.Builder) (body : graph.Instance) : Result scope.Builder := do
   let l ← scope.Scopes.level self.scopes body
@@ -43203,7 +44234,7 @@ def scope.Builder.rows
   ok { self with work := p }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::enlist]:
-    Source: 'katlang-kernel/src/scope.rs', lines 647:4-651:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 650:4-654:5 -/
 def scope.Scopes.enlist
   (self : scope.Scopes) (body : graph.Instance) : Result scope.Scopes := do
   let v ← alloc.vec.Vec.push self.order body
@@ -43213,7 +44244,7 @@ def scope.Scopes.enlist
   ok (edit_back { l with serial })
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::register_pattern]:
-    Source: 'katlang-kernel/src/scope.rs', lines 605:4-614:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 608:4-617:5 -/
 def scope.Scopes.register_pattern
   (self : scope.Scopes) (signature : graph.Patterns) (pattern : graph.Pattern)
   :
@@ -43235,7 +44266,7 @@ def scope.Scopes.register_pattern
   | graph.PatternKind.Boolean _ => ok self
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::register_signature]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 642:8-644:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 645:8-647:9 -/
 @[rust_loop]
 def scope.Scopes.register_signature_loop
   (arena : graph.Graph) (self : scope.Scopes) (signature : graph.Patterns)
@@ -43251,7 +44282,7 @@ def scope.Scopes.register_signature_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::register_signature]:
-    Source: 'katlang-kernel/src/scope.rs', lines 640:4-645:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 643:4-648:5 -/
 def scope.Scopes.register_signature
   (self : scope.Scopes) (arena : graph.Graph) (signature : graph.Patterns) :
   Result scope.Scopes
@@ -43260,7 +44291,7 @@ def scope.Scopes.register_signature
   scope.Scopes.register_signature_loop arena self signature work
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rhs]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 112:8-118:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 111:8-117:9 -/
 @[rust_loop]
 def scope.Level.rhs_loop
   (iter : core.slice.iter.Iter graph.Node) (self : scope.Level)
@@ -43279,7 +44310,7 @@ def scope.Level.rhs_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rhs]:
-    Source: 'katlang-kernel/src/scope.rs', lines 111:4-119:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 110:4-118:5 -/
 def scope.Level.rhs
   (self : scope.Level) (arena : graph.Graph) (holder : graph.Instance) :
   Result scope.Level
@@ -43291,7 +44322,7 @@ def scope.Level.rhs
   scope.Level.rhs_loop iter self holder
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rows]: loop 1:
-    Source: 'katlang-kernel/src/scope.rs', lines 130:16-139:17 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 129:16-138:17 -/
 @[rust_loop]
 def scope.Level.rows_loop0_loop0
   (self : scope.Level) (owner : graph.Instance) (output : Slice graph.Node)
@@ -43326,7 +44357,7 @@ def scope.Level.rows_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rows]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 127:8-142:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 126:8-141:9 -/
 @[rust_loop]
 def scope.Level.rows_loop0
   (iter : core.slice.iter.Iter graph.Member) (self : scope.Level)
@@ -43356,7 +44387,7 @@ def scope.Level.rows_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rows]: loop 2:
-    Source: 'katlang-kernel/src/scope.rs', lines 143:8-150:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 142:8-149:9 -/
 @[rust_loop]
 def scope.Level.rows_loop1
   (i : Std.Usize) (self : scope.Level) (owner : graph.Instance)
@@ -43378,7 +44409,7 @@ def scope.Level.rows_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::rows]:
-    Source: 'katlang-kernel/src/scope.rs', lines 123:4-151:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 122:4-150:5 -/
 def scope.Level.rows
   (self : scope.Level) (arena : graph.Graph) (owner : graph.Instance) :
   Result scope.Level
@@ -43392,7 +44423,7 @@ def scope.Level.rows
   scope.Level.rows_loop1 i self1 owner output
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::register]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 629:8-631:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 632:8-634:9 -/
 @[rust_loop]
 def scope.Scopes.register_loop
   (iter : core.slice.iter.Iter graph.Member) (self : scope.Scopes)
@@ -43410,7 +44441,7 @@ def scope.Scopes.register_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::register]:
-    Source: 'katlang-kernel/src/scope.rs', lines 616:4-638:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 619:4-641:5 -/
 def scope.Scopes.register
   (self : scope.Scopes) (arena : graph.Graph) (owner : graph.Instance)
   (parent : Option graph.Instance) (ingress : scope.Ingress)
@@ -43448,7 +44479,7 @@ def scope.Scopes.register
         signature
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::seen]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 176:4-184:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 181:4-189:5 -/
 def scope.deferred.Scopes.seen
   (self : scope.Scopes) (arena : graph.Graph) (body : graph.Instance)
   (container : graph.Instance) :
@@ -43466,7 +44497,7 @@ def scope.deferred.Scopes.seen
          ok l.judged
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::enter_region]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 148:4-162:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 153:4-167:5 -/
 def scope.deferred.Scopes.enter_region
   (self : scope.Scopes) (arena : graph.Graph) (body : graph.Instance)
   (container : graph.Instance) :
@@ -43496,7 +44527,7 @@ def scope.deferred.Scopes.enter_region
   ok (edit_back { level with region, judged })
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::enter]:
-    Source: 'katlang-kernel/src/scope.rs', lines 776:4-819:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 777:4-820:5 -/
 def scope.Builder.enter
   (self : scope.Builder) (arena : graph.Graph) (entry : scope.Entry) :
   Result scope.Builder
@@ -43564,7 +44595,7 @@ def scope.Builder.enter
       scope.Builder.opens self2 arena entry.body a.opens
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Occurrence}::child]:
-    Source: 'katlang-kernel/src/scope.rs', lines 53:4-59:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 52:4-58:5 -/
 def scope.Occurrence.child
   (self : scope.Occurrence) (parent : graph.Node) (position : walk.Position) :
   Result scope.Occurrence
@@ -43572,7 +44603,7 @@ def scope.Occurrence.child
   ok { self with parent := (some parent), position }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::step]:
-    Source: 'katlang-kernel/src/scope.rs', lines 841:4-852:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 842:4-853:5 -/
 def scope.Builder.step
   (self : scope.Builder) (arena : graph.Graph) (task : scope.Task) :
   Result scope.Builder
@@ -43594,7 +44625,7 @@ def scope.Builder.step
       ok { self with work := p2 }
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::chain]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 205:4-220:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 210:4-225:5 -/
 def scope.deferred.Scopes.chain
   (self : scope.Scopes) (arena : graph.Graph) (id : graph.Instance) :
   Result Bool
@@ -43629,7 +44660,7 @@ def scope.deferred.Scopes.chain
                        ok l.fixed_list
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::mark_used]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 194:4-198:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 199:4-203:5 -/
 def scope.deferred.Scopes.mark_used
   (self : scope.Scopes) (region : Std.Usize) : Result scope.Scopes := do
   let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.unused)
@@ -43706,86 +44737,162 @@ def scope.deferred.Clause.forward
         ok ({ self with work := p, reached := i }, scopes1)
   else ok ({ self with reached := i }, scopes)
 
+/-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::deferred::Clause}::expression]: loop 0:
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 126:8-128:9 -/
+@[rust_loop]
+def scope.deferred.Clause.expression_loop
+  (scopes : scope.Scopes) (n : graph.Node) :
+  Result ((alloc.vec.Vec scope.Level) × (alloc.vec.Vec graph.Instance) ×
+    Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
+    Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
+    graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) ×
+    Std.Usize)
+  := do
+  let i := alloc.vec.Vec.len scopes.module_reads
+  if i <= n
+  then
+    let v ← alloc.vec.Vec.push scopes.module_reads false
+    scope.deferred.Clause.expression_loop { scopes with module_reads := v } n
+  else
+    ok (scopes.levels, scopes.order, scopes.earlier, scopes.start,
+      scopes.regions, scopes.unused, scopes.sites, scopes.properties,
+      scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed,
+      scopes.module_reads, n)
+partial_fixpoint
+
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::deferred::Clause}::expression]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 124:4-144:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 124:4-149:5 -/
 def scope.deferred.Clause.expression
   (self : scope.deferred.Clause) (scopes : scope.Scopes) (n : graph.Node) :
   Result (scope.deferred.Clause × scope.Scopes)
   := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut scopes.sites)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
-      scope.Occurrence)) s n
+  let o ← scope.Scopes.site scopes n
   match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v := deref_mut_back s1
-    ok (self, { scopes with sites := v })
-  | some slot =>
-    match slot with
-    | none =>
-      let s1 := get_mut_back o
-      let v := deref_mut_back s1
-      ok (self, { scopes with sites := v })
-    | some site =>
-      if site.reads_module
+  | none => ok (self, scopes)
+  | some site =>
+    let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, i6) ←
+      scope.deferred.Clause.expression_loop scopes n
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut v6)
+    let (o1, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s
+        i6
+    match o1 with
+    | none => fail panic
+    | some mark =>
+      if mark
       then
-        let s1 := get_mut_back o
-        let v := deref_mut_back s1
-        ok (self, { scopes with sites := v })
+        let s1 := get_mut_back o1
+        let v7 := deref_mut_back s1
+        ok (self,
+          {
+            levels := v,
+            order := v1,
+            earlier := i,
+            start := i1,
+            regions := v2,
+            unused := v3,
+            sites := v4,
+            properties := i2,
+            captures := i3,
+            inferred := i4,
+            excluded := i5,
+            indexed := v5,
+            module_reads := v7
+          })
       else
         match site.parent with
         | none =>
-          let (p, b) ←
+          let b ←
             match site.position with
-            | walk.Position.Open => ok (walk.Position.Open, true)
-            | walk.Position.Output _ => ok (site.position, false)
-            | walk.Position.Assignment => ok (walk.Position.Assignment, false)
-            | walk.Position.Grace => ok (walk.Position.Grace, false)
-            | walk.Position.Callee => ok (walk.Position.Callee, false)
-            | walk.Position.Argument _ => ok (site.position, false)
-            | walk.Position.Receiver => ok (walk.Position.Receiver, false)
-            | walk.Position.Fallback => ok (walk.Position.Fallback, false)
-            | walk.Position.Selected => ok (walk.Position.Selected, false)
-            | walk.Position.Selector => ok (walk.Position.Selector, false)
-            | walk.Position.Item => ok (walk.Position.Item, false)
-            | walk.Position.Operand => ok (walk.Position.Operand, false)
-            | walk.Position.Expanded => ok (walk.Position.Expanded, false)
+            | walk.Position.Open => ok true
+            | walk.Position.Output _ => ok false
+            | walk.Position.Assignment => ok false
+            | walk.Position.Grace => ok false
+            | walk.Position.Callee => ok false
+            | walk.Position.Argument _ => ok false
+            | walk.Position.Receiver => ok false
+            | walk.Position.Fallback => ok false
+            | walk.Position.Selected => ok false
+            | walk.Position.Selector => ok false
+            | walk.Position.Item => ok false
+            | walk.Position.Operand => ok false
+            | walk.Position.Expanded => ok false
           let scopes1 ←
             if b
             then
               do
-              let s1 :=
-                get_mut_back (some (some
-                  { site with position := p, reads_module := true }))
-              let v := deref_mut_back s1
+              let s1 := get_mut_back (some true)
+              let v7 := deref_mut_back s1
               let (l, edit_back) ←
-                scope.Scopes.edit { scopes with sites := v } site.owner
+                scope.Scopes.edit
+                  {
+                    levels := v,
+                    order := v1,
+                    earlier := i,
+                    start := i1,
+                    regions := v2,
+                    unused := v3,
+                    sites := v4,
+                    properties := i2,
+                    captures := i3,
+                    inferred := i4,
+                    excluded := i5,
+                    indexed := v5,
+                    module_reads := v7
+                  } site.owner
               ok (edit_back { l with opens_module := true })
             else
-              let s1 :=
-                get_mut_back (some (some
-                  { site with position := p, reads_module := true }))
-              let v := deref_mut_back s1
-              ok { scopes with sites := v }
-          let o1 ← scope.Index.get self.sources n 0#usize
+              let s1 := get_mut_back (some true)
+              let v7 := deref_mut_back s1
+              ok
+                ({
+                   levels := v,
+                   order := v1,
+                   earlier := i,
+                   start := i1,
+                   regions := v2,
+                   unused := v3,
+                   sites := v4,
+                   properties := i2,
+                   captures := i3,
+                   inferred := i4,
+                   excluded := i5,
+                   indexed := v5,
+                   module_reads := v7
+                 } : scope.Scopes)
+          let o2 ← scope.Index.get self.sources i6 0#usize
           let (self1, scopes2) ←
-            match o1 with
+            match o2 with
             | none => ok (self, scopes1)
             | some «name» =>
               do
               let l ← scope.Scopes.level scopes1 site.owner
               scope.deferred.Clause.forward self scopes1 l.region «name»
-          let p1 ←
+          let p ←
             walk.Pending.push self1.work (scope.deferred.Mark.Body site.owner)
-          ok ({ self1 with work := p1 }, scopes2)
+          ok ({ self1 with work := p }, scopes2)
         | some parent =>
           let p ←
             walk.Pending.push self.work (scope.deferred.Mark.Expression parent)
-          let s1 :=
-            get_mut_back (some (some { site with reads_module := true }))
-          let v := deref_mut_back s1
-          ok ({ self with work := p }, { scopes with sites := v })
+          let s1 := get_mut_back (some true)
+          let v7 := deref_mut_back s1
+          ok ({ self with work := p },
+            {
+              levels := v,
+              order := v1,
+              earlier := i,
+              start := i1,
+              regions := v2,
+              unused := v3,
+              sites := v4,
+              properties := i2,
+              captures := i3,
+              inferred := i4,
+              excluded := i5,
+              indexed := v5,
+              module_reads := v7
+            })
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::deferred::Clause}::body]:
     Source: 'katlang-kernel/src/scope/deferred.rs', lines 106:4-122:5 -/
@@ -44018,7 +45125,7 @@ def scope.deferred.Clause.new : Result scope.deferred.Clause := do
     }
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::inspect]: loop 1:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 229:16-232:17 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 234:16-237:17 -/
 @[rust_loop]
 def scope.deferred.Scopes.inspect_loop0_loop0
   (self : scope.Scopes) (arena : graph.Graph) (directive : graph.Name)
@@ -44040,7 +45147,7 @@ def scope.deferred.Scopes.inspect_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::inspect]: loop 0:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 225:8-235:9 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 230:8-240:9 -/
 @[rust_loop]
 def scope.deferred.Scopes.inspect_loop0
   (self : scope.Scopes) (arena : graph.Graph) (directive : graph.Name)
@@ -44049,7 +45156,8 @@ def scope.deferred.Scopes.inspect_loop0
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool) × scope.deferred.Clause)
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) ×
+    scope.deferred.Clause)
   := do
   let s := alloc.vec.Vec.deref self.order
   let o ←
@@ -44059,7 +45167,7 @@ def scope.deferred.Scopes.inspect_loop0
   | none =>
     ok (self.levels, self.order, self.earlier, self.start, self.regions,
       self.unused, self.sites, self.properties, self.captures, self.inferred,
-      self.excluded, self.indexed, clause)
+      self.excluded, self.indexed, self.module_reads, clause)
   | some id =>
     let l ← scope.Scopes.level self id
     if l.region != 0#usize
@@ -44076,7 +45184,7 @@ def scope.deferred.Scopes.inspect_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::inspect]: loop 2:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 236:8-241:9 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 241:8-246:9 -/
 @[rust_loop]
 def scope.deferred.Scopes.inspect_loop1
   (self : scope.Scopes) (arena : graph.Graph) (clause : scope.deferred.Clause)
@@ -44099,7 +45207,7 @@ def scope.deferred.Scopes.inspect_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::inspect]: loop 3:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 243:8-249:9 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 248:8-254:9 -/
 @[rust_loop]
 def scope.deferred.Scopes.inspect_loop2
   (self : scope.Scopes) (arena : graph.Graph) (j : Std.Usize) :
@@ -44107,7 +45215,7 @@ def scope.deferred.Scopes.inspect_loop2
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool))
   := do
   let s := alloc.vec.Vec.deref self.order
   let o ←
@@ -44117,7 +45225,7 @@ def scope.deferred.Scopes.inspect_loop2
   | none =>
     ok (self.levels, self.order, self.earlier, self.start, self.regions,
       self.unused, self.sites, self.properties, self.captures, self.inferred,
-      self.excluded, self.indexed)
+      self.excluded, self.indexed, self.module_reads)
   | some id =>
     let l ← scope.Scopes.level self id
     let self1 ←
@@ -44133,13 +45241,13 @@ def scope.deferred.Scopes.inspect_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::inspect]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 222:4-250:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 227:4-255:5 -/
 def scope.deferred.Scopes.inspect
   (self : scope.Scopes) (arena : graph.Graph) (directive : graph.Name) :
   Result scope.Scopes
   := do
   let clause ← scope.deferred.Clause.new
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, clause1) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, clause1) ←
     scope.deferred.Scopes.inspect_loop0 self arena directive clause 0#usize
   let self1 ←
     scope.deferred.Scopes.inspect_loop1
@@ -44155,28 +45263,30 @@ def scope.deferred.Scopes.inspect
         captures := i3,
         inferred := i4,
         excluded := i5,
-        indexed := v5
+        indexed := v5,
+        module_reads := v6
       } arena clause1
-  let (v6, v7, i6, i7, v8, v9, v10, i8, i9, i10, i11, v11) ←
+  let (v7, v8, i6, i7, v9, v10, v11, i8, i9, i10, i11, v12, v13) ←
     scope.deferred.Scopes.inspect_loop2 self1 arena 0#usize
   ok
     {
-      levels := v6,
-      order := v7,
+      levels := v7,
+      order := v8,
       earlier := i6,
       start := i7,
-      regions := v8,
-      unused := v9,
-      sites := v10,
+      regions := v9,
+      unused := v10,
+      sites := v11,
       properties := i8,
       captures := i9,
       inferred := i10,
       excluded := i11,
-      indexed := v11
+      indexed := v12,
+      module_reads := v13
     }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::run]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 855:8-857:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 856:8-858:9 -/
 @[rust_loop]
 def scope.Builder.run_loop
   (self : scope.Builder) (arena : graph.Graph) :
@@ -44191,7 +45301,7 @@ def scope.Builder.run_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Builder}::run]:
-    Source: 'katlang-kernel/src/scope.rs', lines 854:4-863:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 855:4-864:5 -/
 def scope.Builder.run
   (self : scope.Builder) (arena : graph.Graph) : Result scope.Scopes := do
   let (s, p) ← scope.Builder.run_loop self arena
@@ -44203,7 +45313,7 @@ def scope.Builder.run
     scope.deferred.Scopes.inspect s arena p1.name
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Level}::vacant]:
-    Source: 'katlang-kernel/src/scope.rs', lines 93:4-109:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 92:4-108:5 -/
 def scope.Level.vacant : Result scope.Level := do
   ok
     {
@@ -44223,7 +45333,7 @@ def scope.Level.vacant : Result scope.Level := do
     }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::extend]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 349:8-351:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 352:8-354:9 -/
 @[rust_loop]
 def scope.Scopes.extend_loop0
   (self : scope.Scopes) (arena : graph.Graph) :
@@ -44231,8 +45341,9 @@ def scope.Scopes.extend_loop0
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec
-    graph.Expression) × (alloc.vec.Vec (alloc.vec.Vec graph.Pattern)))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) ×
+    (alloc.vec.Vec graph.Expression) × (alloc.vec.Vec (alloc.vec.Vec
+    graph.Pattern)))
   := do
   let i := alloc.vec.Vec.len self.levels
   let i1 := alloc.vec.Vec.len arena.bodies
@@ -44244,11 +45355,12 @@ def scope.Scopes.extend_loop0
   else
     ok (self.levels, self.order, self.earlier, self.start, self.regions,
       self.unused, self.sites, self.properties, self.captures, self.inferred,
-      self.excluded, self.indexed, arena.nodes, arena.patterns)
+      self.excluded, self.indexed, self.module_reads, arena.nodes,
+      arena.patterns)
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::extend]: loop 1:
-    Source: 'katlang-kernel/src/scope.rs', lines 352:8-354:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 355:8-357:9 -/
 @[rust_loop]
 def scope.Scopes.extend_loop1
   (v : alloc.vec.Vec (Option scope.Occurrence))
@@ -44264,7 +45376,7 @@ def scope.Scopes.extend_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::extend]: loop 2:
-    Source: 'katlang-kernel/src/scope.rs', lines 355:8-357:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 358:8-360:9 -/
 @[rust_loop]
 def scope.Scopes.extend_loop2
   (v : alloc.vec.Vec Bool) (v1 : alloc.vec.Vec (alloc.vec.Vec graph.Pattern)) :
@@ -44279,13 +45391,13 @@ def scope.Scopes.extend_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::extend]:
-    Source: 'katlang-kernel/src/scope.rs', lines 348:4-358:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 351:4-361:5 -/
 def scope.Scopes.extend
   (self : scope.Scopes) (arena : graph.Graph) : Result scope.Scopes := do
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, v7) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, v7, v8) ←
     scope.Scopes.extend_loop0 self arena
-  let v8 ← scope.Scopes.extend_loop1 v4 v6
-  let v9 ← scope.Scopes.extend_loop2 v5 v7
+  let v9 ← scope.Scopes.extend_loop1 v4 v7
+  let v10 ← scope.Scopes.extend_loop2 v5 v8
   ok
     {
       levels := v,
@@ -44294,16 +45406,17 @@ def scope.Scopes.extend
       start := i1,
       regions := v2,
       unused := v3,
-      sites := v8,
+      sites := v9,
       properties := i2,
       captures := i3,
       inferred := i4,
       excluded := i5,
-      indexed := v9
+      indexed := v10,
+      module_reads := v6
     }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::new]:
-    Source: 'katlang-kernel/src/scope.rs', lines 330:4-345:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 332:4-348:5 -/
 def scope.Scopes.new : Result scope.Scopes := do
   let i ← scope.Index.new graph.Member
   let i1 ← scope.Index.new scope.Binding
@@ -44321,11 +45434,12 @@ def scope.Scopes.new : Result scope.Scopes := do
       captures := i1,
       inferred := i1,
       excluded := i2,
-      indexed := (alloc.vec.Vec.new Bool)
+      indexed := (alloc.vec.Vec.new Bool),
+      module_reads := (alloc.vec.Vec.new Bool)
     }
 
 /-- [katlang_kernel::scope::build]:
-    Source: 'katlang-kernel/src/scope.rs', lines 866:0-888:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 867:0-889:1 -/
 def scope.build
   (arena : graph.Graph) (prelude : prelude.Prelude)
   (root : Option graph.Instance) :
@@ -48324,7 +49438,7 @@ def modules.acquire.load
       ok (loader2.state, arena2, notices1)
 
 /-- [katlang_kernel::structure::solve::{katlang_kernel::structure::solve::Layers}::new]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 208:4-213:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 236:4-241:5 -/
 def structure.solve.Layers.new
   (prelude : prelude.Prelude) : Result structure.solve.Layers := do
   let f ← structure.Facts.empty prelude
@@ -48446,7 +49560,7 @@ def aggregate_refusal
   ok { a with modules := { a.modules with enabled := true }, reports := r }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::complete]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 500:8-509:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 503:8-512:9 -/
 @[rust_loop]
 def scope.Scopes.complete_loop
   (self : scope.Scopes) (arena : graph.Graph) (i : Std.Usize) :
@@ -48454,7 +49568,7 @@ def scope.Scopes.complete_loop
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool))
   := do
   let s := alloc.vec.Vec.deref self.order
   let o ←
@@ -48464,7 +49578,7 @@ def scope.Scopes.complete_loop
   | none =>
     ok (self.levels, self.order, self.earlier, self.start, self.regions,
       self.unused, self.sites, self.properties, self.captures, self.inferred,
-      self.excluded, self.indexed)
+      self.excluded, self.indexed, self.module_reads)
   | some id =>
     let a ← graph.Graph.body arena id
     let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.indexed)
@@ -48494,11 +49608,11 @@ def scope.Scopes.complete_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::complete]:
-    Source: 'katlang-kernel/src/scope.rs', lines 497:4-510:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 500:4-513:5 -/
 def scope.Scopes.complete
   (self : scope.Scopes) (arena : graph.Graph) : Result scope.Scopes := do
   let self1 ← scope.Scopes.extend self arena
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6) ←
     scope.Scopes.complete_loop self1 arena 0#usize
   ok
     {
@@ -48513,7 +49627,8 @@ def scope.Scopes.complete
       captures := i3,
       inferred := i4,
       excluded := i5,
-      indexed := v5
+      indexed := v5,
+      module_reads := v6
     }
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::structure]:
@@ -48530,7 +49645,7 @@ def reports.Reports.structure
     (reports.Reason.Structure refusal)
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_text]: loop 0:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 287:8-307:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 292:8-312:5 -/
 @[rust_loop]
 def scope.deferred.Scopes.fixed_text_loop
   (cursor : Option graph.Instance) (self : scope.Scopes) (arena : graph.Graph)
@@ -48615,7 +49730,7 @@ def scope.deferred.Scopes.fixed_text_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_text]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 285:4-307:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 290:4-312:5 -/
 @[reducible]
 def scope.deferred.Scopes.fixed_text
   (self : scope.Scopes) (arena : graph.Graph) (id : graph.Instance) :
@@ -48788,7 +49903,7 @@ def reports.validation.Reports.outputs
   reports.validation.Reports.outputs_loop iter self arena scopes facts
 
 /-- [katlang_kernel::structure::deferred::take_step]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 168:0-174:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 187:0-193:1 -/
 def structure.deferred.take_step
   (steps : walk.Pending graph.Name) :
   Result ((Option graph.Name) × (walk.Pending graph.Name))
@@ -48799,7 +49914,7 @@ def structure.deferred.take_step
   | some _ => ok (o, steps1)
 
 /-- [katlang_kernel::structure::deferred::hidden]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 162:0-166:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 181:0-185:1 -/
 def structure.deferred.hidden
   (arena : graph.Graph) (scopes : scope.Scopes)
   (view : structure.deferred.View) (found : structure.deferred.Place) :
@@ -48839,7 +49954,7 @@ inductive structure.deferred.Question where
 | Opened : structure.deferred.Question
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 383:8-392:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 402:8-411:9 -/
 @[rust_loop]
 def structure.deferred.Facts.fixed_loop0
   (arena : graph.Graph) (steps : walk.Pending graph.Name) (head : graph.Node) :
@@ -48874,7 +49989,7 @@ def structure.deferred.Facts.fixed_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed]: loop 1:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 429:8-451:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 448:8-470:9 -/
 @[rust_loop]
 def structure.deferred.Facts.fixed_loop1
   (next : Option graph.Name) (self : structure.Facts) (arena : graph.Graph)
@@ -48975,7 +50090,7 @@ def structure.deferred.Facts.fixed_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed]: loop 2:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 429:8-451:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 448:8-470:9 -/
 @[rust_loop]
 def structure.deferred.Facts.fixed_loop2
   (next : Option graph.Name) (self : structure.Facts) (arena : graph.Graph)
@@ -49076,7 +50191,7 @@ def structure.deferred.Facts.fixed_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 362:4-461:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 381:4-480:5 -/
 def structure.deferred.Facts.fixed
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (path : graph.Node)
@@ -49259,7 +50374,7 @@ def structure.deferred.Facts.fixed
     | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_target]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 533:4-547:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 571:4-585:5 -/
 def structure.deferred.Facts.fixed_target
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (path : graph.Node) (unresolved : Bool) :
@@ -49272,7 +50387,7 @@ def structure.deferred.Facts.fixed_target
   structure.deferred.Facts.fixed self arena scopes site path question
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_absence]: loop 0:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 313:8-327:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 318:8-332:5 -/
 @[rust_loop]
 def scope.deferred.Scopes.fixed_absence_loop
   (cursor : Option graph.Instance) (self : scope.Scopes) (arena : graph.Graph)
@@ -49301,7 +50416,7 @@ def scope.deferred.Scopes.fixed_absence_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_absence]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 311:4-327:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 316:4-332:5 -/
 @[reducible]
 def scope.deferred.Scopes.fixed_absence
   (self : scope.Scopes) (arena : graph.Graph) (site : graph.Instance) :
@@ -50585,7 +51700,7 @@ def reports.validation.Reports.collisions
   reports.validation.Reports.collisions_loop iter self arena scopes selected
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::examined]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 189:4-192:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 194:4-197:5 -/
 def scope.deferred.Scopes.examined
   (self : scope.Scopes) (id : graph.Instance) : Result Bool := do
   let level ← scope.Scopes.level self id
@@ -50915,8 +52030,8 @@ def reports.validation.Reports.entered_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (order : alloc.vec.Vec graph.Instance)
-  (seen : scope.Index Unit) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (order : alloc.vec.Vec graph.Instance) (seen : scope.Index Unit) :
   Result ((alloc.vec.Vec graph.Instance) × reports.Reports)
   := do
   let (o, work1) ← walk.Pending.pop work
@@ -50937,12 +52052,13 @@ def reports.validation.Reports.entered_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } «at».body
     if b
     then
       reports.validation.Reports.entered_loop0 work1 self arena v v1 i i1 v2 v3
-        v4 i2 i3 i4 i5 v5 order seen
+        v4 i2 i3 i4 i5 v5 v6 order seen
     else
       let b1 ←
         scope.deferred.Scopes.examined
@@ -50958,12 +52074,13 @@ def reports.validation.Reports.entered_loop0
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } «at».body
       if b1
       then
         reports.validation.Reports.entered_loop0 work1 self arena v v1 i i1 v2
-          v3 v4 i2 i3 i4 i5 v5 order seen
+          v3 v4 i2 i3 i4 i5 v5 v6 order seen
       else
         let i6 := «at».body
         let (b2, seen1) ← scope.Index.insert seen i6 0#usize ()
@@ -50986,16 +52103,17 @@ def reports.validation.Reports.entered_loop0
                 captures := i3,
                 inferred := i4,
                 excluded := i5,
-                indexed := v5
+                indexed := v5,
+                module_reads := v6
               } «at».body
           let i7 := alloc.vec.Vec.len list
           let work2 ←
             reports.validation.Reports.entered_loop0_loop0 work1 list i7
           reports.validation.Reports.entered_loop0 work2 self1 arena v v1 i i1
-            v2 v3 v4 i2 i3 i4 i5 v5 order1 seen1
+            v2 v3 v4 i2 i3 i4 i5 v5 v6 order1 seen1
         else
           reports.validation.Reports.entered_loop0 work1 self arena v v1 i i1
-            v2 v3 v4 i2 i3 i4 i5 v5 order seen1
+            v2 v3 v4 i2 i3 i4 i5 v5 v6 order seen1
 partial_fixpoint
 
 /-- [katlang_kernel::reports::validation::{katlang_kernel::reports::Reports}::entered]:
@@ -51018,7 +52136,8 @@ def reports.validation.Reports.entered
   reports.validation.Reports.entered_loop0 work1 self arena scopes.levels
     scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
     scopes.sites scopes.properties scopes.captures scopes.inferred
-    scopes.excluded scopes.indexed (alloc.vec.Vec.new graph.Instance) seen
+    scopes.excluded scopes.indexed scopes.module_reads (alloc.vec.Vec.new
+    graph.Instance) seen
 
 /-- [katlang_kernel::reports::validation::{katlang_kernel::reports::Reports}::validate]:
     Source: 'katlang-kernel/src/reports/validation.rs', lines 405:4-418:5 -/
@@ -51184,7 +52303,7 @@ def structure.opens.Offers.declare
     ok { self with declaring := v }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::publish]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 470:8-477:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 545:8-552:9 -/
 @[rust_loop]
 def structure.Facts.publish_loop
   (iter : core.slice.iter.Iter graph.Member) (self : structure.Facts)
@@ -51209,7 +52328,7 @@ def structure.Facts.publish_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::publish]:
-    Source: 'katlang-kernel/src/structure.rs', lines 469:4-478:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 544:4-553:5 -/
 def structure.Facts.publish
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -51221,7 +52340,7 @@ def structure.Facts.publish
   structure.Facts.publish_loop iter self arena scopes id
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::collect_candidates]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 491:8-498:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 566:8-573:9 -/
 @[rust_loop]
 def structure.Facts.collect_candidates_loop
   (iter : core.slice.iter.Iter graph.Node) (self : structure.Facts)
@@ -51283,7 +52402,7 @@ def structure.Facts.collect_candidates_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::collect_candidates]:
-    Source: 'katlang-kernel/src/structure.rs', lines 490:4-499:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 565:4-574:5 -/
 def structure.Facts.collect_candidates
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -51295,7 +52414,7 @@ def structure.Facts.collect_candidates
   structure.Facts.collect_candidates_loop iter self arena scopes id
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::duplicates]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 433:8-444:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 508:8-519:9 -/
 @[rust_loop]
 def structure.Facts.duplicates_loop0
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -51335,7 +52454,7 @@ def structure.Facts.duplicates_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::duplicates]: loop 1:
-    Source: 'katlang-kernel/src/structure.rs', lines 446:12-451:13 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 521:12-526:13 -/
 @[rust_loop]
 def structure.Facts.duplicates_loop1
   (iter : core.slice.iter.Iter graph.Member) (self : structure.Facts)
@@ -51357,7 +52476,7 @@ def structure.Facts.duplicates_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::duplicates]:
-    Source: 'katlang-kernel/src/structure.rs', lines 429:4-453:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 504:4-528:5 -/
 def structure.Facts.duplicates
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -51375,7 +52494,7 @@ def structure.Facts.duplicates
   else ok self1
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::census]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 458:12-461:13 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 533:12-536:13 -/
 @[rust_loop]
 def structure.Facts.census_loop
   (iter : core.slice.iter.Iter graph.Member) (self : structure.Facts)
@@ -51394,7 +52513,7 @@ def structure.Facts.census_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::census]:
-    Source: 'katlang-kernel/src/structure.rs', lines 455:4-466:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 530:4-541:5 -/
 def structure.Facts.census
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -51451,7 +52570,7 @@ def structure.Facts.census
       else ok self1
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::edit]:
-    Source: 'katlang-kernel/src/structure.rs', lines 356:4-361:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 431:4-436:5 -/
 def structure.Facts.edit
   (self : structure.Facts) (id : graph.Instance) :
   Result (structure.Summary × (structure.Summary → structure.Facts))
@@ -51470,8 +52589,176 @@ def structure.Facts.edit
         { self with summaries := v }
     ok (s1, back)
 
+/-- [katlang_kernel::structure::{katlang_kernel::structure::Summary}::keep_marker]:
+    Source: 'katlang-kernel/src/structure.rs', lines 334:4-342:5 -/
+def structure.Summary.keep_marker
+  (self : structure.Summary) (id : graph.Instance) :
+  Result structure.Summary
+  := do
+  ok
+    {
+      self
+        with
+        link := structure.Link.Calculation,
+        endpoint := (structure.Endpoint.Body id),
+        surface := (structure.Namespace.Known id),
+        direct := (structure.Namespace.Known id),
+        transparent := false,
+        held_marker := true,
+        extent := structure.Extent.Ends
+    }
+
+/-- [katlang_kernel::structure::selected_inline]: loop 0:
+    Source: 'katlang-kernel/src/structure.rs', lines 301:8-305:9 -/
+@[rust_loop]
+def structure.selected_inline_loop
+  (scopes : scope.Scopes) (inline : Bool) (current : Option graph.Instance) :
+  Result Bool
+  := do
+  if inline
+  then ok inline
+  else
+    match current with
+    | none => ok inline
+    | some «at» =>
+      let level ← scope.Scopes.level scopes «at»
+      match level.ingress with
+      | none => structure.selected_inline_loop scopes false level.parent
+      | some i =>
+        match i with
+        | scope.Ingress.Prelude =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Math =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Root =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Member _ =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Arm _ _ =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Block _ =>
+          structure.selected_inline_loop scopes false level.parent
+        | scope.Ingress.Inline _ =>
+          structure.selected_inline_loop scopes true level.parent
+partial_fixpoint
+
+/-- [katlang_kernel::structure::selected_inline]:
+    Source: 'katlang-kernel/src/structure.rs', lines 295:0-308:1 -/
+def structure.selected_inline
+  (scopes : scope.Scopes) (id : graph.Instance) : Result Bool := do
+  let o ← scope.Scopes.first scopes
+  match o with
+  | none => ok false
+  | some root =>
+    let l ← scope.Scopes.level scopes root
+    let b ←
+      match l.ingress with
+      | none => ok false
+      | some i =>
+        match i with
+        | scope.Ingress.Prelude => ok false
+        | scope.Ingress.Math => ok false
+        | scope.Ingress.Root => ok false
+        | scope.Ingress.Member _ => ok false
+        | scope.Ingress.Arm _ _ => ok true
+        | scope.Ingress.Block _ => ok false
+        | scope.Ingress.Inline _ => ok false
+    if b
+    then structure.selected_inline_loop scopes false (some id)
+    else ok false
+
+/-- [katlang_kernel::structure::marked_name]:
+    Source: 'katlang-kernel/src/structure.rs', lines 281:0-291:1 -/
+def structure.marked_name
+  (arena : graph.Graph) (scopes : scope.Scopes) (id : graph.Instance) :
+  Result (Option (graph.Node × graph.Name))
+  := do
+  let l ← scope.Scopes.level scopes id
+  let s := alloc.vec.Vec.deref l.written
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice scope.Row) s
+      0#usize
+  match o with
+  | none => ok none
+  | some first =>
+    let e ← graph.Graph.expr arena first.value
+    match e.term with
+    | graph.Term.Number _ => ok none
+    | graph.Term.Text _ _ => ok none
+    | graph.Term.Boolean _ => ok none
+    | graph.Term.Empty => ok none
+    | graph.Term.Read _ => ok none
+    | graph.Term.Parameter _ => ok none
+    | graph.Term.Hole => ok none
+    | graph.Term.Grace _ _ _ =>
+      let n ← structure.plain arena first.value
+      let e1 ← graph.Graph.expr arena n
+      match e1.term with
+      | graph.Term.Number _ => ok none
+      | graph.Term.Text _ _ => ok none
+      | graph.Term.Boolean _ => ok none
+      | graph.Term.Empty => ok none
+      | graph.Term.Read «name» => ok (some (n, «name»))
+      | graph.Term.Parameter _ => ok none
+      | graph.Term.Hole => ok none
+      | graph.Term.Grace _ _ _ => ok none
+      | graph.Term.Block _ => ok none
+      | graph.Term.Capture _ => ok none
+      | graph.Term.List _ => ok none
+      | graph.Term.Call _ _ => ok none
+      | graph.Term.Dot _ _ _ _ _ => ok none
+      | graph.Term.Select _ _ => ok none
+      | graph.Term.Spread _ _ => ok none
+      | graph.Term.Unary _ _ => ok none
+      | graph.Term.Binary _ _ _ => ok none
+      | graph.Term.Comparison _ _ => ok none
+    | graph.Term.Block _ => ok none
+    | graph.Term.Capture _ => ok none
+    | graph.Term.List _ => ok none
+    | graph.Term.Call _ _ => ok none
+    | graph.Term.Dot _ _ _ _ _ => ok none
+    | graph.Term.Select _ _ => ok none
+    | graph.Term.Spread _ _ => ok none
+    | graph.Term.Unary _ _ => ok none
+    | graph.Term.Binary _ _ _ => ok none
+    | graph.Term.Comparison _ _ => ok none
+
+/-- [katlang_kernel::structure::pending_marker]:
+    Source: 'katlang-kernel/src/structure.rs', lines 312:0-329:1 -/
+def structure.pending_marker
+  (arena : graph.Graph) (scopes : scope.Scopes) (id : graph.Instance) :
+  Result Bool
+  := do
+  let o ← structure.marked_name arena scopes id
+  match o with
+  | none => ok false
+  | some p =>
+    let (_, «name») := p
+    let b ← structure.selected_inline scopes id
+    if b
+    then ok true
+    else
+      let l ← scope.Scopes.level scopes id
+      if l.region = 0#usize
+      then ok false
+      else
+        let o1 ← scope.Scopes.select scopes id «name» scope.Chain.Lexical
+        match o1 with
+        | none => ok true
+        | some d =>
+          match d with
+          | scope.Declaration.Parameter _ binding =>
+            match binding.capture.record with
+            | graph.Record.New => ok false
+            | graph.Record.Formal _ _ => ok false
+            | graph.Record.Detected _ => ok true
+            | graph.Record.Cycle _ => ok false
+            | graph.Record.Adapted _ _ => ok false
+            | graph.Record.Qualified _ _ => ok false
+          | scope.Declaration.Property _ _ => ok false
+
 /-- [katlang_kernel::structure::lone_row]:
-    Source: 'katlang-kernel/src/structure.rs', lines 254:0-271:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 259:0-276:1 -/
 def structure.lone_row
   (arena : graph.Graph) (scopes : scope.Scopes) (id : graph.Instance) :
   Result (Option graph.Node)
@@ -51527,7 +52814,7 @@ def structure.lone_row
   else ok none
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Summary}::new]:
-    Source: 'katlang-kernel/src/structure.rs', lines 274:4-323:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 344:4-398:5 -/
 def structure.Summary.new
   (arena : graph.Graph) (scopes : scope.Scopes) (id : graph.Instance) :
   Result structure.Summary
@@ -51584,34 +52871,95 @@ def structure.Summary.new
           | graph.Deconstruction.Helper _ _ => ok false
       ok (¬ b4)
     else ok false
-  ok
-    {
-      naming := none,
-      inputs := (alloc.vec.Vec.new structure.Input),
-      undecided := (alloc.vec.Vec.new graph.Name),
-      detected := (alloc.vec.Vec.new graph.Node),
-      complete := (¬ inferred),
-      providers := (alloc.vec.Vec.new structure.Provider),
-      closed,
-      link,
-      endpoint,
-      surface,
-      direct := surface,
-      direct_target := none,
-      direct_wait := none,
-      direct_miss := none,
-      transparent,
-      row,
-      hoisted,
-      inferred,
-      has_input := false,
-      guard := structure.Gate.Allow,
-      extent,
-      returned := false
-    }
+  let b4 := core.option.Option.is_some row
+  if b4
+  then
+    let b5 ← structure.pending_marker arena scopes id
+    if b5
+    then
+      structure.Summary.keep_marker
+        {
+          naming := none,
+          inputs := (alloc.vec.Vec.new structure.Input),
+          undecided := (alloc.vec.Vec.new graph.Name),
+          detected := (alloc.vec.Vec.new graph.Node),
+          complete := (¬ inferred),
+          providers := (alloc.vec.Vec.new structure.Provider),
+          closed,
+          link,
+          endpoint,
+          surface,
+          direct := surface,
+          direct_target := none,
+          direct_wait := none,
+          direct_miss := none,
+          transparent,
+          row,
+          held_marker := false,
+          hoisted,
+          inferred,
+          has_input := false,
+          guard := structure.Gate.Allow,
+          extent,
+          returned := false
+        } id
+    else
+      ok
+        {
+          naming := none,
+          inputs := (alloc.vec.Vec.new structure.Input),
+          undecided := (alloc.vec.Vec.new graph.Name),
+          detected := (alloc.vec.Vec.new graph.Node),
+          complete := (¬ inferred),
+          providers := (alloc.vec.Vec.new structure.Provider),
+          closed,
+          link,
+          endpoint,
+          surface,
+          direct := surface,
+          direct_target := none,
+          direct_wait := none,
+          direct_miss := none,
+          transparent,
+          row,
+          held_marker := false,
+          hoisted,
+          inferred,
+          has_input := false,
+          guard := structure.Gate.Allow,
+          extent,
+          returned := false
+        }
+  else
+    ok
+      {
+        naming := none,
+        inputs := (alloc.vec.Vec.new structure.Input),
+        undecided := (alloc.vec.Vec.new graph.Name),
+        detected := (alloc.vec.Vec.new graph.Node),
+        complete := (¬ inferred),
+        providers := (alloc.vec.Vec.new structure.Provider),
+        closed,
+        link,
+        endpoint,
+        surface,
+        direct := surface,
+        direct_target := none,
+        direct_wait := none,
+        direct_miss := none,
+        transparent,
+        row,
+        held_marker := false,
+        hoisted,
+        inferred,
+        has_input := false,
+        guard := structure.Gate.Allow,
+        extent,
+        returned := false
+      }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Reference}::initial]:
-    Source: 'katlang-kernel/src/structure.rs', lines 147:4-158:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 149:4-160:5 -/
 def structure.Reference.initial : Result structure.Reference := do
   ok
     {
@@ -51653,7 +53001,7 @@ def structure.opens.Offers.extend
   ok { declaring := v, provided := i, answers := i1 }
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::extend]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 522:8-525:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 597:8-600:9 -/
 @[rust_loop]
 def structure.Facts.extend_loop0
   (v : alloc.vec.Vec structure.Summary) (arena : graph.Graph)
@@ -51678,7 +53026,7 @@ def structure.Facts.extend_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::extend]: loop 1:
-    Source: 'katlang-kernel/src/structure.rs', lines 526:8-528:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 601:8-603:9 -/
 @[rust_loop]
 def structure.Facts.extend_loop1
   (v : alloc.vec.Vec structure.Reference) (v1 : alloc.vec.Vec graph.Expression)
@@ -51696,7 +53044,7 @@ def structure.Facts.extend_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::extend]: loop 2:
-    Source: 'katlang-kernel/src/structure.rs', lines 536:8-544:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 611:8-619:9 -/
 @[rust_loop]
 def structure.Facts.extend_loop2
   (iter : core.slice.iter.Iter graph.Instance) (self : structure.Facts)
@@ -51711,7 +53059,7 @@ def structure.Facts.extend_loop2
   (v10 : alloc.vec.Vec Bool) (v11 : alloc.vec.Vec (Option scope.Occurrence))
   (i3 : scope.Index graph.Member) (i4 : scope.Index scope.Binding)
   (i5 : scope.Index scope.Binding) (i6 : scope.Index Unit)
-  (v12 : alloc.vec.Vec Bool) (known : Std.Usize) :
+  (v12 : alloc.vec.Vec Bool) (v13 : alloc.vec.Vec Bool) (known : Std.Usize) :
   Result structure.Facts
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -51747,7 +53095,8 @@ def structure.Facts.extend_loop2
               captures := i4,
               inferred := i5,
               excluded := i6,
-              indexed := v12
+              indexed := v12,
+              module_reads := v13
             } id
         let (_, edit_back) ← structure.Facts.edit self id
         ok (edit_back s)
@@ -51777,7 +53126,8 @@ def structure.Facts.extend_loop2
           captures := i4,
           inferred := i5,
           excluded := i6,
-          indexed := v12
+          indexed := v12,
+          module_reads := v13
         } id
     let self3 ←
       structure.Facts.publish self2
@@ -51804,14 +53154,15 @@ def structure.Facts.extend_loop2
           captures := i4,
           inferred := i5,
           excluded := i6,
-          indexed := v12
+          indexed := v12,
+          module_reads := v13
         } id
     structure.Facts.extend_loop2 iter1 self3 v i n v1 v2 v3 v4 v5 v6 v7 v8 i1
-      i2 v9 v10 v11 i3 i4 i5 i6 v12 known
+      i2 v9 v10 v11 i3 i4 i5 i6 v12 v13 known
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::extend]:
-    Source: 'katlang-kernel/src/structure.rs', lines 519:4-545:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 594:4-620:5 -/
 def structure.Facts.extend
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes) :
   Result structure.Facts
@@ -51879,10 +53230,10 @@ def structure.Facts.extend
   structure.Facts.extend_loop2 iter self1 v1 i n v2 v3 v4 v5 v6 v7
     scopes.levels scopes.order scopes.earlier scopes.start scopes.regions
     scopes.unused scopes.sites scopes.properties scopes.captures
-    scopes.inferred scopes.excluded scopes.indexed known
+    scopes.inferred scopes.excluded scopes.indexed scopes.module_reads known
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::at]:
-    Source: 'katlang-kernel/src/structure.rs', lines 372:4-377:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 447:4-452:5 -/
 def structure.Facts.at
   (self : structure.Facts) (n : graph.Node) :
   Result (structure.Reference × (structure.Reference → structure.Facts))
@@ -52009,7 +53360,7 @@ def structure.queries.Facts.expression
   ok (self3, changes1)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::excluded]:
-    Source: 'katlang-kernel/src/scope.rs', lines 591:4-593:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 594:4-596:5 -/
 def scope.Scopes.impl.excluded
   (self : scope.Scopes) (id : graph.Instance) («name» : graph.Name) :
   Result Bool
@@ -52179,7 +53530,7 @@ def structure.queries.Facts.resolve
       else ok (structure.Resolution.Direct m, changes)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::keep]: loop 0:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 549:8-554:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 548:8-553:9 -/
 @[rust_loop]
 def structure.opens.Facts.keep_loop
   (self : structure.Facts) (changes : structure.solve.Changes) (i : Std.Usize)
@@ -52211,7 +53562,7 @@ def structure.opens.Facts.keep_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::keep]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 547:4-558:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 546:4-557:5 -/
 def structure.opens.Facts.keep
   (self : structure.Facts) (changes : structure.solve.Changes) :
   Result (structure.Facts × structure.solve.Changes)
@@ -52562,7 +53913,7 @@ def structure.opens.Facts.target
   structure.opens.Facts.target_loop steps self1 arena scopes changes1 current
 
 /-- [katlang_kernel::structure::solve::project_final]: loop 1:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 483:8-485:9 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 511:8-513:9 -/
 @[rust_loop]
 def structure.solve.project_final_loop0_loop0
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -52571,7 +53922,7 @@ def structure.solve.project_final_loop0_loop0
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
   (last : structure.solve.Changes) :
   Result (structure.Facts × structure.solve.Changes)
   := do
@@ -52593,14 +53944,15 @@ def structure.solve.project_final_loop0_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } written last
     structure.solve.project_final_loop0_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2
-      i3 i4 i5 v5 facts1 last1
+      i3 i4 i5 v5 v6 facts1 last1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::project_final]: loop 0:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 475:4-490:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 503:4-518:1 -/
 @[rust_loop]
 def structure.solve.project_final_loop0
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -52609,7 +53961,8 @@ def structure.solve.project_final_loop0
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (meter : budget.Meter) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (meter : budget.Meter) :
   Result (structure.Facts × budget.Meter)
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -52630,7 +53983,8 @@ def structure.solve.project_final_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let i6 := alloc.vec.Vec.len l.occurrences
     let i7 ← lift (core.num.Usize.saturating_add i6 1#usize)
@@ -52653,7 +54007,8 @@ def structure.solve.project_final_loop0
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } id last
       let a ← graph.Graph.body arena id
       let s ← graph.Graph.bundle_items arena a.opens
@@ -52662,18 +54017,18 @@ def structure.solve.project_final_loop0
           s
       let (facts2, last2) ←
         structure.solve.project_final_loop0_loop0 iter2 arena v v1 i i1 v2 v3
-          v4 i2 i3 i4 i5 v5 facts1 last1
+          v4 i2 i3 i4 i5 v5 v6 facts1 last1
       let (b1, meter2) ← structure.solve.Changes.settle last2 meter1
       if b1
       then
         structure.solve.project_final_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2
-          i3 i4 i5 v5 facts2 meter2
+          i3 i4 i5 v5 v6 facts2 meter2
       else ok (facts2, meter2)
     else ok (facts, meter1)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::project_final]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 474:0-490:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 502:0-518:1 -/
 def structure.solve.project_final
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (meter : budget.Meter) :
@@ -52684,10 +54039,10 @@ def structure.solve.project_final
   structure.solve.project_final_loop0 iter arena scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed facts meter
+    scopes.indexed scopes.module_reads facts meter
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Index<T>}::replace]:
-    Source: 'katlang-kernel/src/scope.rs', lines 292:4-299:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 291:4-298:5 -/
 def scope.Index.replace
   {T : Type _} (self : scope.Index T) (first : Std.Usize) (second : Std.Usize)
   (value : T) :
@@ -52714,7 +54069,7 @@ def scope.Index.replace
       ok { keys := c, entries := v }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::promote]:
-    Source: 'katlang-kernel/src/scope.rs', lines 600:4-603:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 603:4-606:5 -/
 def scope.Scopes.promote
   (self : scope.Scopes) (owner : graph.Instance) (binding : scope.Binding) :
   Result scope.Scopes
@@ -52828,7 +54183,7 @@ def structure.queries.Facts.set_endpoint
   ok (edit_back { s with endpoint := «end» })
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::recover_opened]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 583:8-599:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 621:8-637:9 -/
 @[rust_loop]
 def structure.deferred.Facts.recover_opened_loop
   (iter : core.slice.iter.Iter graph.Instance) (self : structure.Facts)
@@ -52838,7 +54193,7 @@ def structure.deferred.Facts.recover_opened_loop
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) :
   Result structure.Facts
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -52859,18 +54214,19 @@ def structure.deferred.Facts.recover_opened_loop
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     if l.fixed_list
     then
       structure.deferred.Facts.recover_opened_loop iter1 self arena v v1 i i1
-        v2 v3 v4 i2 i3 i4 i5 v5
+        v2 v3 v4 i2 i3 i4 i5 v5 v6
     else
       let s ← structure.Facts.summary self id
       if s.hoisted
       then
         structure.deferred.Facts.recover_opened_loop iter1 self arena v v1 i i1
-          v2 v3 v4 i2 i3 i4 i5 v5
+          v2 v3 v4 i2 i3 i4 i5 v5 v6
       else
         if s.complete
         then
@@ -52885,33 +54241,33 @@ def structure.deferred.Facts.recover_opened_loop
             match s.row with
             | none =>
               structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
             | some n =>
               let r ← structure.Facts.reference self n
               match r.resolution with
               | structure.Resolution.Unused =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Pending =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Present =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Missing =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Parameter _ =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Direct _ =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Opened _ m =>
                 if s.has_input
                 then
                   structure.deferred.Facts.recover_opened_loop iter1 self arena
-                    v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                    v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
                 else
                   let p ← graph.Graph.property arena m
                   let s1 ← structure.Facts.summary self p.body
@@ -52933,23 +54289,23 @@ def structure.deferred.Facts.recover_opened_loop
                       structure.queries.Facts.set_endpoint self1 arena id n
                         «end»
                     structure.deferred.Facts.recover_opened_loop iter1 self2
-                      arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                      arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
                   else
                     structure.deferred.Facts.recover_opened_loop iter1 self
-                      arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                      arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
               | structure.Resolution.Ambiguous _ =>
                 structure.deferred.Facts.recover_opened_loop iter1 self arena v
-                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+                  v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
           else
             structure.deferred.Facts.recover_opened_loop iter1 self arena v v1
-              i i1 v2 v3 v4 i2 i3 i4 i5 v5
+              i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
         else
           structure.deferred.Facts.recover_opened_loop iter1 self arena v v1 i
-            i1 v2 v3 v4 i2 i3 i4 i5 v5
+            i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::recover_opened]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 582:4-600:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 620:4-638:5 -/
 def structure.deferred.Facts.recover_opened
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes) :
   Result structure.Facts
@@ -52959,10 +54315,10 @@ def structure.deferred.Facts.recover_opened
   structure.deferred.Facts.recover_opened_loop iter self arena scopes.levels
     scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
     scopes.sites scopes.properties scopes.captures scopes.inferred
-    scopes.excluded scopes.indexed
+    scopes.excluded scopes.indexed scopes.module_reads
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::exclude]:
-    Source: 'katlang-kernel/src/scope.rs', lines 595:4-597:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 598:4-600:5 -/
 def scope.Scopes.exclude
   (self : scope.Scopes) (id : graph.Instance) («name» : graph.Name) :
   Result (Bool × scope.Scopes)
@@ -52971,7 +54327,7 @@ def scope.Scopes.exclude
   ok (b, { self with excluded := i })
 
 /-- [katlang_kernel::structure::solve::finish]: loop 1:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 455:16-457:17 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 483:16-485:17 -/
 @[rust_loop]
 def structure.solve.finish_loop0_loop0
   (iter : core.slice.iter.Iter graph.Name) (scopes : scope.Scopes)
@@ -52987,7 +54343,7 @@ def structure.solve.finish_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::finish]: loop 2:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 455:16-457:17 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 483:16-485:17 -/
 @[rust_loop]
 def structure.solve.finish_loop0_loop1
   (iter : core.slice.iter.Iter graph.Name) (scopes : scope.Scopes)
@@ -53003,7 +54359,7 @@ def structure.solve.finish_loop0_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::finish]: loop 0:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 444:4-461:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 472:4-489:5 -/
 @[rust_loop]
 def structure.solve.finish_loop0
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
@@ -53012,7 +54368,8 @@ def structure.solve.finish_loop0
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool) × Bool)
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) ×
+    Bool)
   := do
   let s := alloc.vec.Vec.deref scopes.order
   let o ←
@@ -53023,7 +54380,7 @@ def structure.solve.finish_loop0
     ok (scopes.levels, scopes.order, scopes.earlier, scopes.start,
       scopes.regions, scopes.unused, scopes.sites, scopes.properties,
       scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed,
-      complete1)
+      scopes.module_reads, complete1)
   | some id =>
     let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
     let s1 ← structure.Facts.summary facts id
@@ -53056,13 +54413,13 @@ def structure.solve.finish_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::finish]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 441:0-472:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 469:0-500:1 -/
 def structure.solve.finish
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (meter : budget.Meter) :
   Result (scope.Scopes × structure.Facts × budget.Meter)
   := do
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, complete1) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, complete1) ←
     structure.solve.finish_loop0 arena scopes facts true 0#usize
   let (facts1, meter1) ←
     structure.solve.project_final arena
@@ -53078,7 +54435,8 @@ def structure.solve.finish
         captures := i3,
         inferred := i4,
         excluded := i5,
-        indexed := v5
+        indexed := v5,
+        module_reads := v6
       } facts meter
   let b := core.option.Option.is_some meter1.failure
   if b
@@ -53096,7 +54454,8 @@ def structure.solve.finish
          captures := i3,
          inferred := i4,
          excluded := i5,
-         indexed := v5
+         indexed := v5,
+         module_reads := v6
        }, facts1, meter1)
   else
     if complete1
@@ -53117,7 +54476,8 @@ def structure.solve.finish
              captures := i3,
              inferred := i4,
              excluded := i5,
-             indexed := v5
+             indexed := v5,
+             module_reads := v6
            }, { facts1 with settled := complete1 }, meter1)
       else
         let facts2 ←
@@ -53134,7 +54494,8 @@ def structure.solve.finish
               captures := i3,
               inferred := i4,
               excluded := i5,
-              indexed := v5
+              indexed := v5,
+              module_reads := v6
             }
         ok
           ({
@@ -53149,7 +54510,8 @@ def structure.solve.finish
              captures := i3,
              inferred := i4,
              excluded := i5,
-             indexed := v5
+             indexed := v5,
+             module_reads := v6
            }, { facts2 with settled := complete1 }, meter1)
     else
       ok
@@ -53165,11 +54527,12 @@ def structure.solve.finish
            captures := i3,
            inferred := i4,
            excluded := i5,
-           indexed := v5
+           indexed := v5,
+           module_reads := v6
          }, { facts1 with settled := complete1 }, meter1)
 
 /-- [katlang_kernel::structure::solve::Colour]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 346:0-350:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 374:0-378:1 -/
 @[discriminant isize]
 inductive structure.solve.Colour where
 | Fresh : structure.solve.Colour
@@ -53177,7 +54540,7 @@ inductive structure.solve.Colour where
 | Done : structure.solve.Colour
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::place]:
-    Source: 'katlang-kernel/src/scope.rs', lines 362:4-368:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 365:4-371:5 -/
 def scope.Scopes.place
   (self : scope.Scopes) (id : graph.Instance) : Result (Option Std.Usize) := do
   let l ← scope.Scopes.level self id
@@ -53189,7 +54552,7 @@ def scope.Scopes.place
   else ok none
 
 /-- [katlang_kernel::structure::solve::paint]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 364:0-370:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 392:0-398:1 -/
 def structure.solve.paint
   (marks : Slice structure.solve.Colour) (scopes : scope.Scopes)
   (id : graph.Instance) (c : structure.solve.Colour) :
@@ -53207,7 +54570,7 @@ def structure.solve.paint
     | some _ => ok (get_mut_back (some c))
 
 /-- [katlang_kernel::structure::solve::colour]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 354:0-362:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 382:0-390:1 -/
 def structure.solve.colour
   (marks : Slice structure.solve.Colour) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -53225,13 +54588,13 @@ def structure.solve.colour
     | some v => ok v
 
 /-- [katlang_kernel::structure::solve::Next]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 262:0-265:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 290:0-293:1 -/
 structure structure.solve.Next where
   body : graph.Instance
   pending : Bool
 
 /-- [katlang_kernel::structure::solve::direct_expansion]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 284:0-301:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 312:0-329:1 -/
 def structure.solve.direct_expansion
   (facts : structure.Facts) (id : graph.Instance) :
   Result (Option structure.solve.Next)
@@ -53263,13 +54626,13 @@ def structure.solve.direct_expansion
   else ok none
 
 /-- [katlang_kernel::structure::Stop]
-    Source: 'katlang-kernel/src/structure.rs', lines 180:0-183:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 182:0-185:1 -/
 structure structure.Stop where
   body : graph.Instance
   step : Option graph.Node
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::known]:
-    Source: 'katlang-kernel/src/structure.rs', lines 548:4-593:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 623:4-668:5 -/
 def structure.Facts.known
   (self : structure.Facts) (arena : graph.Graph) (n : graph.Node) :
   Result (Option graph.Instance)
@@ -53368,7 +54731,7 @@ def structure.queries.Facts.stop
   structure.queries.Facts.stop_loop node self arena none
 
 /-- [katlang_kernel::structure::solve::expansion]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 268:0-282:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 296:0-310:1 -/
 def structure.solve.expansion
   (facts : structure.Facts) (arena : graph.Graph) (id : graph.Instance) :
   Result (Option structure.solve.Next)
@@ -53399,7 +54762,7 @@ def structure.solve.expansion
   else ok none
 
 /-- [katlang_kernel::structure::solve::Path]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 253:0-259:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 281:0-287:1 -/
 @[discriminant isize]
 inductive structure.solve.Path where
 | Target : structure.solve.Path
@@ -53409,7 +54772,7 @@ inductive structure.solve.Path where
 | DirectReceiver : structure.solve.Path
 
 /-- [katlang_kernel::structure::solve::successor]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 303:0-343:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 331:0-371:1 -/
 def structure.solve.successor
   (facts : structure.Facts) (arena : graph.Graph) (id : graph.Instance)
   (mode : structure.solve.Path) :
@@ -53708,7 +55071,7 @@ def structure.solve.Queue.changed
       }
 
 /-- [katlang_kernel::structure::solve::visit]: loop 0:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 383:4-390:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 411:4-418:5 -/
 @[rust_loop]
 def structure.solve.visit_loop0
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
@@ -53739,7 +55102,7 @@ def structure.solve.visit_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::visit]: loop 1:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 395:4-426:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 423:4-454:5 -/
 @[rust_loop]
 def structure.solve.visit_loop1
   (path : walk.Pending (graph.Instance × Bool)) (scopes : scope.Scopes)
@@ -53810,7 +55173,7 @@ def structure.solve.visit_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::visit]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 372:0-427:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 400:0-455:1 -/
 def structure.solve.visit
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (q : structure.solve.Queue) (marks : Slice structure.solve.Colour)
@@ -53830,7 +55193,7 @@ def structure.solve.visit
   structure.solve.visit_loop1 path1 scopes facts q marks1 mode repeated
 
 /-- [katlang_kernel::structure::solve::cycles]: loop 0:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 431:4-433:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 459:4-461:5 -/
 @[rust_loop]
 def structure.solve.cycles_loop0
   (iter : core.slice.iter.Iter graph.Instance)
@@ -53846,7 +55209,7 @@ def structure.solve.cycles_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::cycles]: loop 1:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 434:4-438:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 462:4-466:5 -/
 @[rust_loop]
 def structure.solve.cycles_loop1
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -53855,7 +55218,7 @@ def structure.solve.cycles_loop1
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
   (q : structure.solve.Queue) (mode : structure.solve.Path)
   (marks : alloc.vec.Vec structure.solve.Colour) :
   Result (structure.Facts × structure.solve.Queue)
@@ -53879,7 +55242,8 @@ def structure.solve.cycles_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let b ←
       match c with
@@ -53903,18 +55267,19 @@ def structure.solve.cycles_loop1
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } facts q s1 id mode
       let marks1 := deref_mut_back s2
       structure.solve.cycles_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 facts1 q1 mode marks1
+        v5 v6 facts1 q1 mode marks1
     else
       structure.solve.cycles_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 facts q mode marks
+        v5 v6 facts q mode marks
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::cycles]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 429:0-439:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 457:0-467:1 -/
 def structure.solve.cycles
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (q : structure.solve.Queue) (mode : structure.solve.Path) :
@@ -53930,7 +55295,130 @@ def structure.solve.cycles
   structure.solve.cycles_loop1 iter1 arena scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed facts q mode marks
+    scopes.indexed scopes.module_reads facts q mode marks
+
+/-- [katlang_kernel::structure::solve::unresolved_marker]:
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 207:0-218:1 -/
+def structure.solve.unresolved_marker
+  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
+  (id : graph.Instance) :
+  Result Bool
+  := do
+  let summary ← structure.Facts.summary facts id
+  if summary.complete
+  then ok false
+  else
+    if summary.held_marker
+    then ok false
+    else
+      let b := core.option.Option.is_some summary.row
+      if b
+      then
+        let l ← scope.Scopes.level scopes id
+        if l.region = 0#usize
+        then
+          let o ← structure.marked_name arena scopes id
+          match o with
+          | none => ok false
+          | some p =>
+            let (n, _) := p
+            let r ← structure.Facts.reference facts n
+            match r.resolution with
+            | structure.Resolution.Unused => ok false
+            | structure.Resolution.Pending => ok true
+            | structure.Resolution.Present => ok false
+            | structure.Resolution.Missing => ok false
+            | structure.Resolution.Parameter _ => ok false
+            | structure.Resolution.Direct _ => ok false
+            | structure.Resolution.Opened _ _ => ok false
+            | structure.Resolution.Ambiguous _ => ok false
+        else ok false
+      else ok false
+
+/-- [katlang_kernel::structure::solve::{katlang_kernel::structure::solve::Layers}::keep_markers]: loop 0:
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 226:8-233:9 -/
+@[rust_loop]
+def structure.solve.Layers.keep_markers_loop
+  (iter : core.slice.iter.Iter graph.Instance) (self : structure.solve.Layers)
+  (arena : graph.Graph) (v : alloc.vec.Vec scope.Level)
+  (v1 : alloc.vec.Vec graph.Instance) (i : Std.Usize) (i1 : Std.Usize)
+  (v2 : alloc.vec.Vec graph.Instance) (v3 : alloc.vec.Vec Bool)
+  (v4 : alloc.vec.Vec (Option scope.Occurrence))
+  (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
+  (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (q : structure.solve.Queue) :
+  Result (structure.solve.Layers × structure.Facts × structure.solve.Queue)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (self, facts, q)
+  | some id =>
+    let b ←
+      structure.solve.unresolved_marker arena
+        {
+          levels := v,
+          order := v1,
+          earlier := i,
+          start := i1,
+          regions := v2,
+          unused := v3,
+          sites := v4,
+          properties := i2,
+          captures := i3,
+          inferred := i4,
+          excluded := i5,
+          indexed := v5,
+          module_reads := v6
+        } facts id
+    if b
+    then
+      let (s, edit_back) ← structure.Facts.edit self.raw id
+      let s1 ← structure.Summary.keep_marker s id
+      let (s2, edit_back1) ← structure.Facts.edit self.lower id
+      let s3 ← structure.Summary.keep_marker s2 id
+      let (s4, edit_back2) ← structure.Facts.edit facts id
+      let s5 ← structure.Summary.keep_marker s4 id
+      let q1 ←
+        structure.solve.Queue.changed q
+          {
+            levels := v,
+            order := v1,
+            earlier := i,
+            start := i1,
+            regions := v2,
+            unused := v3,
+            sites := v4,
+            properties := i2,
+            captures := i3,
+            inferred := i4,
+            excluded := i5,
+            indexed := v5,
+            module_reads := v6
+          } id
+      let facts1 := edit_back2 s5
+      let f := edit_back1 s3
+      let f1 := edit_back s1
+      structure.solve.Layers.keep_markers_loop iter1 { raw := f1, lower := f }
+        arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 facts1 q1
+    else
+      structure.solve.Layers.keep_markers_loop iter1 self arena v v1 i i1 v2 v3
+        v4 i2 i3 i4 i5 v5 v6 facts q
+partial_fixpoint
+
+/-- [katlang_kernel::structure::solve::{katlang_kernel::structure::solve::Layers}::keep_markers]:
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 225:4-234:5 -/
+def structure.solve.Layers.keep_markers
+  (self : structure.solve.Layers) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (q : structure.solve.Queue) :
+  Result (structure.solve.Layers × structure.Facts × structure.solve.Queue)
+  := do
+  let s := alloc.vec.Vec.deref scopes.order
+  let iter ← core.slice.Slice.iter s
+  structure.solve.Layers.keep_markers_loop iter self arena scopes.levels
+    scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
+    scopes.sites scopes.properties scopes.captures scopes.inferred
+    scopes.excluded scopes.indexed scopes.module_reads facts q
 
 /-- [katlang_kernel::structure::solve::restriction]:
     Source: 'katlang-kernel/src/structure/solve.rs', lines 199:0-205:1 -/
@@ -53960,7 +55448,7 @@ def structure.solve.restriction
     | structure.Endpoint.Runtime _ => ok structure.Gate.Allow
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::conditional_receiver]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 624:4-640:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 666:4-682:5 -/
 def structure.queries.Facts.conditional_receiver
   (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance) :
   Result Bool
@@ -54006,7 +55494,7 @@ def structure.queries.Facts.conditional_receiver
       | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::structural]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 642:4-663:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 684:4-705:5 -/
 def structure.queries.Facts.structural
   (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance)
   (changes : structure.solve.Changes) :
@@ -54424,7 +55912,7 @@ def structure.queries.Facts.extent
       else ok (structure.Extent.Waiting, changes)
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::transport]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 665:4-710:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 707:4-752:5 -/
 def structure.queries.Facts.transport
   (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance)
   (formation : Bool) (changes : structure.solve.Changes) :
@@ -54568,7 +56056,7 @@ def structure.opens.Facts.captured
     else ok (structure.Namespace.Failure, changes1)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_row]: loop 0:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 357:8-366:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 356:8-365:9 -/
 @[rust_loop]
 def structure.opens.Facts.direct_row_loop0
   (arena : graph.Graph) (steps : walk.Pending graph.Name) (n : graph.Node) :
@@ -54592,7 +56080,8 @@ def structure.opens.Facts.direct_row_loop0
     match o with
     | none =>
       let steps1 ← walk.Pending.push steps member
-      structure.opens.Facts.direct_row_loop0 arena steps1 receiver
+      let n1 ← structure.plain arena receiver
+      structure.opens.Facts.direct_row_loop0 arena steps1 n1
     | some _ => ok steps
   | graph.Term.Select _ _ => ok steps
   | graph.Term.Spread _ _ => ok steps
@@ -54602,7 +56091,7 @@ def structure.opens.Facts.direct_row_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_row]: loop 1:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 372:8-387:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 371:8-386:9 -/
 @[rust_loop]
 def structure.opens.Facts.direct_row_loop1
   (steps : walk.Pending graph.Name) (i : graph.Instance) (i1 : graph.Instance)
@@ -54697,7 +56186,7 @@ def structure.opens.Facts.direct_row_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_row]: loop 2:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 357:8-366:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 356:8-365:9 -/
 @[rust_loop]
 def structure.opens.Facts.direct_row_loop2
   (arena : graph.Graph) (steps : walk.Pending graph.Name) (n : graph.Node) :
@@ -54721,7 +56210,8 @@ def structure.opens.Facts.direct_row_loop2
     match o with
     | none =>
       let steps1 ← walk.Pending.push steps member
-      structure.opens.Facts.direct_row_loop2 arena steps1 receiver
+      let n1 ← structure.plain arena receiver
+      structure.opens.Facts.direct_row_loop2 arena steps1 n1
     | some _ => ok steps
   | graph.Term.Select _ _ => ok steps
   | graph.Term.Spread _ _ => ok steps
@@ -54731,7 +56221,7 @@ def structure.opens.Facts.direct_row_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_row]: loop 3:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 372:8-387:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 371:8-386:9 -/
 @[rust_loop]
 def structure.opens.Facts.direct_row_loop3
   (steps : walk.Pending graph.Name) (self : structure.Facts)
@@ -54790,100 +56280,92 @@ def structure.opens.Facts.direct_row_loop3
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_row]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 310:4-391:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 310:4-390:5 -/
 def structure.opens.Facts.direct_row
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (row : graph.Node) (changes : structure.solve.Changes)
   :
   Result (structure.Namespace × structure.Facts × structure.solve.Changes)
   := do
-  let b ← structure.static_path arena row
-  if b
-  then
-    let head ← structure.queries.path_head arena row
-    let e ← graph.Graph.expr arena head
-    match e.term with
-    | graph.Term.Number _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Text _ _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Boolean _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Empty => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Read «name» =>
-      let o ← scope.Scopes.select scopes id «name» scope.Chain.OpenHead
-      match o with
-      | none =>
-        let (b1, changes1) ←
-          structure.queries.may_gain_parameter self scopes id «name»
-            scope.Chain.OpenHead changes
-        if b1
-        then ok (structure.Namespace.Pending, self, changes1)
+  let head ← structure.queries.path_head arena row
+  let e ← graph.Graph.expr arena head
+  match e.term with
+  | graph.Term.Number _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Text _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Boolean _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Empty => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Read «name» =>
+    let o ← scope.Scopes.select scopes id «name» scope.Chain.OpenHead
+    match o with
+    | none =>
+      let (b, changes1) ←
+        structure.queries.may_gain_parameter self scopes id «name»
+          scope.Chain.OpenHead changes
+      if b
+      then ok (structure.Namespace.Pending, self, changes1)
+      else
+        let (current, changes2) ←
+          structure.opens.Facts.captured self scopes id «name» changes1
+        ok (current, self, changes2)
+    | some d =>
+      match d with
+      | scope.Declaration.Parameter _ _ =>
+        ok (structure.Namespace.Known id, self, changes)
+      | scope.Declaration.Property _ m =>
+        let i := self.prelude.directive
+        if m = i
+        then ok (structure.Namespace.Failure, self, changes)
         else
-          let (current, changes2) ←
-            structure.opens.Facts.captured self scopes id «name» changes1
-          ok (current, self, changes2)
-      | some d =>
-        match d with
-        | scope.Declaration.Parameter _ _ =>
-          ok (structure.Namespace.Known id, self, changes)
-        | scope.Declaration.Property _ m =>
-          let i := self.prelude.directive
-          if m = i
-          then ok (structure.Namespace.Failure, self, changes)
-          else
-            let p ← graph.Graph.property arena m
-            let steps ← walk.Pending.new graph.Name
-            let steps1 ←
-              structure.opens.Facts.direct_row_loop0 arena steps row
-            let s ← structure.Facts.summary self p.body
-            let (current, changes1) ←
-              structure.solve.Changes.observe changes p.body s.direct
-            let (changes2, target, wait, current1) ←
-              structure.opens.Facts.direct_row_loop1 steps1 self.prelude.owner
-                self.prelude.math i self.prelude.string self.prelude.algorithm
-                self.prelude.invoke self.prelude.arguments self.summaries
-                self.references self.settled self.candidates self.absent
-                self.branch_names self.recovered self.offered self.offers
-                self.spreads arena scopes id changes1 p.body (some p.body) none
-                current false
-            let (s1, edit_back) ← structure.Facts.edit self id
-            let self1 := edit_back { s1 with direct_target := target }
-            let (s2, edit_back1) ← structure.Facts.edit self1 id
-            let self2 := edit_back1 { s2 with direct_wait := wait }
-            ok (current1, self2, changes2)
-    | graph.Term.Parameter _ =>
-      ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Hole => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Grace _ _ _ =>
-      ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Block block =>
-      let steps ← walk.Pending.new graph.Name
-      let steps1 ← structure.opens.Facts.direct_row_loop2 arena steps row
-      let s ← structure.Facts.summary self block
-      let (current, changes1) ←
-        structure.solve.Changes.observe changes block s.direct
-      let (changes2, target, wait, current1) ←
-        structure.opens.Facts.direct_row_loop3 steps1 self arena scopes id
-          changes1 block (some block) none current false
-      let (s1, edit_back) ← structure.Facts.edit self id
-      let self1 := edit_back { s1 with direct_target := target }
-      let (s2, edit_back1) ← structure.Facts.edit self1 id
-      let self2 := edit_back1 { s2 with direct_wait := wait }
-      ok (current1, self2, changes2)
-    | graph.Term.Capture _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.List _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Call _ _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Dot _ _ _ _ _ =>
-      ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Select _ _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Spread _ _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Unary _ _ => ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Binary _ _ _ =>
-      ok (structure.Namespace.Known id, self, changes)
-    | graph.Term.Comparison _ _ =>
-      ok (structure.Namespace.Known id, self, changes)
-  else ok (structure.Namespace.Known id, self, changes)
+          let p ← graph.Graph.property arena m
+          let steps ← walk.Pending.new graph.Name
+          let steps1 ← structure.opens.Facts.direct_row_loop0 arena steps row
+          let s ← structure.Facts.summary self p.body
+          let (current, changes1) ←
+            structure.solve.Changes.observe changes p.body s.direct
+          let (changes2, target, wait, current1) ←
+            structure.opens.Facts.direct_row_loop1 steps1 self.prelude.owner
+              self.prelude.math i self.prelude.string self.prelude.algorithm
+              self.prelude.invoke self.prelude.arguments self.summaries
+              self.references self.settled self.candidates self.absent
+              self.branch_names self.recovered self.offered self.offers
+              self.spreads arena scopes id changes1 p.body (some p.body) none
+              current false
+          let (s1, edit_back) ← structure.Facts.edit self id
+          let self1 := edit_back { s1 with direct_target := target }
+          let (s2, edit_back1) ← structure.Facts.edit self1 id
+          let self2 := edit_back1 { s2 with direct_wait := wait }
+          ok (current1, self2, changes2)
+  | graph.Term.Parameter _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Hole => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Grace _ _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Block block =>
+    let steps ← walk.Pending.new graph.Name
+    let steps1 ← structure.opens.Facts.direct_row_loop2 arena steps row
+    let s ← structure.Facts.summary self block
+    let (current, changes1) ←
+      structure.solve.Changes.observe changes block s.direct
+    let (changes2, target, wait, current1) ←
+      structure.opens.Facts.direct_row_loop3 steps1 self arena scopes id
+        changes1 block (some block) none current false
+    let (s1, edit_back) ← structure.Facts.edit self id
+    let self1 := edit_back { s1 with direct_target := target }
+    let (s2, edit_back1) ← structure.Facts.edit self1 id
+    let self2 := edit_back1 { s2 with direct_wait := wait }
+    ok (current1, self2, changes2)
+  | graph.Term.Capture _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.List _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Call _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Dot _ _ _ _ _ =>
+    ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Select _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Spread _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Unary _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Binary _ _ _ => ok (structure.Namespace.Known id, self, changes)
+  | graph.Term.Comparison _ _ =>
+    ok (structure.Namespace.Known id, self, changes)
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::direct_namespace]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 393:4-425:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 392:4-424:5 -/
 def structure.opens.Facts.direct_namespace
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (changes : structure.solve.Changes) :
@@ -55054,7 +56536,7 @@ def structure.opens.Facts.providers
     ok (self2, changes2)
 
 /-- [katlang_kernel::structure::fallback]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 606:4-619:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 681:4-694:1 -/
 @[rust_loop]
 def structure.fallback_loop
   (cursor : graph.Node) (arena : graph.Graph) (scopes : scope.Scopes) :
@@ -55112,7 +56594,7 @@ def structure.fallback_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::fallback]:
-    Source: 'katlang-kernel/src/structure.rs', lines 604:0-619:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 679:0-694:1 -/
 @[reducible]
 def structure.fallback
   (arena : graph.Graph) (scopes : scope.Scopes) (n : graph.Node) :
@@ -56921,7 +58403,7 @@ def structure.inputs.Facts.detect
     ok (self1, scopes2, changes2)
 
 /-- [katlang_kernel::structure::solve::{katlang_kernel::structure::solve::Layers}::step]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 217:4-249:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 245:4-277:5 -/
 def structure.solve.Layers.step
   (self : structure.solve.Layers) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (id : graph.Instance)
@@ -57159,7 +58641,8 @@ def structure.solve.Queue.new_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (q : structure.solve.Queue) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (q : structure.solve.Queue) :
   Result structure.solve.Queue
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -57180,9 +58663,11 @@ def structure.solve.Queue.new_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
-    structure.solve.Queue.new_loop1 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 q1
+    structure.solve.Queue.new_loop1 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
+      q1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::{katlang_kernel::structure::solve::Queue}::new]:
@@ -57200,7 +58685,7 @@ def structure.solve.Queue.new
   structure.solve.Queue.new_loop1 iter1 scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed
+    scopes.indexed scopes.module_reads
     {
       entries := (alloc.vec.Vec.new graph.Instance),
       waiting,
@@ -57454,7 +58939,7 @@ def structure.agreement.children
     { selected1 with failure := b } ordinary
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::offered]: loop 0:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 471:8-478:9 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 470:8-477:9 -/
 @[rust_loop]
 def structure.opens.Facts.offered_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -57482,7 +58967,7 @@ def structure.opens.Facts.offered_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::Facts}::offered]:
-    Source: 'katlang-kernel/src/structure/opens.rs', lines 457:4-480:5 -/
+    Source: 'katlang-kernel/src/structure/opens.rs', lines 456:4-479:5 -/
 def structure.opens.Facts.offered
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) («name» : graph.Name) (log : structure.solve.Changes)
@@ -58695,8 +60180,8 @@ def structure.agreement.observe_loop0
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (formation : Bool)
-  (pending : Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (formation : Bool) (pending : Bool) :
   Result Bool
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58717,15 +60202,16 @@ def structure.agreement.observe_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } facts id formation
     if b
     then
       structure.agreement.observe_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4
-        i5 v5 facts formation true
+        i5 v5 v6 facts formation true
     else
       structure.agreement.observe_loop0 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4
-        i5 v5 facts formation pending
+        i5 v5 v6 facts formation pending
 partial_fixpoint
 
 /-- [katlang_kernel::structure::agreement::observe]: loop 1:
@@ -58738,8 +60224,9 @@ def structure.agreement.observe_loop1
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) (meter : budget.Meter)
-  (formation : Bool) (cover : structure.agreement.Cover) (changed : Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  (meter : budget.Meter) (formation : Bool) (cover : structure.agreement.Cover)
+  (changed : Bool) :
   Result (Bool × structure.Facts × budget.Meter)
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58760,15 +60247,16 @@ def structure.agreement.observe_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } facts id meter formation
     if b
     then
       structure.agreement.observe_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4
-        i5 v5 facts1 meter1 formation cover true
+        i5 v5 v6 facts1 meter1 formation cover true
     else
       structure.agreement.observe_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2 i3 i4
-        i5 v5 facts1 meter1 formation cover changed
+        i5 v5 v6 facts1 meter1 formation cover changed
 partial_fixpoint
 
 /-- [katlang_kernel::structure::agreement::observe]:
@@ -58784,7 +60272,7 @@ def structure.agreement.observe
     structure.agreement.observe_loop0 iter arena scopes.levels scopes.order
       scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
       scopes.properties scopes.captures scopes.inferred scopes.excluded
-      scopes.indexed facts formation false
+      scopes.indexed scopes.module_reads facts formation false
   if pending
   then
     let b := core.option.Option.is_some meter.failure
@@ -58802,12 +60290,13 @@ def structure.agreement.observe
         structure.agreement.observe_loop1 iter1 arena scopes.levels
           scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
           scopes.sites scopes.properties scopes.captures scopes.inferred
-          scopes.excluded scopes.indexed facts meter1 formation cover1 false
+          scopes.excluded scopes.indexed scopes.module_reads facts meter1
+          formation cover1 false
       else ok (false, facts, meter1)
   else ok (false, facts, meter)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::fresh]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 389:8-391:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 392:8-394:9 -/
 @[rust_loop]
 def scope.Scopes.fresh_loop
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -58816,7 +60305,7 @@ def scope.Scopes.fresh_loop
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (total : Std.Usize) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (total : Std.Usize) :
   Result Std.Usize
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58837,24 +60326,25 @@ def scope.Scopes.fresh_loop
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let i6 := alloc.vec.Vec.len l.occurrences
     let total1 ← lift (core.num.Usize.saturating_add total i6)
-    scope.Scopes.fresh_loop iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 total1
+    scope.Scopes.fresh_loop iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 total1
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::fresh]:
-    Source: 'katlang-kernel/src/scope.rs', lines 387:4-393:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 390:4-396:5 -/
 def scope.Scopes.fresh (self : scope.Scopes) : Result Std.Usize := do
   let s := alloc.vec.Vec.deref self.order
   let iter ← core.slice.Slice.iter s
   scope.Scopes.fresh_loop iter self.levels self.order self.earlier self.start
     self.regions self.unused self.sites self.properties self.captures
-    self.inferred self.excluded self.indexed 0#usize
+    self.inferred self.excluded self.indexed self.module_reads 0#usize
 
 /-- [katlang_kernel::structure::solve::run]: loop 1:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 545:16-547:17 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 573:16-575:17 -/
 @[rust_loop]
 def structure.solve.run_loop0_loop0
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -58863,7 +60353,8 @@ def structure.solve.run_loop0_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (q : structure.solve.Queue) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (q : structure.solve.Queue) :
   Result structure.solve.Queue
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58884,13 +60375,15 @@ def structure.solve.run_loop0_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
-    structure.solve.run_loop0_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 q1
+    structure.solve.run_loop0_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
+      q1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::run]: loop 2:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 545:16-547:17 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 573:16-575:17 -/
 @[rust_loop]
 def structure.solve.run_loop0_loop1
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -58899,7 +60392,8 @@ def structure.solve.run_loop0_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (q : structure.solve.Queue) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (q : structure.solve.Queue) :
   Result structure.solve.Queue
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58920,13 +60414,15 @@ def structure.solve.run_loop0_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
-    structure.solve.run_loop0_loop1 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 q1
+    structure.solve.run_loop0_loop1 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
+      q1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::run]: loop 3:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 545:16-547:17 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 573:16-575:17 -/
 @[rust_loop]
 def structure.solve.run_loop0_loop2
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -58935,7 +60431,8 @@ def structure.solve.run_loop0_loop2
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (q : structure.solve.Queue) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (q : structure.solve.Queue) :
   Result structure.solve.Queue
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -58956,82 +60453,83 @@ def structure.solve.run_loop0_loop2
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
-    structure.solve.run_loop0_loop2 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 q1
+    structure.solve.run_loop0_loop2 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6
+      q1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::run]: loop 0:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 510:4-553:5 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 538:4-584:5 -/
 @[rust_loop]
 def structure.solve.run_loop0
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (f : structure.Facts) (f1 : structure.Facts) (meter : budget.Meter)
-  (count : Std.Usize) (q : structure.solve.Queue) :
+  (layers : structure.solve.Layers) (meter : budget.Meter) (count : Std.Usize)
+  (q : structure.solve.Queue) :
   Result (scope.Scopes × structure.Facts × structure.solve.Layers ×
     budget.Meter)
   := do
-  let (q1, scopes1, layers, facts1, meter1) ←
-    structure.solve.Queue.process q arena scopes { raw := f, lower := f1 }
-      facts meter
+  let (q1, scopes1, layers1, facts1, meter1) ←
+    structure.solve.Queue.process q arena scopes layers facts meter
   let (b, meter2) ← budget.Meter.spend meter1 count
   if b
   then
-    let (f2, q2) ←
-      structure.solve.cycles arena scopes1 layers.raw q1
+    let (f, q2) ←
+      structure.solve.cycles arena scopes1 layers1.raw q1
         structure.solve.Path.Surface
-    let (f3, q3) ←
-      structure.solve.cycles arena scopes1 f2 q2 structure.solve.Path.Direct
-    let (f4, q4) ←
-      structure.solve.cycles arena scopes1 layers.lower q3
+    let (f1, q3) ←
+      structure.solve.cycles arena scopes1 f q2 structure.solve.Path.Direct
+    let (f2, q4) ←
+      structure.solve.cycles arena scopes1 layers1.lower q3
         structure.solve.Path.Surface
-    let (f5, q5) ←
-      structure.solve.cycles arena scopes1 f4 q4 structure.solve.Path.Direct
+    let (f3, q5) ←
+      structure.solve.cycles arena scopes1 f2 q4 structure.solve.Path.Direct
     let (facts2, q6) ←
       structure.solve.cycles arena scopes1 facts1 q5
         structure.solve.Path.Surface
     let (facts3, q7) ←
       structure.solve.cycles arena scopes1 facts2 q6
         structure.solve.Path.Direct
-    let (f6, q8) ←
-      structure.solve.cycles arena scopes1 f3 q7 structure.solve.Path.Target
-    let (f7, q9) ←
-      structure.solve.cycles arena scopes1 f5 q8 structure.solve.Path.Target
+    let (f4, q8) ←
+      structure.solve.cycles arena scopes1 f1 q7 structure.solve.Path.Target
+    let (f5, q9) ←
+      structure.solve.cycles arena scopes1 f3 q8 structure.solve.Path.Target
     let b1 ← alloc.vec.Vec.is_empty q9.entries
-    let (facts4, f8, f9, q10) ←
+    let (facts4, f6, f7, q10) ←
       if b1
       then
         do
-        let (f10, q11) ←
-          structure.solve.cycles arena scopes1 f6 q9
+        let (f8, q11) ←
+          structure.solve.cycles arena scopes1 f4 q9
             structure.solve.Path.Receiver
-        let (f11, q12) ←
-          structure.solve.cycles arena scopes1 f7 q11
+        let (f9, q12) ←
+          structure.solve.cycles arena scopes1 f5 q11
             structure.solve.Path.Receiver
         let (facts5, q13) ←
           structure.solve.cycles arena scopes1 facts3 q12
             structure.solve.Path.Receiver
-        let (f12, q14) ←
-          structure.solve.cycles arena scopes1 f10 q13
+        let (f10, q14) ←
+          structure.solve.cycles arena scopes1 f8 q13
             structure.solve.Path.DirectReceiver
-        let (f13, q15) ←
-          structure.solve.cycles arena scopes1 f11 q14
+        let (f11, q15) ←
+          structure.solve.cycles arena scopes1 f9 q14
             structure.solve.Path.DirectReceiver
         let (facts6, q16) ←
           structure.solve.cycles arena scopes1 facts5 q15
             structure.solve.Path.DirectReceiver
-        ok (facts6, f12, f13, q16)
-      else ok (facts3, f6, f7, q9)
+        ok (facts6, f10, f11, q16)
+      else ok (facts3, f4, f5, q9)
     let b2 ← alloc.vec.Vec.is_empty q10.entries
     if b2
     then
       let b3 := core.option.Option.is_none meter2.failure
       if b3
       then
-        let (raw, f10, meter3) ←
-          structure.agreement.observe arena scopes1 f8 meter2 false
-        let (lower, f11, meter4) ←
-          structure.agreement.observe arena scopes1 f9 meter3 false
+        let (raw, f8, meter3) ←
+          structure.agreement.observe arena scopes1 f6 meter2 false
+        let (lower, f9, meter4) ←
+          structure.agreement.observe arena scopes1 f7 meter3 false
         let (formation, facts5, meter5) ←
           structure.agreement.observe arena scopes1 facts4 meter4 true
         if raw
@@ -59042,13 +60540,35 @@ def structure.solve.run_loop0
             structure.solve.run_loop0_loop0 iter scopes1.levels scopes1.order
               scopes1.earlier scopes1.start scopes1.regions scopes1.unused
               scopes1.sites scopes1.properties scopes1.captures
-              scopes1.inferred scopes1.excluded scopes1.indexed q10
+              scopes1.inferred scopes1.excluded scopes1.indexed
+              scopes1.module_reads q10
           let b4 ← alloc.vec.Vec.is_empty q11.entries
-          if b4
-          then ok (scopes1, facts5, { raw := f10, lower := f11 }, meter5)
+          let (facts6, layers2, meter6, q12) ←
+            if b4
+            then
+              do
+              let b5 := core.option.Option.is_none meter5.failure
+              let (f10, l, q13) ←
+                if b5
+                then
+                  do
+                  let (layers3, facts7, q14) ←
+                    structure.solve.Layers.keep_markers
+                      { raw := f8, lower := f9 } arena scopes1 facts5 q11
+                  ok (facts7, layers3, q14)
+                else
+                  ok (facts5, ({ raw := f8, lower := f9 } :
+                    structure.solve.Layers), q11)
+              ok (f10, l, meter5, q13)
+            else
+              ok (facts5, ({ raw := f8, lower := f9 } :
+                structure.solve.Layers), meter5, q11)
+          let b5 ← alloc.vec.Vec.is_empty q12.entries
+          if b5
+          then ok (scopes1, facts6, layers2, meter6)
           else
-            structure.solve.run_loop0 arena scopes1 facts5 f10 f11 meter5 count
-              q11
+            structure.solve.run_loop0 arena scopes1 facts6 layers2 meter6 count
+              q12
         else
           if lower
           then
@@ -59058,13 +60578,35 @@ def structure.solve.run_loop0
               structure.solve.run_loop0_loop1 iter scopes1.levels scopes1.order
                 scopes1.earlier scopes1.start scopes1.regions scopes1.unused
                 scopes1.sites scopes1.properties scopes1.captures
-                scopes1.inferred scopes1.excluded scopes1.indexed q10
+                scopes1.inferred scopes1.excluded scopes1.indexed
+                scopes1.module_reads q10
             let b4 ← alloc.vec.Vec.is_empty q11.entries
-            if b4
-            then ok (scopes1, facts5, { raw := f10, lower := f11 }, meter5)
+            let (facts6, layers2, meter6, q12) ←
+              if b4
+              then
+                do
+                let b5 := core.option.Option.is_none meter5.failure
+                let (f10, l, q13) ←
+                  if b5
+                  then
+                    do
+                    let (layers3, facts7, q14) ←
+                      structure.solve.Layers.keep_markers
+                        { raw := f8, lower := f9 } arena scopes1 facts5 q11
+                    ok (facts7, layers3, q14)
+                  else
+                    ok (facts5, ({ raw := f8, lower := f9 } :
+                      structure.solve.Layers), q11)
+                ok (f10, l, meter5, q13)
+              else
+                ok (facts5, ({ raw := f8, lower := f9 } :
+                  structure.solve.Layers), meter5, q11)
+            let b5 ← alloc.vec.Vec.is_empty q12.entries
+            if b5
+            then ok (scopes1, facts6, layers2, meter6)
             else
-              structure.solve.run_loop0 arena scopes1 facts5 f10 f11 meter5
-                count q11
+              structure.solve.run_loop0 arena scopes1 facts6 layers2 meter6
+                count q12
           else
             if formation
             then
@@ -59075,34 +60617,116 @@ def structure.solve.run_loop0
                   scopes1.order scopes1.earlier scopes1.start scopes1.regions
                   scopes1.unused scopes1.sites scopes1.properties
                   scopes1.captures scopes1.inferred scopes1.excluded
-                  scopes1.indexed q10
+                  scopes1.indexed scopes1.module_reads q10
+              let b4 ← alloc.vec.Vec.is_empty q11.entries
+              let (facts6, layers2, meter6, q12) ←
+                if b4
+                then
+                  do
+                  let b5 := core.option.Option.is_none meter5.failure
+                  let (f10, l, q13) ←
+                    if b5
+                    then
+                      do
+                      let (layers3, facts7, q14) ←
+                        structure.solve.Layers.keep_markers
+                          { raw := f8, lower := f9 } arena scopes1 facts5 q11
+                      ok (facts7, layers3, q14)
+                    else
+                      ok (facts5, ({ raw := f8, lower := f9 } :
+                        structure.solve.Layers), q11)
+                  ok (f10, l, meter5, q13)
+                else
+                  ok (facts5, ({ raw := f8, lower := f9 } :
+                    structure.solve.Layers), meter5, q11)
+              let b5 ← alloc.vec.Vec.is_empty q12.entries
+              if b5
+              then ok (scopes1, facts6, layers2, meter6)
+              else
+                structure.solve.run_loop0 arena scopes1 facts6 layers2 meter6
+                  count q12
+            else
+              let (facts6, layers2, meter6, q11) ←
+                if b2
+                then
+                  do
+                  let b4 := core.option.Option.is_none meter5.failure
+                  let (f10, l, q12) ←
+                    if b4
+                    then
+                      do
+                      let (layers3, facts7, q13) ←
+                        structure.solve.Layers.keep_markers
+                          { raw := f8, lower := f9 } arena scopes1 facts5 q10
+                      ok (facts7, layers3, q13)
+                    else
+                      ok (facts5, ({ raw := f8, lower := f9 } :
+                        structure.solve.Layers), q10)
+                  ok (f10, l, meter5, q12)
+                else
+                  ok (facts5, ({ raw := f8, lower := f9 } :
+                    structure.solve.Layers), meter5, q10)
               let b4 ← alloc.vec.Vec.is_empty q11.entries
               if b4
-              then ok (scopes1, facts5, { raw := f10, lower := f11 }, meter5)
+              then ok (scopes1, facts6, layers2, meter6)
               else
-                structure.solve.run_loop0 arena scopes1 facts5 f10 f11 meter5
+                structure.solve.run_loop0 arena scopes1 facts6 layers2 meter6
                   count q11
+      else
+        let (facts5, layers2, q11) ←
+          if b2
+          then
+            let b4 := core.option.Option.is_none meter2.failure
+            if b4
+            then
+              do
+              let (layers3, facts6, q12) ←
+                structure.solve.Layers.keep_markers { raw := f6, lower := f7 }
+                  arena scopes1 facts4 q10
+              ok (facts6, layers3, q12)
             else
-              if b2
-              then ok (scopes1, facts5, { raw := f10, lower := f11 }, meter5)
-              else
-                structure.solve.run_loop0 arena scopes1 facts5 f10 f11 meter5
-                  count q10
-      else
-        if b2
-        then ok (scopes1, facts4, { raw := f8, lower := f9 }, meter2)
+              ok (facts4, ({ raw := f6, lower := f7 } :
+                structure.solve.Layers), q10)
+          else
+            ok (facts4, ({ raw := f6, lower := f7 } : structure.solve.Layers),
+              q10)
+        let b4 ← alloc.vec.Vec.is_empty q11.entries
+        if b4
+        then ok (scopes1, facts5, layers2, meter2)
         else
-          structure.solve.run_loop0 arena scopes1 facts4 f8 f9 meter2 count q10
+          structure.solve.run_loop0 arena scopes1 facts5 layers2 meter2 count
+            q11
     else
-      if b2
-      then ok (scopes1, facts4, { raw := f8, lower := f9 }, meter2)
+      let (facts5, layers2, meter3, q11) ←
+        if b2
+        then
+          do
+          let b3 := core.option.Option.is_none meter2.failure
+          let (f8, l, q12) ←
+            if b3
+            then
+              do
+              let (layers3, facts6, q13) ←
+                structure.solve.Layers.keep_markers { raw := f6, lower := f7 }
+                  arena scopes1 facts4 q10
+              ok (facts6, layers3, q13)
+            else
+              ok (facts4, ({ raw := f6, lower := f7 } :
+                structure.solve.Layers), q10)
+          ok (f8, l, meter2, q12)
+        else
+          ok (facts4, ({ raw := f6, lower := f7 } : structure.solve.Layers),
+            meter2, q10)
+      let b3 ← alloc.vec.Vec.is_empty q11.entries
+      if b3
+      then ok (scopes1, facts5, layers2, meter3)
       else
-        structure.solve.run_loop0 arena scopes1 facts4 f8 f9 meter2 count q10
-  else ok (scopes1, facts1, layers, meter2)
+        structure.solve.run_loop0 arena scopes1 facts5 layers2 meter3 count q11
+  else ok (scopes1, facts1, layers1, meter2)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::solve::run]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 492:0-557:1 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 520:0-588:1 -/
 def structure.solve.run
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (layers : structure.solve.Layers) (meter : budget.Meter) :
@@ -59124,7 +60748,8 @@ def structure.solve.run
       let f ← structure.Facts.extend layers.raw arena scopes
       let f1 ← structure.Facts.extend layers.lower arena scopes
       let (scopes1, facts1, layers1, meter3) ←
-        structure.solve.run_loop0 arena scopes facts f f1 meter2 count q
+        structure.solve.run_loop0 arena scopes facts { raw := f, lower := f1 }
+          meter2 count q
       let b2 := core.option.Option.is_none meter3.failure
       if b2
       then
@@ -60326,7 +61951,7 @@ def structure.order.Facts.order_inputs_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) :
   Result structure.Facts
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -60347,10 +61972,11 @@ def structure.order.Facts.order_inputs_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     structure.order.Facts.order_inputs_loop1 iter1 self1 arena v v1 i i1 v2 v3
-      v4 i2 i3 i4 i5 v5
+      v4 i2 i3 i4 i5 v5 v6
 partial_fixpoint
 
 /-- [katlang_kernel::structure::order::{katlang_kernel::structure::Facts}::order_inputs]: loop 3:
@@ -60363,7 +61989,7 @@ def structure.order.Facts.order_inputs_loop2
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool))
   := do
   let s := alloc.vec.Vec.deref scopes.order
   let o ←
@@ -60373,7 +61999,8 @@ def structure.order.Facts.order_inputs_loop2
   | none =>
     ok (scopes.levels, scopes.order, scopes.earlier, scopes.start,
       scopes.regions, scopes.unused, scopes.sites, scopes.properties,
-      scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed)
+      scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed,
+      scopes.module_reads)
   | some id =>
     let scopes1 ← structure.inputs.Facts.publish_inputs self arena scopes id
     let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
@@ -60395,8 +62022,8 @@ def structure.order.Facts.order_inputs
     structure.order.Facts.order_inputs_loop1 iter1 self1 arena scopes.levels
       scopes.order scopes.earlier scopes.start scopes.regions scopes.unused
       scopes.sites scopes.properties scopes.captures scopes.inferred
-      scopes.excluded scopes.indexed
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5) ←
+      scopes.excluded scopes.indexed scopes.module_reads
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6) ←
     structure.order.Facts.order_inputs_loop2 self2 arena scopes 0#usize
   ok (self2,
     {
@@ -60411,11 +62038,12 @@ def structure.order.Facts.order_inputs
       captures := i3,
       inferred := i4,
       excluded := i5,
-      indexed := v5
+      indexed := v5,
+      module_reads := v6
     })
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::uncertain]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 552:8-560:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 590:8-598:9 -/
 @[rust_loop]
 def structure.deferred.Facts.uncertain_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -60468,7 +62096,7 @@ def structure.deferred.Facts.uncertain_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::uncertain]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 549:4-562:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 587:4-600:5 -/
 def structure.deferred.Facts.uncertain
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -60479,7 +62107,7 @@ def structure.deferred.Facts.uncertain
   ok (¬ known)
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::opened_verdicts]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 566:8-574:9 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 604:8-612:9 -/
 @[rust_loop]
 def structure.deferred.Facts.opened_verdicts_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -60488,7 +62116,7 @@ def structure.deferred.Facts.opened_verdicts_loop
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool))
   := do
   let s := alloc.vec.Vec.deref scopes.order
   let o ←
@@ -60498,7 +62126,8 @@ def structure.deferred.Facts.opened_verdicts_loop
   | none =>
     ok (scopes.levels, scopes.order, scopes.earlier, scopes.start,
       scopes.regions, scopes.unused, scopes.sites, scopes.properties,
-      scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed)
+      scopes.captures, scopes.inferred, scopes.excluded, scopes.indexed,
+      scopes.module_reads)
   | some id =>
     let l ← scope.Scopes.level scopes id
     let v ←
@@ -60527,12 +62156,12 @@ def structure.deferred.Facts.opened_verdicts_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::opened_verdicts]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 564:4-575:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 602:4-613:5 -/
 def structure.deferred.Facts.opened_verdicts
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes) :
   Result scope.Scopes
   := do
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6) ←
     structure.deferred.Facts.opened_verdicts_loop self arena scopes 0#usize
   ok
     {
@@ -60547,11 +62176,12 @@ def structure.deferred.Facts.opened_verdicts
       captures := i3,
       inferred := i4,
       excluded := i5,
-      indexed := v5
+      indexed := v5,
+      module_reads := v6
     }
 
 /-- [katlang_kernel::structure::settle]:
-    Source: 'katlang-kernel/src/structure.rs', lines 622:0-637:1 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 697:0-712:1 -/
 def structure.settle
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (layers : structure.solve.Layers) (meter : budget.Meter) :
@@ -61029,7 +62659,7 @@ def signature.System.current
   ok (key >= self.earlier)
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::peer]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 346:4-353:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 353:4-360:5 -/
 def signature.roles.Selection.peer
   (self : signature.Selection) (id : graph.Instance) :
   Result (Option signature.Key)
@@ -61056,7 +62686,7 @@ structure signature.roles.potential.Potential where
   work : walk.Pending signature.Key
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::trace]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 217:4-221:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 231:4-235:5 -/
 def signature.roles.potential.Potential.trace
   (self : signature.roles.potential.Potential) (reader : signature.Key)
   (source : signature.Key) :
@@ -61078,7 +62708,7 @@ def signature.roles.potential.Potential.trace
     ok { self with entries := v1 }
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::record]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 208:4-215:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 222:4-229:5 -/
 def signature.roles.potential.Potential.record
   (self : signature.roles.potential.Potential) (key : signature.Key) :
   Result signature.roles.potential.Potential
@@ -61104,6 +62734,80 @@ def signature.roles.potential.Potential.record
       let v := deref_mut_back s1
       ok { entries := v, work := p }
 
+/-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::consider]:
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 265:4-284:5 -/
+def signature.roles.potential.Potential.consider
+  (self : signature.roles.potential.Potential) (arena : graph.Graph)
+  (choices : signature.Selection) (key : signature.Key) (id : graph.Instance)
+  (runtime : Bool) :
+  Result signature.roles.potential.Potential
+  := do
+  let o ← signature.roles.Selection.peer choices id
+  match o with
+  | none =>
+    let o1 ← signature.seal.Selection.contract choices id
+    match o1 with
+    | none => ok self
+    | some ps =>
+      let b ← signature.shapes.requires arena ps
+      if b
+      then signature.roles.potential.Potential.record self key
+      else ok self
+  | some k =>
+    if runtime
+    then signature.roles.potential.Potential.record self key
+    else
+      let e ← signature.System.equation choices.system k
+      let b ← signature.shapes.requires arena e.own
+      if b
+      then signature.roles.potential.Potential.record self key
+      else signature.roles.potential.Potential.trace self key k
+
+/-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::redeclared]:
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 109:4-119:5 -/
+def signature.roles.References.redeclared
+  (self : signature.roles.References) (arena : graph.Graph)
+  (callee : graph.Node) :
+  Result (Option structure.Namespace)
+  := do
+  let e ← graph.Graph.expr arena callee
+  match e.term with
+  | graph.Term.Number _ => ok none
+  | graph.Term.Text _ _ => ok none
+  | graph.Term.Boolean _ => ok none
+  | graph.Term.Empty => ok none
+  | graph.Term.Read _ =>
+    let r ← structure.Facts.reference self.facts callee
+    match r.resolution with
+    | structure.Resolution.Unused => ok none
+    | structure.Resolution.Pending => ok none
+    | structure.Resolution.Present => ok none
+    | structure.Resolution.Missing => ok none
+    | structure.Resolution.Parameter _ => ok none
+    | structure.Resolution.Direct m =>
+      let last ← structure.Facts.recovered_member self.facts arena m
+      if last != m
+      then
+        let p ← graph.Graph.property arena last
+        let s ← structure.Facts.summary self.facts p.body
+        ok (some s.surface)
+      else ok none
+    | structure.Resolution.Opened _ _ => ok none
+    | structure.Resolution.Ambiguous _ => ok none
+  | graph.Term.Parameter _ => ok none
+  | graph.Term.Hole => ok none
+  | graph.Term.Grace _ _ _ => ok none
+  | graph.Term.Block _ => ok none
+  | graph.Term.Capture _ => ok none
+  | graph.Term.List _ => ok none
+  | graph.Term.Call _ _ => ok none
+  | graph.Term.Dot _ _ _ _ _ => ok none
+  | graph.Term.Select _ _ => ok none
+  | graph.Term.Spread _ _ => ok none
+  | graph.Term.Unary _ _ => ok none
+  | graph.Term.Binary _ _ _ => ok none
+  | graph.Term.Comparison _ _ => ok none
+
 /-- [katlang_kernel::signature::roles::invocation]:
     Source: 'katlang-kernel/src/signature/roles.rs', lines 38:0-44:1 -/
 def signature.roles.invocation
@@ -61118,7 +62822,7 @@ def signature.roles.invocation
   | structure.Endpoint.Runtime id => ok (some id)
 
 /-- [katlang_kernel::signature::roles::potential::paired]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 46:0-51:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 55:0-60:1 -/
 def signature.roles.potential.paired
   (facts : structure.Facts) (id : graph.Instance) (runtime : Bool) :
   Result (Option (graph.Instance × Bool))
@@ -61129,9 +62833,10 @@ def signature.roles.potential.paired
   | some callee => ok (some (callee, runtime))
 
 /-- [katlang_kernel::signature::roles::potential::reading]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 26:0-44:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 27:0-53:1 -/
 def signature.roles.potential.reading
-  (arena : graph.Graph) (refs : signature.roles.References) (n : graph.Node) :
+  (arena : graph.Graph) (refs : signature.roles.References) (n : graph.Node)
+  (other : Bool) :
   Result (Option (graph.Instance × Bool))
   := do
   let o ← signature.roles.References.member refs arena n
@@ -61142,28 +62847,17 @@ def signature.roles.potential.reading
     | none => ok none
     | some raw =>
       let head ← structure.plain arena raw
-      let n1 ← structure.order.Facts.callee_structure refs.facts arena head
-      match n1 with
-      | structure.Namespace.Pending => ok none
-      | structure.Namespace.Known id =>
-        signature.roles.potential.paired refs.facts id false
-      | structure.Namespace.Runtime o2 =>
-        match o2 with
-        | none => ok none
-        | some id => signature.roles.potential.paired refs.facts id true
-      | structure.Namespace.Value => ok none
-      | structure.Namespace.Failure => ok none
-  | some m =>
-    let i := refs.facts.prelude.directive
-    if m = i
-    then ok none
-    else
-      let o1 ← overlay.Map.source refs.map n
-      match o1 with
+      let target ←
+        if other
+        then signature.roles.References.redeclared refs arena head
+        else
+          do
+          let n1 ←
+            structure.order.Facts.callee_structure refs.facts arena head
+          ok (some n1)
+      match target with
       | none => ok none
-      | some raw =>
-        let head ← structure.plain arena raw
-        let n1 ← structure.order.Facts.callee_structure refs.facts arena head
+      | some n1 =>
         match n1 with
         | structure.Namespace.Pending => ok none
         | structure.Namespace.Known id =>
@@ -61174,43 +62868,64 @@ def signature.roles.potential.reading
           | some id => signature.roles.potential.paired refs.facts id true
         | structure.Namespace.Value => ok none
         | structure.Namespace.Failure => ok none
+  | some m =>
+    let i := refs.facts.prelude.directive
+    if m = i
+    then ok none
+    else
+      let o1 ← overlay.Map.source refs.map n
+      match o1 with
+      | none => ok none
+      | some raw =>
+        let head ← structure.plain arena raw
+        let target ←
+          if other
+          then signature.roles.References.redeclared refs arena head
+          else
+            do
+            let n1 ←
+              structure.order.Facts.callee_structure refs.facts arena head
+            ok (some n1)
+        match target with
+        | none => ok none
+        | some n1 =>
+          match n1 with
+          | structure.Namespace.Pending => ok none
+          | structure.Namespace.Known id =>
+            signature.roles.potential.paired refs.facts id false
+          | structure.Namespace.Runtime o2 =>
+            match o2 with
+            | none => ok none
+            | some id => signature.roles.potential.paired refs.facts id true
+          | structure.Namespace.Value => ok none
+          | structure.Namespace.Failure => ok none
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::reference]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 235:4-257:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 249:4-263:5 -/
 def signature.roles.potential.Potential.reference
   (self : signature.roles.potential.Potential) (arena : graph.Graph)
   (choices : signature.Selection) (refs : signature.roles.References)
   (key : signature.Key) (n : graph.Node) :
   Result signature.roles.potential.Potential
   := do
-  let o ← signature.roles.potential.reading arena refs n
-  match o with
-  | none => ok self
+  let o ← signature.roles.potential.reading arena refs n false
+  let self1 ←
+    match o with
+    | none => ok self
+    | some p =>
+      let (id, runtime) := p
+      signature.roles.potential.Potential.consider self arena choices key id
+        runtime
+  let o1 ← signature.roles.potential.reading arena refs n true
+  match o1 with
+  | none => ok self1
   | some p =>
     let (id, runtime) := p
-    let o1 ← signature.roles.Selection.peer choices id
-    match o1 with
-    | none =>
-      let o2 ← signature.seal.Selection.contract choices id
-      match o2 with
-      | none => ok self
-      | some ps =>
-        let b ← signature.shapes.requires arena ps
-        if b
-        then signature.roles.potential.Potential.record self key
-        else ok self
-    | some k =>
-      if runtime
-      then signature.roles.potential.Potential.record self key
-      else
-        let e ← signature.System.equation choices.system k
-        let b ← signature.shapes.requires arena e.own
-        if b
-        then signature.roles.potential.Potential.record self key
-        else signature.roles.potential.Potential.trace self key k
+    signature.roles.potential.Potential.consider self1 arena choices key id
+      runtime
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::propagate]: loop 0:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 225:8-233:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 239:8-247:5 -/
 @[rust_loop]
 def signature.roles.potential.Potential.propagate_loop
   (self : signature.roles.potential.Potential) (key : signature.Key)
@@ -61238,7 +62953,7 @@ def signature.roles.potential.Potential.propagate_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::propagate]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 223:4-233:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 237:4-247:5 -/
 def signature.roles.potential.Potential.propagate
   (self : signature.roles.potential.Potential) (key : signature.Key) :
   Result signature.roles.potential.Potential
@@ -61248,7 +62963,7 @@ def signature.roles.potential.Potential.propagate
   ok { entries := v, work := p }
 
 /-- [katlang_kernel::signature::roles::Slots]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 246:0-251:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 253:0-258:1 -/
 @[discriminant isize]
 inductive signature.roles.Slots where
 | Values : signature.roles.Slots
@@ -61257,7 +62972,7 @@ inductive signature.roles.Slots where
 | Neutral : signature.roles.Slots
 
 /-- [katlang_kernel::signature::roles::Argument]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 290:0-295:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 297:0-302:1 -/
 structure signature.roles.Argument where
   kind : signature.roles.Slots
   guard : Option signature.Key
@@ -61265,7 +62980,7 @@ structure signature.roles.Argument where
   index : Std.Usize
 
 /-- [katlang_kernel::signature::roles::arguments]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 315:0-322:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 322:0-329:1 -/
 def signature.roles.arguments
   (kind : signature.roles.Slots) (guard : Option signature.Key)
   (index : Std.Usize) (known : Bool) :
@@ -61274,7 +62989,7 @@ def signature.roles.arguments
   ok { kind, guard, known, index }
 
 /-- [katlang_kernel::signature::roles::position]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 270:0-277:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 277:0-284:1 -/
 def signature.roles.position
   (kind : signature.roles.Slots) (index : Std.Usize) (known : Bool) :
   Result Bool
@@ -61292,7 +63007,7 @@ def signature.roles.position
   | signature.roles.Slots.Neutral => ok false
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::route]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 154:4-159:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 161:4-166:5 -/
 def signature.roles.References.route
   (self : signature.roles.References) (n : graph.Node) :
   Result structure.Route
@@ -61304,7 +63019,7 @@ def signature.roles.References.route
                 ok r.route
 
 /-- [katlang_kernel::signature::roles::potential::Step]
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 61:0-66:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 70:0-75:1 -/
 @[discriminant isize]
 inductive signature.roles.potential.Step where
 | Visit : graph.Node → Bool → signature.roles.potential.Step
@@ -61313,16 +63028,17 @@ inductive signature.roles.potential.Step where
   graph.Rows →
   Std.Usize →
   signature.roles.Argument →
+  signature.roles.Slots →
   signature.roles.potential.Step
 
 /-- [katlang_kernel::signature::roles::potential::Walk]
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 68:0-71:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 77:0-80:1 -/
 structure signature.roles.potential.Walk where
   work : walk.Pending signature.roles.potential.Step
   found : alloc.vec.Vec graph.Node
 
 /-- [katlang_kernel::signature::roles::slots]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 253:0-268:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 260:0-275:1 -/
 def signature.roles.slots
   (arena : graph.Graph) (callee : Option graph.Instance) :
   Result signature.roles.Slots
@@ -61348,20 +63064,20 @@ def signature.roles.slots
       | graph.Contract.Namespace => ok signature.roles.Slots.Neutral
 
 /-- [katlang_kernel::signature::roles::potential::kind]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 53:0-58:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 62:0-67:1 -/
 def signature.roles.potential.kind
   (arena : graph.Graph) (refs : signature.roles.References)
-  (callee : graph.Node) :
+  (callee : graph.Node) (other : Bool) :
   Result signature.roles.Slots
   := do
-  let o ← signature.roles.potential.reading arena refs callee
+  let o ← signature.roles.potential.reading arena refs callee other
   match o with
   | none => ok signature.roles.Slots.Neutral
   | some p => let (id, _) := p
               signature.roles.slots arena (some id)
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Walk}::edge]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 75:4-107:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 84:4-118:5 -/
 def signature.roles.potential.Walk.edge
   (self : signature.roles.potential.Walk) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (receiver : graph.Node)
@@ -61406,21 +63122,30 @@ def signature.roles.potential.Walk.edge
     else ok route
   let input ←
     signature.roles.arguments signature.roles.Slots.Neutral none 0#usize true
-  let (value, input1) ←
+  let (value, input1, other) ←
     match route1 with
-    | structure.Route.Pending => ok (false, input)
+    | structure.Route.Pending =>
+      ok (false, input, signature.roles.Slots.Neutral)
     | structure.Route.Declared _ =>
       do
-      let s ← signature.roles.potential.kind arena refs n
+      let s ← signature.roles.potential.kind arena refs n false
       let input2 ← signature.roles.arguments s none 0#usize true
-      ok (false, input2)
-    | structure.Route.BranchOnly _ => ok (false, input)
-    | structure.Route.Failure => ok (false, input)
-    | structure.Route.Intrinsic _ _ => ok (true, input)
+      ok (false, input2, signature.roles.Slots.Neutral)
+    | structure.Route.BranchOnly _ =>
+      ok (false, input, signature.roles.Slots.Neutral)
+    | structure.Route.Failure =>
+      ok (false, input, signature.roles.Slots.Neutral)
+    | structure.Route.Intrinsic _ _ =>
+      ok (true, input, signature.roles.Slots.Neutral)
     | structure.Route.Extension _ =>
       do
-      let slot ← signature.roles.potential.kind arena refs fallback
-      let value1 ← signature.roles.position slot 0#usize true
+      let slot ← signature.roles.potential.kind arena refs fallback false
+      let other1 ← signature.roles.potential.kind arena refs fallback true
+      let b1 ← signature.roles.position slot 0#usize true
+      let value1 ←
+        if b1
+        then ok true
+        else signature.roles.position other1 0#usize true
       let e ← graph.Graph.expr arena receiver
       let spread ←
         match e.term with
@@ -61443,7 +63168,7 @@ def signature.roles.potential.Walk.edge
         | graph.Term.Binary _ _ _ => ok false
         | graph.Term.Comparison _ _ => ok false
       let input2 ← signature.roles.arguments slot none 1#usize (¬ spread)
-      ok (value1, input2)
+      ok (value1, input2, other1)
   let self1 ←
     match args with
     | none => ok self
@@ -61451,7 +63176,7 @@ def signature.roles.potential.Walk.edge
       do
       let p ←
         walk.Pending.push self.work (signature.roles.potential.Step.Slot list
-          0#usize input1)
+          0#usize input1 other)
       ok { self with work := p }
   let p ←
     walk.Pending.push self1.work (signature.roles.potential.Step.Visit receiver
@@ -61459,7 +63184,7 @@ def signature.roles.potential.Walk.edge
   ok { self1 with work := p }
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Walk}::visit]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 109:4-149:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 120:4-161:5 -/
 def signature.roles.potential.Walk.visit
   (self : signature.roles.potential.Walk) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (value : Bool) :
@@ -61495,11 +63220,12 @@ def signature.roles.potential.Walk.visit
         0#usize)
     ok { self with work := p }
   | graph.Term.Call function args =>
-    let s ← signature.roles.potential.kind arena refs function
+    let s ← signature.roles.potential.kind arena refs function false
     let input ← signature.roles.arguments s none 0#usize true
+    let other ← signature.roles.potential.kind arena refs function true
     let p ←
       walk.Pending.push self.work (signature.roles.potential.Step.Slot args
-        0#usize input)
+        0#usize input other)
     let p1 ←
       walk.Pending.push p (signature.roles.potential.Step.Visit function false)
     ok { self with work := p1 }
@@ -61556,7 +63282,7 @@ def signature.roles.potential.Walk.visit
     ok { self with work := p }
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Walk}::advance]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 151:4-170:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 163:4-184:5 -/
 def signature.roles.potential.Walk.advance
   (self : signature.roles.potential.Walk) (arena : graph.Graph)
   (refs : signature.roles.References) (step : signature.roles.potential.Step) :
@@ -61579,7 +63305,7 @@ def signature.roles.potential.Walk.advance
       let p2 ←
         walk.Pending.push p1 (signature.roles.potential.Step.Visit child true)
       ok { self with work := p2 }
-  | signature.roles.potential.Step.Slot list i arg =>
+  | signature.roles.potential.Step.Slot list i arg other =>
     let s ← graph.Graph.bundle_items arena list
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice graph.Node) s
@@ -61619,8 +63345,12 @@ def signature.roles.potential.Walk.advance
       let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
       let p ←
         walk.Pending.push self.work (signature.roles.potential.Step.Slot list
-          i2 next)
-      let value ← signature.roles.position arg.kind arg.index arg.known
+          i2 next other)
+      let b ← signature.roles.position arg.kind arg.index arg.known
+      let value ←
+        if b
+        then ok true
+        else signature.roles.position other arg.index arg.known
       let p1 ←
         walk.Pending.push p (signature.roles.potential.Step.Visit n value)
       ok { self with work := p1 }
@@ -61639,7 +63369,7 @@ def signature.equations.projected
     | graph.Deconstruction.Helper _ _ => ok true
 
 /-- [katlang_kernel::signature::roles::potential::demands]: loop 0:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 191:4-196:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 205:4-210:5 -/
 @[rust_loop]
 def signature.roles.potential.demands_loop0
   (scopes : scope.Scopes) (map : overlay.Map) (id : graph.Instance)
@@ -61662,7 +63392,7 @@ def signature.roles.potential.demands_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::demands]: loop 1:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 198:4-203:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 212:4-217:5 -/
 @[rust_loop]
 def signature.roles.potential.demands_loop1
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
@@ -61686,7 +63416,7 @@ def signature.roles.potential.demands_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::demands]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 175:0-205:1 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 189:0-219:1 -/
 def signature.roles.potential.demands
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (id : graph.Instance) (meter : budget.Meter) :
@@ -61702,7 +63432,7 @@ def signature.roles.potential.demands
       { work := p1, found := (alloc.vec.Vec.new graph.Node) }
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::new]: loop 0:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 268:8-273:9 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 295:8-300:9 -/
 @[rust_loop]
 def signature.roles.potential.Potential.new_loop0
   (iter : core.slice.iter.Iter signature.Equation)
@@ -61721,7 +63451,7 @@ def signature.roles.potential.Potential.new_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::new]: loop 2:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 284:16-286:17 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 311:16-313:17 -/
 @[rust_loop]
 def signature.roles.potential.Potential.new_loop1_loop0
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph) (b : Bool)
@@ -61778,7 +63508,7 @@ def signature.roles.potential.Potential.new_loop1_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::new]: loop 1:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 280:8-289:9 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 307:8-316:9 -/
 @[rust_loop]
 def signature.roles.potential.Potential.new_loop1
   (arena : graph.Graph) (b : Bool)
@@ -61855,7 +63585,7 @@ def signature.roles.potential.Potential.new_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::new]: loop 3:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 290:8-292:9 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 317:8-319:9 -/
 @[rust_loop]
 def signature.roles.potential.Potential.new_loop2
   (result : signature.roles.potential.Potential) :
@@ -61872,7 +63602,7 @@ def signature.roles.potential.Potential.new_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::new]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 259:4-294:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 286:4-321:5 -/
 def signature.roles.potential.Potential.new
   (arena : graph.Graph) (choices : signature.Selection) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (meter : budget.Meter) :
@@ -62047,7 +63777,7 @@ def signature.roles.bare (term : graph.Term) : Result Bool := do
   | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::marked_call]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 124:4-126:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 131:4-133:5 -/
 def signature.roles.References.marked_call
   (self : signature.roles.References) (arena : graph.Graph) (n : graph.Node) :
   Result Bool
@@ -62067,7 +63797,7 @@ structure signature.roles.markers.Cursor where
   waiting : walk.Pending graph.Node
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::early]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 357:4-362:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 364:4-369:5 -/
 def signature.roles.Selection.early
   (self : signature.Selection) (id : graph.Instance) :
   Result (Option graph.Patterns)
@@ -62079,7 +63809,7 @@ def signature.roles.Selection.early
               ok (some e.own)
 
 /-- [katlang_kernel::signature::roles::potential::{katlang_kernel::signature::roles::potential::Potential}::possible]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 296:4-302:5 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 323:4-329:5 -/
 def signature.roles.potential.Potential.possible
   (self : signature.roles.potential.Potential) (key : signature.Key) :
   Result Bool
@@ -62618,7 +64348,7 @@ def signature.shapes.answer
     }
 
 /-- [katlang_kernel::signature::rounds::nonempty]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 27:0-29:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 29:0-31:1 -/
 def signature.rounds.nonempty (a : signature.Answer) : Result Bool := do
   let i := a.patterns
   ok (i != 0#usize)
@@ -62930,7 +64660,7 @@ def signature.components.active
                 else ok false
 
 /-- [katlang_kernel::signature::rounds::recursive_read]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 409:4-417:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 434:4-442:1 -/
 @[rust_loop]
 def signature.rounds.recursive_read_loop
   (iter : core.slice.iter.Iter signature.Read) (k : signature.Key)
@@ -62960,7 +64690,7 @@ def signature.rounds.recursive_read_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::recursive_read]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 408:0-417:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 433:0-442:1 -/
 def signature.rounds.recursive_read
   (reads : Slice signature.Read) (k : signature.Key) (classes : Slice Bool) :
   Result Bool
@@ -62971,7 +64701,7 @@ def signature.rounds.recursive_read
   signature.rounds.recursive_read_loop iter k classes
 
 /-- [katlang_kernel::signature::rounds::has_internal]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 397:0-406:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 422:0-431:1 -/
 def signature.rounds.has_internal
   (system : signature.System) (keys : Slice signature.Key)
   (classes : Slice Bool) :
@@ -67456,7 +69186,7 @@ def signature.equations.closed
   | graph.Definition.Native _ => ok false
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::supplies]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 575:8-589:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 578:8-592:5 -/
 @[rust_loop]
 def scope.Scopes.supplies_loop
   (arena : graph.Graph) (self : scope.Scopes) (owner : graph.Instance)
@@ -67502,7 +69232,7 @@ def scope.Scopes.supplies_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::supplies]:
-    Source: 'katlang-kernel/src/scope.rs', lines 567:4-589:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 570:4-592:5 -/
 def scope.Scopes.supplies
   (self : scope.Scopes) (arena : graph.Graph) (owner : graph.Instance)
   (ps : graph.Patterns) (meter : budget.Meter) :
@@ -67512,7 +69242,7 @@ def scope.Scopes.supplies
   scope.Scopes.supplies_loop arena self owner meter cursor
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::blocks]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 366:4-382:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 373:4-389:5 -/
 def signature.roles.Selection.blocks
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (meter : budget.Meter) :
@@ -67553,7 +69283,7 @@ def signature.roles.Selection.blocks
       else ok (false, self, meter)
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::lifts]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 385:4-395:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 392:4-402:5 -/
 def signature.roles.Selection.lifts
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (meter : budget.Meter) :
@@ -67585,76 +69315,19 @@ def signature.roles.Selection.lifts
     else ok (false, self, meter)
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::structure]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 109:4-119:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 121:4-126:5 -/
 def signature.roles.References.structure
   (self : signature.roles.References) (arena : graph.Graph)
   (callee : graph.Node) :
   Result structure.Namespace
   := do
-  let e ← graph.Graph.expr arena callee
-  match e.term with
-  | graph.Term.Number _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Text _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Boolean _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Empty =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Read _ =>
-    let r ← structure.Facts.reference self.facts callee
-    match r.resolution with
-    | structure.Resolution.Unused =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Pending =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Present =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Missing =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Parameter _ =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Direct m =>
-      let last ← structure.Facts.recovered_member self.facts arena m
-      if last != m
-      then
-        let p ← graph.Graph.property arena last
-        let s ← structure.Facts.summary self.facts p.body
-        ok s.surface
-      else structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Opened _ _ =>
-      structure.order.Facts.callee_structure self.facts arena callee
-    | structure.Resolution.Ambiguous _ =>
-      structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Parameter _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Hole =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Grace _ _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Block _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Capture _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.List _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Call _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Dot _ _ _ _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Select _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Spread _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Unary _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Binary _ _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
-  | graph.Term.Comparison _ _ =>
-    structure.order.Facts.callee_structure self.facts arena callee
+  let o ← signature.roles.References.redeclared self arena callee
+  match o with
+  | none => structure.order.Facts.callee_structure self.facts arena callee
+  | some last => ok last
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::declaration]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 129:4-132:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 136:4-139:5 -/
 def signature.roles.References.declaration
   (self : signature.roles.References) (arena : graph.Graph)
   (callee : graph.Node) :
@@ -67664,7 +69337,7 @@ def signature.roles.References.declaration
   structure.order.Facts.declaration self.facts self.scopes n
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::marker_of]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 134:4-152:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 141:4-159:5 -/
 def signature.roles.References.marker_of
   (self : signature.roles.References) (arena : graph.Graph) (n : graph.Node) :
   Result (Option graph.Member)
@@ -67739,7 +69412,7 @@ def signature.roles.References.marker_of
           else ok none
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::breaks_positions]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 397:4-419:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 404:4-426:5 -/
 def signature.roles.Selection.breaks_positions
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (slot : signature.Role)
@@ -67789,7 +69462,7 @@ def signature.roles.Selection.breaks_positions
         else signature.roles.Selection.lifts self arena refs n meter
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::receiver_known]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 425:4-442:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 432:4-449:5 -/
 def signature.roles.Selection.receiver_known
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (slot : signature.Role)
@@ -67856,7 +69529,7 @@ def signature.roles.References.first
       signature.roles.invocation self.facts p.body
 
 /-- [katlang_kernel::signature::roles::decisive]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 333:0-339:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 340:0-346:1 -/
 def signature.roles.decisive
   (arena : graph.Graph) (refs : signature.roles.References)
   (fallback : graph.Node) (args : Option graph.Rows) :
@@ -67879,7 +69552,7 @@ def signature.roles.decisive
   | signature.roles.Slots.Neutral => ok false
 
 /-- [katlang_kernel::signature::roles::Edge]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 308:0-313:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 315:0-320:1 -/
 structure signature.roles.Edge where
   receiver : signature.Role
   args : signature.roles.Argument
@@ -67887,7 +69560,7 @@ structure signature.roles.Edge where
   decisive : Bool
 
 /-- [katlang_kernel::signature::roles::neutral]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 324:0-331:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 331:0-338:1 -/
 def signature.roles.neutral
   (guard : Option signature.Key) : Result signature.roles.Edge := do
   let a ←
@@ -67897,7 +69570,7 @@ def signature.roles.neutral
     }
 
 /-- [katlang_kernel::signature::roles::role]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 279:0-287:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 286:0-294:1 -/
 def signature.roles.role
   (value : Bool) (guard : Option signature.Key) : Result signature.Role := do
   if value
@@ -67908,7 +69581,7 @@ def signature.roles.role
   else ok signature.Role.Callable
 
 /-- [katlang_kernel::signature::roles::link_guard]: loop 0:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 218:4-243:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 225:4-250:1 -/
 @[rust_loop]
 def signature.roles.link_guard_loop
   (current : graph.Node) (arena : graph.Graph) (system : signature.System)
@@ -68224,7 +69897,7 @@ def signature.roles.link_guard_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::link_guard]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 210:0-243:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 217:0-250:1 -/
 @[reducible]
 def signature.roles.link_guard
   (arena : graph.Graph) (system : signature.System) (facts : structure.Facts)
@@ -68234,7 +69907,7 @@ def signature.roles.link_guard
   signature.roles.link_guard_loop start arena system facts map
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::edge]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 444:4-496:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 451:4-503:5 -/
 def signature.roles.Selection.edge
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (receiver : graph.Node)
@@ -68395,7 +70068,7 @@ def signature.roles.Selection.edge
           meter1)
 
 /-- [katlang_kernel::signature::roles::Step]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 298:0-302:1 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 305:0-309:1 -/
 @[discriminant isize]
 inductive signature.roles.Step where
 | Visit : graph.Node → signature.Role → signature.roles.Step
@@ -68407,7 +70080,7 @@ inductive signature.roles.Step where
   signature.roles.Step
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::visit]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 498:4-558:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 505:4-565:5 -/
 def signature.roles.Selection.visit
   (self : signature.Selection) (arena : graph.Graph)
   (refs : signature.roles.References) (n : graph.Node) (slot : signature.Role)
@@ -68560,7 +70233,7 @@ def signature.roles.Selection.visit
     ok ({ self1 with system := s }, stack1, meter1)
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::walk]: loop 0:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 570:8-594:9 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 577:8-601:9 -/
 @[rust_loop]
 def signature.roles.Selection.walk_loop
   (pending : walk.Pending signature.roles.Step) (self : signature.Selection)
@@ -68630,7 +70303,7 @@ def signature.roles.Selection.walk_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::Selection}::walk]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 560:4-595:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 567:4-602:5 -/
 def signature.roles.Selection.walk
   (self : signature.Selection) (arena : graph.Graph)
   (around : signature.roles.References)
@@ -69539,7 +71212,7 @@ def signature.Selection.reopen
     }
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_turn]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 299:4-310:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 378:4-389:5 -/
 def signature.select.Selection.record_turn
   (self : signature.Selection) (i : Std.Usize) (turn : Std.Usize)
   (first : Std.Usize) (failure : Option budget.Stop) :
@@ -69579,7 +71252,7 @@ def signature.select.Selection.record_turn
     else ok (false, self)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::discard_answers]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 292:8-296:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 371:8-375:9 -/
 @[rust_loop]
 def signature.select.Selection.discard_answers_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection) :
@@ -69607,7 +71280,7 @@ def signature.select.Selection.discard_answers_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::discard_answers]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 291:4-297:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 370:4-376:5 -/
 def signature.select.Selection.discard_answers
   (self : signature.Selection) (keys : Slice signature.Key) :
   Result signature.Selection
@@ -69618,7 +71291,7 @@ def signature.select.Selection.discard_answers
   signature.select.Selection.discard_answers_loop iter self
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::starts_region]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 165:4-174:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 170:4-179:5 -/
 def scope.deferred.Scopes.starts_region
   (self : scope.Scopes) (body : graph.Instance) :
   Result (Option Std.Usize)
@@ -69639,7 +71312,7 @@ def scope.deferred.Scopes.starts_region
   else ok none
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::order]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 277:12-283:13 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 356:12-362:13 -/
 @[rust_loop]
 def signature.select.Selection.order_loop
   (map : overlay.Map) (arena : graph.Graph) (v : alloc.vec.Vec scope.Level)
@@ -69648,8 +71321,8 @@ def signature.select.Selection.order_loop
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (order : alloc.vec.Vec Std.Usize)
-  (walk : completion.Completion) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (order : alloc.vec.Vec Std.Usize) (walk : completion.Completion) :
   Result (alloc.vec.Vec Std.Usize)
   := do
   let (o, walk1) ←
@@ -69666,7 +71339,8 @@ def signature.select.Selection.order_loop
         captures := i3,
         inferred := i4,
         excluded := i5,
-        indexed := v5
+        indexed := v5,
+        module_reads := v6
       } map
   match o with
   | none => ok order
@@ -69687,32 +71361,33 @@ def signature.select.Selection.order_loop
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } «at».body
       match o1 with
       | none =>
         signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2
-          i3 i4 i5 v5 order walk1
+          i3 i4 i5 v5 v6 order walk1
       | some region =>
         let order1 ← alloc.vec.Vec.push order region
         signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2
-          i3 i4 i5 v5 order1 walk1
+          i3 i4 i5 v5 v6 order1 walk1
     | completion.Event.Signature _ =>
       signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 order walk1
+        i4 i5 v5 v6 order walk1
     | completion.Event.Visit _ _ =>
       signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 order walk1
+        i4 i5 v5 v6 order walk1
     | completion.Event.Slot _ _ =>
       signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 order walk1
+        i4 i5 v5 v6 order walk1
     | completion.Event.Marker _ =>
       signature.select.Selection.order_loop map arena v v1 i i1 v2 v3 v4 i2 i3
-        i4 i5 v5 order walk1
+        i4 i5 v5 v6 order walk1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::order]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 272:4-286:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 351:4-365:5 -/
 def signature.select.Selection.order
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (map : overlay.Map) :
@@ -69727,7 +71402,7 @@ def signature.select.Selection.order
     signature.select.Selection.order_loop map arena scopes.levels scopes.order
       scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
       scopes.properties scopes.captures scopes.inferred scopes.excluded
-      scopes.indexed order walk
+      scopes.indexed scopes.module_reads order walk
 
 /-- [katlang_kernel::signature::{katlang_kernel::signature::Selection}::selects]:
     Source: 'katlang-kernel/src/signature.rs', lines 346:4-351:5 -/
@@ -69745,7 +71420,7 @@ def signature.Selection.selects
   else ok false
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::import]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 237:4-255:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 316:4-334:5 -/
 def signature.select.Selection.import
   (self : signature.Selection) (scopes : scope.Scopes) (region : Std.Usize)
   (read : signature.Read) :
@@ -69812,7 +71487,7 @@ def signature.select.Selection.import
         else ok none
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 260:12-264:13 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 339:12-343:13 -/
 @[rust_loop]
 def signature.select.Selection.boundaries_loop0_loop0
   (iter : core.slice.iter.Iter signature.Read) (b : Bool)
@@ -69859,7 +71534,7 @@ def signature.select.Selection.boundaries_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 258:8-266:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 337:8-345:9 -/
 @[rust_loop]
 def signature.select.Selection.boundaries_loop0
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection)
@@ -69885,7 +71560,7 @@ def signature.select.Selection.boundaries_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 257:4-267:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 336:4-346:5 -/
 def signature.select.Selection.boundaries
   (self : signature.Selection) (scopes : scope.Scopes)
   (keys : Slice signature.Key) (region : Std.Usize) :
@@ -69897,11 +71572,11 @@ def signature.select.Selection.boundaries
   signature.select.Selection.boundaries_loop0 iter self scopes region
 
 /-- [katlang_kernel::signature::select::LINKS]
-    Source: 'katlang-kernel/src/signature/select.rs', lines 12:0-12:24 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 15:0-15:24 -/
 @[global_simps, irreducible] def signature.select.LINKS : Std.Usize := 62#usize
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::crowded]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 122:8-131:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 193:8-202:5 -/
 @[rust_loop]
 def signature.select.Selection.crowded_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -69932,7 +71607,7 @@ def signature.select.Selection.crowded_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::crowded]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 121:4-131:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 192:4-202:5 -/
 def signature.select.Selection.crowded
   (self : signature.Selection) (groups : signature.components.Partition)
   (parts : Slice Std.Usize) :
@@ -69944,80 +71619,8 @@ def signature.select.Selection.crowded
       (core.iter.traits.iterator.IteratorSliceIter Std.Usize) i
   signature.select.Selection.crowded_loop iter self groups
 
-/-- [katlang_kernel::signature::select::append]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 15:4-17:5 -/
-@[rust_loop]
-def signature.select.append_loop
-  (iter : core.slice.iter.Iter signature.Key)
-  (out : alloc.vec.Vec signature.Key) :
-  Result (alloc.vec.Vec signature.Key)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok out
-  | some k =>
-    let out1 ← alloc.vec.Vec.push out k
-    signature.select.append_loop iter1 out1
-partial_fixpoint
-
-/-- [katlang_kernel::signature::select::append]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 14:0-18:1 -/
-def signature.select.append
-  (out : alloc.vec.Vec signature.Key) (keys : Slice signature.Key) :
-  Result (alloc.vec.Vec signature.Key)
-  := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      keys
-  signature.select.append_loop iter out
-
-/-- [katlang_kernel::signature::select::union]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 29:4-35:5 -/
-@[rust_loop]
-def signature.select.union_loop
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  Std.Usize)) (groups : signature.components.Partition) («until» : Std.Usize)
-  (out : alloc.vec.Vec signature.Key) :
-  Result (alloc.vec.Vec signature.Key)
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.IteratorEnumerate.next
-      (core.iter.traits.iterator.IteratorSliceIter Std.Usize) iter
-  match o with
-  | none => ok out
-  | some p =>
-    let (i, part) := p
-    if i < «until»
-    then
-      let s := alloc.vec.Vec.deref groups.groups
-      let o1 ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
-          (alloc.vec.Vec signature.Key)) s part
-      match o1 with
-      | none => signature.select.union_loop iter1 groups «until» out
-      | some keys =>
-        let s1 := alloc.vec.Vec.deref keys
-        let out1 ← signature.select.append out s1
-        signature.select.union_loop iter1 groups «until» out1
-    else signature.select.union_loop iter1 groups «until» out
-partial_fixpoint
-
-/-- [katlang_kernel::signature::select::union]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 27:0-37:1 -/
-def signature.select.union
-  (groups : signature.components.Partition) (parts : Slice Std.Usize)
-  («until» : Std.Usize) :
-  Result (alloc.vec.Vec signature.Key)
-  := do
-  let i ← core.slice.Slice.iter parts
-  let iter ←
-    core.iter.traits.iterator.Iterator.enumerate.trait_default
-      (core.iter.traits.iterator.IteratorSliceIter Std.Usize) i
-  signature.select.union_loop iter groups «until» (alloc.vec.Vec.new
-    signature.Key)
-
 /-- [katlang_kernel::signature::rounds::Reading]
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 17:0-25:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 19:0-27:1 -/
 structure signature.rounds.Reading where
   consulted : Option signature.Key
   classes : alloc.vec.Vec Bool
@@ -70028,7 +71631,7 @@ structure signature.rounds.Reading where
   classifications : Std.Usize
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::get]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 54:4-59:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 56:4-61:5 -/
 def signature.rounds.Reading.get
   (self : signature.rounds.Reading) (key : signature.Key) :
   Result (Option signature.Answer)
@@ -70042,7 +71645,7 @@ def signature.rounds.Reading.get
   | some answer => ok answer
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::all_calculated]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 329:8-335:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 358:8-364:5 -/
 @[rust_loop]
 def signature.search.Domain.all_calculated_loop
   (iter : core.slice.iter.Iter signature.Key)
@@ -70061,7 +71664,7 @@ def signature.search.Domain.all_calculated_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::all_calculated]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 328:4-335:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 357:4-364:5 -/
 def signature.search.Domain.all_calculated
   (self : signature.components.Domain) (state : signature.rounds.Reading) :
   Result Bool
@@ -70076,7 +71679,7 @@ structure signature.search.Assignment where
   values : alloc.vec.Vec (Option Bool)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::is]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 149:4-154:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 170:4-175:5 -/
 def signature.search.Assignment.is
   (self : signature.search.Assignment) (i : Std.Usize) (required : Bool) :
   Result Bool
@@ -70093,7 +71696,7 @@ def signature.search.Assignment.is
     | some value => ok (value = required)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::removed]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 156:4-158:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 177:4-179:5 -/
 def signature.search.Assignment.removed
   (self : signature.search.Assignment) (i : Std.Usize)
   (before : signature.search.Assignment) :
@@ -70105,7 +71708,7 @@ def signature.search.Assignment.removed
   else ok false
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::pending]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 269:4-271:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 271:4-273:5 -/
 def signature.rounds.Reading.pending
   (self : signature.rounds.Reading) (k : signature.Key) : Result Bool := do
   let s := alloc.vec.Vec.deref self.waiting
@@ -70118,7 +71721,7 @@ def signature.rounds.Reading.pending
               else ok false
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::refuted]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 161:8-170:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 182:8-191:5 -/
 @[rust_loop]
 def signature.search.Assignment.refuted_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -70154,7 +71757,7 @@ def signature.search.Assignment.refuted_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::refuted]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 160:4-170:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 181:4-191:5 -/
 def signature.search.Assignment.refuted
   (self : signature.search.Assignment) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (before : signature.search.Assignment) :
@@ -70167,7 +71770,7 @@ def signature.search.Assignment.refuted
   signature.search.Assignment.refuted_loop iter self state before
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::vacant]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 126:4-131:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 147:4-152:5 -/
 def signature.search.Assignment.vacant
   (self : signature.search.Assignment) (i : Std.Usize) : Result Bool := do
   let s := alloc.vec.Vec.deref self.values
@@ -70179,7 +71782,7 @@ def signature.search.Assignment.vacant
   | some value => ok (core.option.Option.is_none value)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::split_at]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-145:9 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 161:8-166:9 -/
 @[rust_loop]
 def signature.search.Assignment.split_at_loop
   (j : Std.Usize) (self : signature.search.Assignment)
@@ -70216,7 +71819,7 @@ def signature.search.Assignment.split_at_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::split_at]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 137:4-147:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 158:4-168:5 -/
 @[reducible]
 def signature.search.Assignment.split_at
   (self : signature.search.Assignment) (links : Slice signature.Key)
@@ -70244,6 +71847,132 @@ def signature.search.Assignment.set
     let s1 := get_mut_back (some (some value))
     let v := deref_mut_back s1
     ok { values := v }
+
+/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 0:
+    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-144:9 -/
+@[rust_loop]
+def signature.search.Assignment.finish_unused_loop0
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  signature.Key)) (self : signature.search.Assignment) :
+  Result signature.search.Assignment
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
+  match o with
+  | none => ok self
+  | some p =>
+    let (i, _) := p
+    let b ← signature.search.Assignment.vacant self i
+    if b
+    then
+      let self1 ← signature.search.Assignment.set self i false
+      signature.search.Assignment.finish_unused_loop0 iter1 self1
+    else signature.search.Assignment.finish_unused_loop0 iter1 self
+partial_fixpoint
+
+/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 1:
+    Source: 'katlang-kernel/src/signature/search.rs', lines 134:12-138:13 -/
+@[rust_loop]
+def signature.search.Assignment.finish_unused_loop1
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  signature.Key)) (self : signature.search.Assignment)
+  (state : signature.rounds.Reading) (original : signature.search.Assignment)
+  (definite : Bool) :
+  Result Bool
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
+  match o with
+  | none => ok definite
+  | some p =>
+    let (i, k) := p
+    let b ← signature.search.Assignment.removed self i original
+    if b
+    then
+      signature.search.Assignment.finish_unused_loop1 iter1 self state original
+        true
+    else
+      let b1 ← signature.search.Assignment.vacant self i
+      if b1
+      then
+        let o1 ← signature.rounds.Reading.get state k
+        let b2 := core.option.Option.is_some o1
+        if b2
+        then
+          signature.search.Assignment.finish_unused_loop1 iter1 self state
+            original true
+        else
+          signature.search.Assignment.finish_unused_loop1 iter1 self state
+            original definite
+      else
+        signature.search.Assignment.finish_unused_loop1 iter1 self state
+          original definite
+partial_fixpoint
+
+/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 2:
+    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-144:9 -/
+@[rust_loop]
+def signature.search.Assignment.finish_unused_loop2
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  signature.Key)) (self : signature.search.Assignment)
+  (state : signature.rounds.Reading) (definite : Bool) :
+  Result signature.search.Assignment
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
+  match o with
+  | none => ok self
+  | some p =>
+    let (i, k) := p
+    let b ← signature.search.Assignment.vacant self i
+    if b
+    then
+      if definite
+      then
+        let o1 ← signature.rounds.Reading.get state k
+        let b1 := core.option.Option.is_none o1
+        let self1 ← signature.search.Assignment.set self i b1
+        signature.search.Assignment.finish_unused_loop2 iter1 self1 state
+          definite
+      else
+        let self1 ← signature.search.Assignment.set self i false
+        signature.search.Assignment.finish_unused_loop2 iter1 self1 state
+          definite
+    else
+      signature.search.Assignment.finish_unused_loop2 iter1 self state definite
+partial_fixpoint
+
+/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]:
+    Source: 'katlang-kernel/src/signature/search.rs', lines 131:4-145:5 -/
+def signature.search.Assignment.finish_unused
+  (self : signature.search.Assignment) (links : Slice signature.Key)
+  (state : signature.rounds.Reading)
+  (before : Option signature.search.Assignment) :
+  Result signature.search.Assignment
+  := do
+  match before with
+  | none =>
+    let i ← core.slice.Slice.iter links
+    let iter ←
+      core.iter.traits.iterator.Iterator.enumerate.trait_default
+        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
+    signature.search.Assignment.finish_unused_loop0 iter self
+  | some original =>
+    let i ← core.slice.Slice.iter links
+    let iter ←
+      core.iter.traits.iterator.Iterator.enumerate.trait_default
+        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
+    let definite ←
+      signature.search.Assignment.finish_unused_loop1 iter self state original
+        false
+    let i1 ← core.slice.Slice.iter links
+    let iter1 ←
+      core.iter.traits.iterator.Iterator.enumerate.trait_default
+        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i1
+    signature.search.Assignment.finish_unused_loop2 iter1 self state definite
 
 /-- [katlang_kernel::signature::search::Action]
     Source: 'katlang-kernel/src/signature/search.rs', lines 32:0-37:1 -/
@@ -70397,7 +72126,7 @@ structure signature.search.Frontier where
   stack : walk.Pending signature.search.Assignment
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::decide]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 253:4-277:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 274:4-306:5 -/
 def signature.search.Frontier.decide
   (self : signature.search.Frontier) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (trial : signature.search.Assignment) :
@@ -70414,12 +72143,20 @@ def signature.search.Frontier.decide
       let p ← walk.Pending.push self.stack trial1
       ok (none, { before := none, stack := p })
     | signature.search.Action.Split i =>
-      let position ←
-        signature.search.Assignment.split_at trial1 links state.consulted i
-      let (other, trial2) ← signature.search.Assignment.split trial1 position
-      let p ← walk.Pending.push self.stack other
-      let p1 ← walk.Pending.push p trial2
-      ok (none, { before := none, stack := p1 })
+      let b := core.option.Option.is_none state.consulted
+      if b
+      then
+        let trial2 ←
+          signature.search.Assignment.finish_unused trial1 links state none
+        ok (some trial2, self)
+      else
+        let position ←
+          signature.search.Assignment.split_at trial1 links state.consulted i
+        let (other, trial2) ←
+          signature.search.Assignment.split trial1 position
+        let p ← walk.Pending.push self.stack other
+        let p1 ← walk.Pending.push p trial2
+        ok (none, { before := none, stack := p1 })
     | signature.search.Action.Complete => ok (some trial1, self)
   | some assigned =>
     let b ← signature.search.Assignment.refuted trial links state assigned
@@ -70434,17 +72171,25 @@ def signature.search.Frontier.decide
         let p ← walk.Pending.push self.stack trial1
         ok (none, { before := self.before, stack := p })
       | signature.search.Action.Split i =>
-        let position ←
-          signature.search.Assignment.split_at trial1 links state.consulted i
-        let (other, trial2) ←
-          signature.search.Assignment.split trial1 position
-        let p ← walk.Pending.push self.stack other
-        let p1 ← walk.Pending.push p trial2
-        ok (none, { before := self.before, stack := p1 })
+        let b1 := core.option.Option.is_none state.consulted
+        if b1
+        then
+          let trial2 ←
+            signature.search.Assignment.finish_unused trial1 links state
+              self.before
+          ok (some trial2, self)
+        else
+          let position ←
+            signature.search.Assignment.split_at trial1 links state.consulted i
+          let (other, trial2) ←
+            signature.search.Assignment.split trial1 position
+          let p ← walk.Pending.push self.stack other
+          let p1 ← walk.Pending.push p trial2
+          ok (none, { before := self.before, stack := p1 })
       | signature.search.Action.Complete => ok (some trial1, self)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::pop]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 245:4-251:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 266:4-272:5 -/
 def signature.search.Frontier.pop
   (self : signature.search.Frontier) :
   Result ((Option signature.search.Assignment) × signature.search.Frontier)
@@ -70457,7 +72202,7 @@ def signature.search.Frontier.pop
     ok (some a, { self with stack := p })
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::fix]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 260:4-267:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 262:4-269:5 -/
 def signature.rounds.Reading.fix
   (self : signature.rounds.Reading) (k : signature.Key)
   (assigned : Option Bool) :
@@ -70551,7 +72296,7 @@ def signature.components.Partition.parent
   | some _ => ok o
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::relevant]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 281:4-293:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 283:4-300:5 -/
 def signature.rounds.Reading.relevant
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (groups : signature.components.Partition) (target : signature.Target) :
@@ -70576,7 +72321,7 @@ def signature.rounds.Reading.relevant
   | signature.Target.External p => signature.shapes.requires arena p
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::is_unassigned]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 273:4-275:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 275:4-277:5 -/
 def signature.rounds.Reading.is_unassigned
   (self : signature.rounds.Reading) (g : signature.Key) : Result Bool := do
   let s := alloc.vec.Vec.deref self.unassigned
@@ -70589,135 +72334,111 @@ def signature.rounds.Reading.is_unassigned
               else ok false
 
 /-- [katlang_kernel::signature::rounds::Delay]
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 11:0-15:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 11:0-17:1 -/
 @[discriminant isize]
 inductive signature.rounds.Delay where
 | Clear : signature.rounds.Delay
 | Inherited : signature.rounds.Delay
 | Guard : signature.Key → signature.rounds.Delay
+| Meaningless : signature.rounds.Delay
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::unknown]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 304:8-321:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 312:8-335:5 -/
 @[rust_loop]
 def signature.rounds.Reading.unknown_loop
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
-  (own : Std.Usize) (k : signature.Key) (j : Std.Usize) :
+  (own : Std.Usize) (k : signature.Key) (delay : signature.rounds.Delay)
+  (i : Std.Usize) :
   Result signature.rounds.Delay
   := do
   let e ← signature.System.equation system k
   let s := alloc.vec.Vec.deref e.reads
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice signature.Read)
-      s j
+      s i
   match o with
-  | none => ok signature.rounds.Delay.Clear
+  | none => ok delay
   | some r =>
-    let j1 ← lift (core.num.Usize.saturating_add j 1#usize)
-    match r.guard with
-    | none =>
-      let s1 := alloc.vec.Vec.deref self.classes
-      let b ← signature.components.active r s1
-      if b
-      then
-        match r.target with
-        | signature.Target.Equation dest =>
-          let o1 ← signature.components.Partition.parent groups dest
-          let b1 ←
-            match o1 with
-            | none => ok false
-            | some i => if i = own
-                        then ok true
-                        else ok false
-          if b1
+    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+    let (delay1, o1) ←
+      match r.guard with
+      | none => ok (delay, none)
+      | some g =>
+        do
+        let b ← signature.rounds.Reading.is_unassigned self g
+        let d ←
+          if b
           then
-            signature.rounds.Reading.unknown_loop self arena system groups own
-              k j1
-          else
-            let b2 ← signature.rounds.Reading.pending self dest
-            if b2
-            then ok signature.rounds.Delay.Inherited
-            else
-              signature.rounds.Reading.unknown_loop self arena system groups
-                own k j1
-        | signature.Target.External _ =>
-          signature.rounds.Reading.unknown_loop self arena system groups own k
-            j1
-      else
-        signature.rounds.Reading.unknown_loop self arena system groups own k j1
-    | some g =>
-      let b ← signature.rounds.Reading.is_unassigned self g
-      if b
-      then
-        let b1 ← signature.rounds.Reading.relevant self arena groups r.target
-        if b1
-        then ok (signature.rounds.Delay.Guard g)
-        else
-          let s1 := alloc.vec.Vec.deref self.classes
-          let b2 ← signature.components.active r s1
-          if b2
-          then
-            match r.target with
-            | signature.Target.Equation dest =>
-              let o1 ← signature.components.Partition.parent groups dest
-              let b3 ←
-                match o1 with
-                | none => ok false
-                | some i => if i = own
-                            then ok true
-                            else ok false
-              if b3
-              then
-                signature.rounds.Reading.unknown_loop self arena system groups
-                  own k j1
-              else
-                let b4 ← signature.rounds.Reading.pending self dest
-                if b4
-                then ok signature.rounds.Delay.Inherited
-                else
-                  signature.rounds.Reading.unknown_loop self arena system
-                    groups own k j1
-            | signature.Target.External _ =>
-              signature.rounds.Reading.unknown_loop self arena system groups
-                own k j1
-          else
-            signature.rounds.Reading.unknown_loop self arena system groups own
-              k j1
-      else
-        let s1 := alloc.vec.Vec.deref self.classes
-        let b1 ← signature.components.active r s1
+            do
+            let b1 ←
+              signature.rounds.Reading.relevant self arena groups r.target
+            if b1
+            then
+              let b2 ←
+                match delay with
+                | signature.rounds.Delay.Clear => ok true
+                | signature.rounds.Delay.Inherited => ok false
+                | signature.rounds.Delay.Guard _ => ok false
+                | signature.rounds.Delay.Meaningless => ok false
+              if b2
+              then ok (signature.rounds.Delay.Guard g)
+              else ok delay
+            else ok delay
+          else ok delay
+        ok (d, r.guard)
+    let s1 := alloc.vec.Vec.deref self.classes
+    let b ← signature.components.active { r with guard := o1 } s1
+    if b
+    then
+      match r.target with
+      | signature.Target.Equation dest =>
+        let o2 ← signature.components.Partition.parent groups dest
+        let b1 ←
+          match o2 with
+          | none => ok false
+          | some i2 => if i2 = own
+                       then ok true
+                       else ok false
         if b1
         then
-          match r.target with
-          | signature.Target.Equation dest =>
-            let o1 ← signature.components.Partition.parent groups dest
-            let b2 ←
-              match o1 with
-              | none => ok false
-              | some i => if i = own
-                          then ok true
-                          else ok false
-            if b2
+          signature.rounds.Reading.unknown_loop self arena system groups own k
+            delay1 i1
+        else
+          let b2 ← signature.rounds.Reading.pending self dest
+          if b2
+          then
+            let b3 ←
+              match delay1 with
+              | signature.rounds.Delay.Clear => ok true
+              | signature.rounds.Delay.Inherited => ok false
+              | signature.rounds.Delay.Guard _ => ok false
+              | signature.rounds.Delay.Meaningless => ok false
+            if b3
             then
               signature.rounds.Reading.unknown_loop self arena system groups
-                own k j1
+                own k signature.rounds.Delay.Inherited i1
             else
-              let b3 ← signature.rounds.Reading.pending self dest
-              if b3
-              then ok signature.rounds.Delay.Inherited
-              else
-                signature.rounds.Reading.unknown_loop self arena system groups
-                  own k j1
-          | signature.Target.External _ =>
-            signature.rounds.Reading.unknown_loop self arena system groups own
-              k j1
-        else
-          signature.rounds.Reading.unknown_loop self arena system groups own k
-            j1
+              signature.rounds.Reading.unknown_loop self arena system groups
+                own k delay1 i1
+          else
+            let o3 ← signature.rounds.Reading.get self dest
+            let b3 := core.option.Option.is_none o3
+            if b3
+            then ok signature.rounds.Delay.Meaningless
+            else
+              signature.rounds.Reading.unknown_loop self arena system groups
+                own k delay1 i1
+      | signature.Target.External _ =>
+        signature.rounds.Reading.unknown_loop self arena system groups own k
+          delay1 i1
+    else
+      signature.rounds.Reading.unknown_loop self arena system groups own k
+        delay1 i1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::unknown]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 295:4-321:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 302:4-335:5 -/
 @[reducible]
 def signature.rounds.Reading.unknown
   (self : signature.rounds.Reading) (arena : graph.Graph)
@@ -70725,36 +72446,50 @@ def signature.rounds.Reading.unknown
   (own : Std.Usize) (k : signature.Key) :
   Result signature.rounds.Delay
   := do
-  signature.rounds.Reading.unknown_loop self arena system groups own k 0#usize
+  signature.rounds.Reading.unknown_loop self arena system groups own k
+    signature.rounds.Delay.Clear 0#usize
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::some_pending]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 356:8-363:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 378:8-388:5 -/
 @[rust_loop]
 def signature.rounds.Reading.some_pending_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
   (arena : graph.Graph) (system : signature.System)
-  (groups : signature.components.Partition) (i : Std.Usize) :
+  (groups : signature.components.Partition) (i : Std.Usize)
+  (first : signature.rounds.Delay) :
   Result signature.rounds.Delay
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
-  | none => ok signature.rounds.Delay.Clear
+  | none => ok first
   | some k =>
     let delay ← signature.rounds.Reading.unknown self arena system groups i k
     let b ←
       match delay with
-      | signature.rounds.Delay.Clear => ok true
+      | signature.rounds.Delay.Clear => ok false
       | signature.rounds.Delay.Inherited => ok false
       | signature.rounds.Delay.Guard _ => ok false
+      | signature.rounds.Delay.Meaningless => ok true
     if b
-    then
-      signature.rounds.Reading.some_pending_loop iter1 self arena system groups
-        i
-    else ok delay
+    then ok delay
+    else
+      let b1 ←
+        match first with
+        | signature.rounds.Delay.Clear => ok true
+        | signature.rounds.Delay.Inherited => ok false
+        | signature.rounds.Delay.Guard _ => ok false
+        | signature.rounds.Delay.Meaningless => ok false
+      if b1
+      then
+        signature.rounds.Reading.some_pending_loop iter1 self arena system
+          groups i delay
+      else
+        signature.rounds.Reading.some_pending_loop iter1 self arena system
+          groups i first
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::some_pending]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 348:4-363:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 369:4-388:5 -/
 def signature.rounds.Reading.some_pending
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
@@ -70765,9 +72500,59 @@ def signature.rounds.Reading.some_pending
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
       keys
   signature.rounds.Reading.some_pending_loop iter self arena system groups i
+    signature.rounds.Delay.Clear
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::set]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 63:4-67:5 -/
+def signature.rounds.Reading.set
+  (self : signature.rounds.Reading) (key : signature.Key)
+  (a : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.cells)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
+      signature.Answer)) s key
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let v := deref_mut_back s1
+    ok { self with cells := v }
+  | some _ =>
+    let s1 := get_mut_back (some a)
+    let v := deref_mut_back s1
+    ok { self with cells := v }
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]: loop 0:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 86:8-88:9 -/
+@[rust_loop]
+def signature.rounds.Reading.reset_loop
+  (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
+  (initial : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok self
+  | some k =>
+    let self1 ← signature.rounds.Reading.set self k initial
+    signature.rounds.Reading.reset_loop iter1 self1 initial
+partial_fixpoint
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 85:4-89:5 -/
+def signature.rounds.Reading.reset
+  (self : signature.rounds.Reading) (keys : Slice signature.Key)
+  (initial : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      keys
+  signature.rounds.Reading.reset_loop iter self initial
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::wait_for_guards]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 340:8-344:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 354:8-358:9 -/
 @[rust_loop]
 def signature.rounds.Reading.wait_for_guards_loop
   (iter : core.slice.iter.Iter signature.Key) (v : alloc.vec.Vec Bool)
@@ -70793,7 +72578,7 @@ def signature.rounds.Reading.wait_for_guards_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::wait_for_guards]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 323:4-346:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 337:4-367:5 -/
 def signature.rounds.Reading.wait_for_guards
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
@@ -70812,22 +72597,36 @@ def signature.rounds.Reading.wait_for_guards
         | signature.rounds.Delay.Clear => ok self.consulted
         | signature.rounds.Delay.Inherited => ok self.consulted
         | signature.rounds.Delay.Guard g => ok (some g)
+        | signature.rounds.Delay.Meaningless => ok self.consulted
       ok (o1, delay)
     else ok (self.consulted, delay)
-  let b1 ←
+  let waiting ←
     match delay1 with
-    | signature.rounds.Delay.Clear => ok true
-    | signature.rounds.Delay.Inherited => ok false
-    | signature.rounds.Delay.Guard _ => ok false
+    | signature.rounds.Delay.Clear => ok false
+    | signature.rounds.Delay.Inherited => ok true
+    | signature.rounds.Delay.Guard _ => ok true
+    | signature.rounds.Delay.Meaningless => ok false
   let iter ←
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
       keys
   let v ←
-    signature.rounds.Reading.wait_for_guards_loop iter self.waiting (¬ b1)
-  ok (¬ b1, { self with consulted := o, waiting := v })
+    signature.rounds.Reading.wait_for_guards_loop iter self.waiting waiting
+  let b1 ←
+    match delay1 with
+    | signature.rounds.Delay.Clear => ok false
+    | signature.rounds.Delay.Inherited => ok false
+    | signature.rounds.Delay.Guard _ => ok false
+    | signature.rounds.Delay.Meaningless => ok true
+  if b1
+  then
+    let self1 ←
+      signature.rounds.Reading.reset { self with consulted := o, waiting := v }
+        keys none
+    ok (true, self1)
+  else ok (waiting, { self with consulted := o, waiting := v })
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equal]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 222:8-234:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 224:8-236:5 -/
 @[rust_loop]
 def signature.rounds.Reading.equal_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -70862,7 +72661,7 @@ def signature.rounds.Reading.equal_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equal]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 221:4-234:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 223:4-236:5 -/
 def signature.rounds.Reading.equal
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (keys : Slice signature.Key) (other : Slice (Option signature.Answer)) :
@@ -70953,7 +72752,7 @@ def signature.shapes.compose
          }, arena3)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::target]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 89:4-94:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 91:4-96:5 -/
 def signature.rounds.Reading.target
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (dest : signature.Target) :
@@ -70966,7 +72765,7 @@ def signature.rounds.Reading.target
     ok (some a)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::demands]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 108:8-122:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 110:8-124:5 -/
 @[rust_loop]
 def signature.rounds.Reading.demands_loop
   (iter : core.slice.iter.Iter signature.Read)
@@ -71014,7 +72813,7 @@ def signature.rounds.Reading.demands_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::demands]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 100:4-122:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 102:4-124:5 -/
 def signature.rounds.Reading.demands
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (reads : Slice signature.Read) (meter : budget.Meter) :
@@ -71028,7 +72827,7 @@ def signature.rounds.Reading.demands
     (alloc.vec.Vec.new signature.Answer) seen
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equation]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 128:4-155:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 130:4-157:5 -/
 def signature.rounds.Reading.equation
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System) (key : signature.Key)
@@ -71061,7 +72860,7 @@ def signature.rounds.Reading.equation
   else ok (none, arena, meter1)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::step]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 167:8-175:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 169:8-177:5 -/
 @[rust_loop]
 def signature.rounds.Reading.step_loop
   (iter : core.slice.iter.Iter signature.Key) (o : Option signature.Key)
@@ -71098,7 +72897,7 @@ def signature.rounds.Reading.step_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::step]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 157:4-175:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 159:4-177:5 -/
 def signature.rounds.Reading.step
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71116,57 +72915,8 @@ def signature.rounds.Reading.step
       scopes system meter (alloc.vec.Vec.new (Option signature.Answer))
   ok (v, { self with rounds := i }, arena1, meter1)
 
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::set]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 61:4-65:5 -/
-def signature.rounds.Reading.set
-  (self : signature.rounds.Reading) (key : signature.Key)
-  (a : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.cells)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
-      signature.Answer)) s key
-  match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v := deref_mut_back s1
-    ok { self with cells := v }
-  | some _ =>
-    let s1 := get_mut_back (some a)
-    let v := deref_mut_back s1
-    ok { self with cells := v }
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 84:8-86:9 -/
-@[rust_loop]
-def signature.rounds.Reading.reset_loop
-  (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
-  (initial : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok self
-  | some k =>
-    let self1 ← signature.rounds.Reading.set self k initial
-    signature.rounds.Reading.reset_loop iter1 self1 initial
-partial_fixpoint
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 83:4-87:5 -/
-def signature.rounds.Reading.reset
-  (self : signature.rounds.Reading) (keys : Slice signature.Key)
-  (initial : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      keys
-  signature.rounds.Reading.reset_loop iter self initial
-
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::install]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 76:8-80:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 78:8-82:9 -/
 @[rust_loop]
 def signature.rounds.Reading.install_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -71192,7 +72942,7 @@ def signature.rounds.Reading.install_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::install]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 75:4-81:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 77:4-83:5 -/
 def signature.rounds.Reading.install
   (self : signature.rounds.Reading) (keys : Slice signature.Key)
   (values : Slice (Option signature.Answer)) :
@@ -71205,7 +72955,7 @@ def signature.rounds.Reading.install
   signature.rounds.Reading.install_loop iter self values
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::snapshot]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 69:8-71:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 71:8-73:9 -/
 @[rust_loop]
 def signature.rounds.Reading.snapshot_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
@@ -71222,7 +72972,7 @@ def signature.rounds.Reading.snapshot_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::snapshot]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 67:4-73:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 69:4-75:5 -/
 def signature.rounds.Reading.snapshot
   (self : signature.rounds.Reading) (keys : Slice signature.Key) :
   Result (alloc.vec.Vec (Option signature.Answer))
@@ -71234,7 +72984,7 @@ def signature.rounds.Reading.snapshot
     signature.Answer))
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::settle]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 197:8-218:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 199:8-220:9 -/
 @[rust_loop]
 def signature.rounds.Reading.settle_loop
   (self : signature.rounds.Reading) (arena : graph.Graph)
@@ -71282,7 +73032,7 @@ def signature.rounds.Reading.settle_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::settle]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 186:4-219:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 188:4-221:5 -/
 def signature.rounds.Reading.settle
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71294,7 +73044,7 @@ def signature.rounds.Reading.settle
     saved 0#usize 1#usize
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::lifts]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 178:8-184:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 180:8-186:5 -/
 @[rust_loop]
 def signature.rounds.Reading.lifts_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
@@ -71321,7 +73071,7 @@ def signature.rounds.Reading.lifts_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::lifts]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 177:4-184:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 179:4-186:5 -/
 def signature.rounds.Reading.lifts
   (self : signature.rounds.Reading) (keys : Slice signature.Key) :
   Result Bool
@@ -71332,7 +73082,7 @@ def signature.rounds.Reading.lifts
   signature.rounds.Reading.lifts_loop iter self
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::component]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 236:4-258:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 238:4-260:5 -/
 def signature.rounds.Reading.component
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71362,7 +73112,7 @@ def signature.rounds.Reading.component
     else ok (self3, arena1, meter1)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::classify]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 384:8-394:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 409:8-419:5 -/
 @[rust_loop]
 def signature.rounds.Reading.classify_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -71406,7 +73156,7 @@ def signature.rounds.Reading.classify_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::classify]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 373:4-394:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 398:4-419:5 -/
 def signature.rounds.Reading.classify
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71427,7 +73177,7 @@ def signature.rounds.Reading.classify
     meter active.groups active.owners
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::step]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 291:8-305:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 320:8-334:5 -/
 @[rust_loop]
 def signature.search.Domain.step_loop
   (frontier : signature.search.Frontier) (i : scope.Index Std.Usize)
@@ -71467,7 +73217,7 @@ def signature.search.Domain.step_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::step]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 281:4-305:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 310:4-334:5 -/
 def signature.search.Domain.step
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71483,7 +73233,7 @@ def signature.search.Domain.step
     self.links arena scopes system state meter width
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::new]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 238:4-242:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 259:4-263:5 -/
 def signature.search.Frontier.new
   (first : signature.search.Assignment)
   (before : Option signature.search.Assignment) :
@@ -71502,7 +73252,7 @@ inductive signature.search.Ground where
 | Unsupported : signature.search.Ground
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::counterfactual]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 174:8-187:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 195:8-208:5 -/
 @[rust_loop]
 def signature.search.Assignment.counterfactual_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -71537,7 +73287,7 @@ def signature.search.Assignment.counterfactual_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::counterfactual]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 172:4-187:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 193:4-208:5 -/
 def signature.search.Assignment.counterfactual
   (self : signature.search.Assignment) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (before : signature.search.Assignment) :
@@ -71593,7 +73343,7 @@ def signature.search.Assignment.reduced
   ok { values }
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::support]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 318:8-326:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 347:8-355:5 -/
 @[rust_loop]
 def signature.search.Domain.support_loop
   (frontier : signature.search.Frontier) (self : signature.components.Domain)
@@ -71624,7 +73374,7 @@ def signature.search.Domain.support_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::support]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 307:4-326:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 336:4-355:5 -/
 def signature.search.Domain.support
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71640,7 +73390,7 @@ def signature.search.Domain.support
     meter assigned signature.search.Ground.Grounded
 
 /-- [katlang_kernel::signature::search::Rule]
-    Source: 'katlang-kernel/src/signature/search.rs', lines 190:0-196:1 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 211:0-217:1 -/
 structure signature.search.Rule where
   grounded : Std.Usize
   undetermined : Bool
@@ -71649,7 +73399,7 @@ structure signature.search.Rule where
   chosen : alloc.vec.Vec (Option signature.Answer)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::record]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 209:4-218:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 230:4-239:5 -/
 def signature.search.Rule.record
   (self : signature.search.Rule) (verdict : signature.search.Ground)
   (values : alloc.vec.Vec (Option signature.Answer)) :
@@ -71691,7 +73441,7 @@ def signature.search.Assignment.new
   ok { values }
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::enumerate]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 347:8-358:9 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 376:8-387:9 -/
 @[rust_loop]
 def signature.search.Domain.enumerate_loop
   (frontier : signature.search.Frontier) (i : scope.Index Std.Usize)
@@ -71731,7 +73481,7 @@ def signature.search.Domain.enumerate_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::enumerate]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 337:4-359:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 366:4-388:5 -/
 def signature.search.Domain.enumerate
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71747,7 +73497,7 @@ def signature.search.Domain.enumerate
     self.links arena scopes system state meter rule
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::failure]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 220:4-234:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 241:4-255:5 -/
 def signature.search.Rule.failure
   (self : signature.search.Rule) : Result (Option signature.Outcome) := do
   if self.grounded >= 2#usize
@@ -71767,7 +73517,7 @@ def signature.search.Rule.failure
           else ok (some signature.Outcome.Contradiction)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::new]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 199:4-207:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 220:4-228:5 -/
 def signature.search.Rule.new : Result signature.search.Rule := do
   ok
     {
@@ -71786,7 +73536,7 @@ structure signature.search.Verdict where
   others : Bool
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::solve]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 361:4-376:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 390:4-405:5 -/
 def signature.search.Domain.solve
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -71806,8 +73556,198 @@ def signature.search.Domain.solve
     ok ({ failure := o, chosen := rule1.chosen, others := rule1.meaningless },
       arena1, state1, meter1)
 
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 1:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 90:16-96:17 -/
+@[rust_loop]
+def signature.select.Domain.search_loop0_loop0
+  (iter : core.slice.iter.Iter signature.Read) (arena : graph.Graph)
+  (o : Option signature.Key) (v : alloc.vec.Vec Bool)
+  (v1 : alloc.vec.Vec (Option signature.Answer)) (v2 : alloc.vec.Vec Bool)
+  (v3 : alloc.vec.Vec Bool) (i : Std.Usize) (i1 : Std.Usize)
+  (groups : signature.components.Partition) (observed : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o1, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o1 with
+  | none => ok observed
+  | some read =>
+    match read.guard with
+    | none =>
+      signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i i1
+        groups observed
+    | some guard =>
+      let b ←
+        signature.rounds.Reading.relevant
+          {
+            consulted := o,
+            classes := v,
+            cells := v1,
+            unassigned := v2,
+            waiting := v3,
+            rounds := i,
+            classifications := i1
+          } arena groups read.target
+      if b
+      then
+        let (_, observed1) ← scope.Index.insert observed guard 0#usize ()
+        signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i
+          i1 groups observed1
+      else
+        signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i
+          i1 groups observed
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 89:12-97:13 -/
+@[rust_loop]
+def signature.select.Domain.search_loop0
+  (iter : core.slice.iter.Iter signature.Key) (arena : graph.Graph)
+  (system : signature.System) (o : Option signature.Key)
+  (v : alloc.vec.Vec Bool) (v1 : alloc.vec.Vec (Option signature.Answer))
+  (v2 : alloc.vec.Vec Bool) (v3 : alloc.vec.Vec Bool) (i : Std.Usize)
+  (i1 : Std.Usize) (groups : signature.components.Partition)
+  (observed : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o1, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o1 with
+  | none => ok observed
+  | some k =>
+    let e ← signature.System.equation system k
+    let s := alloc.vec.Vec.deref e.reads
+    let iter2 ← core.slice.Slice.iter s
+    let observed1 ←
+      signature.select.Domain.search_loop0_loop0 iter2 arena o v v1 v2 v3 i i1
+        groups observed
+    signature.select.Domain.search_loop0 iter1 arena system o v v1 v2 v3 i i1
+      groups observed1
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 2:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 99:12-103:13 -/
+@[rust_loop]
+def signature.select.Domain.search_loop1
+  (iter : core.slice.iter.Iter signature.Key) (observed : scope.Index Unit)
+  (needed : alloc.vec.Vec signature.Key) :
+  Result (alloc.vec.Vec signature.Key)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok needed
+  | some k =>
+    let o1 ← scope.Index.get observed k 0#usize
+    let b := core.option.Option.is_some o1
+    if b
+    then
+      let needed1 ← alloc.vec.Vec.push needed k
+      signature.select.Domain.search_loop1 iter1 observed needed1
+    else signature.select.Domain.search_loop1 iter1 observed needed
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 76:4-107:5 -/
+def signature.select.Domain.search
+  (self : signature.components.Domain) (arena : graph.Graph)
+  (scopes : scope.Scopes) (system : signature.System)
+  (state : signature.rounds.Reading) (meter : budget.Meter) :
+  Result (signature.search.Verdict × graph.Graph × signature.rounds.Reading
+    × budget.Meter)
+  := do
+  let b ← alloc.vec.Vec.is_empty self.links
+  if b
+  then signature.search.Domain.solve self arena scopes system state meter
+  else
+    let s := alloc.vec.Vec.deref state.classes
+    let groups ← signature.components.Domain.groups self system s false
+    let observed ← scope.Index.new Unit
+    let s1 := alloc.vec.Vec.deref self.keys
+    let iter ← core.slice.Slice.iter s1
+    let observed1 ←
+      signature.select.Domain.search_loop0 iter arena system state.consulted
+        state.classes state.cells state.unassigned state.waiting state.rounds
+        state.classifications groups observed
+    let s2 := alloc.vec.Vec.deref self.links
+    let iter1 ← core.slice.Slice.iter s2
+    let needed ←
+      signature.select.Domain.search_loop1 iter1 observed1 (alloc.vec.Vec.new
+        signature.Key)
+    signature.search.Domain.solve { self with links := needed } arena scopes
+      system state meter
+
+/-- [katlang_kernel::signature::select::append]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 18:4-20:5 -/
+@[rust_loop]
+def signature.select.append_loop
+  (iter : core.slice.iter.Iter signature.Key)
+  (out : alloc.vec.Vec signature.Key) :
+  Result (alloc.vec.Vec signature.Key)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok out
+  | some k =>
+    let out1 ← alloc.vec.Vec.push out k
+    signature.select.append_loop iter1 out1
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::append]:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 17:0-21:1 -/
+def signature.select.append
+  (out : alloc.vec.Vec signature.Key) (keys : Slice signature.Key) :
+  Result (alloc.vec.Vec signature.Key)
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      keys
+  signature.select.append_loop iter out
+
+/-- [katlang_kernel::signature::select::union]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 32:4-38:5 -/
+@[rust_loop]
+def signature.select.union_loop
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  Std.Usize)) (groups : signature.components.Partition) («until» : Std.Usize)
+  (out : alloc.vec.Vec signature.Key) :
+  Result (alloc.vec.Vec signature.Key)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter Std.Usize) iter
+  match o with
+  | none => ok out
+  | some p =>
+    let (i, part) := p
+    if i < «until»
+    then
+      let s := alloc.vec.Vec.deref groups.groups
+      let o1 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+          (alloc.vec.Vec signature.Key)) s part
+      match o1 with
+      | none => signature.select.union_loop iter1 groups «until» out
+      | some keys =>
+        let s1 := alloc.vec.Vec.deref keys
+        let out1 ← signature.select.append out s1
+        signature.select.union_loop iter1 groups «until» out1
+    else signature.select.union_loop iter1 groups «until» out
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::union]:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 30:0-40:1 -/
+def signature.select.union
+  (groups : signature.components.Partition) (parts : Slice Std.Usize)
+  («until» : Std.Usize) :
+  Result (alloc.vec.Vec signature.Key)
+  := do
+  let i ← core.slice.Slice.iter parts
+  let iter ←
+    core.iter.traits.iterator.Iterator.enumerate.trait_default
+      (core.iter.traits.iterator.IteratorSliceIter Std.Usize) i
+  signature.select.union_loop iter groups «until» (alloc.vec.Vec.new
+    signature.Key)
+
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::region]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 136:4-155:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 207:4-226:5 -/
 def signature.select.Selection.region
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (groups : signature.components.Partition)
@@ -71823,7 +73763,8 @@ def signature.select.Selection.region
     let s := alloc.vec.Vec.deref v
     let domain ← signature.components.Domain.of self.system s
     let (v1, arena1, state1, meter1) ←
-      signature.search.Domain.solve domain arena scopes self.system state meter
+      signature.select.Domain.search domain arena scopes self.system state
+        meter
     ok (v1, self, arena1, state1, meter1)
   | some p =>
     let («end», links) := p
@@ -71831,7 +73772,7 @@ def signature.select.Selection.region
     let s := alloc.vec.Vec.deref v
     let below ← signature.components.Domain.of self.system s
     let (verdict, arena1, state1, meter1) ←
-      signature.search.Domain.solve below arena scopes self.system state meter
+      signature.select.Domain.search below arena scopes self.system state meter
     let (arena2, state2, meter2, o1, b) ←
       match verdict.failure with
       | none => ok (arena1, state1, meter1, none, false)
@@ -71852,13 +73793,13 @@ def signature.select.Selection.region
       ok ({ verdict with failure := o1 }, self, arena2, state2, meter3)
 
 /-- [katlang_kernel::signature::select::copy]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 20:0-24:1 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 23:0-27:1 -/
 def signature.select.copy
   (keys : Slice signature.Key) : Result (alloc.vec.Vec signature.Key) := do
   signature.select.append (alloc.vec.Vec.new signature.Key) keys
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::decline]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 99:4-105:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 170:4-176:5 -/
 def signature.select.Selection.decline
   (self : signature.Selection) (keys : Slice signature.Key)
   (links : Slice signature.Key) (outcome : signature.Outcome) :
@@ -71872,7 +73813,7 @@ def signature.select.Selection.decline
   ok { self with refusals := v2 }
 
 /-- [katlang_kernel::signature::regions::Region]
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 26:0-36:1 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 29:0-41:1 -/
 structure signature.regions.Region where
   keys : alloc.vec.Vec signature.Key
   cone : alloc.vec.Vec Std.Usize
@@ -71880,9 +73821,11 @@ structure signature.regions.Region where
   report : alloc.vec.Vec signature.Key
   rejected : alloc.vec.Vec (Std.Usize × signature.Outcome)
   flexible : Bool
+  grounded_product : Bool
+  passive_readers : Bool
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::refuse_separately]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 108:8-117:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 179:8-188:9 -/
 @[rust_loop]
 def signature.select.Selection.refuse_separately_loop
   (iter : core.slice.iter.Iter (Std.Usize × signature.Outcome))
@@ -71925,7 +73868,7 @@ def signature.select.Selection.refuse_separately_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::refuse_separately]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 107:4-118:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 178:4-189:5 -/
 def signature.select.Selection.refuse_separately
   (self : signature.Selection) (groups : signature.components.Partition)
   (region : signature.regions.Region) :
@@ -71936,7 +73879,7 @@ def signature.select.Selection.refuse_separately
   signature.select.Selection.refuse_separately_loop iter self groups
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::make_final]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 365:4-371:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 390:4-396:5 -/
 def signature.rounds.Reading.make_final
   (self : signature.rounds.Reading) (k : signature.Key)
   (a : Option signature.Answer) :
@@ -71993,7 +73936,7 @@ def signature.rounds.Reading.make_final
         ok { self2 with waiting := v }
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::choose]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 40:4-45:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 111:4-116:5 -/
 def signature.select.Selection.choose
   (self : signature.Selection) (state : signature.rounds.Reading)
   (k : signature.Key) (answer : Option signature.Answer) :
@@ -72015,7 +73958,7 @@ def signature.select.Selection.choose
     ok ({ self with answers := v }, state1)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::publish]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 48:8-52:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 119:8-123:9 -/
 @[rust_loop]
 def signature.select.Selection.publish_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -72043,7 +73986,7 @@ def signature.select.Selection.publish_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::publish]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 47:4-53:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 118:4-124:5 -/
 def signature.select.Selection.publish
   (self : signature.Selection) (state : signature.rounds.Reading)
   (keys : Slice signature.Key) (values : Slice (Option signature.Answer)) :
@@ -72055,8 +73998,70 @@ def signature.select.Selection.publish
       (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
   signature.select.Selection.publish_loop iter self state values
 
+/-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Region}::independent]: loop 0:
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 56:8-64:9 -/
+@[rust_loop]
+def signature.regions.Region.independent_loop
+  (iter : core.slice.iter.Iter (Std.Usize × signature.Outcome)) (empty : Bool)
+  (unsettled : Bool) (unsupported : Bool) (ambiguous : Bool) :
+  Result (Bool × Bool × Bool × Bool)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (empty, unsettled, unsupported, ambiguous)
+  | some p =>
+    let (_, outcome) := p
+    match outcome with
+    | signature.Outcome.NonSettling =>
+      signature.regions.Region.independent_loop iter1 empty true unsupported
+        ambiguous
+    | signature.Outcome.Ambiguous =>
+      signature.regions.Region.independent_loop iter1 empty unsettled
+        unsupported true
+    | signature.Outcome.Contradiction =>
+      signature.regions.Region.independent_loop iter1 true unsettled
+        unsupported ambiguous
+    | signature.Outcome.UngroundedOnly =>
+      signature.regions.Region.independent_loop iter1 empty unsettled true
+        ambiguous
+    | signature.Outcome.Undetermined =>
+      signature.regions.Region.independent_loop iter1 empty unsettled
+        unsupported ambiguous
+partial_fixpoint
+
+/-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Region}::independent]:
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 48:4-80:5 -/
+def signature.regions.Region.independent
+  (self : signature.regions.Region) : Result (Option signature.Outcome) := do
+  if self.passive_readers
+  then
+    let i := alloc.vec.Vec.len self.rejected
+    if i < 2#usize
+    then ok none
+    else
+      let s := alloc.vec.Vec.deref self.rejected
+      let iter ← core.slice.Slice.iter s
+      let (empty, unsettled, unsupported, ambiguous) ←
+        signature.regions.Region.independent_loop iter false false false false
+      if empty
+      then ok (some signature.Outcome.Contradiction)
+      else
+        if unsettled
+        then ok (some signature.Outcome.NonSettling)
+        else
+          if unsupported
+          then ok (some signature.Outcome.UngroundedOnly)
+          else
+            if self.grounded_product
+            then
+              if ambiguous
+              then ok (some signature.Outcome.Ambiguous)
+              else ok (some signature.Outcome.Undetermined)
+            else ok (some signature.Outcome.Undetermined)
+  else ok none
+
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::joint]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 159:4-196:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 230:4-275:5 -/
 def signature.select.Selection.joint
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (groups : signature.components.Partition)
@@ -72073,37 +74078,51 @@ def signature.select.Selection.joint
       signature.select.Selection.refuse_separately self groups region
     ok (self1, arena, state, meter)
   else
-    let s1 := alloc.vec.Vec.deref region.open
-    let (first, self1, arena1, state1, meter1) ←
-      signature.select.Selection.region self arena scopes state groups s1 meter
+    let o ← signature.regions.Region.independent region
+    let (self1, arena1, state1, meter1, first) ←
+      match o with
+      | none =>
+        do
+        let s1 := alloc.vec.Vec.deref region.open
+        let (first1, self2, arena2, state2, meter2) ←
+          signature.select.Selection.region self arena scopes state groups s1
+            meter
+        ok (self2, arena2, state2, meter2, first1)
+      | some _ =>
+        ok (self, arena, state, meter,
+          ({
+             failure := o,
+             chosen := (alloc.vec.Vec.new (Option signature.Answer)),
+             others := false
+           } : signature.search.Verdict))
     let b1 := core.option.Option.is_some meter1.failure
     if b1
     then ok (self1, arena1, state1, meter1)
     else
       if region.flexible
       then
-        let (self2, arena2, state2, failure, b2) ←
+        let (failure, b2) ←
           match first.failure with
-          | none => ok (self1, arena1, state1, none, false)
-          | some o =>
+          | none => ok (none, false)
+          | some o1 =>
             do
             let b3 ←
-              match o with
+              match o1 with
               | signature.Outcome.NonSettling => ok true
               | signature.Outcome.Ambiguous => ok false
               | signature.Outcome.Contradiction => ok true
               | signature.Outcome.UngroundedOnly => ok false
               | signature.Outcome.Undetermined => ok false
-            ok (self1, arena1, state1, first.failure, b3)
+            ok (first.failure, b3)
         if b2
         then
-          let s2 := alloc.vec.Vec.deref region.cone
-          let (second, self3, arena3, state3, meter2) ←
-            signature.select.Selection.region self2 arena2 scopes state2 groups
-              s2 meter1
+          let s1 := alloc.vec.Vec.deref region.cone
+          let (second, self2, arena2, state2, meter2) ←
+            signature.select.Selection.region self1 arena1 scopes state1 groups
+              s1 meter1
           let b3 := core.option.Option.is_some meter2.failure
           if b3
-          then ok (self3, arena3, state3, meter2)
+          then ok (self2, arena2, state2, meter2)
           else
             let b4 := core.option.Option.is_some second.failure
             let failure1 ← if b4
@@ -72111,143 +74130,143 @@ def signature.select.Selection.joint
                              else ok failure
             match failure1 with
             | none =>
-              let s3 := alloc.vec.Vec.deref region.open
+              let s2 := alloc.vec.Vec.deref region.open
               let i := alloc.vec.Vec.len region.open
-              let keys ← signature.select.union groups s3 i
-              let s4 := alloc.vec.Vec.deref keys
-              let s5 := alloc.vec.Vec.deref first.chosen
-              let (self4, state4) ←
-                signature.select.Selection.publish self3 state3 s4 s5
-              ok (self4, arena3, state4, meter2)
-            | some o =>
-              match o with
+              let keys ← signature.select.union groups s2 i
+              let s3 := alloc.vec.Vec.deref keys
+              let s4 := alloc.vec.Vec.deref first.chosen
+              let (self3, state3) ←
+                signature.select.Selection.publish self2 state2 s3 s4
+              ok (self3, arena2, state3, meter2)
+            | some o1 =>
+              match o1 with
               | signature.Outcome.NonSettling =>
-                let self4 ←
-                  signature.select.Selection.refuse_separately self3 groups
+                let self3 ←
+                  signature.select.Selection.refuse_separately self2 groups
                     region
-                ok (self4, arena3, state3, meter2)
+                ok (self3, arena2, state2, meter2)
               | signature.Outcome.Ambiguous =>
-                let s3 := alloc.vec.Vec.deref region.report
-                let s4 := alloc.vec.Vec.deref whole.links
-                let self4 ←
-                  signature.select.Selection.decline self3 s3 s4
+                let s2 := alloc.vec.Vec.deref region.report
+                let s3 := alloc.vec.Vec.deref whole.links
+                let self3 ←
+                  signature.select.Selection.decline self2 s2 s3
                     signature.Outcome.Ambiguous
-                ok (self4, arena3, state3, meter2)
+                ok (self3, arena2, state2, meter2)
               | signature.Outcome.Contradiction =>
-                let s3 := alloc.vec.Vec.deref region.report
-                let s4 := alloc.vec.Vec.deref whole.links
-                let self4 ←
-                  signature.select.Selection.decline self3 s3 s4
+                let s2 := alloc.vec.Vec.deref region.report
+                let s3 := alloc.vec.Vec.deref whole.links
+                let self3 ←
+                  signature.select.Selection.decline self2 s2 s3
                     signature.Outcome.Contradiction
-                ok (self4, arena3, state3, meter2)
+                ok (self3, arena2, state2, meter2)
               | signature.Outcome.UngroundedOnly =>
-                let s3 := alloc.vec.Vec.deref region.report
-                let s4 := alloc.vec.Vec.deref whole.links
-                let self4 ←
-                  signature.select.Selection.decline self3 s3 s4
+                let s2 := alloc.vec.Vec.deref region.report
+                let s3 := alloc.vec.Vec.deref whole.links
+                let self3 ←
+                  signature.select.Selection.decline self2 s2 s3
                     signature.Outcome.UngroundedOnly
-                ok (self4, arena3, state3, meter2)
+                ok (self3, arena2, state2, meter2)
               | signature.Outcome.Undetermined =>
-                let s3 := alloc.vec.Vec.deref region.report
-                let s4 := alloc.vec.Vec.deref whole.links
-                let self4 ←
-                  signature.select.Selection.decline self3 s3 s4
+                let s2 := alloc.vec.Vec.deref region.report
+                let s3 := alloc.vec.Vec.deref whole.links
+                let self3 ←
+                  signature.select.Selection.decline self2 s2 s3
                     signature.Outcome.Undetermined
-                ok (self4, arena3, state3, meter2)
+                ok (self3, arena2, state2, meter2)
         else
           match failure with
           | none =>
-            let s2 := alloc.vec.Vec.deref region.open
+            let s1 := alloc.vec.Vec.deref region.open
             let i := alloc.vec.Vec.len region.open
-            let keys ← signature.select.union groups s2 i
-            let s3 := alloc.vec.Vec.deref keys
-            let s4 := alloc.vec.Vec.deref first.chosen
-            let (self3, state3) ←
-              signature.select.Selection.publish self2 state2 s3 s4
-            ok (self3, arena2, state3, meter1)
-          | some o =>
-            match o with
+            let keys ← signature.select.union groups s1 i
+            let s2 := alloc.vec.Vec.deref keys
+            let s3 := alloc.vec.Vec.deref first.chosen
+            let (self2, state2) ←
+              signature.select.Selection.publish self1 state1 s2 s3
+            ok (self2, arena1, state2, meter1)
+          | some o1 =>
+            match o1 with
             | signature.Outcome.NonSettling =>
-              let self3 ←
-                signature.select.Selection.refuse_separately self2 groups
+              let self2 ←
+                signature.select.Selection.refuse_separately self1 groups
                   region
-              ok (self3, arena2, state2, meter1)
+              ok (self2, arena1, state1, meter1)
             | signature.Outcome.Ambiguous =>
-              let s2 := alloc.vec.Vec.deref region.report
-              let s3 := alloc.vec.Vec.deref whole.links
-              let self3 ←
-                signature.select.Selection.decline self2 s2 s3
+              let s1 := alloc.vec.Vec.deref region.report
+              let s2 := alloc.vec.Vec.deref whole.links
+              let self2 ←
+                signature.select.Selection.decline self1 s1 s2
                   signature.Outcome.Ambiguous
-              ok (self3, arena2, state2, meter1)
+              ok (self2, arena1, state1, meter1)
             | signature.Outcome.Contradiction =>
-              let s2 := alloc.vec.Vec.deref region.report
-              let s3 := alloc.vec.Vec.deref whole.links
-              let self3 ←
-                signature.select.Selection.decline self2 s2 s3
+              let s1 := alloc.vec.Vec.deref region.report
+              let s2 := alloc.vec.Vec.deref whole.links
+              let self2 ←
+                signature.select.Selection.decline self1 s1 s2
                   signature.Outcome.Contradiction
-              ok (self3, arena2, state2, meter1)
+              ok (self2, arena1, state1, meter1)
             | signature.Outcome.UngroundedOnly =>
-              let s2 := alloc.vec.Vec.deref region.report
-              let s3 := alloc.vec.Vec.deref whole.links
-              let self3 ←
-                signature.select.Selection.decline self2 s2 s3
+              let s1 := alloc.vec.Vec.deref region.report
+              let s2 := alloc.vec.Vec.deref whole.links
+              let self2 ←
+                signature.select.Selection.decline self1 s1 s2
                   signature.Outcome.UngroundedOnly
-              ok (self3, arena2, state2, meter1)
+              ok (self2, arena1, state1, meter1)
             | signature.Outcome.Undetermined =>
-              let s2 := alloc.vec.Vec.deref region.report
-              let s3 := alloc.vec.Vec.deref whole.links
-              let self3 ←
-                signature.select.Selection.decline self2 s2 s3
+              let s1 := alloc.vec.Vec.deref region.report
+              let s2 := alloc.vec.Vec.deref whole.links
+              let self2 ←
+                signature.select.Selection.decline self1 s1 s2
                   signature.Outcome.Undetermined
-              ok (self3, arena2, state2, meter1)
+              ok (self2, arena1, state1, meter1)
       else
         match first.failure with
         | none =>
-          let s2 := alloc.vec.Vec.deref region.open
+          let s1 := alloc.vec.Vec.deref region.open
           let i := alloc.vec.Vec.len region.open
-          let keys ← signature.select.union groups s2 i
-          let s3 := alloc.vec.Vec.deref keys
-          let s4 := alloc.vec.Vec.deref first.chosen
+          let keys ← signature.select.union groups s1 i
+          let s2 := alloc.vec.Vec.deref keys
+          let s3 := alloc.vec.Vec.deref first.chosen
           let (self2, state2) ←
-            signature.select.Selection.publish self1 state1 s3 s4
+            signature.select.Selection.publish self1 state1 s2 s3
           ok (self2, arena1, state2, meter1)
-        | some o =>
-          match o with
+        | some o1 =>
+          match o1 with
           | signature.Outcome.NonSettling =>
             let self2 ←
               signature.select.Selection.refuse_separately self1 groups region
             ok (self2, arena1, state1, meter1)
           | signature.Outcome.Ambiguous =>
-            let s2 := alloc.vec.Vec.deref region.report
-            let s3 := alloc.vec.Vec.deref whole.links
+            let s1 := alloc.vec.Vec.deref region.report
+            let s2 := alloc.vec.Vec.deref whole.links
             let self2 ←
-              signature.select.Selection.decline self1 s2 s3
+              signature.select.Selection.decline self1 s1 s2
                 signature.Outcome.Ambiguous
             ok (self2, arena1, state1, meter1)
           | signature.Outcome.Contradiction =>
-            let s2 := alloc.vec.Vec.deref region.report
-            let s3 := alloc.vec.Vec.deref whole.links
+            let s1 := alloc.vec.Vec.deref region.report
+            let s2 := alloc.vec.Vec.deref whole.links
             let self2 ←
-              signature.select.Selection.decline self1 s2 s3
+              signature.select.Selection.decline self1 s1 s2
                 signature.Outcome.Contradiction
             ok (self2, arena1, state1, meter1)
           | signature.Outcome.UngroundedOnly =>
-            let s2 := alloc.vec.Vec.deref region.report
-            let s3 := alloc.vec.Vec.deref whole.links
+            let s1 := alloc.vec.Vec.deref region.report
+            let s2 := alloc.vec.Vec.deref whole.links
             let self2 ←
-              signature.select.Selection.decline self1 s2 s3
+              signature.select.Selection.decline self1 s1 s2
                 signature.Outcome.UngroundedOnly
             ok (self2, arena1, state1, meter1)
           | signature.Outcome.Undetermined =>
-            let s2 := alloc.vec.Vec.deref region.report
-            let s3 := alloc.vec.Vec.deref whole.links
+            let s1 := alloc.vec.Vec.deref region.report
+            let s2 := alloc.vec.Vec.deref whole.links
             let self2 ←
-              signature.select.Selection.decline self1 s2 s3
+              signature.select.Selection.decline self1 s1 s2
                 signature.Outcome.Undetermined
             ok (self2, arena1, state1, meter1)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_local]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 56:8-59:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 127:8-130:9 -/
 @[rust_loop]
 def signature.select.Selection.record_local_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection)
@@ -72265,7 +74284,7 @@ def signature.select.Selection.record_local_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_local]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 55:4-60:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 126:4-131:5 -/
 def signature.select.Selection.record_local
   (self : signature.Selection) (state : signature.rounds.Reading)
   (keys : Slice signature.Key) :
@@ -72277,15 +74296,15 @@ def signature.select.Selection.record_local
   signature.select.Selection.record_local_loop iter self state
 
 /-- [katlang_kernel::signature::regions::Local]
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 11:0-16:1 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 11:0-19:1 -/
 @[discriminant isize]
 inductive signature.regions.Local where
 | Selected : Bool → signature.regions.Local
-| Refused : signature.Outcome → signature.regions.Local
-| Blocked : signature.regions.Local
+| Refused : signature.Outcome → Bool → signature.regions.Local
+| Blocked : Bool → signature.regions.Local
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::local]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 83:12-89:41 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 154:12-160:41 -/
 @[rust_loop]
 def signature.select.Selection.local_loop
   (iter : core.slice.iter.Iter signature.Key) (b : Bool) (s : signature.System)
@@ -72326,7 +74345,7 @@ def signature.select.Selection.local_loop
     let b1 := core.option.Option.is_none o2
     if b1
     then
-      ok (signature.regions.Local.Refused signature.Outcome.NonSettling,
+      ok (signature.regions.Local.Refused signature.Outcome.NonSettling false,
         {
           finished := b,
           system := s,
@@ -72348,7 +74367,7 @@ def signature.select.Selection.local_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::local]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 62:4-97:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 133:4-168:5 -/
 def signature.select.Selection.local
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (keys : Slice signature.Key)
@@ -72361,7 +74380,7 @@ def signature.select.Selection.local
   if links >= signature.select.LINKS
   then
     let meter1 ← budget.Meter.stop meter (budget.Stop.Alternatives links)
-    ok (signature.regions.Local.Blocked, self, arena, state, meter1)
+    ok (signature.regions.Local.Blocked false, self, arena, state, meter1)
   else
     if links = 0#usize
     then
@@ -72393,7 +74412,7 @@ def signature.select.Selection.local
       ok (l, self1, arena1, state2, meter1)
     else
       let (verdict, arena1, state1, meter1) ←
-        signature.search.Domain.solve domain arena scopes self.system state
+        signature.select.Domain.search domain arena scopes self.system state
           meter
       match verdict.failure with
       | none =>
@@ -72403,11 +74422,64 @@ def signature.select.Selection.local
         ok (signature.regions.Local.Selected verdict.others, self1, arena1,
           state2, meter1)
       | some failure =>
-        ok (signature.regions.Local.Refused failure, self, arena1, state1,
-          meter1)
+        let b ← alloc.vec.Vec.is_empty verdict.chosen
+        ok (signature.regions.Local.Refused failure (¬ b), self, arena1,
+          state1, meter1)
+
+/-- [katlang_kernel::signature::select::passive]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 57:4-64:1 -/
+@[rust_loop]
+def signature.select.passive_loop
+  (k : signature.Key) (v : alloc.vec.Vec signature.Read) (i : Std.Usize) :
+  Result Bool
+  := do
+  let s := alloc.vec.Vec.deref v
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice signature.Read)
+      s i
+  match o with
+  | none => ok true
+  | some r =>
+    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+    let b := core.option.Option.is_some r.guard
+    if b
+    then ok false
+    else
+      let (k1, b1) ←
+        match r.target with
+        | signature.Target.Equation next =>
+          do
+          let b2 ← if next = k
+                     then ok true
+                     else ok false
+          ok (k, b2)
+        | signature.Target.External _ => ok (k, false)
+      if b1
+      then ok false
+      else signature.select.passive_loop k1 v i1
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::passive]:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 45:0-64:1 -/
+def signature.select.passive
+  (system : signature.System) (keys : Slice signature.Key) : Result Bool := do
+  let i := Slice.len keys
+  if i != 1#usize
+  then ok false
+  else
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+        signature.Key) keys 0#usize
+    match o with
+    | none => ok false
+    | some k =>
+      let equation ← signature.System.equation system k
+      if equation.link
+      then ok false
+      else signature.select.passive_loop k equation.reads 0#usize
 
 /-- [katlang_kernel::signature::regions::Part]
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 18:0-24:1 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 21:0-27:1 -/
 structure signature.regions.Part where
   below : alloc.vec.Vec Std.Usize
   above : alloc.vec.Vec Std.Usize
@@ -72416,14 +74488,14 @@ structure signature.regions.Part where
   outcome : signature.regions.Local
 
 /-- [katlang_kernel::signature::regions::Regions]
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 38:0-42:1 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 83:0-87:1 -/
 structure signature.regions.Regions where
   parts : alloc.vec.Vec signature.regions.Part
   entries : alloc.vec.Vec signature.regions.Region
   failed : Bool
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::at]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 45:4-50:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 90:4-95:5 -/
 def signature.regions.Regions.at
   (self : signature.regions.Regions) (i : Std.Usize) :
   Result signature.regions.Part
@@ -72437,7 +74509,7 @@ def signature.regions.Regions.at
   | some p => ok p
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::place]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 210:4-222:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 261:4-273:5 -/
 def signature.regions.Regions.place
   (self : signature.regions.Regions) (groups : signature.components.Partition)
   (key : signature.Key) :
@@ -72454,8 +74526,8 @@ def signature.regions.Regions.place
       let own ←
         match p.outcome with
         | signature.regions.Local.Selected _ => ok false
-        | signature.regions.Local.Refused _ => ok true
-        | signature.regions.Local.Blocked => ok false
+        | signature.regions.Local.Refused _ _ => ok true
+        | signature.regions.Local.Blocked _ => ok false
       let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.entries)
       let (o1, get_mut_back) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
@@ -72479,7 +74551,7 @@ def signature.regions.Regions.place
           ok { self with entries := v1 }
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::distribute]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 187:8-207:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 234:8-258:9 -/
 @[rust_loop]
 def signature.regions.Regions.distribute_loop
   (self : signature.regions.Regions) (i : Std.Usize) :
@@ -72515,17 +74587,37 @@ def signature.regions.Regions.distribute_loop
             else
               let s1 := get_mut_back (some { region with cone := v1 })
               ok (deref_mut_back s1)
-          | signature.regions.Local.Refused category =>
+          | signature.regions.Local.Refused category grounded =>
+            let grounded1 ←
+              if region.grounded_product
+              then ok grounded
+              else ok false
             let v2 ← alloc.vec.Vec.push region.open i
             let v3 ← alloc.vec.Vec.push region.rejected (i, category)
             let s1 :=
               get_mut_back (some
-                { region with cone := v1, «open» := v2, rejected := v3 })
+                {
+                  region
+                    with
+                    cone := v1,
+                    «open» := v2,
+                    rejected := v3,
+                    grounded_product := grounded1
+                })
             ok (deref_mut_back s1)
-          | signature.regions.Local.Blocked =>
+          | signature.regions.Local.Blocked passive =>
+            let passive1 ←
+              if region.passive_readers
+              then ok passive
+              else ok false
             let v2 ← alloc.vec.Vec.push region.open i
             let s1 :=
-              get_mut_back (some { region with cone := v1, «open» := v2 })
+              get_mut_back (some
+                {
+                  region
+                    with
+                    cone := v1, «open» := v2, passive_readers := passive1
+                })
             ok (deref_mut_back s1)
     let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
     signature.regions.Regions.distribute_loop { self with entries := v } i2
@@ -72533,14 +74625,14 @@ def signature.regions.Regions.distribute_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::distribute]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 185:4-208:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 232:4-259:5 -/
 def signature.regions.Regions.distribute
   (self : signature.regions.Regions) : Result signature.regions.Regions := do
   let (v, v1, b) ← signature.regions.Regions.distribute_loop self 0#usize
   ok { parts := v, entries := v1, failed := b }
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::enqueue]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 149:8-151:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 194:8-196:9 -/
 @[rust_loop]
 def signature.regions.Regions.enqueue_loop
   (iter : core.slice.iter.Iter Std.Usize) (stack : walk.Pending Std.Usize) :
@@ -72555,7 +74647,7 @@ def signature.regions.Regions.enqueue_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::enqueue]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 148:4-152:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 193:4-197:5 -/
 def signature.regions.Regions.enqueue
   (edges : Slice Std.Usize) (stack : walk.Pending Std.Usize) :
   Result (walk.Pending Std.Usize)
@@ -72566,7 +74658,7 @@ def signature.regions.Regions.enqueue
   signature.regions.Regions.enqueue_loop iter stack
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::neighbors]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 143:4-146:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 188:4-191:5 -/
 def signature.regions.Regions.neighbors
   (self : signature.regions.Regions) (i : Std.Usize)
   (stack : walk.Pending Std.Usize) :
@@ -72579,7 +74671,7 @@ def signature.regions.Regions.neighbors
   signature.regions.Regions.enqueue s1 stack1
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::edit]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 52:4-57:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 97:4-102:5 -/
 def signature.regions.Regions.edit
   (self : signature.regions.Regions) (i : Std.Usize) :
   Result (signature.regions.Part × (signature.regions.Part →
@@ -72600,7 +74692,7 @@ def signature.regions.Regions.edit
     ok (p, back)
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::connect]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 166:8-171:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 213:8-218:9 -/
 @[rust_loop]
 def signature.regions.Regions.connect_loop
   (stack : walk.Pending Std.Usize) (self : signature.regions.Regions)
@@ -72626,7 +74718,7 @@ def signature.regions.Regions.connect_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::connect]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 154:4-172:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 199:4-219:5 -/
 def signature.regions.Regions.connect
   (self : signature.regions.Regions) (start : Std.Usize) :
   Result signature.regions.Regions
@@ -72640,7 +74732,9 @@ def signature.regions.Regions.connect
          «open» := (alloc.vec.Vec.new Std.Usize),
          report := (alloc.vec.Vec.new signature.Key),
          rejected := (alloc.vec.Vec.new (Std.Usize × signature.Outcome)),
-         flexible := false
+         flexible := false,
+         grounded_product := true,
+         passive_readers := true
        } : signature.regions.Region)
   let stack ← walk.Pending.new Std.Usize
   let stack1 ← walk.Pending.push stack start
@@ -72648,7 +74742,7 @@ def signature.regions.Regions.connect
     region
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::assemble]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 176:8-181:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 223:8-228:9 -/
 @[rust_loop]
 def signature.regions.Regions.assemble_loop
   (self : signature.regions.Regions) (i : Std.Usize) :
@@ -72667,8 +74761,8 @@ def signature.regions.Regions.assemble_loop
         let b1 ←
           match p.outcome with
           | signature.regions.Local.Selected _ => ok true
-          | signature.regions.Local.Refused _ => ok false
-          | signature.regions.Local.Blocked => ok false
+          | signature.regions.Local.Refused _ _ => ok false
+          | signature.regions.Local.Blocked _ => ok false
         if b1
         then ok self
         else signature.regions.Regions.connect self i
@@ -72679,14 +74773,14 @@ def signature.regions.Regions.assemble_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::assemble]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 174:4-182:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 221:4-229:5 -/
 def signature.regions.Regions.assemble
   (self : signature.regions.Regions) : Result signature.regions.Regions := do
   let (v, v1, b) ← signature.regions.Regions.assemble_loop self 0#usize
   ok { parts := v, entries := v1, failed := b }
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::include]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 126:8-129:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 171:8-174:9 -/
 @[rust_loop]
 def signature.regions.Regions.include_loop
   (self : signature.regions.Regions) (i : Std.Usize) (j : Std.Usize) :
@@ -72706,7 +74800,7 @@ def signature.regions.Regions.include_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::include]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 124:4-130:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 169:4-175:5 -/
 @[reducible]
 def signature.regions.Regions.include
   (self : signature.regions.Regions) (i : Std.Usize) :
@@ -72715,7 +74809,7 @@ def signature.regions.Regions.include
   signature.regions.Regions.include_loop self i 0#usize
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::cones]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 135:8-140:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 180:8-185:9 -/
 @[rust_loop]
 def signature.regions.Regions.cones_loop
   (self : signature.regions.Regions) (i : Std.Usize) :
@@ -72734,14 +74828,14 @@ def signature.regions.Regions.cones_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::cones]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 133:4-141:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 178:4-186:5 -/
 def signature.regions.Regions.cones
   (self : signature.regions.Regions) : Result signature.regions.Regions := do
   let i := alloc.vec.Vec.len self.parts
   signature.regions.Regions.cones_loop self i
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::collect]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 229:12-231:13 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 280:12-282:13 -/
 @[rust_loop]
 def signature.regions.Regions.collect_loop
   (iter : core.slice.iter.Iter signature.Key)
@@ -72758,7 +74852,7 @@ def signature.regions.Regions.collect_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::collect]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 224:4-233:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 275:4-284:5 -/
 def signature.regions.Regions.collect
   (self : signature.regions.Regions) (groups : signature.components.Partition)
   (keys : Slice signature.Key) :
@@ -72776,7 +74870,7 @@ def signature.regions.Regions.collect
   else ok self
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::mark]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 116:4-122:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 161:4-167:5 -/
 def signature.regions.Regions.mark
   (self : signature.regions.Regions) (i : Std.Usize)
   (result : signature.regions.Local) :
@@ -72788,10 +74882,10 @@ def signature.regions.Regions.mark
     | signature.regions.Local.Selected _ =>
       let self2 := edit_back { p with outcome := result }
       ok (self2, true)
-    | signature.regions.Local.Refused _ =>
+    | signature.regions.Local.Refused _ _ =>
       let self2 := edit_back { p with outcome := result }
       ok (self2, false)
-    | signature.regions.Local.Blocked =>
+    | signature.regions.Local.Blocked _ =>
       let self2 := edit_back { p with outcome := result }
       ok (self2, false)
   if b
@@ -72802,7 +74896,7 @@ def signature.regions.Regions.mark
     ok (edit_back1 { p1 with included := true })
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::blocked]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 107:8-114:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 152:8-159:5 -/
 @[rust_loop]
 def signature.regions.Regions.blocked_loop
   (self : signature.regions.Regions) (i : Std.Usize) (j : Std.Usize) :
@@ -72820,22 +74914,22 @@ def signature.regions.Regions.blocked_loop
     let b ←
       match p1.outcome with
       | signature.regions.Local.Selected _ => ok true
-      | signature.regions.Local.Refused _ => ok false
-      | signature.regions.Local.Blocked => ok false
+      | signature.regions.Local.Refused _ _ => ok false
+      | signature.regions.Local.Blocked _ => ok false
     if b
     then signature.regions.Regions.blocked_loop self i j1
     else ok true
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::blocked]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 105:4-114:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 150:4-159:5 -/
 @[reducible]
 def signature.regions.Regions.blocked
   (self : signature.regions.Regions) (i : Std.Usize) : Result Bool := do
   signature.regions.Regions.blocked_loop self i 0#usize
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::edge]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 59:4-66:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 104:4-111:5 -/
 def signature.regions.Regions.edge
   (self : signature.regions.Regions) (groups : signature.components.Partition)
   («from» : Std.Usize) (key : signature.Key) :
@@ -72856,7 +74950,7 @@ def signature.regions.Regions.edge
     else ok self
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::register]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 70:12-77:13 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 115:12-122:13 -/
 @[rust_loop]
 def signature.regions.Regions.register_loop
   (iter : core.slice.iter.Iter signature.Read)
@@ -72882,7 +74976,7 @@ def signature.regions.Regions.register_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::register]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 68:4-79:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 113:4-124:5 -/
 def signature.regions.Regions.register
   (self : signature.regions.Regions) (system : signature.System)
   (groups : signature.components.Partition) (k : signature.Key) :
@@ -72898,7 +74992,7 @@ def signature.regions.Regions.register
     signature.regions.Regions.register_loop iter self groups «from»
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::new]: loop 0:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 83:8-91:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 128:8-136:9 -/
 @[rust_loop]
 def signature.regions.Regions.new_loop0
   (iter : core.slice.iter.Iter (alloc.vec.Vec signature.Key))
@@ -72922,7 +75016,7 @@ def signature.regions.Regions.new_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::new]: loop 2:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 98:12-100:13 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 143:12-145:13 -/
 @[rust_loop]
 def signature.regions.Regions.new_loop1_loop0
   (iter : core.slice.iter.Iter signature.Key)
@@ -72941,7 +75035,7 @@ def signature.regions.Regions.new_loop1_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::new]: loop 1:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 97:8-101:9 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 142:8-146:9 -/
 @[rust_loop]
 def signature.regions.Regions.new_loop1
   (iter : core.slice.iter.Iter (alloc.vec.Vec signature.Key))
@@ -72961,7 +75055,7 @@ def signature.regions.Regions.new_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::regions::{katlang_kernel::signature::regions::Regions}::new]:
-    Source: 'katlang-kernel/src/signature/regions.rs', lines 81:4-103:5 -/
+    Source: 'katlang-kernel/src/signature/regions.rs', lines 126:4-148:5 -/
 def signature.regions.Regions.new
   (groups : signature.components.Partition) (system : signature.System) :
   Result signature.regions.Regions
@@ -72981,7 +75075,7 @@ def signature.regions.Regions.new
     }
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 210:8-222:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 289:8-301:9 -/
 @[rust_loop]
 def signature.select.Selection.unit_loop0
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -73015,9 +75109,11 @@ def signature.select.Selection.unit_loop0
           let b2 ← signature.regions.Regions.blocked regions i
           if b2
           then
+            let s1 := alloc.vec.Vec.deref keys
+            let b3 ← signature.select.passive self.system s1
             let regions2 ←
               signature.regions.Regions.mark regions i
-                signature.regions.Local.Blocked
+                (signature.regions.Local.Blocked b3)
             ok (self, arena, state, meter1, regions2)
           else
             let s1 := alloc.vec.Vec.deref keys
@@ -73037,7 +75133,7 @@ def signature.select.Selection.unit_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 226:8-230:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 305:8-309:9 -/
 @[rust_loop]
 def signature.select.Selection.unit_loop1
   (iter : core.slice.iter.Iter signature.regions.Region)
@@ -73072,7 +75168,7 @@ def signature.select.Selection.unit_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 198:4-231:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 277:4-310:5 -/
 def signature.select.Selection.unit
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (keys : Slice signature.Key)
@@ -73110,7 +75206,7 @@ def signature.select.Selection.unit
     } groups1
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::new]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 37:8-42:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 39:8-44:9 -/
 @[rust_loop]
 def signature.rounds.Reading.new_loop
   (iter : core.slice.iter.Iter signature.Equation)
@@ -73133,7 +75229,7 @@ def signature.rounds.Reading.new_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::new]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 32:4-52:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 34:4-54:5 -/
 def signature.rounds.Reading.new
   (system : signature.System) : Result signature.rounds.Reading := do
   let s := alloc.vec.Vec.deref system.equations
@@ -73189,7 +75285,7 @@ def signature.equations.Selection.survey
     meter
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 328:8-330:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 407:8-409:9 -/
 @[rust_loop]
 def signature.select.Selection.select_loop0
   (iter : core.slice.iter.Iter (alloc.vec.Vec signature.Key))
@@ -73205,7 +75301,7 @@ def signature.select.Selection.select_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 333:8-351:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 412:8-430:9 -/
 @[rust_loop]
 def signature.select.Selection.select_loop1
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -73269,7 +75365,7 @@ def signature.select.Selection.select_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 314:4-354:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 393:4-433:5 -/
 def signature.select.Selection.select
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (meter : budget.Meter) :
@@ -73856,7 +75952,8 @@ def signature.equations.ordering_loop
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (order : alloc.vec.Vec graph.Instance) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool)
+  (order : alloc.vec.Vec graph.Instance) :
   Result (alloc.vec.Vec graph.Instance)
   := do
   let (o, stack1) ← walk.Pending.pop stack
@@ -73881,10 +75978,11 @@ def signature.equations.ordering_loop
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } id true
       signature.equations.ordering_loop stack3 v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 order
+        v5 v6 order
     | signature.equations.Step.Enter id =>
       let order1 ← alloc.vec.Vec.push order id
       let stack2 ←
@@ -73901,10 +75999,11 @@ def signature.equations.ordering_loop
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } id false
       signature.equations.ordering_loop stack2 v v1 i i1 v2 v3 v4 i2 i3 i4 i5
-        v5 order1
+        v5 v6 order1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::equations::ordering]:
@@ -73924,7 +76023,7 @@ def signature.equations.ordering
   signature.equations.ordering_loop stack1 scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed (alloc.vec.Vec.new graph.Instance)
+    scopes.indexed scopes.module_reads (alloc.vec.Vec.new graph.Instance)
 
 /-- [katlang_kernel::signature::equations::{katlang_kernel::signature::System}::declare]: loop 0:
     Source: 'katlang-kernel/src/signature/equations.rs', lines 232:8-234:9 -/
@@ -73953,7 +76052,8 @@ def signature.equations.System.declare_loop1
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (facts : structure.Facts) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (facts : structure.Facts)
+  :
   Result (signature.System × graph.Graph)
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -73966,7 +76066,7 @@ def signature.equations.System.declare_loop1
     match o1 with
     | none =>
       signature.equations.System.declare_loop1 iter1 self1 arena1 v v1 i i1 v2
-        v3 v4 i2 i3 i4 i5 v5 facts
+        v3 v4 i2 i3 i4 i5 v5 v6 facts
     | some k =>
       let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self1.units)
       let l ←
@@ -73983,7 +76083,8 @@ def signature.equations.System.declare_loop1
             captures := i3,
             inferred := i4,
             excluded := i5,
-            indexed := v5
+            indexed := v5,
+            module_reads := v6
           } id
       let (o2, get_mut_back) ←
         core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
@@ -73991,17 +76092,17 @@ def signature.equations.System.declare_loop1
       match o2 with
       | none =>
         let s1 := get_mut_back none
-        let v6 := deref_mut_back s1
+        let v7 := deref_mut_back s1
         signature.equations.System.declare_loop1 iter1
-          { self1 with units := v6 } arena1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-          facts
+          { self1 with units := v7 } arena1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+          v6 facts
       | some unit =>
         let unit1 ← alloc.vec.Vec.push unit k
         let s1 := get_mut_back (some unit1)
-        let v6 := deref_mut_back s1
+        let v7 := deref_mut_back s1
         signature.equations.System.declare_loop1 iter1
-          { self1 with units := v6 } arena1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
-          facts
+          { self1 with units := v7 } arena1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5
+          v6 facts
 partial_fixpoint
 
 /-- [katlang_kernel::signature::equations::{katlang_kernel::signature::System}::declare]:
@@ -74022,7 +76123,8 @@ def signature.equations.System.declare
     signature.equations.System.declare_loop1 iter1 { self with units := v1 }
       arena scopes.levels scopes.order scopes.earlier scopes.start
       scopes.regions scopes.unused scopes.sites scopes.properties
-      scopes.captures scopes.inferred scopes.excluded scopes.indexed facts
+      scopes.captures scopes.inferred scopes.excluded scopes.indexed
+      scopes.module_reads facts
   ok ({ self1 with order }, arena1)
 
 /-- [katlang_kernel::signature::equations::{katlang_kernel::signature::System}::analyze]:
@@ -74086,7 +76188,7 @@ def signature.complete
   else ok (arena, result1, meter)
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::parameter]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 587:4-590:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 629:4-632:5 -/
 def structure.queries.Facts.parameter
   (self : structure.Facts) (arena : graph.Graph) (n : graph.Node) :
   Result Bool
@@ -74127,7 +76229,7 @@ def structure.queries.Facts.parameter
     | structure.Resolution.Ambiguous _ => ok false
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::runtime_row]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 595:4-614:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 637:4-656:5 -/
 def structure.queries.Facts.runtime_row
   (self : structure.Facts) (arena : graph.Graph) (row : graph.Node)
   (waiting : Bool) :
@@ -74204,8 +76306,57 @@ def structure.queries.Facts.runtime_row
     | graph.Term.Binary _ _ _ => ok false
     | graph.Term.Comparison _ _ => ok false
 
+/-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::recovered_marker]: loop 0:
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 578:8-603:9 -/
+@[rust_loop]
+def structure.queries.Facts.recovered_marker_loop
+  (self : structure.Facts) (arena : graph.Graph) (first : structure.Link)
+  («at» : graph.Instance) (next : structure.Link) (seen : scope.Index Unit) :
+  Result (structure.Link × structure.Endpoint)
+  := do
+  let (b, seen1) ← scope.Index.insert seen «at» 0#usize ()
+  if b
+  then
+    match next with
+    | structure.Link.Pending => ok (first, structure.Endpoint.Pending)
+    | structure.Link.Calculation => ok (first, structure.Endpoint.Body «at»)
+    | structure.Link.Runtime _ => ok (first, structure.Endpoint.Runtime «at»)
+    | structure.Link.Target target =>
+      let s ← structure.Facts.summary self target
+      match s.endpoint with
+      | structure.Endpoint.Pending => ok (first, structure.Endpoint.Pending)
+      | structure.Endpoint.Refused => ok (first, structure.Endpoint.Refused)
+      | structure.Endpoint.Body body =>
+        let s1 ← structure.Facts.summary self body
+        if s1.held_marker
+        then
+          if s1.has_input
+          then ok (first, s.endpoint)
+          else
+            match s1.row with
+            | none => ok (first, s.endpoint)
+            | some n =>
+              let next1 ← structure.queries.Facts.successor self arena body n
+              structure.queries.Facts.recovered_marker_loop self arena first
+                body next1 seen1
+        else ok (first, s.endpoint)
+      | structure.Endpoint.Runtime _ => ok (first, s.endpoint)
+  else ok (structure.Link.Calculation, structure.Endpoint.Refused)
+partial_fixpoint
+
+/-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::recovered_marker]:
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 573:4-604:5 -/
+def structure.queries.Facts.recovered_marker
+  (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance)
+  (row : graph.Node) :
+  Result (structure.Link × structure.Endpoint)
+  := do
+  let first ← structure.queries.Facts.successor self arena id row
+  let seen ← scope.Index.new Unit
+  structure.queries.Facts.recovered_marker_loop self arena first id first seen
+
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::formation]:
-    Source: 'katlang-kernel/src/structure/queries.rs', lines 573:4-585:5 -/
+    Source: 'katlang-kernel/src/structure/queries.rs', lines 609:4-627:5 -/
 def structure.queries.Facts.formation
   (self : structure.Facts) (arena : graph.Graph) (id : graph.Instance) :
   Result (structure.Link × structure.Endpoint)
@@ -74214,23 +76365,50 @@ def structure.queries.Facts.formation
   if s.hoisted
   then ok (structure.Link.Calculation, structure.Endpoint.Body id)
   else
-    match s.row with
-    | none => ok (s.link, s.endpoint)
-    | some row =>
+    if s.held_marker
+    then
       if s.has_input
-      then ok (s.link, s.endpoint)
+      then
+        match s.row with
+        | none => ok (s.link, s.endpoint)
+        | some row =>
+          if s.has_input
+          then ok (s.link, s.endpoint)
+          else
+            let (l, b) ←
+              match s.link with
+              | structure.Link.Pending => ok (structure.Link.Pending, true)
+              | structure.Link.Calculation =>
+                ok (structure.Link.Calculation, false)
+              | structure.Link.Runtime _ => ok (s.link, false)
+              | structure.Link.Target _ => ok (s.link, false)
+            let b1 ← structure.queries.Facts.runtime_row self arena row b
+            if b1
+            then ok (structure.Link.Runtime row, structure.Endpoint.Runtime id)
+            else ok (l, s.endpoint)
       else
-        let (l, b) ←
-          match s.link with
-          | structure.Link.Pending => ok (structure.Link.Pending, true)
-          | structure.Link.Calculation =>
-            ok (structure.Link.Calculation, false)
-          | structure.Link.Runtime _ => ok (s.link, false)
-          | structure.Link.Target _ => ok (s.link, false)
-        let b1 ← structure.queries.Facts.runtime_row self arena row b
-        if b1
-        then ok (structure.Link.Runtime row, structure.Endpoint.Runtime id)
-        else ok (l, s.endpoint)
+        match s.row with
+        | none => ok (s.link, s.endpoint)
+        | some row =>
+          structure.queries.Facts.recovered_marker self arena id row
+    else
+      match s.row with
+      | none => ok (s.link, s.endpoint)
+      | some row =>
+        if s.has_input
+        then ok (s.link, s.endpoint)
+        else
+          let (l, b) ←
+            match s.link with
+            | structure.Link.Pending => ok (structure.Link.Pending, true)
+            | structure.Link.Calculation =>
+              ok (structure.Link.Calculation, false)
+            | structure.Link.Runtime _ => ok (s.link, false)
+            | structure.Link.Target _ => ok (s.link, false)
+          let b1 ← structure.queries.Facts.runtime_row self arena row b
+          if b1
+          then ok (structure.Link.Runtime row, structure.Endpoint.Runtime id)
+          else ok (l, s.endpoint)
 
 /-- [katlang_kernel::rewrite::directive]:
     Source: 'katlang-kernel/src/rewrite.rs', lines 640:0-647:1 -/
@@ -74573,7 +76751,7 @@ def rewrite.alias
     else ok arena
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::position]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 474:8-484:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 477:8-487:5 -/
 @[rust_loop]
 def scope.Scopes.position_loop
   (cursor : graph.Node) (self : scope.Scopes) :
@@ -74607,7 +76785,7 @@ def scope.Scopes.position_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::position]:
-    Source: 'katlang-kernel/src/scope.rs', lines 472:4-484:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 475:4-487:5 -/
 @[reducible]
 def scope.Scopes.position
   (self : scope.Scopes) (node : graph.Node) :
@@ -77513,7 +79691,7 @@ def reports.Reports.selection_loop
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) :
   Result reports.Reports
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -77534,7 +79712,8 @@ def reports.Reports.selection_loop
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } body
     let (iter2, site) ←
       match l.ingress with
@@ -77563,7 +79742,7 @@ def reports.Reports.selection_loop
     let self1 ←
       reports.Reports.import self reports.Phase.Selection arena { body, site }
     reports.Reports.selection_loop iter2 self1 arena v v1 i i1 v2 v3 v4 i2 i3
-      i4 i5 v5
+      i4 i5 v5 v6
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::selection]:
@@ -77579,12 +79758,12 @@ def reports.Reports.selection
     reports.Reports.selection_loop iter self arena scopes.levels scopes.order
       scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
       scopes.properties scopes.captures scopes.inferred scopes.excluded
-      scopes.indexed
+      scopes.indexed scopes.module_reads
   reports.Reports.refusals self1 reports.Phase.Selection arena scopes choices
     0#usize
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_binding]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 274:4-280:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 279:4-285:5 -/
 def scope.deferred.Scopes.fixed_binding
   (self : scope.Scopes) (arena : graph.Graph) (owner : graph.Instance) :
   Result Bool
@@ -77603,7 +79782,7 @@ def scope.deferred.Scopes.fixed_binding
     | graph.Definition.Native _ => ok false
 
 /-- [katlang_kernel::structure::deferred::fixed_bindings]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 179:4-182:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 198:4-201:5 -/
 @[rust_loop]
 def structure.deferred.fixed_bindings_loop
   (cursor : Option graph.Instance) (arena : graph.Graph)
@@ -77622,7 +79801,7 @@ def structure.deferred.fixed_bindings_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::deferred::fixed_bindings]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 176:0-184:1 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 195:0-203:1 -/
 @[reducible]
 def structure.deferred.fixed_bindings
   (arena : graph.Graph) (scopes : scope.Scopes) (site : graph.Instance) :
@@ -77631,7 +79810,7 @@ def structure.deferred.fixed_bindings
   structure.deferred.fixed_bindings_loop (some site) arena scopes true
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_declaration]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 463:4-478:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 482:4-497:5 -/
 def structure.deferred.Facts.fixed_declaration
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (path : graph.Node) (bindings : Bool) :
@@ -77769,18 +79948,20 @@ def reports.formation.Progress.before
       ok { entered := entered2, pending, last := last1 }
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::reads_module]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 329:4-331:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 334:4-336:5 -/
 def scope.deferred.Scopes.reads_module
   (self : scope.Scopes) (n : graph.Node) : Result Bool := do
-  let o ← scope.Scopes.site self n
+  let s := alloc.vec.Vec.deref self.module_reads
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s n
   match o with
   | none => ok false
-  | some site => if site.reads_module
-                 then ok true
-                 else ok false
+  | some b => if b
+              then ok true
+              else ok false
 
 /-- [katlang_kernel::scope::deferred::{katlang_kernel::scope::Scopes}::fixed_receiver]:
-    Source: 'katlang-kernel/src/scope/deferred.rs', lines 333:4-335:5 -/
+    Source: 'katlang-kernel/src/scope/deferred.rs', lines 338:4-340:5 -/
 def scope.deferred.Scopes.fixed_receiver
   (self : scope.Scopes) (site : graph.Instance) (receiver : graph.Node) :
   Result Bool
@@ -78644,6 +80825,1870 @@ def reports.formation.Reports.rewrite
     changes.ordinary changes.lifted changes.arranged changes.calls
     changes.bundles facts first1 progress walk
 
+/-- [katlang_kernel::structure::gain::Uses]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 143:0-151:1 -/
+structure structure.gain.Uses where
+  seen : scope.Index Unit
+  by_name : scope.Index Std.Usize
+  edges : alloc.vec.Vec ((Option graph.Node) × (Option Std.Usize))
+  by_provider : scope.Index Std.Usize
+  targets : alloc.vec.Vec (graph.Node × (Option Std.Usize))
+
+/-- [katlang_kernel::structure::gain::Reason]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 32:0-35:1 -/
+structure structure.gain.Reason where
+  claim : Std.Usize
+  remaining : Std.Usize
+
+/-- [katlang_kernel::structure::gain::Claim]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 25:0-28:1 -/
+structure structure.gain.Claim where
+  fixed : Bool
+  dependents : alloc.vec.Vec Std.Usize
+
+/-- [katlang_kernel::structure::gain::Check]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 14:0-23:1 -/
+@[discriminant isize]
+inductive structure.gain.Check where
+| Absent : graph.Instance → graph.Name → structure.gain.Check
+| Bound : graph.Instance → graph.Name → structure.gain.Check
+| Row : graph.Instance → structure.gain.Check
+| Supplied : graph.Instance → graph.Name → structure.gain.Check
+
+/-- [katlang_kernel::structure::gain::Evidence]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 39:0-48:1 -/
+structure structure.gain.Evidence where
+  absent : scope.Index Std.Usize
+  bound : scope.Index Std.Usize
+  rows : scope.Index Std.Usize
+  supplied : scope.Index Std.Usize
+  claims : alloc.vec.Vec structure.gain.Claim
+  reasons : alloc.vec.Vec structure.gain.Reason
+  todo : walk.Pending (Std.Usize × structure.gain.Check)
+  ready : walk.Pending Std.Usize
+
+/-- [katlang_kernel::structure::gain::Gains]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 216:0-220:1 -/
+structure structure.gain.Gains where
+  free : structure.gain.Evidence
+  behind : structure.gain.Evidence
+  uses : structure.gain.Uses
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::new]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 154:4-162:5 -/
+def structure.gain.Uses.new : Result structure.gain.Uses := do
+  let i ← scope.Index.new Unit
+  let i1 ← scope.Index.new Std.Usize
+  ok
+    {
+      seen := i,
+      by_name := i1,
+      edges := (alloc.vec.Vec.new ((Option graph.Node) × (Option Std.Usize))),
+      by_provider := i1,
+      targets := (alloc.vec.Vec.new (graph.Node × (Option Std.Usize)))
+    }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::new]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 51:4-62:5 -/
+def structure.gain.Evidence.new : Result structure.gain.Evidence := do
+  let i ← scope.Index.new Std.Usize
+  let p ← walk.Pending.new (Std.Usize × structure.gain.Check)
+  let p1 ← walk.Pending.new Std.Usize
+  ok
+    {
+      absent := i,
+      bound := i,
+      rows := i,
+      supplied := i,
+      claims := (alloc.vec.Vec.new structure.gain.Claim),
+      reasons := (alloc.vec.Vec.new structure.gain.Reason),
+      todo := p,
+      ready := p1
+    }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::new]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 223:4-229:5 -/
+def structure.gain.Gains.new : Result structure.gain.Gains := do
+  let e ← structure.gain.Evidence.new
+  let u ← structure.gain.Uses.new
+  ok { free := e, behind := e, uses := u }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::known]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 452:4-454:5 -/
+def structure.gain.Evidence.known
+  (self : structure.gain.Evidence) (id : Std.Usize) : Result Bool := do
+  let s := alloc.vec.Vec.deref self.claims
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+      structure.gain.Claim) s id
+  match o with
+  | none => ok false
+  | some item => if item.fixed
+                 then ok true
+                 else ok false
+
+/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::load_value]:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 499:4-501:5 -/
+def structure.deferred.Facts.load_value
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (id : graph.Instance) :
+  Result Bool
+  := do
+  structure.deferred.Facts.loads self arena scopes id
+    structure.deferred.View.Written
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_body]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 258:4-276:5 -/
+def structure.gain.Facts.fixed_body
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (id : graph.Instance) (chase : Bool)
+  (needs : alloc.vec.Vec structure.gain.Check) :
+  Result (Bool × (alloc.vec.Vec structure.gain.Check))
+  := do
+  let l ← scope.Scopes.level scopes id
+  if l.region = 0#usize
+  then ok (true, needs)
+  else
+    let b ← structure.deferred.Facts.load_value self arena scopes id
+    if b
+    then ok (false, needs)
+    else
+      let o ← structure.queries.Facts.lone self id
+      let b1 := core.option.Option.is_some o
+      if b1
+      then
+        if chase
+        then
+          let needs1 ← alloc.vec.Vec.push needs (structure.gain.Check.Row id)
+          ok (true, needs1)
+        else
+          let b2 ← structure.unbraced arena id
+          if b2
+          then
+            let needs1 ←
+              alloc.vec.Vec.push needs (structure.gain.Check.Row id)
+            ok (true, needs1)
+          else ok (true, needs)
+      else ok (true, needs)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::owners]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 244:8-254:5 -/
+@[rust_loop]
+def structure.gain.Facts.owners_loop
+  (cursor : Option graph.Instance) (self : structure.Facts)
+  (scopes : scope.Scopes) («name» : graph.Name)
+  (needs : alloc.vec.Vec structure.gain.Check) :
+  Result (alloc.vec.Vec structure.gain.Check)
+  := do
+  match cursor with
+  | none => ok needs
+  | some id =>
+    let level ← scope.Scopes.level scopes id
+    if level.region = 0#usize
+    then ok needs
+    else
+      if level.fixed_list
+      then ok needs
+      else
+        let o ← scope.Index.get self.candidates id «name»
+        let b := core.option.Option.is_some o
+        if b
+        then
+          let needs1 ←
+            alloc.vec.Vec.push needs (structure.gain.Check.Absent id «name»)
+          structure.gain.Facts.owners_loop level.parent self scopes «name»
+            needs1
+        else
+          structure.gain.Facts.owners_loop level.parent self scopes «name»
+            needs
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::owners]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 242:4-254:5 -/
+@[reducible]
+def structure.gain.Facts.owners
+  (self : structure.Facts) (scopes : scope.Scopes)
+  (start : Option graph.Instance) («name» : graph.Name)
+  (needs : alloc.vec.Vec structure.gain.Check) :
+  Result (alloc.vec.Vec structure.gain.Check)
+  := do
+  structure.gain.Facts.owners_loop start self scopes «name» needs
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_head]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 278:4-319:5 -/
+def structure.gain.Facts.fixed_head
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  («at» : (graph.Instance × graph.Node × graph.Name)) (chase : Bool)
+  (needs : alloc.vec.Vec structure.gain.Check) :
+  Result (Bool × (alloc.vec.Vec structure.gain.Check))
+  := do
+  let (site, head, «name») := «at»
+  let r ← structure.Facts.reference self head
+  match r.resolution with
+  | structure.Resolution.Unused => ok (false, needs)
+  | structure.Resolution.Pending => ok (false, needs)
+  | structure.Resolution.Present => ok (false, needs)
+  | structure.Resolution.Missing => ok (false, needs)
+  | structure.Resolution.Parameter owner =>
+    let b ← scope.deferred.Scopes.fixed_binding scopes arena owner
+    if b
+    then ok (true, needs)
+    else
+      let b1 ← scope.deferred.Scopes.fixed_opened scopes owner none
+      if b1
+      then
+        let needs1 ←
+          alloc.vec.Vec.push needs (structure.gain.Check.Bound owner «name»)
+        if owner = site
+        then
+          let l ← scope.Scopes.level scopes owner
+          let needs2 ←
+            structure.gain.Facts.owners self scopes l.parent «name» needs1
+          ok (true, needs2)
+        else ok (true, needs1)
+      else ok (false, needs)
+  | structure.Resolution.Direct m =>
+    let p ← graph.Graph.property arena m
+    structure.gain.Facts.fixed_body self arena scopes p.body chase needs
+  | structure.Resolution.Opened level m =>
+    let b ← scope.deferred.Scopes.fixed_opened scopes site (some level)
+    if b
+    then
+      let l ← scope.Scopes.level scopes level
+      let needs1 ←
+        structure.gain.Facts.owners self scopes l.parent «name» needs
+      let p ← graph.Graph.property arena m
+      structure.gain.Facts.fixed_body self arena scopes p.body chase needs1
+    else ok (false, needs)
+  | structure.Resolution.Ambiguous level =>
+    let b ← scope.deferred.Scopes.fixed_opened scopes site (some level)
+    if b
+    then
+      let l ← scope.Scopes.level scopes level
+      let needs1 ←
+        structure.gain.Facts.owners self scopes l.parent «name» needs
+      ok (true, needs1)
+    else ok (false, needs)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_route]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 340:8-373:9 -/
+@[rust_loop]
+def structure.gain.Facts.fixed_route_loop
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (needs : alloc.vec.Vec structure.gain.Check) (current : graph.Node)
+  (follow : Bool) (stable : Bool) :
+  Result ((alloc.vec.Vec structure.gain.Check) × graph.Node × Bool × Bool)
+  := do
+  if stable
+  then
+    let e ← graph.Graph.expr arena current
+    match e.term with
+    | graph.Term.Number _ => ok (needs, current, follow, stable)
+    | graph.Term.Text _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Boolean _ => ok (needs, current, follow, stable)
+    | graph.Term.Empty => ok (needs, current, follow, stable)
+    | graph.Term.Read _ => ok (needs, current, follow, stable)
+    | graph.Term.Parameter _ => ok (needs, current, follow, stable)
+    | graph.Term.Hole => ok (needs, current, follow, stable)
+    | graph.Term.Grace _ _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Block _ => ok (needs, current, follow, stable)
+    | graph.Term.Capture _ => ok (needs, current, follow, stable)
+    | graph.Term.List _ => ok (needs, current, follow, stable)
+    | graph.Term.Call _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Dot receiver member _ o _ =>
+      match o with
+      | none =>
+        let o1 ← scope.Scopes.site scopes current
+        let b ←
+          match o1 with
+          | none => ok false
+          | some s => if s.in_open
+                      then ok true
+                      else ok false
+        let (stable1, selected) ←
+          if b
+          then
+            do
+            let r ← structure.Facts.reference self receiver
+            match r.open with
+            | structure.Open.Pending => ok (false, none)
+            | structure.Open.Invalid => ok (false, none)
+            | structure.Open.Parameter _ => ok (false, none)
+            | structure.Open.Missing _ => ok (false, none)
+            | structure.Open.Private _ => ok (false, none)
+            | structure.Open.Provider provider =>
+              let selected1 ←
+                structure.Facts.public_member self arena scopes provider member
+              ok (stable, selected1)
+          else
+            do
+            let r ← structure.Facts.reference self current
+            match r.route with
+            | structure.Route.Pending => ok (false, none)
+            | structure.Route.Declared m => ok (stable, some m)
+            | structure.Route.BranchOnly _ => ok (stable, none)
+            | structure.Route.Failure => ok (stable, none)
+            | structure.Route.Intrinsic _ _ => ok (stable, none)
+            | structure.Route.Extension _ => ok (stable, none)
+        let (needs1, stable2) ←
+          match selected with
+          | none => ok (needs, stable1)
+          | some m =>
+            do
+            let p ← graph.Graph.property arena m
+            let (stable3, needs2) ←
+              structure.gain.Facts.fixed_body self arena scopes p.body follow
+                needs
+            ok (needs2, stable3)
+        let current1 ← structure.plain arena receiver
+        structure.gain.Facts.fixed_route_loop self arena scopes needs1 current1
+          false stable2
+      | some _ => ok (needs, current, follow, stable)
+    | graph.Term.Select _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Spread _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Unary _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Binary _ _ _ => ok (needs, current, follow, stable)
+    | graph.Term.Comparison _ _ => ok (needs, current, follow, stable)
+  else ok (needs, current, follow, stable)
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_route]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 328:4-383:5 -/
+def structure.gain.Facts.fixed_route
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (site : graph.Instance) (path : graph.Node) (chase : Bool)
+  (needs : alloc.vec.Vec structure.gain.Check) :
+  Result (Bool × (alloc.vec.Vec structure.gain.Check))
+  := do
+  let current ← structure.plain arena path
+  let (needs1, current1, follow, stable) ←
+    structure.gain.Facts.fixed_route_loop self arena scopes needs current chase
+      true
+  if stable
+  then
+    let e ← graph.Graph.expr arena current1
+    match e.term with
+    | graph.Term.Number _ => ok (true, needs1)
+    | graph.Term.Text _ _ => ok (true, needs1)
+    | graph.Term.Boolean _ => ok (true, needs1)
+    | graph.Term.Empty => ok (false, needs1)
+    | graph.Term.Read «name» =>
+      structure.gain.Facts.fixed_head self arena scopes (site, current1,
+        «name») follow needs1
+    | graph.Term.Parameter _ => ok (false, needs1)
+    | graph.Term.Hole => ok (false, needs1)
+    | graph.Term.Grace _ _ _ => ok (false, needs1)
+    | graph.Term.Block body =>
+      structure.gain.Facts.fixed_body self arena scopes body follow needs1
+    | graph.Term.Capture _ => ok (false, needs1)
+    | graph.Term.List _ => ok (false, needs1)
+    | graph.Term.Call _ _ => ok (false, needs1)
+    | graph.Term.Dot _ _ _ _ _ => ok (false, needs1)
+    | graph.Term.Select _ _ => ok (false, needs1)
+    | graph.Term.Spread _ _ => ok (false, needs1)
+    | graph.Term.Unary _ _ => ok (false, needs1)
+    | graph.Term.Binary _ _ _ => ok (false, needs1)
+    | graph.Term.Comparison _ _ => ok (false, needs1)
+  else ok (false, needs1)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::first_target]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 193:4-198:5 -/
+def structure.gain.Uses.first_target
+  (self : structure.gain.Uses) (id : graph.Instance)
+  (provider : graph.Instance) :
+  Result (Option Std.Usize)
+  := do
+  let o ← scope.Index.get self.by_provider id provider
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [katlang_kernel::structure::gain::can_promote]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 209:0-211:1 -/
+def structure.gain.can_promote
+  (facts : structure.Facts) (key : graph.Name) (edge : Option graph.Node) :
+  Result Bool
+  := do
+  let b := core.option.Option.is_none edge
+  if b
+  then ok true
+  else
+    let o ← structure.Facts.intrinsic facts key
+    ok (core.option.Option.is_none o)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::first_use]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 201:4-206:5 -/
+def structure.gain.Uses.first_use
+  (self : structure.gain.Uses) (id : graph.Instance) («name» : graph.Name) :
+  Result (Option Std.Usize)
+  := do
+  let o ← scope.Index.get self.by_name id «name»
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::index]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 166:12-188:13 -/
+@[rust_loop]
+def structure.gain.Uses.index_loop
+  (iter : core.slice.iter.Iter graph.Node) (i : scope.Index Unit)
+  (i1 : scope.Index Std.Usize)
+  (v : alloc.vec.Vec ((Option graph.Node) × (Option Std.Usize)))
+  (i2 : scope.Index Std.Usize)
+  (v1 : alloc.vec.Vec (graph.Node × (Option Std.Usize))) (arena : graph.Graph)
+  (scopes : scope.Scopes) (facts : structure.Facts) (i3 : Std.Usize) :
+  Result ((scope.Index Std.Usize) × (alloc.vec.Vec ((Option graph.Node) ×
+    (Option Std.Usize))) × (scope.Index Std.Usize) × (alloc.vec.Vec
+    (graph.Node × (Option Std.Usize))))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (i1, v, i2, v1)
+  | some n =>
+    let o1 ← scope.Scopes.site scopes n
+    match o1 with
+    | none =>
+      structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes facts i3
+    | some site =>
+      let b ←
+        match site.position with
+        | walk.Position.Open => ok true
+        | walk.Position.Output _ => ok false
+        | walk.Position.Assignment => ok false
+        | walk.Position.Grace => ok false
+        | walk.Position.Callee => ok false
+        | walk.Position.Argument _ => ok false
+        | walk.Position.Receiver => ok false
+        | walk.Position.Fallback => ok false
+        | walk.Position.Selected => ok false
+        | walk.Position.Selector => ok false
+        | walk.Position.Item => ok false
+        | walk.Position.Operand => ok false
+        | walk.Position.Expanded => ok false
+      if b
+      then
+        let r ← structure.Facts.reference facts n
+        match r.open with
+        | structure.Open.Pending =>
+          if site.in_open
+          then
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          else
+            let e ← graph.Graph.expr arena n
+            match e.term with
+            | graph.Term.Number _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Text _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Boolean _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Empty =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Read key =>
+              let edge ← structure.fallback arena scopes n
+              let b1 ← structure.gain.can_promote facts key edge
+              if b1
+              then
+                let before ←
+                  structure.gain.Uses.first_use
+                    {
+                      seen := i,
+                      by_name := i1,
+                      edges := v,
+                      by_provider := i2,
+                      targets := v1
+                    } i3 key
+                let i4 := alloc.vec.Vec.len v
+                let i5 ← scope.Index.replace i1 i3 key i4
+                let v2 ← alloc.vec.Vec.push v (edge, before)
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                  facts i3
+              else
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                  facts i3
+            | graph.Term.Parameter _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Hole =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Grace _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Block _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Capture _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.List _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Call _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Dot _ _ _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Select _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Spread _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Unary _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Binary _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Comparison _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+        | structure.Open.Invalid =>
+          if site.in_open
+          then
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          else
+            let e ← graph.Graph.expr arena n
+            match e.term with
+            | graph.Term.Number _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Text _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Boolean _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Empty =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Read key =>
+              let edge ← structure.fallback arena scopes n
+              let b1 ← structure.gain.can_promote facts key edge
+              if b1
+              then
+                let before ←
+                  structure.gain.Uses.first_use
+                    {
+                      seen := i,
+                      by_name := i1,
+                      edges := v,
+                      by_provider := i2,
+                      targets := v1
+                    } i3 key
+                let i4 := alloc.vec.Vec.len v
+                let i5 ← scope.Index.replace i1 i3 key i4
+                let v2 ← alloc.vec.Vec.push v (edge, before)
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                  facts i3
+              else
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                  facts i3
+            | graph.Term.Parameter _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Hole =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Grace _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Block _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Capture _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.List _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Call _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Dot _ _ _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Select _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Spread _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Unary _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Binary _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Comparison _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+        | structure.Open.Parameter _ =>
+          if site.in_open
+          then
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          else
+            let e ← graph.Graph.expr arena n
+            match e.term with
+            | graph.Term.Number _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Text _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Boolean _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Empty =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Read key =>
+              let edge ← structure.fallback arena scopes n
+              let b1 ← structure.gain.can_promote facts key edge
+              if b1
+              then
+                let before ←
+                  structure.gain.Uses.first_use
+                    {
+                      seen := i,
+                      by_name := i1,
+                      edges := v,
+                      by_provider := i2,
+                      targets := v1
+                    } i3 key
+                let i4 := alloc.vec.Vec.len v
+                let i5 ← scope.Index.replace i1 i3 key i4
+                let v2 ← alloc.vec.Vec.push v (edge, before)
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                  facts i3
+              else
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                  facts i3
+            | graph.Term.Parameter _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Hole =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Grace _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Block _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Capture _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.List _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Call _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Dot _ _ _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Select _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Spread _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Unary _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Binary _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Comparison _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+        | structure.Open.Missing _ =>
+          if site.in_open
+          then
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          else
+            let e ← graph.Graph.expr arena n
+            match e.term with
+            | graph.Term.Number _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Text _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Boolean _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Empty =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Read key =>
+              let edge ← structure.fallback arena scopes n
+              let b1 ← structure.gain.can_promote facts key edge
+              if b1
+              then
+                let before ←
+                  structure.gain.Uses.first_use
+                    {
+                      seen := i,
+                      by_name := i1,
+                      edges := v,
+                      by_provider := i2,
+                      targets := v1
+                    } i3 key
+                let i4 := alloc.vec.Vec.len v
+                let i5 ← scope.Index.replace i1 i3 key i4
+                let v2 ← alloc.vec.Vec.push v (edge, before)
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                  facts i3
+              else
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                  facts i3
+            | graph.Term.Parameter _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Hole =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Grace _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Block _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Capture _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.List _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Call _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Dot _ _ _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Select _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Spread _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Unary _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Binary _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Comparison _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+        | structure.Open.Private _ =>
+          if site.in_open
+          then
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          else
+            let e ← graph.Graph.expr arena n
+            match e.term with
+            | graph.Term.Number _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Text _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Boolean _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Empty =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Read key =>
+              let edge ← structure.fallback arena scopes n
+              let b1 ← structure.gain.can_promote facts key edge
+              if b1
+              then
+                let before ←
+                  structure.gain.Uses.first_use
+                    {
+                      seen := i,
+                      by_name := i1,
+                      edges := v,
+                      by_provider := i2,
+                      targets := v1
+                    } i3 key
+                let i4 := alloc.vec.Vec.len v
+                let i5 ← scope.Index.replace i1 i3 key i4
+                let v2 ← alloc.vec.Vec.push v (edge, before)
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                  facts i3
+              else
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                  facts i3
+            | graph.Term.Parameter _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Hole =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Grace _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Block _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Capture _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.List _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Call _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Dot _ _ _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Select _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Spread _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Unary _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Binary _ _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+            | graph.Term.Comparison _ _ =>
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+        | structure.Open.Provider provider =>
+          let before ←
+            structure.gain.Uses.first_target
+              {
+                seen := i,
+                by_name := i1,
+                edges := v,
+                by_provider := i2,
+                targets := v1
+              } i3 provider
+          let i4 := alloc.vec.Vec.len v1
+          let i5 ← scope.Index.replace i2 i3 provider i4
+          let v2 ← alloc.vec.Vec.push v1 (n, before)
+          structure.gain.Uses.index_loop iter1 i i1 v i5 v2 arena scopes facts
+            i3
+      else
+        if site.in_open
+        then
+          structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes facts
+            i3
+        else
+          let e ← graph.Graph.expr arena n
+          match e.term with
+          | graph.Term.Number _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Text _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Boolean _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Empty =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Read key =>
+            let edge ← structure.fallback arena scopes n
+            let b1 ← structure.gain.can_promote facts key edge
+            if b1
+            then
+              let before ←
+                structure.gain.Uses.first_use
+                  {
+                    seen := i,
+                    by_name := i1,
+                    edges := v,
+                    by_provider := i2,
+                    targets := v1
+                  } i3 key
+              let i4 := alloc.vec.Vec.len v
+              let i5 ← scope.Index.replace i1 i3 key i4
+              let v2 ← alloc.vec.Vec.push v (edge, before)
+              structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+                facts i3
+            else
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+                facts i3
+          | graph.Term.Parameter _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Hole =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Grace _ _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Block _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Capture _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.List _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Call _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Dot _ _ _ _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Select _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Spread _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Unary _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Binary _ _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+          | graph.Term.Comparison _ _ =>
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              facts i3
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::index]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 164:4-190:5 -/
+def structure.gain.Uses.index
+  (self : structure.gain.Uses) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (id : graph.Instance) :
+  Result structure.gain.Uses
+  := do
+  let (b, i) ← scope.Index.insert self.seen id 0#usize ()
+  if b
+  then
+    let l ← scope.Scopes.level scopes id
+    let s := alloc.vec.Vec.deref l.occurrences
+    let iter ← core.slice.Slice.iter s
+    let (i1, v, i2, v1) ←
+      structure.gain.Uses.index_loop iter i self.by_name self.edges
+        self.by_provider self.targets arena scopes facts id
+    ok
+      { seen := i, by_name := i1, edges := v, by_provider := i2, targets := v1
+      }
+  else ok { self with seen := i }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::establish]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 82:4-89:5 -/
+def structure.gain.Evidence.establish
+  (self : structure.gain.Evidence) (id : Std.Usize) :
+  Result structure.gain.Evidence
+  := do
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.claims)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+      structure.gain.Claim) s id
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let v := deref_mut_back s1
+    ok { self with claims := v }
+  | some item =>
+    if item.fixed
+    then
+      let s1 := get_mut_back o
+      let v := deref_mut_back s1
+      ok { self with claims := v }
+    else
+      let p ← walk.Pending.push self.ready id
+      let s1 := get_mut_back (some { item with fixed := true })
+      let v := deref_mut_back s1
+      ok { self with claims := v, ready := p }
+
+/-- [katlang_kernel::structure::gain::intern]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 133:0-139:1 -/
+def structure.gain.intern
+  (table : scope.Index Std.Usize) (first : Std.Usize) (second : Std.Usize)
+  (next : Std.Usize) :
+  Result (Std.Usize × (scope.Index Std.Usize))
+  := do
+  let o ← scope.Index.get table first second
+  match o with
+  | none =>
+    let (_, table1) ← scope.Index.insert table first second next
+    ok (next, table1)
+  | some id => ok (id, table)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::ask]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 64:4-80:5 -/
+def structure.gain.Evidence.ask
+  (self : structure.gain.Evidence) (check : structure.gain.Check) :
+  Result (Std.Usize × structure.gain.Evidence)
+  := do
+  let next := alloc.vec.Vec.len self.claims
+  let (i, i1, i2, i3, id) ←
+    match check with
+    | structure.gain.Check.Absent i4 n =>
+      do
+      let (id1, i5) ← structure.gain.intern self.absent i4 n next
+      ok (i5, self.bound, self.rows, self.supplied, id1)
+    | structure.gain.Check.Bound i4 n =>
+      do
+      let (id1, i5) ← structure.gain.intern self.bound i4 n next
+      ok (self.absent, i5, self.rows, self.supplied, id1)
+    | structure.gain.Check.Row i4 =>
+      do
+      let (id1, i5) ← structure.gain.intern self.rows i4 0#usize next
+      ok (self.absent, self.bound, i5, self.supplied, id1)
+    | structure.gain.Check.Supplied i4 n =>
+      do
+      let (id1, i5) ← structure.gain.intern self.supplied i4 n next
+      ok (self.absent, self.bound, self.rows, i5, id1)
+  if id = next
+  then
+    let v ←
+      alloc.vec.Vec.push self.claims
+        ({ fixed := false, dependents := (alloc.vec.Vec.new Std.Usize) } :
+        structure.gain.Claim)
+    let p ← walk.Pending.push self.todo (id, check)
+    ok (id,
+      {
+        self
+          with
+          absent := i,
+          bound := i1,
+          rows := i2,
+          supplied := i3,
+          claims := v,
+          todo := p
+      })
+  else
+    ok (id, { self with absent := i, bound := i1, rows := i2, supplied := i3 })
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::support]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 94:8-103:9 -/
+@[rust_loop]
+def structure.gain.Evidence.support_loop
+  (iter : core.slice.iter.Iter structure.gain.Check)
+  (i : scope.Index Std.Usize) (i1 : scope.Index Std.Usize)
+  (i2 : scope.Index Std.Usize) (i3 : scope.Index Std.Usize)
+  (v : alloc.vec.Vec structure.gain.Claim)
+  (v1 : alloc.vec.Vec structure.gain.Reason)
+  (p : walk.Pending (Std.Usize × structure.gain.Check))
+  (p1 : walk.Pending Std.Usize) (reason : Std.Usize) (remaining : Std.Usize) :
+  Result ((scope.Index Std.Usize) × (scope.Index Std.Usize) × (scope.Index
+    Std.Usize) × (scope.Index Std.Usize) × (alloc.vec.Vec
+    structure.gain.Claim) × (alloc.vec.Vec structure.gain.Reason) ×
+    (walk.Pending (Std.Usize × structure.gain.Check)) × (walk.Pending
+    Std.Usize) × Std.Usize)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (i, i1, i2, i3, v, v1, p, p1, remaining)
+  | some check =>
+    let («at», self) ←
+      structure.gain.Evidence.ask
+        {
+          absent := i,
+          bound := i1,
+          rows := i2,
+          supplied := i3,
+          claims := v,
+          reasons := v1,
+          todo := p,
+          ready := p1
+        } check
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.claims)
+    let (o1, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+        structure.gain.Claim) s «at»
+    match o1 with
+    | none => fail panic
+    | some item =>
+      if item.fixed
+      then
+        let s1 := get_mut_back o1
+        let v2 := deref_mut_back s1
+        structure.gain.Evidence.support_loop iter1 self.absent self.bound
+          self.rows self.supplied v2 self.reasons self.todo self.ready reason
+          remaining
+      else
+        let v2 ← alloc.vec.Vec.push item.dependents reason
+        let remaining1 ←
+          lift (core.num.Usize.saturating_add remaining 1#usize)
+        let s1 := get_mut_back (some { item with dependents := v2 })
+        let v3 := deref_mut_back s1
+        structure.gain.Evidence.support_loop iter1 self.absent self.bound
+          self.rows self.supplied v3 self.reasons self.todo self.ready reason
+          remaining1
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::support]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 91:4-112:5 -/
+def structure.gain.Evidence.support
+  (self : structure.gain.Evidence) (id : Std.Usize)
+  (needs : Slice structure.gain.Check) :
+  Result structure.gain.Evidence
+  := do
+  let reason := alloc.vec.Vec.len self.reasons
+  let iter ← core.slice.Slice.iter needs
+  let (i, i1, i2, i3, v, v1, p, p1, remaining) ←
+    structure.gain.Evidence.support_loop iter self.absent self.bound 
+      self.rows self.supplied self.claims self.reasons self.todo self.ready
+      reason 0#usize
+  if remaining = 0#usize
+  then
+    structure.gain.Evidence.establish
+      {
+        absent := i,
+        bound := i1,
+        rows := i2,
+        supplied := i3,
+        claims := v,
+        reasons := v1,
+        todo := p,
+        ready := p1
+      } id
+  else
+    let v2 ←
+      alloc.vec.Vec.push v1 ({ claim := id, remaining } :
+        structure.gain.Reason)
+    ok
+      {
+        absent := i,
+        bound := i1,
+        rows := i2,
+        supplied := i3,
+        claims := v,
+        reasons := v2,
+        todo := p,
+        ready := p1
+      }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]: loop 1:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 406:16-418:17 -/
+@[rust_loop]
+def structure.gain.Facts.offers_at_loop0_loop0
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
+  (claim : Std.Usize) («at» : graph.Instance) (supplied : Bool)
+  (next : Option Std.Usize) :
+  Result (structure.gain.Uses × structure.gain.Evidence × Bool)
+  := do
+  let b ← structure.gain.Evidence.known proof claim
+  if b
+  then ok (uses, proof, supplied)
+  else
+    match next with
+    | none => ok (uses, proof, supplied)
+    | some index =>
+      let s := alloc.vec.Vec.deref uses.targets
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (graph.Node
+          × (Option Std.Usize))) s index
+      match o with
+      | none => ok (uses, proof, supplied)
+      | some p =>
+        let (target, following) := p
+        let l ← scope.Scopes.level scopes «at»
+        if l.region = 0#usize
+        then
+          let s1 :=
+            alloc.vec.Vec.deref (alloc.vec.Vec.new structure.gain.Check)
+          let proof1 ← structure.gain.Evidence.support proof claim s1
+          structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
+            proof1 claim «at» true following
+        else
+          let (b1, needs) ←
+            structure.gain.Facts.fixed_route self arena scopes «at» target
+              false (alloc.vec.Vec.new structure.gain.Check)
+          if b1
+          then
+            let s1 := alloc.vec.Vec.deref needs
+            let proof1 ← structure.gain.Evidence.support proof claim s1
+            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
+              proof1 claim «at» true following
+          else
+            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
+              proof claim «at» true following
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 400:8-421:9 -/
+@[rust_loop]
+def structure.gain.Facts.offers_at_loop0
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
+  (claim : Std.Usize) («at» : graph.Instance) («name» : graph.Name)
+  (supplied : Bool) (i : Std.Usize) («end» : Std.Usize) :
+  Result (Bool × structure.gain.Uses × structure.gain.Evidence)
+  := do
+  let b ← structure.gain.Evidence.known proof claim
+  if b
+  then ok (supplied, uses, proof)
+  else
+    if i < «end»
+    then
+      let o ← structure.opens.Facts.candidate self «at» «name» i
+      match o with
+      | none =>
+        let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+        structure.gain.Facts.offers_at_loop0 self arena scopes uses proof claim
+          «at» «name» supplied i1 «end»
+      | some provider =>
+        let o1 ←
+          structure.Facts.public_member self arena scopes provider «name»
+        let b1 := core.option.Option.is_some o1
+        if b1
+        then
+          let uses1 ← structure.gain.Uses.index uses arena scopes self «at»
+          let next ← structure.gain.Uses.first_target uses1 «at» provider
+          let (uses2, proof1, supplied1) ←
+            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses1
+              proof claim «at» supplied next
+          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+          structure.gain.Facts.offers_at_loop0 self arena scopes uses2 proof1
+            claim «at» «name» supplied1 i1 «end»
+        else
+          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+          structure.gain.Facts.offers_at_loop0 self arena scopes uses proof
+            claim «at» «name» supplied i1 «end»
+    else ok (supplied, uses, proof)
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 388:4-423:5 -/
+def structure.gain.Facts.offers_at
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
+  (request : (Std.Usize × graph.Instance × graph.Name)) :
+  Result (Bool × structure.gain.Uses × structure.gain.Evidence)
+  := do
+  let (claim, «at», «name») := request
+  let «end» ← structure.opens.Facts.breadth self «at» «name»
+  structure.gain.Facts.offers_at_loop0 self arena scopes uses proof claim
+    «at» «name» false 0#usize «end»
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::supplies]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 439:8-448:5 -/
+@[rust_loop]
+def structure.gain.Facts.supplies_loop
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
+  (claim : Std.Usize) («name» : graph.Name) (cursor : Option graph.Instance)
+  (supplied : Bool) :
+  Result (Bool × structure.gain.Uses × structure.gain.Evidence)
+  := do
+  let b ← structure.gain.Evidence.known proof claim
+  if b
+  then ok (supplied, uses, proof)
+  else
+    match cursor with
+    | none => ok (supplied, uses, proof)
+    | some «at» =>
+      let (b1, uses1, proof1) ←
+        structure.gain.Facts.offers_at self arena scopes uses proof (claim,
+          «at», «name»)
+      let supplied1 ← if b1
+                        then ok true
+                        else ok supplied
+      let l ← scope.Scopes.level scopes «at»
+      structure.gain.Facts.supplies_loop self arena scopes uses1 proof1 claim
+        «name» l.parent supplied1
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::supplies]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 428:4-448:5 -/
+def structure.gain.Facts.supplies
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
+  (request : (Std.Usize × graph.Instance × graph.Name)) :
+  Result (Bool × structure.gain.Uses × structure.gain.Evidence)
+  := do
+  let (claim, id, «name») := request
+  structure.gain.Facts.supplies_loop self arena scopes uses proof claim
+    «name» (some id) false
+
+/-- [katlang_kernel::structure::gain::keeps_member]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 234:0-239:1 -/
+def structure.gain.keeps_member (route : structure.Route) : Result Bool := do
+  match route with
+  | structure.Route.Pending => ok false
+  | structure.Route.Declared _ => ok true
+  | structure.Route.BranchOnly _ => ok true
+  | structure.Route.Failure => ok true
+  | structure.Route.Intrinsic _ _ => ok true
+  | structure.Route.Extension _ => ok false
+
+/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::retains_input]:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 537:4-547:5 -/
+def structure.deferred.Facts.retains_input
+  (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
+  (site : graph.Instance) (receiver : graph.Node) (route : structure.Route) :
+  Result Bool
+  := do
+  let b ←
+    match route with
+    | structure.Route.Pending => ok false
+    | structure.Route.Declared _ => ok false
+    | structure.Route.BranchOnly _ => ok false
+    | structure.Route.Failure => ok false
+    | structure.Route.Intrinsic _ _ => ok false
+    | structure.Route.Extension m =>
+      match m with
+      | structure.Miss.May => ok false
+      | structure.Miss.Always => ok true
+  if b
+  then
+    structure.deferred.Facts.fixed self arena scopes site receiver
+      structure.deferred.Question.ClosedMiss
+  else ok false
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::check_uses]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 479:8-502:9 -/
+@[rust_loop]
+def structure.gain.Evidence.check_uses_loop
+  (next : Option Std.Usize) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (uses : structure.gain.Uses) (id : graph.Instance)
+  (bound : Bool) (supplied : Bool) (needs : alloc.vec.Vec structure.gain.Check)
+  (certain : Bool) (stable : Bool) :
+  Result (structure.gain.Uses × (alloc.vec.Vec structure.gain.Check) × Bool
+    × Bool)
+  := do
+  match next with
+  | none => ok (uses, needs, certain, stable)
+  | some index =>
+    let s := alloc.vec.Vec.deref uses.edges
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice ((Option
+        graph.Node) × (Option Std.Usize))) s index
+    match o with
+    | none => ok (uses, needs, certain, stable)
+    | some p =>
+      let (edge, following) := p
+      match edge with
+      | none =>
+        structure.gain.Evidence.check_uses_loop none arena scopes facts uses id
+          bound supplied needs bound false
+      | some n =>
+        let e ← graph.Graph.expr arena n
+        match e.term with
+        | graph.Term.Number _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Text _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Boolean _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Empty =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Read _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Parameter _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Hole =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Grace _ _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Block _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Capture _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.List _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Call _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Dot receiver _ _ _ _ =>
+          let r ← structure.Facts.reference facts n
+          if supplied
+          then
+            let b ← structure.gain.keeps_member r.route
+            if b
+            then
+              if bound
+              then
+                let b1 ←
+                  structure.deferred.Facts.retains_input facts arena scopes id
+                    receiver r.route
+                if b1
+                then
+                  structure.gain.Evidence.check_uses_loop none arena scopes
+                    facts uses id bound supplied needs true stable
+                else
+                  if stable
+                  then
+                    let (stable1, needs1) ←
+                      structure.gain.Facts.fixed_route facts arena scopes id
+                        receiver false needs
+                    structure.gain.Evidence.check_uses_loop following arena
+                      scopes facts uses id bound supplied needs1 certain
+                      stable1
+                  else
+                    structure.gain.Evidence.check_uses_loop following arena
+                      scopes facts uses id bound supplied needs certain stable
+              else
+                if stable
+                then
+                  let (stable1, needs1) ←
+                    structure.gain.Facts.fixed_route facts arena scopes id
+                      receiver false needs
+                  structure.gain.Evidence.check_uses_loop following arena
+                    scopes facts uses id bound supplied needs1 certain stable1
+                else
+                  structure.gain.Evidence.check_uses_loop following arena
+                    scopes facts uses id bound supplied needs certain stable
+            else
+              structure.gain.Evidence.check_uses_loop none arena scopes facts
+                uses id bound supplied needs certain false
+          else
+            if bound
+            then
+              let b ←
+                structure.deferred.Facts.retains_input facts arena scopes id
+                  receiver r.route
+              if b
+              then
+                structure.gain.Evidence.check_uses_loop none arena scopes facts
+                  uses id bound supplied needs true stable
+              else
+                if stable
+                then
+                  let (stable1, needs1) ←
+                    structure.gain.Facts.fixed_route facts arena scopes id
+                      receiver false needs
+                  structure.gain.Evidence.check_uses_loop following arena
+                    scopes facts uses id bound supplied needs1 certain stable1
+                else
+                  structure.gain.Evidence.check_uses_loop following arena
+                    scopes facts uses id bound supplied needs certain stable
+            else
+              if stable
+              then
+                let (stable1, needs1) ←
+                  structure.gain.Facts.fixed_route facts arena scopes id
+                    receiver false needs
+                structure.gain.Evidence.check_uses_loop following arena scopes
+                  facts uses id bound supplied needs1 certain stable1
+              else
+                structure.gain.Evidence.check_uses_loop following arena scopes
+                  facts uses id bound supplied needs certain stable
+        | graph.Term.Select _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Spread _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Unary _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Binary _ _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+        | graph.Term.Comparison _ _ =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
+            id bound supplied needs bound false
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::check_uses]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 456:4-508:5 -/
+def structure.gain.Evidence.check_uses
+  (self : structure.gain.Evidence) (arena : graph.Graph)
+  (scopes : scope.Scopes) (facts : structure.Facts)
+  (uses : structure.gain.Uses)
+  (request : (Std.Usize × graph.Instance × graph.Name))
+  (mode : (Bool × Bool)) :
+  Result (structure.gain.Evidence × structure.gain.Uses)
+  := do
+  let (claim, id, «name») := request
+  let (behind, bound) := mode
+  let uses1 ← structure.gain.Uses.index uses arena scopes facts id
+  let next ← structure.gain.Uses.first_use uses1 id «name»
+  let b := core.option.Option.is_none next
+  if b
+  then
+    if bound
+    then ok (self, uses1)
+    else
+      let self1 ← structure.gain.Evidence.establish self claim
+      ok (self1, uses1)
+  else
+    let (self1, uses2, supplied) ←
+      if behind
+      then
+        if bound
+        then ok (self, uses1, false)
+        else
+          do
+          let (supplied1, uses3, self2) ←
+            structure.gain.Facts.supplies facts arena scopes uses1 self request
+          ok (self2, uses3, supplied1)
+      else ok (self, uses1, false)
+    let stable ←
+      if behind
+      then ok true
+      else scope.deferred.Scopes.fixed_opened scopes id none
+    let (uses3, needs, certain, stable1) ←
+      structure.gain.Evidence.check_uses_loop next arena scopes facts uses2 id
+        bound supplied (alloc.vec.Vec.new structure.gain.Check) false stable
+    if certain
+    then
+      let self2 ← structure.gain.Evidence.establish self1 claim
+      ok (self2, uses3)
+    else
+      if stable1
+      then
+        let s := alloc.vec.Vec.deref needs
+        let self2 ← structure.gain.Evidence.support self1 claim s
+        ok (self2, uses3)
+      else ok (self1, uses3)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]: loop 1:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 117:12-128:13 -/
+@[rust_loop]
+def structure.gain.Evidence.propagate_loop0_loop0
+  (self : structure.gain.Evidence) (known : Std.Usize) (i : Std.Usize) :
+  Result ((scope.Index Std.Usize) × (scope.Index Std.Usize) × (scope.Index
+    Std.Usize) × (scope.Index Std.Usize) × (alloc.vec.Vec
+    structure.gain.Claim) × (alloc.vec.Vec structure.gain.Reason) ×
+    (walk.Pending (Std.Usize × structure.gain.Check)) × (walk.Pending
+    Std.Usize))
+  := do
+  let s := alloc.vec.Vec.deref self.claims
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+      structure.gain.Claim) s known
+  match o with
+  | none =>
+    ok (self.absent, self.bound, self.rows, self.supplied, self.claims,
+      self.reasons, self.todo, self.ready)
+  | some item =>
+    let s1 := alloc.vec.Vec.deref item.dependents
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.Usize) s1
+        i
+    match o1 with
+    | none =>
+      ok (self.absent, self.bound, self.rows, self.supplied, self.claims,
+        self.reasons, self.todo, self.ready)
+    | some edge =>
+      let (s2, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.reasons)
+      let (o2, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+          structure.gain.Reason) s2 edge
+      let self1 ←
+        match o2 with
+        | none =>
+          let s3 := get_mut_back none
+          let v := deref_mut_back s3
+          ok { self with reasons := v }
+        | some reason =>
+          do
+          let i1 ←
+            lift (core.num.Usize.saturating_sub reason.remaining 1#usize)
+          if i1 = 0#usize
+          then
+            let s3 := get_mut_back (some { reason with remaining := i1 })
+            let v := deref_mut_back s3
+            structure.gain.Evidence.establish { self with reasons := v }
+              reason.claim
+          else
+            let s3 := get_mut_back (some { reason with remaining := i1 })
+            let v := deref_mut_back s3
+            ok { self with reasons := v }
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      structure.gain.Evidence.propagate_loop0_loop0 self1 known i1
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 115:8-129:9 -/
+@[rust_loop]
+def structure.gain.Evidence.propagate_loop0
+  (self : structure.gain.Evidence) :
+  Result ((scope.Index Std.Usize) × (scope.Index Std.Usize) × (scope.Index
+    Std.Usize) × (scope.Index Std.Usize) × (alloc.vec.Vec
+    structure.gain.Claim) × (alloc.vec.Vec structure.gain.Reason) ×
+    (walk.Pending (Std.Usize × structure.gain.Check)) × (walk.Pending
+    Std.Usize))
+  := do
+  let (o, p) ← walk.Pending.pop self.ready
+  match o with
+  | none =>
+    ok (self.absent, self.bound, self.rows, self.supplied, self.claims,
+      self.reasons, self.todo, p)
+  | some known =>
+    let (i, i1, i2, i3, v, v1, p1, p2) ←
+      structure.gain.Evidence.propagate_loop0_loop0 { self with ready := p }
+        known 0#usize
+    structure.gain.Evidence.propagate_loop0
+      {
+        absent := i,
+        bound := i1,
+        rows := i2,
+        supplied := i3,
+        claims := v,
+        reasons := v1,
+        todo := p1,
+        ready := p2
+      }
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 114:4-130:5 -/
+def structure.gain.Evidence.propagate
+  (self : structure.gain.Evidence) : Result structure.gain.Evidence := do
+  let (i, i1, i2, i3, v, v1, p, p1) ←
+    structure.gain.Evidence.propagate_loop0 self
+  ok
+    {
+      absent := i,
+      bound := i1,
+      rows := i2,
+      supplied := i3,
+      claims := v,
+      reasons := v1,
+      todo := p,
+      ready := p1
+    }
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 0:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 520:8-522:9 -/
+@[rust_loop]
+def structure.gain.Evidence.settle_loop0
+  (iter : core.slice.iter.Iter structure.gain.Check)
+  (self : structure.gain.Evidence) (roots : alloc.vec.Vec Std.Usize) :
+  Result (structure.gain.Evidence × (alloc.vec.Vec Std.Usize))
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (self, roots)
+  | some check =>
+    let (i, self1) ← structure.gain.Evidence.ask self check
+    let roots1 ← alloc.vec.Vec.push roots i
+    structure.gain.Evidence.settle_loop0 iter1 self1 roots1
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 1:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 523:8-548:9 -/
+@[rust_loop]
+def structure.gain.Evidence.settle_loop1
+  (self : structure.gain.Evidence) (arena : graph.Graph)
+  (scopes : scope.Scopes) (facts : structure.Facts)
+  (uses : structure.gain.Uses) (behind : Bool) :
+  Result ((scope.Index Std.Usize) × (scope.Index Std.Usize) × (scope.Index
+    Std.Usize) × (scope.Index Std.Usize) × (alloc.vec.Vec
+    structure.gain.Claim) × (alloc.vec.Vec structure.gain.Reason) ×
+    (walk.Pending (Std.Usize × structure.gain.Check)) × (walk.Pending
+    Std.Usize) × structure.gain.Uses)
+  := do
+  let (o, p) ← walk.Pending.pop self.todo
+  match o with
+  | none =>
+    ok (self.absent, self.bound, self.rows, self.supplied, self.claims,
+      self.reasons, p, self.ready, uses)
+  | some p1 =>
+    let (claim, check) := p1
+    match check with
+    | structure.gain.Check.Absent id «name» =>
+      let (self1, uses1) ←
+        structure.gain.Evidence.check_uses { self with todo := p } arena scopes
+          facts uses (claim, id, «name») (behind, false)
+      structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses1
+        behind
+    | structure.gain.Check.Bound id «name» =>
+      let (self1, uses1) ←
+        structure.gain.Evidence.check_uses { self with todo := p } arena scopes
+          facts uses (claim, id, «name») (behind, true)
+      structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses1
+        behind
+    | structure.gain.Check.Row id =>
+      let o1 ← structure.queries.Facts.lone facts id
+      match o1 with
+      | none =>
+        structure.gain.Evidence.settle_loop1 { self with todo := p } arena
+          scopes facts uses behind
+      | some row =>
+        let (b, dependencies) ←
+          structure.gain.Facts.fixed_route facts arena scopes id row true
+            (alloc.vec.Vec.new structure.gain.Check)
+        if b
+        then
+          let s := alloc.vec.Vec.deref dependencies
+          let self1 ←
+            structure.gain.Evidence.support { self with todo := p } claim s
+          structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses
+            behind
+        else
+          structure.gain.Evidence.settle_loop1 { self with todo := p } arena
+            scopes facts uses behind
+    | structure.gain.Check.Supplied id «name» =>
+      let (_, uses1, self1) ←
+        structure.gain.Facts.supplies facts arena scopes uses
+          { self with todo := p } (claim, id, «name»)
+      structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses1
+        behind
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 2:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 551:8-553:9 -/
+@[rust_loop]
+def structure.gain.Evidence.settle_loop2
+  (iter : core.slice.iter.Iter Std.Usize) (self : structure.gain.Evidence)
+  (fixed : Bool) :
+  Result Bool
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok fixed
+  | some root =>
+    if fixed
+    then
+      let fixed1 ← structure.gain.Evidence.known self root
+      structure.gain.Evidence.settle_loop2 iter1 self fixed1
+    else structure.gain.Evidence.settle_loop2 iter1 self false
+partial_fixpoint
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 510:4-555:5 -/
+def structure.gain.Evidence.settle
+  (self : structure.gain.Evidence) (arena : graph.Graph)
+  (scopes : scope.Scopes) (facts : structure.Facts)
+  (uses : structure.gain.Uses) (behind : Bool)
+  (needs : Slice structure.gain.Check) :
+  Result (Bool × structure.gain.Evidence × structure.gain.Uses)
+  := do
+  let iter ← core.slice.Slice.iter needs
+  let (self1, roots) ←
+    structure.gain.Evidence.settle_loop0 iter self (alloc.vec.Vec.new
+      Std.Usize)
+  let (i, i1, i2, i3, v, v1, p, p1, uses1) ←
+    structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses behind
+  let self2 ←
+    structure.gain.Evidence.propagate
+      {
+        absent := i,
+        bound := i1,
+        rows := i2,
+        supplied := i3,
+        claims := v,
+        reasons := v1,
+        todo := p,
+        ready := p1
+      }
+  let s := alloc.vec.Vec.deref roots
+  let iter1 ← core.slice.Slice.iter s
+  let fixed ← structure.gain.Evidence.settle_loop2 iter1 self2 true
+  ok (fixed, self2, uses1)
+
+/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_lookup]: loop 0:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 521:8-532:5 -/
+@[rust_loop]
+def structure.deferred.Facts.fixed_lookup_loop
+  (cursor : Option graph.Instance) (self : structure.Facts)
+  (scopes : scope.Scopes) («name» : graph.Name) :
+  Result Bool
+  := do
+  match cursor with
+  | none => ok true
+  | some id =>
+    let level ← scope.Scopes.level scopes id
+    if level.region = 0#usize
+    then ok true
+    else
+      if level.fixed_list
+      then ok true
+      else
+        let o ← scope.Index.get self.candidates id «name»
+        let b := core.option.Option.is_some o
+        if b
+        then ok false
+        else
+          structure.deferred.Facts.fixed_lookup_loop level.parent self scopes
+            «name»
+partial_fixpoint
+
+/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_lookup]:
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 507:4-532:5 -/
+def structure.deferred.Facts.fixed_lookup
+  (self : structure.Facts) (scopes : scope.Scopes) (site : graph.Instance)
+  («name» : graph.Name) (through : Option graph.Instance) :
+  Result Bool
+  := do
+  let b ← scope.deferred.Scopes.fixed_opened scopes site through
+  if b
+  then
+    let cursor ←
+      match through with
+      | none => ok (some site)
+      | some level => do
+                      let l ← scope.Scopes.level scopes level
+                      ok l.parent
+    structure.deferred.Facts.fixed_lookup_loop cursor self scopes «name»
+  else ok false
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::settled]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 631:4-656:5 -/
+def structure.gain.Gains.settled
+  (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (site : graph.Instance) («name» : graph.Name)
+  (through : Option graph.Instance) :
+  Result (Bool × structure.gain.Gains)
+  := do
+  let b ←
+    structure.deferred.Facts.fixed_lookup facts scopes site «name» through
+  if b
+  then ok (true, self)
+  else
+    let b1 ← scope.deferred.Scopes.fixed_opened scopes site through
+    if b1
+    then
+      match through with
+      | none =>
+        let needs ←
+          structure.gain.Facts.owners facts scopes (some site) «name»
+            (alloc.vec.Vec.new structure.gain.Check)
+        let s := alloc.vec.Vec.deref needs
+        let (b2, e, u) ←
+          structure.gain.Evidence.settle self.free arena scopes facts 
+            self.uses false s
+        ok (b2, { self with free := e, uses := u })
+      | some level =>
+        let l ← scope.Scopes.level scopes level
+        let needs ←
+          structure.gain.Facts.owners facts scopes l.parent «name»
+            (alloc.vec.Vec.new structure.gain.Check)
+        let s := alloc.vec.Vec.deref needs
+        let (b2, e, u) ←
+          structure.gain.Evidence.settle self.behind arena scopes facts
+            self.uses true s
+        ok (b2, { self with behind := e, uses := u })
+    else ok (false, self)
+
 /-- [katlang_kernel::structure::deferred::receiver_question]:
     Source: 'katlang-kernel/src/structure/deferred.rs', lines 51:0-65:1 -/
 def structure.deferred.receiver_question
@@ -78682,7 +82727,7 @@ def structure.deferred.receiver_question
   else ok structure.deferred.Question.Receiver
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_miss]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 511:4-531:5 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 549:4-569:5 -/
 def structure.deferred.Facts.fixed_miss
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (edge : Option graph.Node) :
@@ -78719,54 +82764,8 @@ def structure.deferred.Facts.fixed_miss
     | graph.Term.Binary _ _ _ => ok true
     | graph.Term.Comparison _ _ => ok true
 
-/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_lookup]: loop 0:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 498:8-509:5 -/
-@[rust_loop]
-def structure.deferred.Facts.fixed_lookup_loop
-  (cursor : Option graph.Instance) (self : structure.Facts)
-  (scopes : scope.Scopes) («name» : graph.Name) :
-  Result Bool
-  := do
-  match cursor with
-  | none => ok true
-  | some id =>
-    let level ← scope.Scopes.level scopes id
-    if level.region = 0#usize
-    then ok true
-    else
-      if level.fixed_list
-      then ok true
-      else
-        let o ← scope.Index.get self.candidates id «name»
-        let b := core.option.Option.is_some o
-        if b
-        then ok false
-        else
-          structure.deferred.Facts.fixed_lookup_loop level.parent self scopes
-            «name»
-partial_fixpoint
-
-/-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_lookup]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 484:4-509:5 -/
-def structure.deferred.Facts.fixed_lookup
-  (self : structure.Facts) (scopes : scope.Scopes) (site : graph.Instance)
-  («name» : graph.Name) (through : Option graph.Instance) :
-  Result Bool
-  := do
-  let b ← scope.deferred.Scopes.fixed_opened scopes site through
-  if b
-  then
-    let cursor ←
-      match through with
-      | none => ok (some site)
-      | some level => do
-                      let l ← scope.Scopes.level scopes level
-                      ok l.parent
-    structure.deferred.Facts.fixed_lookup_loop cursor self scopes «name»
-  else ok false
-
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detect]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 579:4-585:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 633:4-639:5 -/
 def reports.detection.Reports.detect
   (self : reports.Reports) (arena : graph.Graph) (n : graph.Node)
   (issue : reports.detection.Issue) :
@@ -78777,7 +82776,7 @@ def reports.detection.Reports.detect
     (reports.Reason.Detection issue)
 
 /-- [katlang_kernel::reports::detection::edge]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 196:0-204:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 234:0-242:1 -/
 def reports.detection.edge
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (n : graph.Node) :
@@ -78794,7 +82793,7 @@ def reports.detection.edge
     else ok found
 
 /-- [katlang_kernel::reports::detection::confirmed]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 62:0-64:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 63:0-65:1 -/
 def reports.detection.confirmed
   (map : overlay.Map) (n : graph.Node) : Result Bool := do
   let p ← overlay.Map.at map n
@@ -78802,7 +82801,7 @@ def reports.detection.confirmed
   ok p1.confirmed
 
 /-- [katlang_kernel::reports::detection::route]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 66:0-84:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 67:0-85:1 -/
 def reports.detection.route
   (map : overlay.Map) (facts : structure.Facts) (n : graph.Node) :
   Result structure.Route
@@ -78843,7 +82842,7 @@ def reports.detection.route
     else ok stamp
 
 /-- [katlang_kernel::reports::detection::participates]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 86:0-92:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 87:0-93:1 -/
 def reports.detection.participates
   (map : overlay.Map) (facts : structure.Facts) (edge : Option graph.Node) :
   Result Bool
@@ -78864,22 +82863,23 @@ def reports.detection.participates
       | structure.Miss.Always => ok true
 
 /-- [katlang_kernel::reports::detection::read]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 232:0-264:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 278:0-318:1 -/
 def reports.detection.read
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (map : overlay.Map) (n : graph.Node) (notices : reports.Reports) :
-  Result reports.Reports
+  (map : overlay.Map) (n : graph.Node) (notices : reports.Reports)
+  (gains : structure.gain.Gains) :
+  Result (reports.Reports × structure.gain.Gains)
   := do
   let e ← graph.Graph.expr arena n
   match e.term with
-  | graph.Term.Number _ => ok notices
-  | graph.Term.Text _ _ => ok notices
-  | graph.Term.Boolean _ => ok notices
-  | graph.Term.Empty => ok notices
+  | graph.Term.Number _ => ok (notices, gains)
+  | graph.Term.Text _ _ => ok (notices, gains)
+  | graph.Term.Boolean _ => ok (notices, gains)
+  | graph.Term.Empty => ok (notices, gains)
   | graph.Term.Read «name» =>
     let o ← scope.Scopes.site scopes n
     match o with
-    | none => ok notices
+    | none => ok (notices, gains)
     | some site =>
       let dot ← reports.detection.edge arena scopes facts n
       let b ← reports.detection.participates map facts dot
@@ -78887,11 +82887,11 @@ def reports.detection.read
       then
         let r ← structure.Facts.reference facts n
         match r.resolution with
-        | structure.Resolution.Unused => ok notices
-        | structure.Resolution.Pending => ok notices
-        | structure.Resolution.Present => ok notices
-        | structure.Resolution.Missing => ok notices
-        | structure.Resolution.Parameter _ => ok notices
+        | structure.Resolution.Unused => ok (notices, gains)
+        | structure.Resolution.Pending => ok (notices, gains)
+        | structure.Resolution.Present => ok (notices, gains)
+        | structure.Resolution.Missing => ok (notices, gains)
+        | structure.Resolution.Parameter _ => ok (notices, gains)
         | structure.Resolution.Direct m =>
           let i := facts.prelude.directive
           if m = i
@@ -78912,21 +82912,23 @@ def reports.detection.read
               | walk.Position.Operand => ok false
               | walk.Position.Expanded => ok false
             if b1
-            then ok notices
+            then ok (notices, gains)
             else
               let b2 ←
                 structure.deferred.Facts.fixed_miss facts arena scopes
                   site.owner dot
               if b2
               then
-                reports.detection.Reports.detect notices arena n
-                  reports.detection.Issue.UnboundLoad
-              else ok notices
-          else ok notices
-        | structure.Resolution.Opened _ _ => ok notices
+                let notices1 ←
+                  reports.detection.Reports.detect notices arena n
+                    reports.detection.Issue.UnboundLoad
+                ok (notices1, gains)
+              else ok (notices, gains)
+          else ok (notices, gains)
+        | structure.Resolution.Opened _ _ => ok (notices, gains)
         | structure.Resolution.Ambiguous level =>
-          let b1 ←
-            structure.deferred.Facts.fixed_lookup facts scopes site.owner
+          let (b1, gains1) ←
+            structure.gain.Gains.settled gains arena scopes facts site.owner
               «name» (some level)
           if b1
           then
@@ -78935,27 +82937,118 @@ def reports.detection.read
                 site.owner dot
             if b2
             then
-              reports.detection.Reports.detect notices arena n
-                (reports.detection.Issue.Ambiguous «name» level)
-            else ok notices
-          else ok notices
-      else ok notices
-  | graph.Term.Parameter _ => ok notices
-  | graph.Term.Hole => ok notices
-  | graph.Term.Grace _ _ _ => ok notices
-  | graph.Term.Block _ => ok notices
-  | graph.Term.Capture _ => ok notices
-  | graph.Term.List _ => ok notices
-  | graph.Term.Call _ _ => ok notices
-  | graph.Term.Dot _ _ _ _ _ => ok notices
-  | graph.Term.Select _ _ => ok notices
-  | graph.Term.Spread _ _ => ok notices
-  | graph.Term.Unary _ _ => ok notices
-  | graph.Term.Binary _ _ _ => ok notices
-  | graph.Term.Comparison _ _ => ok notices
+              let notices1 ←
+                reports.detection.Reports.detect notices arena n
+                  (reports.detection.Issue.Ambiguous «name» level)
+              ok (notices1, gains1)
+            else ok (notices, gains1)
+          else ok (notices, gains1)
+      else ok (notices, gains)
+  | graph.Term.Parameter _ => ok (notices, gains)
+  | graph.Term.Hole => ok (notices, gains)
+  | graph.Term.Grace _ _ _ => ok (notices, gains)
+  | graph.Term.Block _ => ok (notices, gains)
+  | graph.Term.Capture _ => ok (notices, gains)
+  | graph.Term.List _ => ok (notices, gains)
+  | graph.Term.Call _ _ => ok (notices, gains)
+  | graph.Term.Dot _ _ _ _ _ => ok (notices, gains)
+  | graph.Term.Select _ _ => ok (notices, gains)
+  | graph.Term.Spread _ _ => ok (notices, gains)
+  | graph.Term.Unary _ _ => ok (notices, gains)
+  | graph.Term.Binary _ _ _ => ok (notices, gains)
+  | graph.Term.Comparison _ _ => ok (notices, gains)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::enclosing_reason]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 608:4-626:5 -/
+def structure.gain.Gains.enclosing_reason
+  (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (owner : graph.Instance) («name» : graph.Name) :
+  Result (Bool × structure.gain.Gains)
+  := do
+  let b ← scope.deferred.Scopes.fixed_binding scopes arena owner
+  if b
+  then ok (true, self)
+  else
+    let b1 ← scope.deferred.Scopes.fixed_opened scopes owner none
+    if b1
+    then
+      let needs ←
+        alloc.vec.Vec.push (alloc.vec.Vec.new structure.gain.Check)
+          (structure.gain.Check.Bound owner «name»)
+      let s := alloc.vec.Vec.deref needs
+      let (b2, e, u) ←
+        structure.gain.Evidence.settle self.free arena scopes facts self.uses
+          false s
+      ok (b2, { self with free := e, uses := u })
+    else ok (false, self)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::marker_miss]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 585:4-603:5 -/
+def structure.gain.Gains.marker_miss
+  (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (site : graph.Instance) (receiver : graph.Node)
+  (route : structure.Route) :
+  Result (Bool × structure.gain.Gains)
+  := do
+  let b ←
+    structure.deferred.Facts.retains_input facts arena scopes site receiver
+      route
+  if b
+  then ok (true, self)
+  else
+    let b1 ←
+      match route with
+      | structure.Route.Pending => ok false
+      | structure.Route.Declared _ => ok false
+      | structure.Route.BranchOnly _ => ok false
+      | structure.Route.Failure => ok false
+      | structure.Route.Intrinsic _ _ => ok false
+      | structure.Route.Extension m =>
+        match m with
+        | structure.Miss.May => ok false
+        | structure.Miss.Always => ok true
+    if b1
+    then
+      let (b2, needs) ←
+        structure.gain.Facts.fixed_route facts arena scopes site receiver false
+          (alloc.vec.Vec.new structure.gain.Check)
+      if b2
+      then
+        let s := alloc.vec.Vec.deref needs
+        let (b3, e, u) ←
+          structure.gain.Evidence.settle self.free arena scopes facts 
+            self.uses false s
+        ok (b3, { self with free := e, uses := u })
+      else ok (false, self)
+    else ok (false, self)
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::opened_reason]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 563:4-580:5 -/
+def structure.gain.Gains.opened_reason
+  (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (site : graph.Instance) («name» : graph.Name)
+  (level : graph.Instance) :
+  Result (Bool × structure.gain.Gains)
+  := do
+  let b ← scope.deferred.Scopes.fixed_opened scopes site (some level)
+  if b
+  then
+    structure.gain.Gains.settled self arena scopes facts site «name» (some
+      level)
+  else
+    let needs ←
+      structure.gain.Facts.owners facts scopes (some site) «name»
+        (alloc.vec.Vec.new structure.gain.Check)
+    let needs1 ←
+      alloc.vec.Vec.push needs (structure.gain.Check.Supplied site «name»)
+    let s := alloc.vec.Vec.deref needs1
+    let (b1, e, u) ←
+      structure.gain.Evidence.settle self.behind arena scopes facts self.uses
+        true s
+    ok (b1, { self with behind := e, uses := u })
 
 /-- [katlang_kernel::reports::detection::fixed_parameter]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 148:0-152:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 149:0-153:1 -/
 def reports.detection.fixed_parameter
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (n : graph.Node) :
@@ -79001,475 +83094,2833 @@ def reports.detection.fixed_parameter
   else ok false
 
 /-- [katlang_kernel::reports::detection::fixed_marker]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 156:0-192:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 157:0-230:1 -/
 def reports.detection.fixed_marker
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) («at» : (graph.Node × graph.Instance))
-  (dot : Option graph.Node) (why : reports.detection.Ineffective) :
-  Result Bool
+  (reason : ((Option graph.Node) × reports.detection.Ineffective))
+  (gains : structure.gain.Gains) :
+  Result (Bool × structure.gain.Gains)
   := do
   let (core, owner) := «at»
+  let (dot, why) := reason
   let l ← scope.Scopes.level scopes owner
   if l.region = 0#usize
-  then ok true
+  then ok (true, gains)
   else
     match dot with
     | none =>
       match why with
-      | reports.detection.Ineffective.Property => ok true
+      | reports.detection.Ineffective.Property => ok (true, gains)
       | reports.detection.Ineffective.Opened =>
-        scope.deferred.Scopes.fixed_opened scopes owner none
-      | reports.detection.Ineffective.Builtin => ok true
+        let e ← graph.Graph.expr arena core
+        match e.term with
+        | graph.Term.Number _ => ok (false, gains)
+        | graph.Term.Text _ _ => ok (false, gains)
+        | graph.Term.Boolean _ => ok (false, gains)
+        | graph.Term.Empty => ok (false, gains)
+        | graph.Term.Read «name» =>
+          let r ← structure.Facts.reference facts core
+          match r.resolution with
+          | structure.Resolution.Unused => ok (false, gains)
+          | structure.Resolution.Pending => ok (false, gains)
+          | structure.Resolution.Present => ok (false, gains)
+          | structure.Resolution.Missing => ok (false, gains)
+          | structure.Resolution.Parameter _ => ok (false, gains)
+          | structure.Resolution.Direct _ => ok (false, gains)
+          | structure.Resolution.Opened level _ =>
+            structure.gain.Gains.opened_reason gains arena scopes facts owner
+              «name» level
+          | structure.Resolution.Ambiguous level =>
+            structure.gain.Gains.opened_reason gains arena scopes facts owner
+              «name» level
+        | graph.Term.Parameter _ => ok (false, gains)
+        | graph.Term.Hole => ok (false, gains)
+        | graph.Term.Grace _ _ _ => ok (false, gains)
+        | graph.Term.Block _ => ok (false, gains)
+        | graph.Term.Capture _ => ok (false, gains)
+        | graph.Term.List _ => ok (false, gains)
+        | graph.Term.Call _ _ => ok (false, gains)
+        | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+        | graph.Term.Select _ _ => ok (false, gains)
+        | graph.Term.Spread _ _ => ok (false, gains)
+        | graph.Term.Unary _ _ => ok (false, gains)
+        | graph.Term.Binary _ _ _ => ok (false, gains)
+        | graph.Term.Comparison _ _ => ok (false, gains)
+      | reports.detection.Ineffective.Builtin => ok (true, gains)
       | reports.detection.Ineffective.Branch =>
-        scope.deferred.Scopes.fixed_opened scopes owner none
+        let e ← graph.Graph.expr arena core
+        match e.term with
+        | graph.Term.Number _ => ok (false, gains)
+        | graph.Term.Text _ _ => ok (false, gains)
+        | graph.Term.Boolean _ => ok (false, gains)
+        | graph.Term.Empty => ok (false, gains)
+        | graph.Term.Read «name» =>
+          structure.gain.Gains.settled gains arena scopes facts owner «name»
+            none
+        | graph.Term.Parameter _ => ok (false, gains)
+        | graph.Term.Hole => ok (false, gains)
+        | graph.Term.Grace _ _ _ => ok (false, gains)
+        | graph.Term.Block _ => ok (false, gains)
+        | graph.Term.Capture _ => ok (false, gains)
+        | graph.Term.List _ => ok (false, gains)
+        | graph.Term.Call _ _ => ok (false, gains)
+        | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+        | graph.Term.Select _ _ => ok (false, gains)
+        | graph.Term.Spread _ _ => ok (false, gains)
+        | graph.Term.Unary _ _ => ok (false, gains)
+        | graph.Term.Binary _ _ _ => ok (false, gains)
+        | graph.Term.Comparison _ _ => ok (false, gains)
       | reports.detection.Ineffective.Explicit =>
-        reports.detection.fixed_parameter arena scopes facts core
+        let supplied ←
+          reports.detection.fixed_parameter arena scopes facts core
+        ok (supplied, gains)
       | reports.detection.Ineffective.Enclosing =>
-        reports.detection.fixed_parameter arena scopes facts core
+        let e ← graph.Graph.expr arena core
+        match e.term with
+        | graph.Term.Number _ => ok (false, gains)
+        | graph.Term.Text _ _ => ok (false, gains)
+        | graph.Term.Boolean _ => ok (false, gains)
+        | graph.Term.Empty => ok (false, gains)
+        | graph.Term.Read «name» =>
+          let r ← structure.Facts.reference facts core
+          match r.resolution with
+          | structure.Resolution.Unused => ok (false, gains)
+          | structure.Resolution.Pending => ok (false, gains)
+          | structure.Resolution.Present => ok (false, gains)
+          | structure.Resolution.Missing => ok (false, gains)
+          | structure.Resolution.Parameter at1 =>
+            structure.gain.Gains.enclosing_reason gains arena scopes facts at1
+              «name»
+          | structure.Resolution.Direct _ => ok (false, gains)
+          | structure.Resolution.Opened _ _ => ok (false, gains)
+          | structure.Resolution.Ambiguous _ => ok (false, gains)
+        | graph.Term.Parameter _ => ok (false, gains)
+        | graph.Term.Hole => ok (false, gains)
+        | graph.Term.Grace _ _ _ => ok (false, gains)
+        | graph.Term.Block _ => ok (false, gains)
+        | graph.Term.Capture _ => ok (false, gains)
+        | graph.Term.List _ => ok (false, gains)
+        | graph.Term.Call _ _ => ok (false, gains)
+        | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+        | graph.Term.Select _ _ => ok (false, gains)
+        | graph.Term.Spread _ _ => ok (false, gains)
+        | graph.Term.Unary _ _ => ok (false, gains)
+        | graph.Term.Binary _ _ _ => ok (false, gains)
+        | graph.Term.Comparison _ _ => ok (false, gains)
       | reports.detection.Ineffective.Closed =>
-        scope.deferred.Scopes.fixed_opened scopes owner none
+        let e ← graph.Graph.expr arena core
+        match e.term with
+        | graph.Term.Number _ => ok (false, gains)
+        | graph.Term.Text _ _ => ok (false, gains)
+        | graph.Term.Boolean _ => ok (false, gains)
+        | graph.Term.Empty => ok (false, gains)
+        | graph.Term.Read «name» =>
+          structure.gain.Gains.settled gains arena scopes facts owner «name»
+            none
+        | graph.Term.Parameter _ => ok (false, gains)
+        | graph.Term.Hole => ok (false, gains)
+        | graph.Term.Grace _ _ _ => ok (false, gains)
+        | graph.Term.Block _ => ok (false, gains)
+        | graph.Term.Capture _ => ok (false, gains)
+        | graph.Term.List _ => ok (false, gains)
+        | graph.Term.Call _ _ => ok (false, gains)
+        | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+        | graph.Term.Select _ _ => ok (false, gains)
+        | graph.Term.Spread _ _ => ok (false, gains)
+        | graph.Term.Unary _ _ => ok (false, gains)
+        | graph.Term.Binary _ _ _ => ok (false, gains)
+        | graph.Term.Comparison _ _ => ok (false, gains)
       | reports.detection.Ineffective.Head =>
-        reports.detection.fixed_parameter arena scopes facts core
-      | reports.detection.Ineffective.Uninferred => ok false
-      | reports.detection.Ineffective.Structural => ok true
+        let supplied ←
+          reports.detection.fixed_parameter arena scopes facts core
+        ok (supplied, gains)
+      | reports.detection.Ineffective.Uninferred => ok (false, gains)
+      | reports.detection.Ineffective.Structural => ok (true, gains)
       | reports.detection.Ineffective.Intrinsic m =>
         match m with
-        | structure.Miss.May => ok false
-        | structure.Miss.Always => ok (¬ false)
+        | structure.Miss.May => ok (false, gains)
+        | structure.Miss.Always => ok (¬ false, gains)
     | some edge =>
       let e ← graph.Graph.expr arena edge
       match e.term with
       | graph.Term.Number _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Text _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Boolean _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Empty =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Read _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Parameter _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Hole =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Grace _ _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Block _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Capture _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.List _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Call _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Dot receiver _ _ _ _ =>
         let n ← structure.plain arena receiver
         let supplied ← reports.detection.fixed_parameter arena scopes facts n
+        let lexical ←
+          match why with
+          | reports.detection.Ineffective.Property => ok false
+          | reports.detection.Ineffective.Opened => ok true
+          | reports.detection.Ineffective.Builtin => ok false
+          | reports.detection.Ineffective.Branch => ok false
+          | reports.detection.Ineffective.Explicit => ok false
+          | reports.detection.Ineffective.Enclosing => ok true
+          | reports.detection.Ineffective.Closed => ok false
+          | reports.detection.Ineffective.Head => ok false
+          | reports.detection.Ineffective.Uninferred => ok false
+          | reports.detection.Ineffective.Structural => ok false
+          | reports.detection.Ineffective.Intrinsic _ => ok false
         if supplied
         then
           let «open» ← reports.detection.confirmed map edge
           match why with
-          | reports.detection.Ineffective.Property => ok true
+          | reports.detection.Ineffective.Property => ok (true, gains)
           | reports.detection.Ineffective.Opened =>
-            scope.deferred.Scopes.fixed_opened scopes owner none
-          | reports.detection.Ineffective.Builtin => ok true
+            let e1 ← graph.Graph.expr arena core
+            match e1.term with
+            | graph.Term.Number _ => ok (false, gains)
+            | graph.Term.Text _ _ => ok (false, gains)
+            | graph.Term.Boolean _ => ok (false, gains)
+            | graph.Term.Empty => ok (false, gains)
+            | graph.Term.Read «name» =>
+              let r ← structure.Facts.reference facts core
+              match r.resolution with
+              | structure.Resolution.Unused => ok (false, gains)
+              | structure.Resolution.Pending => ok (false, gains)
+              | structure.Resolution.Present => ok (false, gains)
+              | structure.Resolution.Missing => ok (false, gains)
+              | structure.Resolution.Parameter _ => ok (false, gains)
+              | structure.Resolution.Direct _ => ok (false, gains)
+              | structure.Resolution.Opened level _ =>
+                structure.gain.Gains.opened_reason gains arena scopes facts
+                  owner «name» level
+              | structure.Resolution.Ambiguous level =>
+                structure.gain.Gains.opened_reason gains arena scopes facts
+                  owner «name» level
+            | graph.Term.Parameter _ => ok (false, gains)
+            | graph.Term.Hole => ok (false, gains)
+            | graph.Term.Grace _ _ _ => ok (false, gains)
+            | graph.Term.Block _ => ok (false, gains)
+            | graph.Term.Capture _ => ok (false, gains)
+            | graph.Term.List _ => ok (false, gains)
+            | graph.Term.Call _ _ => ok (false, gains)
+            | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+            | graph.Term.Select _ _ => ok (false, gains)
+            | graph.Term.Spread _ _ => ok (false, gains)
+            | graph.Term.Unary _ _ => ok (false, gains)
+            | graph.Term.Binary _ _ _ => ok (false, gains)
+            | graph.Term.Comparison _ _ => ok (false, gains)
+          | reports.detection.Ineffective.Builtin => ok (true, gains)
           | reports.detection.Ineffective.Branch =>
-            scope.deferred.Scopes.fixed_opened scopes owner none
+            let e1 ← graph.Graph.expr arena core
+            match e1.term with
+            | graph.Term.Number _ => ok (false, gains)
+            | graph.Term.Text _ _ => ok (false, gains)
+            | graph.Term.Boolean _ => ok (false, gains)
+            | graph.Term.Empty => ok (false, gains)
+            | graph.Term.Read «name» =>
+              structure.gain.Gains.settled gains arena scopes facts owner
+                «name» none
+            | graph.Term.Parameter _ => ok (false, gains)
+            | graph.Term.Hole => ok (false, gains)
+            | graph.Term.Grace _ _ _ => ok (false, gains)
+            | graph.Term.Block _ => ok (false, gains)
+            | graph.Term.Capture _ => ok (false, gains)
+            | graph.Term.List _ => ok (false, gains)
+            | graph.Term.Call _ _ => ok (false, gains)
+            | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+            | graph.Term.Select _ _ => ok (false, gains)
+            | graph.Term.Spread _ _ => ok (false, gains)
+            | graph.Term.Unary _ _ => ok (false, gains)
+            | graph.Term.Binary _ _ _ => ok (false, gains)
+            | graph.Term.Comparison _ _ => ok (false, gains)
           | reports.detection.Ineffective.Explicit =>
-            reports.detection.fixed_parameter arena scopes facts core
+            let supplied1 ←
+              reports.detection.fixed_parameter arena scopes facts core
+            ok (supplied1, gains)
           | reports.detection.Ineffective.Enclosing =>
-            reports.detection.fixed_parameter arena scopes facts core
+            let e1 ← graph.Graph.expr arena core
+            match e1.term with
+            | graph.Term.Number _ => ok (false, gains)
+            | graph.Term.Text _ _ => ok (false, gains)
+            | graph.Term.Boolean _ => ok (false, gains)
+            | graph.Term.Empty => ok (false, gains)
+            | graph.Term.Read «name» =>
+              let r ← structure.Facts.reference facts core
+              match r.resolution with
+              | structure.Resolution.Unused => ok (false, gains)
+              | structure.Resolution.Pending => ok (false, gains)
+              | structure.Resolution.Present => ok (false, gains)
+              | structure.Resolution.Missing => ok (false, gains)
+              | structure.Resolution.Parameter at1 =>
+                structure.gain.Gains.enclosing_reason gains arena scopes facts
+                  at1 «name»
+              | structure.Resolution.Direct _ => ok (false, gains)
+              | structure.Resolution.Opened _ _ => ok (false, gains)
+              | structure.Resolution.Ambiguous _ => ok (false, gains)
+            | graph.Term.Parameter _ => ok (false, gains)
+            | graph.Term.Hole => ok (false, gains)
+            | graph.Term.Grace _ _ _ => ok (false, gains)
+            | graph.Term.Block _ => ok (false, gains)
+            | graph.Term.Capture _ => ok (false, gains)
+            | graph.Term.List _ => ok (false, gains)
+            | graph.Term.Call _ _ => ok (false, gains)
+            | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+            | graph.Term.Select _ _ => ok (false, gains)
+            | graph.Term.Spread _ _ => ok (false, gains)
+            | graph.Term.Unary _ _ => ok (false, gains)
+            | graph.Term.Binary _ _ _ => ok (false, gains)
+            | graph.Term.Comparison _ _ => ok (false, gains)
           | reports.detection.Ineffective.Closed =>
-            scope.deferred.Scopes.fixed_opened scopes owner none
+            let e1 ← graph.Graph.expr arena core
+            match e1.term with
+            | graph.Term.Number _ => ok (false, gains)
+            | graph.Term.Text _ _ => ok (false, gains)
+            | graph.Term.Boolean _ => ok (false, gains)
+            | graph.Term.Empty => ok (false, gains)
+            | graph.Term.Read «name» =>
+              structure.gain.Gains.settled gains arena scopes facts owner
+                «name» none
+            | graph.Term.Parameter _ => ok (false, gains)
+            | graph.Term.Hole => ok (false, gains)
+            | graph.Term.Grace _ _ _ => ok (false, gains)
+            | graph.Term.Block _ => ok (false, gains)
+            | graph.Term.Capture _ => ok (false, gains)
+            | graph.Term.List _ => ok (false, gains)
+            | graph.Term.Call _ _ => ok (false, gains)
+            | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+            | graph.Term.Select _ _ => ok (false, gains)
+            | graph.Term.Spread _ _ => ok (false, gains)
+            | graph.Term.Unary _ _ => ok (false, gains)
+            | graph.Term.Binary _ _ _ => ok (false, gains)
+            | graph.Term.Comparison _ _ => ok (false, gains)
           | reports.detection.Ineffective.Head =>
-            reports.detection.fixed_parameter arena scopes facts core
-          | reports.detection.Ineffective.Uninferred => ok false
-          | reports.detection.Ineffective.Structural => ok true
+            let supplied1 ←
+              reports.detection.fixed_parameter arena scopes facts core
+            ok (supplied1, gains)
+          | reports.detection.Ineffective.Uninferred => ok (false, gains)
+          | reports.detection.Ineffective.Structural => ok (true, gains)
           | reports.detection.Ineffective.Intrinsic m =>
             match m with
-            | structure.Miss.May => ok supplied
-            | structure.Miss.Always => ok (¬ «open»)
+            | structure.Miss.May => ok (supplied, gains)
+            | structure.Miss.Always => ok (¬ «open», gains)
         else
           let b ← scope.deferred.Scopes.fixed_receiver scopes owner receiver
           if b
           then
             let «open» ← reports.detection.confirmed map edge
             match why with
-            | reports.detection.Ineffective.Property => ok true
+            | reports.detection.Ineffective.Property => ok (true, gains)
             | reports.detection.Ineffective.Opened =>
-              scope.deferred.Scopes.fixed_opened scopes owner none
-            | reports.detection.Ineffective.Builtin => ok true
+              let e1 ← graph.Graph.expr arena core
+              match e1.term with
+              | graph.Term.Number _ => ok (false, gains)
+              | graph.Term.Text _ _ => ok (false, gains)
+              | graph.Term.Boolean _ => ok (false, gains)
+              | graph.Term.Empty => ok (false, gains)
+              | graph.Term.Read «name» =>
+                let r ← structure.Facts.reference facts core
+                match r.resolution with
+                | structure.Resolution.Unused => ok (false, gains)
+                | structure.Resolution.Pending => ok (false, gains)
+                | structure.Resolution.Present => ok (false, gains)
+                | structure.Resolution.Missing => ok (false, gains)
+                | structure.Resolution.Parameter _ => ok (false, gains)
+                | structure.Resolution.Direct _ => ok (false, gains)
+                | structure.Resolution.Opened level _ =>
+                  structure.gain.Gains.opened_reason gains arena scopes facts
+                    owner «name» level
+                | structure.Resolution.Ambiguous level =>
+                  structure.gain.Gains.opened_reason gains arena scopes facts
+                    owner «name» level
+              | graph.Term.Parameter _ => ok (false, gains)
+              | graph.Term.Hole => ok (false, gains)
+              | graph.Term.Grace _ _ _ => ok (false, gains)
+              | graph.Term.Block _ => ok (false, gains)
+              | graph.Term.Capture _ => ok (false, gains)
+              | graph.Term.List _ => ok (false, gains)
+              | graph.Term.Call _ _ => ok (false, gains)
+              | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+              | graph.Term.Select _ _ => ok (false, gains)
+              | graph.Term.Spread _ _ => ok (false, gains)
+              | graph.Term.Unary _ _ => ok (false, gains)
+              | graph.Term.Binary _ _ _ => ok (false, gains)
+              | graph.Term.Comparison _ _ => ok (false, gains)
+            | reports.detection.Ineffective.Builtin => ok (true, gains)
             | reports.detection.Ineffective.Branch =>
-              scope.deferred.Scopes.fixed_opened scopes owner none
+              let e1 ← graph.Graph.expr arena core
+              match e1.term with
+              | graph.Term.Number _ => ok (false, gains)
+              | graph.Term.Text _ _ => ok (false, gains)
+              | graph.Term.Boolean _ => ok (false, gains)
+              | graph.Term.Empty => ok (false, gains)
+              | graph.Term.Read «name» =>
+                structure.gain.Gains.settled gains arena scopes facts owner
+                  «name» none
+              | graph.Term.Parameter _ => ok (false, gains)
+              | graph.Term.Hole => ok (false, gains)
+              | graph.Term.Grace _ _ _ => ok (false, gains)
+              | graph.Term.Block _ => ok (false, gains)
+              | graph.Term.Capture _ => ok (false, gains)
+              | graph.Term.List _ => ok (false, gains)
+              | graph.Term.Call _ _ => ok (false, gains)
+              | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+              | graph.Term.Select _ _ => ok (false, gains)
+              | graph.Term.Spread _ _ => ok (false, gains)
+              | graph.Term.Unary _ _ => ok (false, gains)
+              | graph.Term.Binary _ _ _ => ok (false, gains)
+              | graph.Term.Comparison _ _ => ok (false, gains)
             | reports.detection.Ineffective.Explicit =>
-              reports.detection.fixed_parameter arena scopes facts core
+              let supplied1 ←
+                reports.detection.fixed_parameter arena scopes facts core
+              ok (supplied1, gains)
             | reports.detection.Ineffective.Enclosing =>
-              reports.detection.fixed_parameter arena scopes facts core
+              let e1 ← graph.Graph.expr arena core
+              match e1.term with
+              | graph.Term.Number _ => ok (false, gains)
+              | graph.Term.Text _ _ => ok (false, gains)
+              | graph.Term.Boolean _ => ok (false, gains)
+              | graph.Term.Empty => ok (false, gains)
+              | graph.Term.Read «name» =>
+                let r ← structure.Facts.reference facts core
+                match r.resolution with
+                | structure.Resolution.Unused => ok (false, gains)
+                | structure.Resolution.Pending => ok (false, gains)
+                | structure.Resolution.Present => ok (false, gains)
+                | structure.Resolution.Missing => ok (false, gains)
+                | structure.Resolution.Parameter at1 =>
+                  structure.gain.Gains.enclosing_reason gains arena scopes
+                    facts at1 «name»
+                | structure.Resolution.Direct _ => ok (false, gains)
+                | structure.Resolution.Opened _ _ => ok (false, gains)
+                | structure.Resolution.Ambiguous _ => ok (false, gains)
+              | graph.Term.Parameter _ => ok (false, gains)
+              | graph.Term.Hole => ok (false, gains)
+              | graph.Term.Grace _ _ _ => ok (false, gains)
+              | graph.Term.Block _ => ok (false, gains)
+              | graph.Term.Capture _ => ok (false, gains)
+              | graph.Term.List _ => ok (false, gains)
+              | graph.Term.Call _ _ => ok (false, gains)
+              | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+              | graph.Term.Select _ _ => ok (false, gains)
+              | graph.Term.Spread _ _ => ok (false, gains)
+              | graph.Term.Unary _ _ => ok (false, gains)
+              | graph.Term.Binary _ _ _ => ok (false, gains)
+              | graph.Term.Comparison _ _ => ok (false, gains)
             | reports.detection.Ineffective.Closed =>
-              scope.deferred.Scopes.fixed_opened scopes owner none
+              let e1 ← graph.Graph.expr arena core
+              match e1.term with
+              | graph.Term.Number _ => ok (false, gains)
+              | graph.Term.Text _ _ => ok (false, gains)
+              | graph.Term.Boolean _ => ok (false, gains)
+              | graph.Term.Empty => ok (false, gains)
+              | graph.Term.Read «name» =>
+                structure.gain.Gains.settled gains arena scopes facts owner
+                  «name» none
+              | graph.Term.Parameter _ => ok (false, gains)
+              | graph.Term.Hole => ok (false, gains)
+              | graph.Term.Grace _ _ _ => ok (false, gains)
+              | graph.Term.Block _ => ok (false, gains)
+              | graph.Term.Capture _ => ok (false, gains)
+              | graph.Term.List _ => ok (false, gains)
+              | graph.Term.Call _ _ => ok (false, gains)
+              | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+              | graph.Term.Select _ _ => ok (false, gains)
+              | graph.Term.Spread _ _ => ok (false, gains)
+              | graph.Term.Unary _ _ => ok (false, gains)
+              | graph.Term.Binary _ _ _ => ok (false, gains)
+              | graph.Term.Comparison _ _ => ok (false, gains)
             | reports.detection.Ineffective.Head =>
-              reports.detection.fixed_parameter arena scopes facts core
-            | reports.detection.Ineffective.Uninferred => ok false
-            | reports.detection.Ineffective.Structural => ok true
+              let supplied1 ←
+                reports.detection.fixed_parameter arena scopes facts core
+              ok (supplied1, gains)
+            | reports.detection.Ineffective.Uninferred => ok (false, gains)
+            | reports.detection.Ineffective.Structural => ok (true, gains)
             | reports.detection.Ineffective.Intrinsic m =>
               match m with
-              | structure.Miss.May => ok supplied
-              | structure.Miss.Always => ok (¬ «open»)
-          else ok false
+              | structure.Miss.May => ok (supplied, gains)
+              | structure.Miss.Always => ok (¬ «open», gains)
+          else
+            if lexical
+            then
+              let r ← structure.Facts.reference facts edge
+              let (b1, gains1) ←
+                structure.gain.Gains.marker_miss gains arena scopes facts owner
+                  receiver r.route
+              if b1
+              then
+                let «open» ← reports.detection.confirmed map edge
+                match why with
+                | reports.detection.Ineffective.Property => ok (true, gains1)
+                | reports.detection.Ineffective.Opened =>
+                  let e1 ← graph.Graph.expr arena core
+                  match e1.term with
+                  | graph.Term.Number _ => ok (false, gains1)
+                  | graph.Term.Text _ _ => ok (false, gains1)
+                  | graph.Term.Boolean _ => ok (false, gains1)
+                  | graph.Term.Empty => ok (false, gains1)
+                  | graph.Term.Read «name» =>
+                    let r1 ← structure.Facts.reference facts core
+                    match r1.resolution with
+                    | structure.Resolution.Unused => ok (false, gains1)
+                    | structure.Resolution.Pending => ok (false, gains1)
+                    | structure.Resolution.Present => ok (false, gains1)
+                    | structure.Resolution.Missing => ok (false, gains1)
+                    | structure.Resolution.Parameter _ => ok (false, gains1)
+                    | structure.Resolution.Direct _ => ok (false, gains1)
+                    | structure.Resolution.Opened level _ =>
+                      structure.gain.Gains.opened_reason gains1 arena scopes
+                        facts owner «name» level
+                    | structure.Resolution.Ambiguous level =>
+                      structure.gain.Gains.opened_reason gains1 arena scopes
+                        facts owner «name» level
+                  | graph.Term.Parameter _ => ok (false, gains1)
+                  | graph.Term.Hole => ok (false, gains1)
+                  | graph.Term.Grace _ _ _ => ok (false, gains1)
+                  | graph.Term.Block _ => ok (false, gains1)
+                  | graph.Term.Capture _ => ok (false, gains1)
+                  | graph.Term.List _ => ok (false, gains1)
+                  | graph.Term.Call _ _ => ok (false, gains1)
+                  | graph.Term.Dot _ _ _ _ _ => ok (false, gains1)
+                  | graph.Term.Select _ _ => ok (false, gains1)
+                  | graph.Term.Spread _ _ => ok (false, gains1)
+                  | graph.Term.Unary _ _ => ok (false, gains1)
+                  | graph.Term.Binary _ _ _ => ok (false, gains1)
+                  | graph.Term.Comparison _ _ => ok (false, gains1)
+                | reports.detection.Ineffective.Builtin => ok (true, gains1)
+                | reports.detection.Ineffective.Branch =>
+                  let e1 ← graph.Graph.expr arena core
+                  match e1.term with
+                  | graph.Term.Number _ => ok (false, gains1)
+                  | graph.Term.Text _ _ => ok (false, gains1)
+                  | graph.Term.Boolean _ => ok (false, gains1)
+                  | graph.Term.Empty => ok (false, gains1)
+                  | graph.Term.Read «name» =>
+                    structure.gain.Gains.settled gains1 arena scopes facts
+                      owner «name» none
+                  | graph.Term.Parameter _ => ok (false, gains1)
+                  | graph.Term.Hole => ok (false, gains1)
+                  | graph.Term.Grace _ _ _ => ok (false, gains1)
+                  | graph.Term.Block _ => ok (false, gains1)
+                  | graph.Term.Capture _ => ok (false, gains1)
+                  | graph.Term.List _ => ok (false, gains1)
+                  | graph.Term.Call _ _ => ok (false, gains1)
+                  | graph.Term.Dot _ _ _ _ _ => ok (false, gains1)
+                  | graph.Term.Select _ _ => ok (false, gains1)
+                  | graph.Term.Spread _ _ => ok (false, gains1)
+                  | graph.Term.Unary _ _ => ok (false, gains1)
+                  | graph.Term.Binary _ _ _ => ok (false, gains1)
+                  | graph.Term.Comparison _ _ => ok (false, gains1)
+                | reports.detection.Ineffective.Explicit =>
+                  let supplied1 ←
+                    reports.detection.fixed_parameter arena scopes facts core
+                  ok (supplied1, gains1)
+                | reports.detection.Ineffective.Enclosing =>
+                  let e1 ← graph.Graph.expr arena core
+                  match e1.term with
+                  | graph.Term.Number _ => ok (false, gains1)
+                  | graph.Term.Text _ _ => ok (false, gains1)
+                  | graph.Term.Boolean _ => ok (false, gains1)
+                  | graph.Term.Empty => ok (false, gains1)
+                  | graph.Term.Read «name» =>
+                    let r1 ← structure.Facts.reference facts core
+                    match r1.resolution with
+                    | structure.Resolution.Unused => ok (false, gains1)
+                    | structure.Resolution.Pending => ok (false, gains1)
+                    | structure.Resolution.Present => ok (false, gains1)
+                    | structure.Resolution.Missing => ok (false, gains1)
+                    | structure.Resolution.Parameter at1 =>
+                      structure.gain.Gains.enclosing_reason gains1 arena scopes
+                        facts at1 «name»
+                    | structure.Resolution.Direct _ => ok (false, gains1)
+                    | structure.Resolution.Opened _ _ => ok (false, gains1)
+                    | structure.Resolution.Ambiguous _ => ok (false, gains1)
+                  | graph.Term.Parameter _ => ok (false, gains1)
+                  | graph.Term.Hole => ok (false, gains1)
+                  | graph.Term.Grace _ _ _ => ok (false, gains1)
+                  | graph.Term.Block _ => ok (false, gains1)
+                  | graph.Term.Capture _ => ok (false, gains1)
+                  | graph.Term.List _ => ok (false, gains1)
+                  | graph.Term.Call _ _ => ok (false, gains1)
+                  | graph.Term.Dot _ _ _ _ _ => ok (false, gains1)
+                  | graph.Term.Select _ _ => ok (false, gains1)
+                  | graph.Term.Spread _ _ => ok (false, gains1)
+                  | graph.Term.Unary _ _ => ok (false, gains1)
+                  | graph.Term.Binary _ _ _ => ok (false, gains1)
+                  | graph.Term.Comparison _ _ => ok (false, gains1)
+                | reports.detection.Ineffective.Closed =>
+                  let e1 ← graph.Graph.expr arena core
+                  match e1.term with
+                  | graph.Term.Number _ => ok (false, gains1)
+                  | graph.Term.Text _ _ => ok (false, gains1)
+                  | graph.Term.Boolean _ => ok (false, gains1)
+                  | graph.Term.Empty => ok (false, gains1)
+                  | graph.Term.Read «name» =>
+                    structure.gain.Gains.settled gains1 arena scopes facts
+                      owner «name» none
+                  | graph.Term.Parameter _ => ok (false, gains1)
+                  | graph.Term.Hole => ok (false, gains1)
+                  | graph.Term.Grace _ _ _ => ok (false, gains1)
+                  | graph.Term.Block _ => ok (false, gains1)
+                  | graph.Term.Capture _ => ok (false, gains1)
+                  | graph.Term.List _ => ok (false, gains1)
+                  | graph.Term.Call _ _ => ok (false, gains1)
+                  | graph.Term.Dot _ _ _ _ _ => ok (false, gains1)
+                  | graph.Term.Select _ _ => ok (false, gains1)
+                  | graph.Term.Spread _ _ => ok (false, gains1)
+                  | graph.Term.Unary _ _ => ok (false, gains1)
+                  | graph.Term.Binary _ _ _ => ok (false, gains1)
+                  | graph.Term.Comparison _ _ => ok (false, gains1)
+                | reports.detection.Ineffective.Head =>
+                  let supplied1 ←
+                    reports.detection.fixed_parameter arena scopes facts core
+                  ok (supplied1, gains1)
+                | reports.detection.Ineffective.Uninferred =>
+                  ok (false, gains1)
+                | reports.detection.Ineffective.Structural => ok (true, gains1)
+                | reports.detection.Ineffective.Intrinsic m =>
+                  match m with
+                  | structure.Miss.May => ok (supplied, gains1)
+                  | structure.Miss.Always => ok (¬ «open», gains1)
+              else ok (false, gains1)
+            else ok (false, gains)
       | graph.Term.Select _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Spread _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Unary _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Binary _ _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
       | graph.Term.Comparison _ _ =>
         match why with
-        | reports.detection.Ineffective.Property => ok true
+        | reports.detection.Ineffective.Property => ok (true, gains)
         | reports.detection.Ineffective.Opened =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
-        | reports.detection.Ineffective.Builtin => ok true
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter _ => ok (false, gains)
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened level _ =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+            | structure.Resolution.Ambiguous level =>
+              structure.gain.Gains.opened_reason gains arena scopes facts owner
+                «name» level
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
+        | reports.detection.Ineffective.Builtin => ok (true, gains)
         | reports.detection.Ineffective.Branch =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Explicit =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
         | reports.detection.Ineffective.Enclosing =>
-          reports.detection.fixed_parameter arena scopes facts core
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            let r ← structure.Facts.reference facts core
+            match r.resolution with
+            | structure.Resolution.Unused => ok (false, gains)
+            | structure.Resolution.Pending => ok (false, gains)
+            | structure.Resolution.Present => ok (false, gains)
+            | structure.Resolution.Missing => ok (false, gains)
+            | structure.Resolution.Parameter at1 =>
+              structure.gain.Gains.enclosing_reason gains arena scopes facts
+                at1 «name»
+            | structure.Resolution.Direct _ => ok (false, gains)
+            | structure.Resolution.Opened _ _ => ok (false, gains)
+            | structure.Resolution.Ambiguous _ => ok (false, gains)
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Closed =>
-          scope.deferred.Scopes.fixed_opened scopes owner none
+          let e1 ← graph.Graph.expr arena core
+          match e1.term with
+          | graph.Term.Number _ => ok (false, gains)
+          | graph.Term.Text _ _ => ok (false, gains)
+          | graph.Term.Boolean _ => ok (false, gains)
+          | graph.Term.Empty => ok (false, gains)
+          | graph.Term.Read «name» =>
+            structure.gain.Gains.settled gains arena scopes facts owner
+              «name» none
+          | graph.Term.Parameter _ => ok (false, gains)
+          | graph.Term.Hole => ok (false, gains)
+          | graph.Term.Grace _ _ _ => ok (false, gains)
+          | graph.Term.Block _ => ok (false, gains)
+          | graph.Term.Capture _ => ok (false, gains)
+          | graph.Term.List _ => ok (false, gains)
+          | graph.Term.Call _ _ => ok (false, gains)
+          | graph.Term.Dot _ _ _ _ _ => ok (false, gains)
+          | graph.Term.Select _ _ => ok (false, gains)
+          | graph.Term.Spread _ _ => ok (false, gains)
+          | graph.Term.Unary _ _ => ok (false, gains)
+          | graph.Term.Binary _ _ _ => ok (false, gains)
+          | graph.Term.Comparison _ _ => ok (false, gains)
         | reports.detection.Ineffective.Head =>
-          reports.detection.fixed_parameter arena scopes facts core
-        | reports.detection.Ineffective.Uninferred => ok false
-        | reports.detection.Ineffective.Structural => ok true
+          let supplied ←
+            reports.detection.fixed_parameter arena scopes facts core
+          ok (supplied, gains)
+        | reports.detection.Ineffective.Uninferred => ok (false, gains)
+        | reports.detection.Ineffective.Structural => ok (true, gains)
         | reports.detection.Ineffective.Intrinsic m =>
           match m with
-          | structure.Miss.May => ok false
-          | structure.Miss.Always => ok (¬ false)
+          | structure.Miss.May => ok (false, gains)
+          | structure.Miss.Always => ok (¬ false, gains)
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::infers]: loop 0:
-    Source: 'katlang-kernel/src/structure.rs', lines 396:8-398:9 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 471:8-473:9 -/
 @[rust_loop]
 def structure.Facts.infers_loop
   (iter : core.slice.iter.Iter structure.Input) («name» : graph.Name)
@@ -79488,7 +85939,7 @@ def structure.Facts.infers_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::{katlang_kernel::structure::Facts}::infers]:
-    Source: 'katlang-kernel/src/structure.rs', lines 394:4-400:5 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 469:4-475:5 -/
 def structure.Facts.infers
   (self : structure.Facts) (id : graph.Instance) («name» : graph.Name) :
   Result Bool
@@ -79499,7 +85950,7 @@ def structure.Facts.infers
   structure.Facts.infers_loop iter «name» false
 
 /-- [katlang_kernel::reports::detection::ineffective]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 94:0-145:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 95:0-146:1 -/
 def reports.detection.ineffective
   (arena : graph.Graph) (facts : structure.Facts) (map : overlay.Map)
   (read : (graph.Node × graph.Name)) (owner : graph.Instance)
@@ -79821,65 +86272,88 @@ def reports.detection.ineffective
       | structure.Resolution.Ambiguous _ =>
         ok (some reports.detection.Ineffective.Opened)
 
+/-- [katlang_kernel::reports::detection::Step]
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:0-51:1 -/
+@[discriminant isize]
+inductive reports.detection.Step where
+| Enter : scope.Inner → reports.detection.Step
+| Check : graph.Instance → reports.detection.Step
+| Visit : graph.Node → reports.detection.Step
+| MemberGrace : graph.Node → reports.detection.Step
+| Children : graph.Node → Std.Usize → reports.detection.Step
+| Arguments : graph.Rows → Std.Usize → reports.detection.Step
+
+/-- [katlang_kernel::reports::detection::State]
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 53:0-60:1 -/
+structure reports.detection.State where
+  work : walk.Pending reports.detection.Step
+  seen : scope.Index Unit
+  gains : structure.gain.Gains
+  decided : Bool
+
 /-- [katlang_kernel::reports::detection::grace]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 206:0-230:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 244:0-276:1 -/
 def reports.detection.grace
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (map : overlay.Map) (n : graph.Node) (decided : Bool)
+  (map : overlay.Map) (n : graph.Node) (state : reports.detection.State)
   (notices : reports.Reports) :
-  Result reports.Reports
+  Result (reports.detection.State × reports.Reports)
   := do
   let o ← scope.Scopes.site scopes n
   match o with
-  | none => ok notices
+  | none => ok (state, notices)
   | some site =>
     let e ← graph.Graph.expr arena n
     match e.term with
-    | graph.Term.Number _ => ok notices
-    | graph.Term.Text _ _ => ok notices
-    | graph.Term.Boolean _ => ok notices
-    | graph.Term.Empty => ok notices
-    | graph.Term.Read _ => ok notices
-    | graph.Term.Parameter _ => ok notices
-    | graph.Term.Hole => ok notices
+    | graph.Term.Number _ => ok (state, notices)
+    | graph.Term.Text _ _ => ok (state, notices)
+    | graph.Term.Boolean _ => ok (state, notices)
+    | graph.Term.Empty => ok (state, notices)
+    | graph.Term.Read _ => ok (state, notices)
+    | graph.Term.Parameter _ => ok (state, notices)
+    | graph.Term.Hole => ok (state, notices)
     | graph.Term.Grace _ _ _ =>
       let core ← structure.plain arena n
       let dot ← reports.detection.edge arena scopes facts core
       let e1 ← graph.Graph.expr arena core
       match e1.term with
-      | graph.Term.Number _ => ok notices
-      | graph.Term.Text _ _ => ok notices
-      | graph.Term.Boolean _ => ok notices
-      | graph.Term.Empty => ok notices
+      | graph.Term.Number _ => ok (state, notices)
+      | graph.Term.Text _ _ => ok (state, notices)
+      | graph.Term.Boolean _ => ok (state, notices)
+      | graph.Term.Empty => ok (state, notices)
       | graph.Term.Read «name» =>
         let o1 ←
           reports.detection.ineffective arena facts map (core, «name»)
             site.owner dot
         match o1 with
-        | none => ok notices
+        | none => ok (state, notices)
         | some why =>
-          if decided
+          if state.decided
           then
-            let b ←
+            let (b, g) ←
               reports.detection.fixed_marker arena scopes facts map (core,
-                site.owner) dot why
+                site.owner) (dot, why) state.gains
             if b
             then
-              reports.detection.Reports.detect notices arena n
-                (reports.detection.Issue.Grace «name» why)
-            else ok notices
+              let notices1 ←
+                reports.detection.Reports.detect notices arena n
+                  (reports.detection.Issue.Grace «name» why)
+              ok ({ state with gains := g }, notices1)
+            else ok ({ state with gains := g }, notices)
           else
             let l ← scope.Scopes.level scopes site.owner
             if l.region != 0#usize
             then
-              let b ←
+              let (b, g) ←
                 reports.detection.fixed_marker arena scopes facts map (core,
-                  site.owner) dot why
+                  site.owner) (dot, why) state.gains
               if b
               then
-                reports.detection.Reports.detect notices arena n
-                  (reports.detection.Issue.Grace «name» why)
-              else ok notices
+                let notices1 ←
+                  reports.detection.Reports.detect notices arena n
+                    (reports.detection.Issue.Grace «name» why)
+                ok ({ state with gains := g }, notices1)
+              else ok ({ state with gains := g }, notices)
             else
               let (why1, b) ←
                 match why with
@@ -79911,60 +86385,44 @@ def reports.detection.grace
                     | structure.Miss.Always => ok false
                   ok (why, b1)
               if b
-              then ok notices
+              then ok (state, notices)
               else
-                let b1 ←
+                let (b1, g) ←
                   reports.detection.fixed_marker arena scopes facts map (core,
-                    site.owner) dot why1
+                    site.owner) (dot, why1) state.gains
                 if b1
                 then
-                  reports.detection.Reports.detect notices arena n
-                    (reports.detection.Issue.Grace «name» why1)
-                else ok notices
-      | graph.Term.Parameter _ => ok notices
-      | graph.Term.Hole => ok notices
-      | graph.Term.Grace _ _ _ => ok notices
-      | graph.Term.Block _ => ok notices
-      | graph.Term.Capture _ => ok notices
-      | graph.Term.List _ => ok notices
-      | graph.Term.Call _ _ => ok notices
-      | graph.Term.Dot _ _ _ _ _ => ok notices
-      | graph.Term.Select _ _ => ok notices
-      | graph.Term.Spread _ _ => ok notices
-      | graph.Term.Unary _ _ => ok notices
-      | graph.Term.Binary _ _ _ => ok notices
-      | graph.Term.Comparison _ _ => ok notices
-    | graph.Term.Block _ => ok notices
-    | graph.Term.Capture _ => ok notices
-    | graph.Term.List _ => ok notices
-    | graph.Term.Call _ _ => ok notices
-    | graph.Term.Dot _ _ _ _ _ => ok notices
-    | graph.Term.Select _ _ => ok notices
-    | graph.Term.Spread _ _ => ok notices
-    | graph.Term.Unary _ _ => ok notices
-    | graph.Term.Binary _ _ _ => ok notices
-    | graph.Term.Comparison _ _ => ok notices
-
-/-- [katlang_kernel::reports::detection::Step]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:0-51:1 -/
-@[discriminant isize]
-inductive reports.detection.Step where
-| Enter : scope.Inner → reports.detection.Step
-| Check : graph.Instance → reports.detection.Step
-| Visit : graph.Node → reports.detection.Step
-| MemberGrace : graph.Node → reports.detection.Step
-| Children : graph.Node → Std.Usize → reports.detection.Step
-| Arguments : graph.Rows → Std.Usize → reports.detection.Step
-
-/-- [katlang_kernel::reports::detection::State]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 53:0-59:1 -/
-structure reports.detection.State where
-  work : walk.Pending reports.detection.Step
-  seen : scope.Index Unit
-  decided : Bool
+                  let notices1 ←
+                    reports.detection.Reports.detect notices arena n
+                      (reports.detection.Issue.Grace «name» why1)
+                  ok ({ state with gains := g }, notices1)
+                else ok ({ state with gains := g }, notices)
+      | graph.Term.Parameter _ => ok (state, notices)
+      | graph.Term.Hole => ok (state, notices)
+      | graph.Term.Grace _ _ _ => ok (state, notices)
+      | graph.Term.Block _ => ok (state, notices)
+      | graph.Term.Capture _ => ok (state, notices)
+      | graph.Term.List _ => ok (state, notices)
+      | graph.Term.Call _ _ => ok (state, notices)
+      | graph.Term.Dot _ _ _ _ _ => ok (state, notices)
+      | graph.Term.Select _ _ => ok (state, notices)
+      | graph.Term.Spread _ _ => ok (state, notices)
+      | graph.Term.Unary _ _ => ok (state, notices)
+      | graph.Term.Binary _ _ _ => ok (state, notices)
+      | graph.Term.Comparison _ _ => ok (state, notices)
+    | graph.Term.Block _ => ok (state, notices)
+    | graph.Term.Capture _ => ok (state, notices)
+    | graph.Term.List _ => ok (state, notices)
+    | graph.Term.Call _ _ => ok (state, notices)
+    | graph.Term.Dot _ _ _ _ _ => ok (state, notices)
+    | graph.Term.Select _ _ => ok (state, notices)
+    | graph.Term.Spread _ _ => ok (state, notices)
+    | graph.Term.Unary _ _ => ok (state, notices)
+    | graph.Term.Binary _ _ _ => ok (state, notices)
+    | graph.Term.Comparison _ _ => ok (state, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::expression]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 449:4-506:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 503:4-560:5 -/
 def reports.detection.State.expression
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -79978,8 +86436,9 @@ def reports.detection.State.expression
   | graph.Term.Boolean _ => ok (self, notices)
   | graph.Term.Empty => ok (self, notices)
   | graph.Term.Read _ =>
-    let notices1 ← reports.detection.read arena scopes facts map n notices
-    ok (self, notices1)
+    let (notices1, g) ←
+      reports.detection.read arena scopes facts map n notices self.gains
+    ok ({ self with gains := g }, notices1)
   | graph.Term.Parameter _ => ok (self, notices)
   | graph.Term.Hole => ok (self, notices)
   | graph.Term.Grace inner _ _ =>
@@ -79987,11 +86446,7 @@ def reports.detection.State.expression
     let b := core.option.Option.is_none o
     let (self1, notices1) ←
       if b
-      then
-        do
-        let notices2 ←
-          reports.detection.grace arena scopes facts map n self.decided notices
-        ok (self, notices2)
+      then reports.detection.grace arena scopes facts map n self notices
       else ok (self, notices)
     let p ← walk.Pending.push self1.work (reports.detection.Step.Visit inner)
     ok ({ self1 with work := p }, notices1)
@@ -80057,7 +86512,7 @@ def reports.detection.State.expression
     ok ({ self with work := p }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 441:8-446:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 495:8-500:9 -/
 @[rust_loop]
 def reports.detection.State.enter_loop
   (self : reports.detection.State) (list : Slice scope.Inner) (i : Std.Usize) :
@@ -80078,7 +86533,7 @@ def reports.detection.State.enter_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 439:4-447:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 493:4-501:5 -/
 def reports.detection.State.enter
   (self : reports.detection.State) (list : Slice scope.Inner) :
   Result reports.detection.State
@@ -80087,7 +86542,7 @@ def reports.detection.State.enter
   reports.detection.State.enter_loop self list i
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 429:8-436:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 483:8-490:9 -/
 @[rust_loop]
 def reports.detection.State.nodes_loop
   (self : reports.detection.State) (assignments : Bool)
@@ -80130,7 +86585,7 @@ def reports.detection.State.nodes_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 426:4-437:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 480:4-491:5 -/
 def reports.detection.State.nodes
   (self : reports.detection.State) (scopes : scope.Scopes)
   (id : graph.Instance) (assignments : Bool) :
@@ -80141,7 +86596,7 @@ def reports.detection.State.nodes
   reports.detection.State.nodes_loop self assignments l.written i
 
 /-- [katlang_kernel::reports::detection::reports_block]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 398:4-423:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 452:4-477:1 -/
 @[rust_loop]
 def reports.detection.reports_block_loop
   (n : graph.Node) (arena : graph.Graph) (scopes : scope.Scopes) :
@@ -80203,7 +86658,7 @@ def reports.detection.reports_block_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::reports_block]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 394:0-423:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 448:0-477:1 -/
 def reports.detection.reports_block
   (arena : graph.Graph) (scopes : scope.Scopes) (body : graph.Instance) :
   Result Bool
@@ -80223,7 +86678,7 @@ def reports.detection.reports_block
       reports.detection.reports_block_loop n arena scopes
 
 /-- [katlang_kernel::reports::detection::open_miss]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 295:0-306:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 349:0-360:1 -/
 def reports.detection.open_miss
   (arena : graph.Graph) (facts : structure.Facts) (map : overlay.Map)
   (edge : Option graph.Node) :
@@ -80270,7 +86725,7 @@ def reports.detection.open_miss
     | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::reports::detection::unsettled]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 330:4-343:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 384:4-397:5 -/
 @[rust_loop]
 def reports.detection.unsettled_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -80393,7 +86848,7 @@ def reports.detection.unsettled_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::unsettled]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 328:0-345:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 382:0-399:1 -/
 def reports.detection.unsettled
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (id : graph.Instance) :
@@ -80406,44 +86861,45 @@ def reports.detection.unsettled
   reports.detection.unsettled_loop iter arena scopes facts map id names
 
 /-- [katlang_kernel::reports::detection::closed]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 364:4-387:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 419:4-441:5 -/
 @[rust_loop]
 def reports.detection.closed_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
-  (id : graph.Instance) (notices : reports.Reports) (waiting : Bool)
-  («open» : scope.Index Unit) (missing : scope.Index Unit) :
-  Result reports.Reports
+  (id : graph.Instance) (notices : reports.Reports)
+  (gains : structure.gain.Gains) (waiting : Bool) («open» : scope.Index Unit)
+  (missing : scope.Index Unit) :
+  Result (reports.Reports × structure.gain.Gains)
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
-  | none => ok notices
+  | none => ok (notices, gains)
   | some n =>
     let e ← graph.Graph.expr arena n
     match e.term with
     | graph.Term.Number _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Text _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Boolean _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Empty =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Read «name» =>
       let o1 ← scope.Scopes.site scopes n
       match o1 with
       | none =>
         reports.detection.closed_loop iter1 arena scopes facts map id notices
-          waiting «open» missing
+          gains waiting «open» missing
       | some «at» =>
         if «at».in_open
         then
           reports.detection.closed_loop iter1 arena scopes facts map id notices
-            waiting «open» missing
+            gains waiting «open» missing
         else
           let r ← structure.Facts.reference facts n
           let b ←
@@ -80490,12 +86946,12 @@ def reports.detection.closed_loop
                 if late
                 then
                   reports.detection.closed_loop iter1 arena scopes facts map id
-                    notices waiting «open» missing1
+                    notices gains waiting «open» missing1
                 else
                   if settled
                   then
-                    let b3 ←
-                      structure.deferred.Facts.fixed_lookup facts scopes id
+                    let (b3, gains1) ←
+                      structure.gain.Gains.settled gains arena scopes facts id
                         «name» none
                     if b3
                     then
@@ -80504,26 +86960,24 @@ def reports.detection.closed_loop
                           id fallback
                       if b4
                       then
-                        let step ←
-                          reports.detection.edge arena scopes facts n
                         let notices1 ←
                           reports.detection.Reports.detect notices arena n
                             (reports.detection.Issue.Undeclared id «name»
-                            step)
+                            fallback)
                         reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices1 waiting «open» missing1
+                          map id notices1 gains1 waiting «open» missing1
                       else
                         reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices waiting «open» missing1
+                          map id notices gains1 waiting «open» missing1
                     else
                       reports.detection.closed_loop iter1 arena scopes facts
-                        map id notices waiting «open» missing1
+                        map id notices gains1 waiting «open» missing1
                   else
                     reports.detection.closed_loop iter1 arena scopes facts map
-                      id notices waiting «open» missing1
+                      id notices gains waiting «open» missing1
               else
                 reports.detection.closed_loop iter1 arena scopes facts map id
-                  notices waiting «open» missing1
+                  notices gains waiting «open» missing1
             else
               let b2 ← reports.detection.participates map facts fallback
               if b2
@@ -80535,13 +86989,13 @@ def reports.detection.closed_loop
                   if late
                   then
                     reports.detection.closed_loop iter1 arena scopes facts map
-                      id notices waiting «open» missing1
+                      id notices gains waiting «open» missing1
                   else
                     if settled
                     then
-                      let b4 ←
-                        structure.deferred.Facts.fixed_lookup facts scopes id
-                          «name» none
+                      let (b4, gains1) ←
+                        structure.gain.Gains.settled gains arena scopes facts
+                          id «name» none
                       if b4
                       then
                         let b5 ←
@@ -80549,79 +87003,80 @@ def reports.detection.closed_loop
                             scopes id fallback
                         if b5
                         then
-                          let step ←
-                            reports.detection.edge arena scopes facts n
                           let notices1 ←
                             reports.detection.Reports.detect notices arena n
                               (reports.detection.Issue.Undeclared id «name»
-                              step)
+                              fallback)
                           reports.detection.closed_loop iter1 arena scopes
-                            facts map id notices1 waiting «open» missing1
+                            facts map id notices1 gains1 waiting «open»
+                            missing1
                         else
                           reports.detection.closed_loop iter1 arena scopes
-                            facts map id notices waiting «open» missing1
+                            facts map id notices gains1 waiting «open»
+                            missing1
                       else
                         reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices waiting «open» missing1
+                          map id notices gains1 waiting «open» missing1
                     else
                       reports.detection.closed_loop iter1 arena scopes facts
-                        map id notices waiting «open» missing1
+                        map id notices gains waiting «open» missing1
                 else
                   reports.detection.closed_loop iter1 arena scopes facts map id
-                    notices waiting «open» missing1
+                    notices gains waiting «open» missing1
               else
                 reports.detection.closed_loop iter1 arena scopes facts map id
-                  notices waiting «open» missing
+                  notices gains waiting «open» missing
           else
             reports.detection.closed_loop iter1 arena scopes facts map id
-              notices waiting «open» missing
+              notices gains waiting «open» missing
     | graph.Term.Parameter _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Hole =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Grace _ _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Block _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Capture _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.List _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Call _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Dot _ _ _ _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Select _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Spread _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Unary _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Binary _ _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
     | graph.Term.Comparison _ _ =>
       reports.detection.closed_loop iter1 arena scopes facts map id notices
-        waiting «open» missing
+        gains waiting «open» missing
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::closed]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 347:0-388:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 401:0-442:1 -/
 def reports.detection.closed
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (map : overlay.Map) (id : graph.Instance) (notices : reports.Reports) :
-  Result reports.Reports
+  (map : overlay.Map) (id : graph.Instance) (notices : reports.Reports)
+  (gains : structure.gain.Gains) :
+  Result (reports.Reports × structure.gain.Gains)
   := do
   let l ← scope.Scopes.level scopes id
   let «open» ←
@@ -80632,11 +87087,11 @@ def reports.detection.closed
   let s ← structure.Facts.summary facts id
   let s1 := alloc.vec.Vec.deref s.detected
   let iter ← core.slice.Slice.iter s1
-  reports.detection.closed_loop iter arena scopes facts map id notices
+  reports.detection.closed_loop iter arena scopes facts map id notices gains
     (l.region != 0#usize) «open» missing
 
 /-- [katlang_kernel::reports::detection::withheld]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 312:4-321:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 366:4-375:5 -/
 @[rust_loop]
 def reports.detection.withheld_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -80721,7 +87176,7 @@ def reports.detection.withheld_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::withheld]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 310:0-323:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 364:0-377:1 -/
 def reports.detection.withheld
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (id : graph.Instance) :
@@ -80733,7 +87188,7 @@ def reports.detection.withheld
   reports.detection.withheld_loop iter arena scopes facts map false
 
 /-- [katlang_kernel::reports::detection::targets]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 280:4-291:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 334:4-345:5 -/
 @[rust_loop]
 def reports.detection.targets_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -80878,7 +87333,7 @@ def reports.detection.targets_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::targets]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 268:0-292:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 322:0-346:1 -/
 def reports.detection.targets
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (id : graph.Instance) (own : Bool) (notices : reports.Reports) :
@@ -80899,7 +87354,7 @@ def reports.detection.targets
   reports.detection.targets_loop iter arena scopes facts id own notices written
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::step]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 508:4-575:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 562:4-629:5 -/
 def reports.detection.State.step
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -80983,20 +87438,33 @@ def reports.detection.State.step
       if b1
       then
         do
-        let r ←
+        let (g, r) ←
           if self.decided
-          then reports.detection.closed arena scopes facts map id notices3
+          then
+            do
+            let (notices5, g1) ←
+              reports.detection.closed arena scopes facts map id notices3
+                self.gains
+            ok (g1, notices5)
           else
             do
             let l ← scope.Scopes.level scopes id
             if l.region != 0#usize
-            then reports.detection.closed arena scopes facts map id notices3
+            then
+              let (notices5, g1) ←
+                reports.detection.closed arena scopes facts map id notices3
+                  self.gains
+              ok (g1, notices5)
             else
               let b2 ← reports.detection.withheld arena scopes facts map id
               if b2
-              then ok notices3
-              else reports.detection.closed arena scopes facts map id notices3
-        ok (self, r)
+              then ok (self.gains, notices3)
+              else
+                let (notices5, g1) ←
+                  reports.detection.closed arena scopes facts map id notices3
+                    self.gains
+                ok (g1, notices5)
+        ok ({ self with gains := g }, r)
       else ok (self, notices3)
     let self2 ← reports.detection.State.nodes self1 scopes id true
     let self3 ← reports.detection.State.nodes self2 scopes id false
@@ -81012,9 +87480,7 @@ def reports.detection.State.step
         facts map n notices
     else ok ({ self with seen := i }, notices)
   | reports.detection.Step.MemberGrace n =>
-    let notices1 ←
-      reports.detection.grace arena scopes facts map n self.decided notices
-    ok (self, notices1)
+    reports.detection.grace arena scopes facts map n self notices
   | reports.detection.Step.Children n i =>
     let e ← graph.Graph.expr arena n
     let o ← walk.child arena e.term i
@@ -81042,7 +87508,7 @@ def reports.detection.State.step
       ok ({ self with work := p1 }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 604:8-606:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 659:8-661:9 -/
 @[rust_loop]
 def reports.detection.Reports.detection_loop
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -81062,7 +87528,7 @@ def reports.detection.Reports.detection_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 587:4-607:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 641:4-662:5 -/
 def reports.detection.Reports.detection
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (root : Option graph.Instance)
@@ -81071,13 +87537,14 @@ def reports.detection.Reports.detection
   := do
   let p ← walk.Pending.new reports.detection.Step
   let i ← scope.Index.new Unit
+  let g ← structure.gain.Gains.new
   let p1 ←
     match root with
     | none => ok p
     | some body =>
       walk.Pending.push p (reports.detection.Step.Enter { body, site := none })
   reports.detection.Reports.detection_loop self arena scopes facts map
-    { work := p1, seen := i, decided }
+    { work := p1, seen := i, gains := g, decided }
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::completed_naming]:
     Source: 'katlang-kernel/src/structure/queries.rs', lines 492:4-497:5 -/
@@ -81491,7 +87958,7 @@ def overlay.Map.detect_loop
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) :
   Result (overlay.Map × graph.Graph)
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -81512,10 +87979,11 @@ def overlay.Map.detect_loop
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     overlay.Map.detect_loop iter1 self1 arena1 facts v v1 i i1 v2 v3 v4 i2 i3
-      i4 i5 v5
+      i4 i5 v5 v6
 partial_fixpoint
 
 /-- [katlang_kernel::overlay::{katlang_kernel::overlay::Map}::detect]:
@@ -81530,7 +87998,7 @@ def overlay.Map.detect
   overlay.Map.detect_loop iter self arena facts scopes.levels scopes.order
     scopes.earlier scopes.start scopes.regions scopes.unused scopes.sites
     scopes.properties scopes.captures scopes.inferred scopes.excluded
-    scopes.indexed
+    scopes.indexed scopes.module_reads
 
 /-- [katlang_kernel::overlay::{katlang_kernel::overlay::Map}::extend]: loop 0:
     Source: 'katlang-kernel/src/overlay.rs', lines 47:8-50:9 -/
@@ -81866,7 +88334,7 @@ def passes (input : Loaded) : Result Analysis := do
     ok { a3 with reports := r3 }
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::undecided]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 163:4-171:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 170:4-178:5 -/
 def signature.roles.References.undecided
   (self : signature.roles.References) (arena : graph.Graph) (n : graph.Node) :
   Result Bool
@@ -81888,7 +88356,7 @@ def signature.roles.References.undecided
     else ok false
 
 /-- [katlang_kernel::signature::roles::{katlang_kernel::signature::roles::References<'_0>}::waits]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 179:4-203:5 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 186:4-210:5 -/
 def signature.roles.References.waits
   (self : signature.roles.References) (arena : graph.Graph) (n : graph.Node)
   (slot : signature.Role) :
@@ -82200,8 +88668,8 @@ def materialization.undecided.record_loop0
     Std.Usize × Std.Usize × (alloc.vec.Vec graph.Instance) × (alloc.vec.Vec
     Bool) × (alloc.vec.Vec (Option scope.Occurrence)) × (scope.Index
     graph.Member) × (scope.Index scope.Binding) × (scope.Index scope.Binding)
-    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec
-    (alloc.vec.Vec graph.Instance)) × (alloc.vec.Vec Bool))
+    × (scope.Index Unit) × (alloc.vec.Vec Bool) × (alloc.vec.Vec Bool) ×
+    (alloc.vec.Vec (alloc.vec.Vec graph.Instance)) × (alloc.vec.Vec Bool))
   := do
   let i := alloc.vec.Vec.len known
   let i1 := alloc.vec.Vec.len s.regions
@@ -82215,7 +88683,8 @@ def materialization.undecided.record_loop0
     materialization.undecided.record_loop0 s choices known1 met1
   else
     ok (s.levels, s.order, s.earlier, s.start, s.regions, s.unused, s.sites,
-      s.properties, s.captures, s.inferred, s.excluded, s.indexed, known, met)
+      s.properties, s.captures, s.inferred, s.excluded, s.indexed,
+      s.module_reads, known, met)
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::undecided::record]: loop 1:
@@ -82228,19 +88697,20 @@ def materialization.undecided.record_loop1
   (v3 : alloc.vec.Vec Bool) (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (f : structure.Facts) (m : overlay.Map) (b : Bool)
-  (v6 : alloc.vec.Vec (alloc.vec.Vec signature.Key))
-  (v7 : alloc.vec.Vec signature.Equation) (i6 : Std.Usize)
-  (v8 : alloc.vec.Vec signature.Use) (v9 : alloc.vec.Vec signature.Signature)
-  (v10 : alloc.vec.Vec (alloc.vec.Vec graph.Name))
-  (v11 : alloc.vec.Vec graph.Instance)
-  (v12 : alloc.vec.Vec (alloc.vec.Vec graph.Node))
-  (v13 : alloc.vec.Vec signature.seal.Plan)
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (f : structure.Facts)
+  (m : overlay.Map) (b : Bool)
+  (v7 : alloc.vec.Vec (alloc.vec.Vec signature.Key))
+  (v8 : alloc.vec.Vec signature.Equation) (i6 : Std.Usize)
+  (v9 : alloc.vec.Vec signature.Use) (v10 : alloc.vec.Vec signature.Signature)
+  (v11 : alloc.vec.Vec (alloc.vec.Vec graph.Name))
+  (v12 : alloc.vec.Vec graph.Instance)
+  (v13 : alloc.vec.Vec (alloc.vec.Vec graph.Node))
+  (v14 : alloc.vec.Vec signature.seal.Plan)
   (i7 : scope.Index signature.lists.Form) (t : catalog.Table Bool)
-  (i8 : scope.Index Bool) (v14 : alloc.vec.Vec signature.origins.Cycle)
-  (v15 : alloc.vec.Vec (Option signature.Answer))
-  (v16 : alloc.vec.Vec signature.Refusal)
-  (v17 : alloc.vec.Vec (Option (Std.Usize × Std.Usize × Std.Usize)))
+  (i8 : scope.Index Bool) (v15 : alloc.vec.Vec signature.origins.Cycle)
+  (v16 : alloc.vec.Vec (Option signature.Answer))
+  (v17 : alloc.vec.Vec signature.Refusal)
+  (v18 : alloc.vec.Vec (Option (Std.Usize × Std.Usize × Std.Usize)))
   (i9 : Std.Usize) (i10 : Std.Usize) (o : Option Std.Usize)
   (known : alloc.vec.Vec (alloc.vec.Vec graph.Instance)) (earlier : Std.Usize)
   (met : alloc.vec.Vec Bool) :
@@ -82265,7 +88735,8 @@ def materialization.undecided.record_loop1
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     if l.region > earlier
     then
@@ -82275,23 +88746,23 @@ def materialization.undecided.record_loop1
             finished := b,
             system :=
               {
-                units := v6,
-                equations := v7,
+                units := v7,
+                equations := v8,
                 earlier := i6,
-                uses := v8,
-                signatures := v9,
-                conflicts := v10,
-                order := v11,
-                rows := v12
+                uses := v9,
+                signatures := v10,
+                conflicts := v11,
+                order := v12,
+                rows := v13
               },
-            plans := v13,
+            plans := v14,
             forms := i7,
             bundles := t,
             gates := i8,
-            cycles := v14,
-            answers := v15,
-            refusals := v16,
-            ranges := v17,
+            cycles := v15,
+            answers := v16,
+            refusals := v17,
+            ranges := v18,
             rounds := i9,
             classifications := i10,
             interrupted := o
@@ -82299,8 +88770,8 @@ def materialization.undecided.record_loop1
       if b1
       then
         materialization.undecided.record_loop1 iter1 arena v v1 i i1 v2 v3 v4
-          i2 i3 i4 i5 v5 f m b v6 v7 i6 v8 v9 v10 v11 v12 v13 i7 t i8 v14 v15
-          v16 v17 i9 i10 o known earlier met
+          i2 i3 i4 i5 v5 v6 f m b v7 v8 i6 v9 v10 v11 v12 v13 v14 i7 t i8 v15
+          v16 v17 v18 i9 i10 o known earlier met
       else
         let b2 ←
           materialization.undecided.waits arena
@@ -82318,7 +88789,8 @@ def materialization.undecided.record_loop1
                   captures := i3,
                   inferred := i4,
                   excluded := i5,
-                  indexed := v5
+                  indexed := v5,
+                  module_reads := v6
                 },
               facts := f,
               map := m
@@ -82327,23 +88799,23 @@ def materialization.undecided.record_loop1
               finished := b,
               system :=
                 {
-                  units := v6,
-                  equations := v7,
+                  units := v7,
+                  equations := v8,
                   earlier := i6,
-                  uses := v8,
-                  signatures := v9,
-                  conflicts := v10,
-                  order := v11,
-                  rows := v12
+                  uses := v9,
+                  signatures := v10,
+                  conflicts := v11,
+                  order := v12,
+                  rows := v13
                 },
-              plans := v13,
+              plans := v14,
               forms := i7,
               bundles := t,
               gates := i8,
-              cycles := v14,
-              answers := v15,
-              refusals := v16,
-              ranges := v17,
+              cycles := v15,
+              answers := v16,
+              refusals := v17,
+              ranges := v18,
               rounds := i9,
               classifications := i10,
               interrupted := o
@@ -82358,22 +88830,22 @@ def materialization.undecided.record_loop1
             let (o2, get_mut_back) ←
               core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
                 Bool) s i12
-            let v18 ←
+            let v19 ←
               match o2 with
               | none => let s1 := get_mut_back none
                         ok (deref_mut_back s1)
               | some _ =>
                 let s1 := get_mut_back (some true)
                 ok (deref_mut_back s1)
-            ok (v18, iter1)
+            ok (v19, iter1)
           else ok (met, iter1)
         let s ← structure.Facts.summary f id
         let b3 ← alloc.vec.Vec.is_empty s.undecided
         if b3
         then
           materialization.undecided.record_loop1 iter2 arena v v1 i i1 v2 v3 v4
-            i2 i3 i4 i5 v5 f m b v6 v7 i6 v8 v9 v10 v11 v12 v13 i7 t i8 v14 v15
-            v16 v17 i9 i10 o known earlier met1
+            i2 i3 i4 i5 v5 v6 f m b v7 v8 i6 v9 v10 v11 v12 v13 v14 i7 t i8 v15
+            v16 v17 v18 i9 i10 o known earlier met1
         else
           let (s1, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut known)
           let i11 ← lift (core.num.Usize.saturating_sub l.region 1#usize)
@@ -82385,19 +88857,19 @@ def materialization.undecided.record_loop1
             let s2 := get_mut_back none
             let known1 := deref_mut_back s2
             materialization.undecided.record_loop1 iter2 arena v v1 i i1 v2 v3
-              v4 i2 i3 i4 i5 v5 f m b v6 v7 i6 v8 v9 v10 v11 v12 v13 i7 t i8
-              v14 v15 v16 v17 i9 i10 o known1 earlier met1
+              v4 i2 i3 i4 i5 v5 v6 f m b v7 v8 i6 v9 v10 v11 v12 v13 v14 i7 t
+              i8 v15 v16 v17 v18 i9 i10 o known1 earlier met1
           | some list =>
             let list1 ← alloc.vec.Vec.push list id
             let s2 := get_mut_back (some list1)
             let known1 := deref_mut_back s2
             materialization.undecided.record_loop1 iter2 arena v v1 i i1 v2 v3
-              v4 i2 i3 i4 i5 v5 f m b v6 v7 i6 v8 v9 v10 v11 v12 v13 i7 t i8
-              v14 v15 v16 v17 i9 i10 o known1 earlier met1
+              v4 i2 i3 i4 i5 v5 v6 f m b v7 v8 i6 v9 v10 v11 v12 v13 v14 i7 t
+              i8 v15 v16 v17 v18 i9 i10 o known1 earlier met1
     else
       materialization.undecided.record_loop1 iter1 arena v v1 i i1 v2 v3 v4 i2
-        i3 i4 i5 v5 f m b v6 v7 i6 v8 v9 v10 v11 v12 v13 i7 t i8 v14 v15 v16
-        v17 i9 i10 o known earlier met
+        i3 i4 i5 v5 v6 f m b v7 v8 i6 v9 v10 v11 v12 v13 v14 i7 t i8 v15 v16
+        v17 v18 i9 i10 o known earlier met
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::undecided::record]: loop 2:
@@ -82493,7 +88965,7 @@ def materialization.undecided.record
   Result (alloc.vec.Vec (alloc.vec.Vec graph.Instance))
   := do
   let earlier := alloc.vec.Vec.len known
-  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, known1, met) ←
+  let (v, v1, i, i1, v2, v3, v4, i2, i3, i4, i5, v5, v6, known1, met) ←
     materialization.undecided.record_loop0 around.scopes choices known
       (alloc.vec.Vec.new Bool)
   let b ← alloc.vec.Vec.is_empty met
@@ -82504,7 +88976,7 @@ def materialization.undecided.record
     let iter ← core.slice.Slice.iter s
     let (known2, met1) ←
       materialization.undecided.record_loop1 iter arena v v1 i i1 v2 v3 v4 i2
-        i3 i4 i5 v5 around.facts around.map choices.finished
+        i3 i4 i5 v5 v6 around.facts around.map choices.finished
         choices.system.units choices.system.equations choices.system.earlier
         choices.system.uses choices.system.signatures choices.system.conflicts
         choices.system.order choices.system.rows choices.plans choices.forms
@@ -83861,7 +90333,7 @@ def materialization.Analysis.undecided
       graph.Instance)) s i
 
 /-- [katlang_kernel::scope::Clause]
-    Source: 'katlang-kernel/src/scope.rs', lines 663:0-666:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 666:0-669:1 -/
 structure scope.Clause where
   family : graph.Instance
   index : Std.Usize
@@ -84971,7 +91443,7 @@ def materialization.expose
     ok { a with meter, reports := r, exposure := joined }
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Clause}::head]:
-    Source: 'katlang-kernel/src/scope.rs', lines 669:4-674:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 672:4-677:5 -/
 def scope.Clause.head
   (self : scope.Clause) (arena : graph.Graph) : Result graph.Patterns := do
   let a ← graph.Graph.body arena self.family
@@ -84984,7 +91456,7 @@ def scope.Clause.head
   | some arm => ok arm.patterns
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::reopen]:
-    Source: 'katlang-kernel/src/scope.rs', lines 654:4-658:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 657:4-661:5 -/
 def scope.Scopes.reopen
   (self : scope.Scopes) (arena : graph.Graph) : Result scope.Scopes := do
   let i := alloc.vec.Vec.len self.order
@@ -84994,7 +91466,7 @@ def scope.Scopes.reopen
     arena
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::lowest]: loop 1:
-    Source: 'katlang-kernel/src/scope.rs', lines 398:12-402:13 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 401:12-405:13 -/
 @[rust_loop]
 def scope.Scopes.lowest_loop0_loop0
   (iter : core.slice.iter.Iter graph.Node) (found : Std.Usize) :
@@ -85010,7 +91482,7 @@ def scope.Scopes.lowest_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::lowest]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 397:8-403:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 400:8-406:9 -/
 @[rust_loop]
 def scope.Scopes.lowest_loop0
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -85019,7 +91491,7 @@ def scope.Scopes.lowest_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (found : Std.Usize) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (found : Std.Usize) :
   Result Std.Usize
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -85040,26 +91512,28 @@ def scope.Scopes.lowest_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let s := alloc.vec.Vec.deref l.occurrences
     let iter2 ← core.slice.Slice.iter s
     let found1 ← scope.Scopes.lowest_loop0_loop0 iter2 found
-    scope.Scopes.lowest_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 found1
+    scope.Scopes.lowest_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 found1
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::lowest]:
-    Source: 'katlang-kernel/src/scope.rs', lines 395:4-405:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 398:4-408:5 -/
 def scope.Scopes.lowest (self : scope.Scopes) : Result Std.Usize := do
   let found := alloc.vec.Vec.len self.sites
   let s := alloc.vec.Vec.deref self.order
   let iter ← core.slice.Slice.iter s
   scope.Scopes.lowest_loop0 iter self.levels self.order self.earlier 
     self.start self.regions self.unused self.sites self.properties
-    self.captures self.inferred self.excluded self.indexed found
+    self.captures self.inferred self.excluded self.indexed self.module_reads
+    found
 
 /-- [katlang_kernel::scope::resume]:
-    Source: 'katlang-kernel/src/scope.rs', lines 891:0-917:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 892:0-918:1 -/
 def scope.resume
   (arena : graph.Graph) (prelude : prelude.Prelude) (prior : scope.Scopes)
   (body : graph.Instance) (place : scope.Clause) :
@@ -85088,7 +91562,7 @@ def scope.resume
   ok { scopes with start := i }
 
 /-- [katlang_kernel::scope::contents]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 244:4-247:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 243:4-246:5 -/
 @[rust_loop]
 def scope.contents_loop
   (iter : core.slice.iter.Iter graph.Arm) (arena : graph.Graph)
@@ -85107,7 +91581,7 @@ def scope.contents_loop
 partial_fixpoint
 
 /-- [katlang_kernel::scope::contents]:
-    Source: 'katlang-kernel/src/scope.rs', lines 236:0-249:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 235:0-248:1 -/
 def scope.contents
   (arena : graph.Graph) (id : graph.Instance) : Result budget.Size := do
   let body ← graph.Graph.body arena id
@@ -85128,7 +91602,7 @@ def scope.contents
   ok { nodes := nodes1, edges := edges1 }
 
 /-- [katlang_kernel::scope::operands]:
-    Source: 'katlang-kernel/src/scope.rs', lines 215:0-233:1 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 214:0-232:1 -/
 def scope.operands
   (arena : graph.Graph) (term : graph.Term) : Result Std.Usize := do
   match term with
@@ -85172,7 +91646,7 @@ def scope.operands
     | some links => ok (alloc.vec.Vec.len links)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::size]: loop 1:
-    Source: 'katlang-kernel/src/scope.rs', lines 412:12-418:13 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 415:12-421:13 -/
 @[rust_loop]
 def scope.Scopes.size_loop0_loop0
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -85191,7 +91665,7 @@ def scope.Scopes.size_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::size]: loop 0:
-    Source: 'katlang-kernel/src/scope.rs', lines 410:8-419:9 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 413:8-422:9 -/
 @[rust_loop]
 def scope.Scopes.size_loop0
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec scope.Level)
@@ -85200,7 +91674,8 @@ def scope.Scopes.size_loop0
   (v4 : alloc.vec.Vec (Option scope.Occurrence))
   (i2 : scope.Index graph.Member) (i3 : scope.Index scope.Binding)
   (i4 : scope.Index scope.Binding) (i5 : scope.Index Unit)
-  (v5 : alloc.vec.Vec Bool) (arena : graph.Graph) (total : budget.Size) :
+  (v5 : alloc.vec.Vec Bool) (v6 : alloc.vec.Vec Bool) (arena : graph.Graph)
+  (total : budget.Size) :
   Result budget.Size
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -85223,17 +91698,18 @@ def scope.Scopes.size_loop0
           captures := i3,
           inferred := i4,
           excluded := i5,
-          indexed := v5
+          indexed := v5,
+          module_reads := v6
         } id
     let s1 := alloc.vec.Vec.deref l.occurrences
     let iter2 ← core.slice.Slice.iter s1
     let total2 ← scope.Scopes.size_loop0_loop0 iter2 arena total1
-    scope.Scopes.size_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 arena
+    scope.Scopes.size_loop0 iter1 v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 arena
       total2
 partial_fixpoint
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::size]:
-    Source: 'katlang-kernel/src/scope.rs', lines 408:4-421:5 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 411:4-424:5 -/
 def scope.Scopes.size
   (self : scope.Scopes) (arena : graph.Graph) : Result budget.Size := do
   let total ← budget.Size.none
@@ -85241,7 +91717,7 @@ def scope.Scopes.size
   let iter ← core.slice.Slice.iter s
   scope.Scopes.size_loop0 iter self.levels self.order self.earlier self.start
     self.regions self.unused self.sites self.properties self.captures
-    self.inferred self.excluded self.indexed arena total
+    self.inferred self.excluded self.indexed self.module_reads arena total
 
 /-- [katlang_kernel::materialization::compile]:
     Source: 'katlang-kernel/src/materialization.rs', lines 265:0-285:1 -/
@@ -88022,56 +94498,56 @@ def scope.Occurrence.Insts.CoreMarkerCopy : core.marker.Copy scope.Occurrence
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Row}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 62:9-62:14
+    Source: 'katlang-kernel/src/scope.rs', lines 61:9-61:14
     Visibility: public -/
 def scope.Row.Insts.CoreCloneClone.clone
   (self : scope.Row) : Result scope.Row := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Row}]
-    Source: 'katlang-kernel/src/scope.rs', lines 62:9-62:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 61:9-61:14 -/
 @[reducible]
 def scope.Row.Insts.CoreCloneClone : core.clone.Clone scope.Row := {
   clone := scope.Row.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Row}]
-    Source: 'katlang-kernel/src/scope.rs', lines 62:16-62:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 61:16-61:20 -/
 @[reducible]
 def scope.Row.Insts.CoreMarkerCopy : core.marker.Copy scope.Row := {
   cloneInst := scope.Row.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Binding}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 154:9-154:14
+    Source: 'katlang-kernel/src/scope.rs', lines 153:9-153:14
     Visibility: public -/
 def scope.Binding.Insts.CoreCloneClone.clone
   (self : scope.Binding) : Result scope.Binding := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Binding}]
-    Source: 'katlang-kernel/src/scope.rs', lines 154:9-154:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 153:9-153:14 -/
 @[reducible]
 def scope.Binding.Insts.CoreCloneClone : core.clone.Clone scope.Binding := {
   clone := scope.Binding.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Binding}]
-    Source: 'katlang-kernel/src/scope.rs', lines 154:16-154:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 153:16-153:20 -/
 @[reducible]
 def scope.Binding.Insts.CoreMarkerCopy : core.marker.Copy scope.Binding := {
   cloneInst := scope.Binding.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Declaration}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 161:9-161:14
+    Source: 'katlang-kernel/src/scope.rs', lines 160:9-160:14
     Visibility: public -/
 def scope.Declaration.Insts.CoreCloneClone.clone
   (self : scope.Declaration) : Result scope.Declaration := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Declaration}]
-    Source: 'katlang-kernel/src/scope.rs', lines 161:9-161:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 160:9-160:14 -/
 @[reducible]
 def scope.Declaration.Insts.CoreCloneClone : core.clone.Clone scope.Declaration
   := {
@@ -88079,7 +94555,7 @@ def scope.Declaration.Insts.CoreCloneClone : core.clone.Clone scope.Declaration
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Declaration}]
-    Source: 'katlang-kernel/src/scope.rs', lines 161:16-161:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 160:16-160:20 -/
 @[reducible]
 def scope.Declaration.Insts.CoreMarkerCopy : core.marker.Copy scope.Declaration
   := {
@@ -88087,105 +94563,105 @@ def scope.Declaration.Insts.CoreMarkerCopy : core.marker.Copy scope.Declaration
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Chain}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 167:9-167:14
+    Source: 'katlang-kernel/src/scope.rs', lines 166:9-166:14
     Visibility: public -/
 def scope.Chain.Insts.CoreCloneClone.clone
   (self : scope.Chain) : Result scope.Chain := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Chain}]
-    Source: 'katlang-kernel/src/scope.rs', lines 167:9-167:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 166:9-166:14 -/
 @[reducible]
 def scope.Chain.Insts.CoreCloneClone : core.clone.Clone scope.Chain := {
   clone := scope.Chain.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Chain}]
-    Source: 'katlang-kernel/src/scope.rs', lines 167:16-167:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 166:16-166:20 -/
 @[reducible]
 def scope.Chain.Insts.CoreMarkerCopy : core.marker.Copy scope.Chain := {
   cloneInst := scope.Chain.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::At}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 173:9-173:14
+    Source: 'katlang-kernel/src/scope.rs', lines 172:9-172:14
     Visibility: public -/
 def scope.At.Insts.CoreCloneClone.clone
   (self : scope.At) : Result scope.At := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::At}]
-    Source: 'katlang-kernel/src/scope.rs', lines 173:9-173:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 172:9-172:14 -/
 @[reducible]
 def scope.At.Insts.CoreCloneClone : core.clone.Clone scope.At := {
   clone := scope.At.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::At}]
-    Source: 'katlang-kernel/src/scope.rs', lines 173:16-173:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 172:16-172:20 -/
 @[reducible]
 def scope.At.Insts.CoreMarkerCopy : core.marker.Copy scope.At := {
   cloneInst := scope.At.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Clause}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 662:9-662:14
+    Source: 'katlang-kernel/src/scope.rs', lines 665:9-665:14
     Visibility: public -/
 def scope.Clause.Insts.CoreCloneClone.clone
   (self : scope.Clause) : Result scope.Clause := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Clause}]
-    Source: 'katlang-kernel/src/scope.rs', lines 662:9-662:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 665:9-665:14 -/
 @[reducible]
 def scope.Clause.Insts.CoreCloneClone : core.clone.Clone scope.Clause := {
   clone := scope.Clause.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Clause}]
-    Source: 'katlang-kernel/src/scope.rs', lines 662:16-662:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 665:16-665:20 -/
 @[reducible]
 def scope.Clause.Insts.CoreMarkerCopy : core.marker.Copy scope.Clause := {
   cloneInst := scope.Clause.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Entry}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 677:9-677:14
+    Source: 'katlang-kernel/src/scope.rs', lines 680:9-680:14
     Visibility: public -/
 def scope.Entry.Insts.CoreCloneClone.clone
   (self : scope.Entry) : Result scope.Entry := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Entry}]
-    Source: 'katlang-kernel/src/scope.rs', lines 677:9-677:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 680:9-680:14 -/
 @[reducible]
 def scope.Entry.Insts.CoreCloneClone : core.clone.Clone scope.Entry := {
   clone := scope.Entry.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Entry}]
-    Source: 'katlang-kernel/src/scope.rs', lines 677:16-677:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 680:16-680:20 -/
 @[reducible]
 def scope.Entry.Insts.CoreMarkerCopy : core.marker.Copy scope.Entry := {
   cloneInst := scope.Entry.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Task}::clone]:
-    Source: 'katlang-kernel/src/scope.rs', lines 685:9-685:14
+    Source: 'katlang-kernel/src/scope.rs', lines 688:9-688:14
     Visibility: public -/
 def scope.Task.Insts.CoreCloneClone.clone
   (self : scope.Task) : Result scope.Task := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::clone::Clone for katlang_kernel::scope::Task}]
-    Source: 'katlang-kernel/src/scope.rs', lines 685:9-685:14 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 688:9-688:14 -/
 @[reducible]
 def scope.Task.Insts.CoreCloneClone : core.clone.Clone scope.Task := {
   clone := scope.Task.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::scope::{impl core::marker::Copy for katlang_kernel::scope::Task}]
-    Source: 'katlang-kernel/src/scope.rs', lines 685:16-685:20 -/
+    Source: 'katlang-kernel/src/scope.rs', lines 688:16-688:20 -/
 @[reducible]
 def scope.Task.Insts.CoreMarkerCopy : core.marker.Copy scope.Task := {
   cloneInst := scope.Task.Insts.CoreCloneClone
@@ -88476,7 +94952,7 @@ def signature.roles.markers.Supply.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::roles::potential::{impl core::clone::Clone for katlang_kernel::signature::roles::potential::Step}::clone]:
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 60:9-60:14
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 69:9-69:14
     Visibility: public -/
 def signature.roles.potential.Step.Insts.CoreCloneClone.clone
   (self : signature.roles.potential.Step) :
@@ -88485,7 +94961,7 @@ def signature.roles.potential.Step.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::roles::potential::{impl core::clone::Clone for katlang_kernel::signature::roles::potential::Step}]
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 60:9-60:14 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 69:9-69:14 -/
 @[reducible]
 def signature.roles.potential.Step.Insts.CoreCloneClone : core.clone.Clone
   signature.roles.potential.Step := {
@@ -88493,7 +94969,7 @@ def signature.roles.potential.Step.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::roles::potential::{impl core::marker::Copy for katlang_kernel::signature::roles::potential::Step}]
-    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 60:16-60:20 -/
+    Source: 'katlang-kernel/src/signature/roles/potential.rs', lines 69:16-69:20 -/
 @[reducible]
 def signature.roles.potential.Step.Insts.CoreMarkerCopy : core.marker.Copy
   signature.roles.potential.Step := {
@@ -88524,14 +95000,14 @@ def signature.roles.References.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Slots}::clone]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 245:9-245:14
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 252:9-252:14
     Visibility: public -/
 def signature.roles.Slots.Insts.CoreCloneClone.clone
   (self : signature.roles.Slots) : Result signature.roles.Slots := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Slots}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 245:9-245:14 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 252:9-252:14 -/
 @[reducible]
 def signature.roles.Slots.Insts.CoreCloneClone : core.clone.Clone
   signature.roles.Slots := {
@@ -88539,7 +95015,7 @@ def signature.roles.Slots.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::marker::Copy for katlang_kernel::signature::roles::Slots}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 245:16-245:20 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 252:16-252:20 -/
 @[reducible]
 def signature.roles.Slots.Insts.CoreMarkerCopy : core.marker.Copy
   signature.roles.Slots := {
@@ -88547,14 +95023,14 @@ def signature.roles.Slots.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Argument}::clone]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 289:9-289:14
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 296:9-296:14
     Visibility: public -/
 def signature.roles.Argument.Insts.CoreCloneClone.clone
   (self : signature.roles.Argument) : Result signature.roles.Argument := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Argument}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 289:9-289:14 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 296:9-296:14 -/
 @[reducible]
 def signature.roles.Argument.Insts.CoreCloneClone : core.clone.Clone
   signature.roles.Argument := {
@@ -88562,7 +95038,7 @@ def signature.roles.Argument.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::marker::Copy for katlang_kernel::signature::roles::Argument}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 289:16-289:20 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 296:16-296:20 -/
 @[reducible]
 def signature.roles.Argument.Insts.CoreMarkerCopy : core.marker.Copy
   signature.roles.Argument := {
@@ -88570,14 +95046,14 @@ def signature.roles.Argument.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Step}::clone]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 297:9-297:14
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 304:9-304:14
     Visibility: public -/
 def signature.roles.Step.Insts.CoreCloneClone.clone
   (self : signature.roles.Step) : Result signature.roles.Step := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Step}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 297:9-297:14 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 304:9-304:14 -/
 @[reducible]
 def signature.roles.Step.Insts.CoreCloneClone : core.clone.Clone
   signature.roles.Step := {
@@ -88585,7 +95061,7 @@ def signature.roles.Step.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::marker::Copy for katlang_kernel::signature::roles::Step}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 297:16-297:20 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 304:16-304:20 -/
 @[reducible]
 def signature.roles.Step.Insts.CoreMarkerCopy : core.marker.Copy
   signature.roles.Step := {
@@ -88593,14 +95069,14 @@ def signature.roles.Step.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Edge}::clone]:
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 307:9-307:14
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 314:9-314:14
     Visibility: public -/
 def signature.roles.Edge.Insts.CoreCloneClone.clone
   (self : signature.roles.Edge) : Result signature.roles.Edge := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::clone::Clone for katlang_kernel::signature::roles::Edge}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 307:9-307:14 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 314:9-314:14 -/
 @[reducible]
 def signature.roles.Edge.Insts.CoreCloneClone : core.clone.Clone
   signature.roles.Edge := {
@@ -88608,7 +95084,7 @@ def signature.roles.Edge.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::roles::{impl core::marker::Copy for katlang_kernel::signature::roles::Edge}]
-    Source: 'katlang-kernel/src/signature/roles.rs', lines 307:16-307:20 -/
+    Source: 'katlang-kernel/src/signature/roles.rs', lines 314:16-314:20 -/
 @[reducible]
 def signature.roles.Edge.Insts.CoreMarkerCopy : core.marker.Copy
   signature.roles.Edge := {
@@ -89283,14 +95759,14 @@ def structure.deferred.Shape.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::deferred::{impl core::clone::Clone for katlang_kernel::structure::deferred::Place}::clone]:
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 88:9-88:14
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 107:9-107:14
     Visibility: public -/
 def structure.deferred.Place.Insts.CoreCloneClone.clone
   (self : structure.deferred.Place) : Result structure.deferred.Place := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::deferred::{impl core::clone::Clone for katlang_kernel::structure::deferred::Place}]
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 88:9-88:14 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 107:9-107:14 -/
 @[reducible]
 def structure.deferred.Place.Insts.CoreCloneClone : core.clone.Clone
   structure.deferred.Place := {
@@ -89298,11 +95774,34 @@ def structure.deferred.Place.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::deferred::{impl core::marker::Copy for katlang_kernel::structure::deferred::Place}]
-    Source: 'katlang-kernel/src/structure/deferred.rs', lines 88:16-88:20 -/
+    Source: 'katlang-kernel/src/structure/deferred.rs', lines 107:16-107:20 -/
 @[reducible]
 def structure.deferred.Place.Insts.CoreMarkerCopy : core.marker.Copy
   structure.deferred.Place := {
   cloneInst := structure.deferred.Place.Insts.CoreCloneClone
+}
+
+/-- [katlang_kernel::structure::gain::{impl core::clone::Clone for katlang_kernel::structure::gain::Check}::clone]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:9-13:14
+    Visibility: public -/
+def structure.gain.Check.Insts.CoreCloneClone.clone
+  (self : structure.gain.Check) : Result structure.gain.Check := do
+  ok self
+
+/-- Trait implementation: [katlang_kernel::structure::gain::{impl core::clone::Clone for katlang_kernel::structure::gain::Check}]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:9-13:14 -/
+@[reducible]
+def structure.gain.Check.Insts.CoreCloneClone : core.clone.Clone
+  structure.gain.Check := {
+  clone := structure.gain.Check.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [katlang_kernel::structure::gain::{impl core::marker::Copy for katlang_kernel::structure::gain::Check}]
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:16-13:20 -/
+@[reducible]
+def structure.gain.Check.Insts.CoreMarkerCopy : core.marker.Copy
+  structure.gain.Check := {
+  cloneInst := structure.gain.Check.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::structure::inputs::{impl core::clone::Clone for katlang_kernel::structure::inputs::Direction}::clone]:
@@ -89398,14 +95897,14 @@ def structure.opens.Answer.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Path}::clone]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 252:9-252:14
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 280:9-280:14
     Visibility: public -/
 def structure.solve.Path.Insts.CoreCloneClone.clone
   (self : structure.solve.Path) : Result structure.solve.Path := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Path}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 252:9-252:14 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 280:9-280:14 -/
 @[reducible]
 def structure.solve.Path.Insts.CoreCloneClone : core.clone.Clone
   structure.solve.Path := {
@@ -89413,7 +95912,7 @@ def structure.solve.Path.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::marker::Copy for katlang_kernel::structure::solve::Path}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 252:16-252:20 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 280:16-280:20 -/
 @[reducible]
 def structure.solve.Path.Insts.CoreMarkerCopy : core.marker.Copy
   structure.solve.Path := {
@@ -89421,14 +95920,14 @@ def structure.solve.Path.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Next}::clone]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 261:9-261:14
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 289:9-289:14
     Visibility: public -/
 def structure.solve.Next.Insts.CoreCloneClone.clone
   (self : structure.solve.Next) : Result structure.solve.Next := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Next}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 261:9-261:14 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 289:9-289:14 -/
 @[reducible]
 def structure.solve.Next.Insts.CoreCloneClone : core.clone.Clone
   structure.solve.Next := {
@@ -89436,7 +95935,7 @@ def structure.solve.Next.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::marker::Copy for katlang_kernel::structure::solve::Next}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 261:16-261:20 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 289:16-289:20 -/
 @[reducible]
 def structure.solve.Next.Insts.CoreMarkerCopy : core.marker.Copy
   structure.solve.Next := {
@@ -89444,14 +95943,14 @@ def structure.solve.Next.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Colour}::clone]:
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 345:9-345:14
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 373:9-373:14
     Visibility: public -/
 def structure.solve.Colour.Insts.CoreCloneClone.clone
   (self : structure.solve.Colour) : Result structure.solve.Colour := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::clone::Clone for katlang_kernel::structure::solve::Colour}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 345:9-345:14 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 373:9-373:14 -/
 @[reducible]
 def structure.solve.Colour.Insts.CoreCloneClone : core.clone.Clone
   structure.solve.Colour := {
@@ -89459,7 +95958,7 @@ def structure.solve.Colour.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::solve::{impl core::marker::Copy for katlang_kernel::structure::solve::Colour}]
-    Source: 'katlang-kernel/src/structure/solve.rs', lines 345:16-345:20 -/
+    Source: 'katlang-kernel/src/structure/solve.rs', lines 373:16-373:20 -/
 @[reducible]
 def structure.solve.Colour.Insts.CoreMarkerCopy : core.marker.Copy
   structure.solve.Colour := {
@@ -89467,14 +95966,14 @@ def structure.solve.Colour.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Resolution}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 29:9-29:14
+    Source: 'katlang-kernel/src/structure.rs', lines 31:9-31:14
     Visibility: public -/
 def structure.Resolution.Insts.CoreCloneClone.clone
   (self : structure.Resolution) : Result structure.Resolution := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Resolution}]
-    Source: 'katlang-kernel/src/structure.rs', lines 29:9-29:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 31:9-31:14 -/
 @[reducible]
 def structure.Resolution.Insts.CoreCloneClone : core.clone.Clone
   structure.Resolution := {
@@ -89482,7 +95981,7 @@ def structure.Resolution.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Resolution}]
-    Source: 'katlang-kernel/src/structure.rs', lines 29:16-29:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 31:16-31:20 -/
 @[reducible]
 def structure.Resolution.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Resolution := {
@@ -89490,14 +95989,14 @@ def structure.Resolution.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Intrinsic}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 56:9-56:14
+    Source: 'katlang-kernel/src/structure.rs', lines 58:9-58:14
     Visibility: public -/
 def structure.Intrinsic.Insts.CoreCloneClone.clone
   (self : structure.Intrinsic) : Result structure.Intrinsic := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Intrinsic}]
-    Source: 'katlang-kernel/src/structure.rs', lines 56:9-56:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 58:9-58:14 -/
 @[reducible]
 def structure.Intrinsic.Insts.CoreCloneClone : core.clone.Clone
   structure.Intrinsic := {
@@ -89505,7 +96004,7 @@ def structure.Intrinsic.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Intrinsic}]
-    Source: 'katlang-kernel/src/structure.rs', lines 56:16-56:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 58:16-58:20 -/
 @[reducible]
 def structure.Intrinsic.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Intrinsic := {
@@ -89513,35 +96012,35 @@ def structure.Intrinsic.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Miss}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 64:9-64:14
+    Source: 'katlang-kernel/src/structure.rs', lines 66:9-66:14
     Visibility: public -/
 def structure.Miss.Insts.CoreCloneClone.clone
   (self : structure.Miss) : Result structure.Miss := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Miss}]
-    Source: 'katlang-kernel/src/structure.rs', lines 64:9-64:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 66:9-66:14 -/
 @[reducible]
 def structure.Miss.Insts.CoreCloneClone : core.clone.Clone structure.Miss := {
   clone := structure.Miss.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Miss}]
-    Source: 'katlang-kernel/src/structure.rs', lines 64:16-64:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 66:16-66:20 -/
 @[reducible]
 def structure.Miss.Insts.CoreMarkerCopy : core.marker.Copy structure.Miss := {
   cloneInst := structure.Miss.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Route}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 70:9-70:14
+    Source: 'katlang-kernel/src/structure.rs', lines 72:9-72:14
     Visibility: public -/
 def structure.Route.Insts.CoreCloneClone.clone
   (self : structure.Route) : Result structure.Route := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Route}]
-    Source: 'katlang-kernel/src/structure.rs', lines 70:9-70:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 72:9-72:14 -/
 @[reducible]
 def structure.Route.Insts.CoreCloneClone : core.clone.Clone structure.Route
   := {
@@ -89549,7 +96048,7 @@ def structure.Route.Insts.CoreCloneClone : core.clone.Clone structure.Route
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Route}]
-    Source: 'katlang-kernel/src/structure.rs', lines 70:16-70:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 72:16-72:20 -/
 @[reducible]
 def structure.Route.Insts.CoreMarkerCopy : core.marker.Copy structure.Route
   := {
@@ -89557,14 +96056,14 @@ def structure.Route.Insts.CoreMarkerCopy : core.marker.Copy structure.Route
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Namespace}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 80:9-80:14
+    Source: 'katlang-kernel/src/structure.rs', lines 82:9-82:14
     Visibility: public -/
 def structure.Namespace.Insts.CoreCloneClone.clone
   (self : structure.Namespace) : Result structure.Namespace := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Namespace}]
-    Source: 'katlang-kernel/src/structure.rs', lines 80:9-80:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 82:9-82:14 -/
 @[reducible]
 def structure.Namespace.Insts.CoreCloneClone : core.clone.Clone
   structure.Namespace := {
@@ -89572,7 +96071,7 @@ def structure.Namespace.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Namespace}]
-    Source: 'katlang-kernel/src/structure.rs', lines 80:16-80:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 82:16-82:20 -/
 @[reducible]
 def structure.Namespace.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Namespace := {
@@ -89580,35 +96079,35 @@ def structure.Namespace.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Link}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 91:9-91:14
+    Source: 'katlang-kernel/src/structure.rs', lines 93:9-93:14
     Visibility: public -/
 def structure.Link.Insts.CoreCloneClone.clone
   (self : structure.Link) : Result structure.Link := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Link}]
-    Source: 'katlang-kernel/src/structure.rs', lines 91:9-91:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 93:9-93:14 -/
 @[reducible]
 def structure.Link.Insts.CoreCloneClone : core.clone.Clone structure.Link := {
   clone := structure.Link.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Link}]
-    Source: 'katlang-kernel/src/structure.rs', lines 91:16-91:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 93:16-93:20 -/
 @[reducible]
 def structure.Link.Insts.CoreMarkerCopy : core.marker.Copy structure.Link := {
   cloneInst := structure.Link.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Endpoint}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 99:9-99:14
+    Source: 'katlang-kernel/src/structure.rs', lines 101:9-101:14
     Visibility: public -/
 def structure.Endpoint.Insts.CoreCloneClone.clone
   (self : structure.Endpoint) : Result structure.Endpoint := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Endpoint}]
-    Source: 'katlang-kernel/src/structure.rs', lines 99:9-99:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 101:9-101:14 -/
 @[reducible]
 def structure.Endpoint.Insts.CoreCloneClone : core.clone.Clone
   structure.Endpoint := {
@@ -89616,7 +96115,7 @@ def structure.Endpoint.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Endpoint}]
-    Source: 'katlang-kernel/src/structure.rs', lines 99:16-99:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 101:16-101:20 -/
 @[reducible]
 def structure.Endpoint.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Endpoint := {
@@ -89624,35 +96123,35 @@ def structure.Endpoint.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Open}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 107:9-107:14
+    Source: 'katlang-kernel/src/structure.rs', lines 109:9-109:14
     Visibility: public -/
 def structure.Open.Insts.CoreCloneClone.clone
   (self : structure.Open) : Result structure.Open := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Open}]
-    Source: 'katlang-kernel/src/structure.rs', lines 107:9-107:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 109:9-109:14 -/
 @[reducible]
 def structure.Open.Insts.CoreCloneClone : core.clone.Clone structure.Open := {
   clone := structure.Open.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Open}]
-    Source: 'katlang-kernel/src/structure.rs', lines 107:16-107:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 109:16-109:20 -/
 @[reducible]
 def structure.Open.Insts.CoreMarkerCopy : core.marker.Copy structure.Open := {
   cloneInst := structure.Open.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Provider}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 117:9-117:14
+    Source: 'katlang-kernel/src/structure.rs', lines 119:9-119:14
     Visibility: public -/
 def structure.Provider.Insts.CoreCloneClone.clone
   (self : structure.Provider) : Result structure.Provider := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Provider}]
-    Source: 'katlang-kernel/src/structure.rs', lines 117:9-117:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 119:9-119:14 -/
 @[reducible]
 def structure.Provider.Insts.CoreCloneClone : core.clone.Clone
   structure.Provider := {
@@ -89660,7 +96159,7 @@ def structure.Provider.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Provider}]
-    Source: 'katlang-kernel/src/structure.rs', lines 117:16-117:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 119:16-119:20 -/
 @[reducible]
 def structure.Provider.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Provider := {
@@ -89668,14 +96167,14 @@ def structure.Provider.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Input}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 123:9-123:14
+    Source: 'katlang-kernel/src/structure.rs', lines 125:9-125:14
     Visibility: public -/
 def structure.Input.Insts.CoreCloneClone.clone
   (self : structure.Input) : Result structure.Input := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Input}]
-    Source: 'katlang-kernel/src/structure.rs', lines 123:9-123:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 125:9-125:14 -/
 @[reducible]
 def structure.Input.Insts.CoreCloneClone : core.clone.Clone structure.Input
   := {
@@ -89683,7 +96182,7 @@ def structure.Input.Insts.CoreCloneClone : core.clone.Clone structure.Input
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Input}]
-    Source: 'katlang-kernel/src/structure.rs', lines 123:16-123:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 125:16-125:20 -/
 @[reducible]
 def structure.Input.Insts.CoreMarkerCopy : core.marker.Copy structure.Input
   := {
@@ -89691,14 +96190,14 @@ def structure.Input.Insts.CoreMarkerCopy : core.marker.Copy structure.Input
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Reference}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 130:9-130:14
+    Source: 'katlang-kernel/src/structure.rs', lines 132:9-132:14
     Visibility: public -/
 def structure.Reference.Insts.CoreCloneClone.clone
   (self : structure.Reference) : Result structure.Reference := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Reference}]
-    Source: 'katlang-kernel/src/structure.rs', lines 130:9-130:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 132:9-132:14 -/
 @[reducible]
 def structure.Reference.Insts.CoreCloneClone : core.clone.Clone
   structure.Reference := {
@@ -89706,7 +96205,7 @@ def structure.Reference.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Reference}]
-    Source: 'katlang-kernel/src/structure.rs', lines 130:16-130:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 132:16-132:20 -/
 @[reducible]
 def structure.Reference.Insts.CoreMarkerCopy : core.marker.Copy
   structure.Reference := {
@@ -89714,35 +96213,35 @@ def structure.Reference.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Gate}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 161:9-161:14
+    Source: 'katlang-kernel/src/structure.rs', lines 163:9-163:14
     Visibility: public -/
 def structure.Gate.Insts.CoreCloneClone.clone
   (self : structure.Gate) : Result structure.Gate := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Gate}]
-    Source: 'katlang-kernel/src/structure.rs', lines 161:9-161:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 163:9-163:14 -/
 @[reducible]
 def structure.Gate.Insts.CoreCloneClone : core.clone.Clone structure.Gate := {
   clone := structure.Gate.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Gate}]
-    Source: 'katlang-kernel/src/structure.rs', lines 161:16-161:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 163:16-163:20 -/
 @[reducible]
 def structure.Gate.Insts.CoreMarkerCopy : core.marker.Copy structure.Gate := {
   cloneInst := structure.Gate.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Extent}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 170:9-170:14
+    Source: 'katlang-kernel/src/structure.rs', lines 172:9-172:14
     Visibility: public -/
 def structure.Extent.Insts.CoreCloneClone.clone
   (self : structure.Extent) : Result structure.Extent := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Extent}]
-    Source: 'katlang-kernel/src/structure.rs', lines 170:9-170:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 172:9-172:14 -/
 @[reducible]
 def structure.Extent.Insts.CoreCloneClone : core.clone.Clone structure.Extent
   := {
@@ -89750,7 +96249,7 @@ def structure.Extent.Insts.CoreCloneClone : core.clone.Clone structure.Extent
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Extent}]
-    Source: 'katlang-kernel/src/structure.rs', lines 170:16-170:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 172:16-172:20 -/
 @[reducible]
 def structure.Extent.Insts.CoreMarkerCopy : core.marker.Copy structure.Extent
   := {
@@ -89758,21 +96257,21 @@ def structure.Extent.Insts.CoreMarkerCopy : core.marker.Copy structure.Extent
 }
 
 /-- [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Stop}::clone]:
-    Source: 'katlang-kernel/src/structure.rs', lines 179:9-179:14
+    Source: 'katlang-kernel/src/structure.rs', lines 181:9-181:14
     Visibility: public -/
 def structure.Stop.Insts.CoreCloneClone.clone
   (self : structure.Stop) : Result structure.Stop := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::clone::Clone for katlang_kernel::structure::Stop}]
-    Source: 'katlang-kernel/src/structure.rs', lines 179:9-179:14 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 181:9-181:14 -/
 @[reducible]
 def structure.Stop.Insts.CoreCloneClone : core.clone.Clone structure.Stop := {
   clone := structure.Stop.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::{impl core::marker::Copy for katlang_kernel::structure::Stop}]
-    Source: 'katlang-kernel/src/structure.rs', lines 179:16-179:20 -/
+    Source: 'katlang-kernel/src/structure.rs', lines 181:16-181:20 -/
 @[reducible]
 def structure.Stop.Insts.CoreMarkerCopy : core.marker.Copy structure.Stop := {
   cloneInst := structure.Stop.Insts.CoreCloneClone

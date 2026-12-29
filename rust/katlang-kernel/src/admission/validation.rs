@@ -38,17 +38,22 @@ struct Validation {
 }
 
 impl Validation {
-    /// With no alias path anywhere, only direct sharing can cause a
-    /// second visit. Otherwise a shared ancestor can send many contexts
-    /// down a single edge. A child with no outside names uses region zero
-    /// in all of them, including host levels.
+    /// A part below a shared ancestor can receive many contexts
+    /// through a single edge. Cut every lookup at the nearest level
+    /// that can answer a free head. When the whole graph lacks those
+    /// names, every incoming context has the same empty suffix.
     fn first(&mut self, order: &Order, part: Part, context: Scope) -> bool {
         let (tag, id) = part.key();
-        if order.shared.get(tag, id).is_none() && !self.regions.has_dependencies() {
+        let shared = order.shared.get(tag, id).is_some();
+        if !shared && !self.regions.has_dependencies() {
             return true;
         }
-        let names = self.regions.names(part);
-        let region = self.chains.region(order, names, context, &mut self.clock);
+        let region = if self.regions.independent(part) {
+            Scope(0)
+        } else {
+            let names = self.regions.names(part);
+            self.chains.region(order, names, context, &mut self.clock)
+        };
         let mut key = crate::scope::pair(tag, id);
         key.symbols.push(region.0);
         if self.visited.find(&key).is_some() || !self.clock.allocate(ENTRY) {

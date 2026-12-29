@@ -79,12 +79,15 @@ model writes both as the integer one. -/
 def Plain (g : graph.Graph) : Prop :=
   ∀ x y i, Numeral g x → Numeral g y → Heads.Integer x i → Heads.Integer y i → x = y
 
-/-- The canonical declaration rule compares printed forms. The layout of the
-Lean printer is a `partial` function, so no proof can look inside it. These
-three facts are all that the rule takes from the printer. -/
-structure Printed : Prop where
-  expressions : ∀ e f : KatLang.Expr, reprStr e = reprStr f → e = f
-  parameters : ∀ ps qs : List KatLang.ParameterPattern, reprStr ps = reprStr qs → ps = qs
-  heads : ∀ p q : KatLang.Pattern, reprStr p = reprStr q → p = q
+/-- The three written comparisons used by declaration admission. A target
+view keeps the identity of a nested block. Its wiring is checked separately.
+Neither an equality of rendered strings nor a numeric projection is needed
+for these laws of the canonical types. -/
+structure StructuralAgreement : Prop where
+  expressions : ∀ e f : KatLang.Expr,
+    KatLang.aliasTargetsAgree e f = true ↔ e.writtenTargetView = f.writtenTargetView
+  parameters : ∀ ps qs : List KatLang.ParameterPattern,
+    KatLang.parameterPatternListsAgree ps qs = true ↔ ps = qs
+  heads : ∀ p q : KatLang.Pattern, KatLang.clausePatternsAgree p q = true ↔ p = q
 
 end RustM4.HostTree

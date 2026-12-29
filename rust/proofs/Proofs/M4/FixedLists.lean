@@ -60,7 +60,7 @@ private theorem step {j : Usize} (head : s.order.val[j.val]? = some i)
 
 def output (t : scope.Scopes) :=
   (t.levels,t.order,t.earlier,t.start,t.regions,t.unused,t.sites,t.properties,
-    t.captures,t.inferred,t.excluded,t.indexed)
+    t.captures,t.inferred,t.excluded,t.indexed,t.module_reads)
 
 /-- The whole final scan terminates, preserves scope data and computes
 the fixed-list conditions simultaneously on the resulting table. -/

@@ -12,7 +12,7 @@ def remap (s : scope.Scopes) (g : graph.Graph) (i : Usize) :=
 
 def done (s : scope.Scopes) :=
   (s.levels,s.order,s.earlier,s.start,s.regions,s.unused,s.sites,s.properties,s.captures,s.inferred,s.excluded,
-    s.indexed)
+    s.indexed,s.module_reads)
 
 theorem mapped (noneAt : s.order.val[j.val]? = none) : remap s g j = .ok (done s) := by
   unfold remap

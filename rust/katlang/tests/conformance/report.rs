@@ -109,6 +109,25 @@ const REQUIRED: &[(&str, Option<usize>)] = &[
 // the case's own canonical expectations.
 const SYNTAX_FAILURES: &str = include_str!("raw-rejections.txt");
 const LATER_FAILURES: &str = include_str!("later-rejections.txt");
+// Keep the original refusal inventories independently countable.
+const MERGED_RAW: &[&str] = &["output-spread-marked-reader-of-a-repeated-name"];
+const MERGED_LATER: &[&str] = &[
+    "dot-branch-only-member-stops-before-the-extension",
+    "dot-failed-receiver-stops-before-the-extension",
+    "dot-extension-requires-its-captured-parameter",
+    "open-of-a-root-input-name-is-unresolved",
+    "output-spread-marker-beside-an-ineffective-grace-marker",
+    "grace-on-a-cyclic-path-head-rejected",
+];
+
+fn syntax_failures() -> impl Iterator<Item = &'static str> {
+    SYNTAX_FAILURES.lines().chain(MERGED_RAW.iter().copied())
+}
+
+fn later_failures() -> impl Iterator<Item = &'static str> {
+    LATER_FAILURES.lines().chain(MERGED_LATER.iter().copied())
+}
+
 const REQUIRED_DISPLAYS: &[(&str, usize)] = &[
     ("empty-literal", 0),
     ("empty-wrapped", 0),
@@ -119,7 +138,9 @@ const REQUIRED_DISPLAYS: &[(&str, usize)] = &[
 fn refusals() -> Json {
     json!({
         "raw": SYNTAX_FAILURES.lines().collect::<Vec<_>>(),
-        "later": LATER_FAILURES.lines().collect::<Vec<_>>()
+        "later": LATER_FAILURES.lines().collect::<Vec<_>>(),
+        "mergedRaw": MERGED_RAW,
+        "mergedLater": MERGED_LATER
     })
 }
 
@@ -131,12 +152,12 @@ fn required() -> BTreeSet<(&'static str, Option<usize>)> {
     let rows: BTreeSet<_> = REQUIRED
         .iter()
         .copied()
-        .chain(SYNTAX_FAILURES.lines().map(|id| (id, None)))
-        .chain(LATER_FAILURES.lines().map(|id| (id, None)))
+        .chain(syntax_failures().map(|id| (id, None)))
+        .chain(later_failures().map(|id| (id, None)))
         .collect();
     assert_eq!(
         rows.len(),
-        194 + 12,
+        194 + 12 + 7,
         "duplicate or overlapping required IDs"
     );
     rows
@@ -163,9 +184,9 @@ fn earns_credit(id: &str, index: Option<usize>, check: &Check) -> bool {
         .iter()
         .any(|d| d["severity"] == "Error" && matches!(text(d, "phase"), "Lexer" | "Parser"));
     if raw {
-        SYNTAX_FAILURES.lines().any(|case| case == id)
+        syntax_failures().any(|case| case == id)
     } else {
-        LATER_FAILURES.lines().any(|case| case == id)
+        later_failures().any(|case| case == id)
     }
 }
 
@@ -274,10 +295,7 @@ pub(super) fn check_inventory(corpus: &[Feature], report: &Json) -> bool {
         .collect();
     assert_eq!(
         expected,
-        SYNTAX_FAILURES
-            .lines()
-            .chain(LATER_FAILURES.lines())
-            .collect()
+        syntax_failures().chain(later_failures()).collect()
     );
     let list = report["features"].as_array().unwrap();
     assert_eq!(report["featureCount"], corpus.len());
@@ -319,7 +337,7 @@ pub(super) fn check_inventory(corpus: &[Feature], report: &Json) -> bool {
             total.displays.count(),
             total.publications.count()
         ),
-        (54, 1088, 2003, 678, 15)
+        (54, 1102, 2012, 683, 15)
     );
     total.complete() && missing.is_empty()
 }

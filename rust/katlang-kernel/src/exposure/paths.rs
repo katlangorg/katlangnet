@@ -53,6 +53,26 @@ fn step(
     None
 }
 
+/// A value crossing follows a chain of bare lexical references.
+/// If its terminal repeats a name, charge that name's equation.
+/// An open walk always follows the targets it actually selects.
+fn repeated_terminal(
+    arena: &Graph,
+    scopes: &Scopes,
+    facts: &Facts,
+    map: &Map,
+    id: Instance,
+    target: Node,
+) -> bool {
+    if let Some(crate::scope::Ingress::Member(m)) = scopes.level(id).ingress
+        && facts.recovered_member(arena, m).0 != m.0
+    {
+        return !matches!(arena.expr(target).term, Term::Read(_))
+            || !matches!(selection(facts, map, target), Resolution::Direct(_));
+    }
+    false
+}
+
 impl Flow {
     pub(super) fn opened_name(
         &mut self,
@@ -114,6 +134,10 @@ impl Flow {
         n: Node,
         mode: Trail,
     ) {
+        if matches!(mode, Trail::Through) && repeated_terminal(arena, scopes, facts, map, site, n) {
+            self.edge(Slot(site.0), reader);
+            return;
+        }
         let mut cursor = n;
         let mut cross = !matches!(mode, Trail::Value);
         while let Term::Dot { receiver, .. } = arena.expr(cursor).term {

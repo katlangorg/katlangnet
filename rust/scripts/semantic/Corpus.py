@@ -132,13 +132,13 @@ if __name__ == "__main__":
     location = Path(target)
     if command == "inventory":
         with (location / "repaired.json").open("x", encoding="utf8", newline="\n") as out:
-            json.dump(inventory(), out, indent=2)
+            json.dump(inventory(location / "source", create=True), out, indent=2)
             out.write("\n")
         print("Verified 1872 unchanged inputs and the solution with four observer projects against", REVISION)
     elif command == "join":
         join(location)
     elif command == "freeze":
-        require(json.loads((location / "repaired.json").read_bytes()) == inventory(),
+        require(json.loads((location / "repaired.json").read_bytes()) == inventory(location / "source"),
                 "changed reference files during observation")
         with (location / "frozen.json").open("x", encoding="utf8", newline="\n") as out:
             json.dump(reference(location), out, indent=2)

@@ -19,7 +19,7 @@ $goals = @(
     'RustM4.Completion.ReportHistory',
     'RustM4.Completion.SourceVerdict',
     'RustM4.Completion.HostDecisionBound',
-    'RustM4.HostTree.Printed'
+    'RustM4.HostTree.StructuralAgreement'
 )
 $complete = @()
 for ($i = 0; $i -lt $goals.Count; $i++) {

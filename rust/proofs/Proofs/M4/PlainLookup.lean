@@ -24,7 +24,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
     have absent : ¬Multiple d root q := fun shared =>
       nomatch (exactAt ()).mpr ((sv.multiple q).mpr shared)
     have no := Bool.eq_false_iff.mpr (fun yes => absent (flag.mp yes).1)
-    refine ⟨true,v.visited,v.clock,by simp [core.option.Option.is_none,
+    refine ⟨true,v.visited,v.clock,by simp [core.option.Option.is_some,
       admission.regions.Regions.has_dependencies,UScalar.lt_equiv,ready.blank.one],by rw [no];rfl,.inr ⟨rfl,fun mem => absent (old mem),
       ready.blank,ready.memo,ready.calm,ready.cancel,?_⟩⟩
     intro a
@@ -40,6 +40,20 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
     have region : admission.aliases.Chains.region v.chains s names 0#usize v.clock =
         .ok (0#usize,v.clock) := by
       simp [admission.aliases.Chains.region,core.slice.Slice.is_empty,Slice.length,zero]
+    have decide_scope : ∃ bit, admission.regions.Regions.independent v.regions q = .ok bit := by
+      have atZero := (empty.empty q).place empty.ok
+      cases h : v.regions.absent.val[0]? with
+      | none => simp [admission.regions.Regions.independent,atZero,fetch,h]
+      | some b =>
+        cases b <;> simp [admission.regions.Regions.independent,atZero,fetch,h]
+    obtain ⟨bit,decide_scope⟩ := decide_scope
+    have result : (do
+        let ignore ← admission.regions.Regions.independent v.regions q
+        if ignore then Result.ok (v.clock,0#usize) else
+          let names ← admission.regions.Regions.names v.regions q
+          let (j,w) ← admission.aliases.Chains.region v.chains s names 0#usize v.clock
+          Result.ok (w,j)) = .ok (v.clock,0#usize) := by
+      cases bit <;> simp [decide_scope,pick,region]
     obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe ready.memo q 0#usize
     have found : out.isSome = true ↔ q ∈ seen := by rw [law,ready.saved];simp [present]
     cases out with
@@ -47,7 +61,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
       have mem := found.mp rfl
       have off := Bool.eq_false_iff.mpr (fun yes => (flag.mp yes).2 mem)
       refine ⟨false,v.visited,v.clock,?_,by rw [off];rfl,.inl ⟨rfl,.inr ⟨mem,ready⟩⟩⟩
-      simp [core.option.Option.is_none,pick,region,pair,pushed,probeAt,core.option.Option.is_some]
+      simp [result,pair,pushed,probeAt,core.option.Option.is_some]
     | none =>
       have fresh : q ∉ seen := fun h => nomatch found.mpr h
       rw [flag.mpr ⟨present,fresh⟩]
@@ -59,7 +73,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
         have yes := Bool.eq_true_of_not_eq_false (fun h => fresh ((ready.saved q).mp (saved.hit.mp h).2).2)
         subst b
         refine ⟨true,t,w,?_,eq,.inr ⟨rfl,fresh,ready.blank,ok,ready.calm,kept.trans ready.cancel,?_⟩⟩
-        · simp [core.option.Option.is_none,pick,region,pair,pushed,probeAt,
+        · simp [result,pair,pushed,probeAt,
             core.option.Option.is_some,alloc,add]
         intro a
         change Visited t a 0#usize ↔ _
@@ -70,7 +84,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
       · have lt : v.clock.max_storage.val - v.clock.storage.val < 3 := by omega
         refine ⟨false,v.visited,{v.clock with failure := some (.Storage v.clock.max_storage)},
           ?_,by simp [forecast,due,lt],.inl ⟨rfl,.inl (by simp)⟩⟩
-        simp [core.option.Option.is_none,pick,region,pair,pushed,probeAt,
+        simp [result,pair,pushed,probeAt,
           core.option.Option.is_some,no_space clean room]
 
 end RustM4.HostRules.Short

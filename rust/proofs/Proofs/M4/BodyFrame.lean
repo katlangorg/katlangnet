@@ -87,7 +87,15 @@ theorem body_frame {P : exposure.Flow → Result exposure.Flow → Prop}
       refine pass ?_
       intro recovered _
       split
-      · exact reading x recovered
+      · refine chain (reading x recovered) ?_
+        intro y
+        cases b.kind
+        all_goals
+          first
+          | exact done y
+          | (split
+             · exact referred y _
+             · exact done y)
   all_goals
     refine chain (opens x valid) ?_
     intro y

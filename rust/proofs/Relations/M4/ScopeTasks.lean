@@ -5,10 +5,10 @@ namespace RustM4.Ownership
 open Aeneas.Std katlang_kernel
 
 def outputTask (id : graph.Instance) (r : scope.Row) : scope.Task :=
-  .Visit r.value ⟨id,none,r.position,r.container,false,false⟩
+  .Visit r.value ⟨id,none,r.position,r.container,false⟩
 
 def openTask (id : graph.Instance) (n : graph.Node) : scope.Task :=
-  .Visit n ⟨id,none,.Open,id,true,false⟩
+  .Visit n ⟨id,none,.Open,id,true⟩
 
 def branchTask (family parent : graph.Instance) (i : Usize) (arm : graph.Arm) : scope.Task :=
   .Enter ⟨arm.body,parent,.Arm family i,arm.patterns⟩

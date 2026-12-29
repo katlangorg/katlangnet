@@ -1,7 +1,8 @@
 import Proofs.M4.RegionScope
 
 /-! The three components of a visit key are the part tag, the part index
-and the number of the first enclosing context that can supply a free name.
+and a context. Directly shared parts use the first enclosing context
+that can supply a free name. A single edge retains its incoming context.
 Only a successful allocation can put a key into the catalog. -/
 
 namespace RustM4.HostRules

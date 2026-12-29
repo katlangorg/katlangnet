@@ -121,7 +121,7 @@ theorem below (table : Table g d) (sv : Surveyed g d root s)
   cases b with
   | true => exact union table sv tracked here relevant ok short all m
   | false =>
-    refine ⟨k,r,m,rfl,.refl _,rfl,by omega,fun h => h,vs,row,src,?_,?_⟩
+    refine ⟨k,r,m,rfl,.refl _,rfl,rfl,by omega,fun h => h,vs,row,src,?_,?_⟩
     · rintro _ _ n (⟨i,_,eq,_⟩|⟨e,mem,hit⟩)
       · exact (plain i eq).elim
       exact .inl ((seen rfl).2.2 _ mem n hit)

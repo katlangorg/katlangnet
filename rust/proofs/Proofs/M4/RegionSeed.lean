@@ -132,13 +132,61 @@ def Folded (g : graph.Graph) (r : Store) (p : Part) (es : List Arc) (u v : Group
     ∀ n ∈ v.names.val, n ∈ u.names.val ∨
       (¬ Hidden g (level p) n ∧ ∃ e ∈ es, Free r e.part n)
 
-theorem gather (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d root p)
+/-- A slot already folded contributes no new visible name. Different child
+parts can name that same slot. Losing the meter invalidates the coverage
+claim, while the key table and the bound still hold. -/
+private def Covered (g : graph.Graph) (r : Store) (p : Part) (m : Meter) (u : Group)
+    (t : scope.Index Unit) : Prop :=
+  m.failure = none → ∀ k ns, Entry t k 0#usize () → Row r k ns →
+    ∀ a ∈ ns, a ∈ u.names.val ∨ Hidden g (level p) a
+
+private theorem nextRow (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d root p)
+    (h : Packed g d root (level p) u) {t : scope.Index Unit} (ok : Aligned t)
+    (room : t.entries.val.length < Usize.max) (before : Covered g r p m u t)
+    {k : Usize} {names : Slice graph.Name} (atSlot : Row r k names.val)
+    (src : ∀ a ∈ names.val, Used g d root a) :
+    ∃ b : Bool, ∃ t' v w, scope.Index.insert t k 0#usize () = .ok (b,t') ∧
+      (if b then admission.regions.Union.join u s names m else .ok (u,m)) = .ok (v,w) ∧
+      Aligned t' ∧ t'.entries.val.length ≤ t.entries.val.length + 1 ∧
+      Advances m w ∧ Packed g d root (level p) v ∧ Covered g r p w v t' ∧
+      (w.failure = none → ∀ a, a ∈ v.names.val ↔ a ∈ u.names.val ∨
+        a ∈ names.val ∧ ¬Hidden g (level p) a) := by
+  obtain ⟨b,t',put,valid,fresh,update⟩ := Ownership.insert ok k 0#usize () room
+  cases b with
+  | false =>
+    have same : t' = t := update
+    subst t'
+    have hit : Entry t k 0#usize () := by
+      by_contra miss
+      cases fresh.mpr (by rintro ⟨⟨⟩,yes⟩; exact miss yes)
+    refine ⟨false,t,u,m,put,rfl,ok,Nat.le_succ _,.refl _,h,before,?_⟩
+    intro clean a
+    refine ⟨.inl,?_⟩
+    rintro (old|⟨mem,vis⟩)
+    · exact old
+    exact (before clean _ _ hit atSlot a mem).resolve_right vis
+  | true =>
+    simp only [↓reduceIte] at update
+    obtain ⟨v,w,run,adv,packed,joined⟩ := join table sv.members (declares sv here) h names src m
+    refine ⟨true,t',v,w,put,run,valid,by simp [update.1],adv,packed,?_,joined⟩
+    intro clean j ns hit stored a mem
+    rcases (update.2 j _ ()).mp hit with old|⟨rfl,_,_⟩
+    · exact (before (adv.clean clean) j ns old stored a mem).imp_left fun x =>
+        (joined clean a).mpr (.inl x)
+    have listed : a ∈ names.val := by rwa [atSlot.same stored]
+    by_cases closed : Hidden g (level p) a
+    · exact .inr closed
+    exact .inl ((joined clean a).mpr (.inr ⟨listed,closed⟩))
+
+private theorem gather_from (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d root p)
     (ok : Storage g d root r xs) (h : Packed g d root (level p) u)
     {es : List Arc} {i : Usize} (all : ∀ e ∈ es, e.part ∈ xs)
-    (tail : (d.children p).drop i.val = es) (lim : i.val ≤ (d.children p).length) (m : Meter) :
-    ∃ w v, admission.regions.Regions.union_loop r g s p m u i = .ok (w,v) ∧ Advances m w ∧
+    (tail : (d.children p).drop i.val = es) (lim : i.val ≤ (d.children p).length) (m : Meter)
+    {t : scope.Index Unit} (aligned : Aligned t) (cap : t.entries.val.length ≤ i.val)
+    (covered : Covered g r p m u t) :
+    ∃ w v, admission.regions.Regions.union_loop r g s p m u t i = .ok (w,v) ∧ Advances m w ∧
       Packed g d root (level p) v ∧ (w.failure = none → Folded g r p es u v) := by
-  induction es generalizing i m u with
+  induction es generalizing i m u t with
   | nil =>
     have last : (d.children p)[i.val]? = none := List.getElem?_eq_none (by simpa using tail)
     refine ⟨m,u,?_,.refl _,h,fun _ => ⟨fun _ a => a,by simp,fun _ a => .inl a⟩⟩
@@ -154,7 +202,11 @@ theorem gather (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d r
     obtain ⟨k,ns,atEdge,src⟩ := ok.source _ (all _ List.mem_cons_self)
     obtain ⟨v,read,eq⟩ := atEdge.names ok.ok
     subst ns
-    obtain ⟨u',m',step,adv,packed,joined⟩ := join table sv.members (declares sv here) h v src m
+    have room : t.entries.val.length < Usize.max := by
+      have := table.bounded _ here.1
+      omega
+    obtain ⟨fresh,t',u',m',put,step,valid,bound,adv,packed,still,joined⟩ :=
+      nextRow table sv here h aligned room covered atEdge.2 src
     let j := core.num.Usize.saturating_add i 1#usize
     have inc : j.val = i.val + 1 := RustM3.add_val _ _ (by
       have := table.bounded _ here.1
@@ -162,10 +214,14 @@ theorem gather (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d r
       omega)
     obtain ⟨w,out,run,more,final,proof⟩ := ih packed (i := j)
       (fun a mem => all a (List.mem_cons_of_mem _ mem)) (by rwa [inc]) (by omega) m'
+      valid (by omega) still
     refine ⟨w,out,?_,adv.trans more,final,?_⟩
     · rw [admission.regions.Regions.union_loop,child (table.read _ here.1),get,bind_ok]
-      simp [read,step,lift]
-      exact run
+      cases fresh <;> simp only [↓reduceIte,Bool.false_eq_true] at step
+      · cases Result.ok_injective step
+        simpa [atEdge.place ok.ok,put,lift,j] using run
+      · simp [atEdge.place ok.ok,put,read,step,lift]
+        exact run
     intro clean
     have carry := proof clean
     have added := joined (more.clean clean)
@@ -182,5 +238,20 @@ theorem gather (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d r
       · exact .inl original
       exact .inr ⟨visible,e,List.mem_cons_self,(atEdge.free ok.ok).mpr first⟩
     exact .inr ⟨visible,c,List.mem_cons_of_mem _ step,hit⟩
+
+theorem gather (table : Table g d) (sv : Surveyed g d root s) (here : OpenAt d root p)
+    (ok : Storage g d root r xs) (h : Packed g d root (level p) u)
+    {es : List Arc} {i : Usize} (all : ∀ e ∈ es, e.part ∈ xs)
+    (tail : (d.children p).drop i.val = es) (lim : i.val ≤ (d.children p).length) (m : Meter) :
+    ∃ t w v, scope.Index.new Unit = .ok t ∧
+      admission.regions.Regions.union_loop r g s p m u t i = .ok (w,v) ∧ Advances m w ∧
+      Packed g d root (level p) v ∧ (w.failure = none → Folded g r p es u v) := by
+  obtain ⟨t,run,ok',blank,absent⟩ := Ownership.empty Unit
+  have none : Covered g r p m u t := by
+    intro _ k _ hit
+    exact nomatch (absent k 0#usize ()).mpr hit
+  obtain ⟨w,v,read,bill,pack,fold⟩ :=
+    gather_from table sv here ok h all tail lim m ok' (by simp [blank]) none
+  exact ⟨t,w,v,run,read,bill,pack,fold⟩
 
 end RustM4.HostRules.Regions

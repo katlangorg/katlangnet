@@ -10,6 +10,7 @@
 
 mod agreement;
 mod deferred;
+mod gain;
 mod inputs;
 mod opens;
 mod order;
@@ -19,6 +20,7 @@ mod solve;
 mod tests;
 
 use crate::budget::Meter;
+pub(crate) use gain::Gains;
 pub(crate) use solve::Layers;
 
 use crate::graph::{Definition, Graph, Instance, Member, Name, Node, Term};
@@ -205,6 +207,9 @@ pub struct Summary {
     /// The lone name or path of the body. A Grace marker on it moves an
     /// inferred parameter. It never changes what the name refers to.
     pub row: Option<Node>,
+    /// Keep a marked row a calculation during inference. The recovered
+    /// row can still form a reference after detection removes its marker.
+    held_marker: bool,
     /// The lone row is the right side of a deconstruction. Path and cycle
     /// queries read it as written. The body has no output to forward, so
     /// a call of the body ends there.
@@ -270,7 +275,72 @@ fn lone_row(arena: &Graph, scopes: &Scopes, id: Instance) -> Option<Node> {
     None
 }
 
+/// A marker on the only name can decide whether a reference exists.
+/// A marker on a dot fallback has no bearing on the path's head.
+#[expect(clippy::get_first, reason = "K2: pinned extraction models slice.get")]
+fn marked_name(arena: &Graph, scopes: &Scopes, id: Instance) -> Option<(Node, Name)> {
+    if let Some(first) = scopes.level(id).written.get(0)
+        && let Term::Grace(..) = arena.expr(first.value).term
+    {
+        let n = plain(arena, first.value);
+        if let Term::Read(name) = arena.expr(n).term {
+            return Some((n, name));
+        }
+    }
+    None
+}
+
+/// At selection an inline open block starts at the prelude. Its raw
+/// structure cannot borrow the clause's earlier judgment about a marker.
+fn selected_inline(scopes: &Scopes, id: Instance) -> bool {
+    let mut inline = false;
+    if let Some(root) = scopes.first()
+        && matches!(scopes.level(root).ingress, Some(Ingress::Arm(..)))
+    {
+        let mut current = Some(id);
+        while !inline && let Some(at) = current {
+            let level = scopes.level(at);
+            inline = matches!(level.ingress, Some(Ingress::Inline(_)));
+            current = level.parent;
+        }
+    }
+    inline
+}
+
+/// In a loading clause only a written declaration or binder establishes
+/// the marker's refusal before selection. An opened name can still change.
+fn pending_marker(arena: &Graph, scopes: &Scopes, id: Instance) -> bool {
+    let Some((_, name)) = marked_name(arena, scopes, id) else {
+        return false;
+    };
+    if selected_inline(scopes, id) {
+        return true;
+    }
+    if scopes.level(id).region == 0 {
+        return false;
+    }
+    match scopes.select(id, name, Chain::Lexical) {
+        Some(Declaration::Property(..)) => false,
+        Some(Declaration::Parameter(_, binding)) => {
+            matches!(binding.capture.record, crate::graph::Record::Detected(_))
+        }
+        None => true,
+    }
+}
+
 impl Summary {
+    /// The row still contributes to detection and orders its own input.
+    /// Only the reference and the projections through it stop here.
+    fn keep_marker(&mut self, id: Instance) {
+        self.held_marker = true;
+        self.transparent = false;
+        self.link = Link::Calculation;
+        self.endpoint = Endpoint::Body(id);
+        self.extent = Extent::Ends;
+        self.direct = Namespace::Known(id);
+        self.surface = Namespace::Known(id);
+    }
+
     fn new(arena: &Graph, scopes: &Scopes, id: Instance) -> Self {
         let row = lone_row(arena, scopes, id);
         let hoisted = row.is_some() && arena.only(arena.body(id).output).is_none();
@@ -296,7 +366,7 @@ impl Summary {
                 arena.body(id).assignment,
                 Some(crate::graph::Deconstruction::Holder(_))
             );
-        Self {
+        let mut summary = Self {
             inputs: Vec::new(),
             undecided: Vec::new(),
             detected: Vec::new(),
@@ -313,13 +383,18 @@ impl Summary {
             naming: None,
             transparent,
             row,
+            held_marker: false,
             hoisted,
             inferred,
             has_input: false,
             guard: Gate::Allow,
             extent,
             returned: false,
+        };
+        if row.is_some() && pending_marker(arena, scopes, id) {
+            summary.keep_marker(id);
         }
+        summary
     }
 }
 

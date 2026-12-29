@@ -74,7 +74,7 @@ theorem submitted_conflict {acc : Slice host.Access} (names : Words.Identifies g
     (image : Image g acc.val l e stage) {first : Option admission.Conflict}
     (run : Written.Keys.FirstConflict g acc d (Admit.start e) first) :
     (first = none → KatLang.declarationViolation? (Admit.submitted stage) = none) ∧
-      ∀ c, first = some c → Plain g → Printed → ∃ w,
+      ∀ c, first = some c → Plain g → ∃ w,
         KatLang.declarationViolation? (Admit.submitted stage) = some w ∧
           Admit.means l g (.Declaration c) = some w := by
   have prog := image.program
@@ -216,8 +216,8 @@ theorem answered {levels : List host.Level} (built : Built s levels) {g : graph.
   | some diff =>
     obtain ⟨loc,_,run⟩ := answer
     refine ⟨_,run,.conflict,bill run,fun l stage image known => ?_⟩
-    obtain ⟨plain,printed⟩ := (known _ diff rfl rfl).resolve_left shared
-    obtain ⟨w,hit,mean⟩ := (reads image).2 diff rfl plain printed
+    have plain : Plain g := (known _ diff rfl rfl).resolve_left shared
+    obtain ⟨w,hit,mean⟩ := (reads image).2 diff rfl plain
     obtain ⟨incoming,identified,tokens⟩ := submitted_tokens table here image.program
     refine .inr (judge incoming identified ?_)
     rw [Admit.priority]

@@ -106,14 +106,21 @@ impl References<'_> {
 
     // Completion reads the last of several declarations with one name.
     // A member path still selects the first.
-    fn structure(&self, arena: &Graph, callee: Node) -> Namespace {
+    fn redeclared(&self, arena: &Graph, callee: Node) -> Option<Namespace> {
         if matches!(arena.expr(callee).term, Term::Read(_))
             && let crate::structure::Resolution::Direct(m) = self.facts.reference(callee).resolution
         {
             let last = self.facts.recovered_member(arena, m);
             if last.0 != m.0 {
-                return self.facts.summary(arena.property(last).body).surface;
+                return Some(self.facts.summary(arena.property(last).body).surface);
             }
+        }
+        None
+    }
+
+    fn structure(&self, arena: &Graph, callee: Node) -> Namespace {
+        if let Some(last) = self.redeclared(arena, callee) {
+            return last;
         }
         self.facts.callee_structure(arena, callee)
     }

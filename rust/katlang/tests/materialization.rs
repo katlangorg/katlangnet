@@ -410,6 +410,446 @@ fn mod10_a_more_distant_open_cannot_change_a_nearer_ambiguity() {
     }
 }
 
+// An occurrence is necessary for promotion, but a member that keeps
+// its provider cannot introduce the same name as an input of Outer.
+#[test]
+fn mod10_fixed_members_do_not_postpone_absence_or_ambiguity() {
+    use katlang::{DiagnosticCode, Phase};
+
+    for a in ["x", "~x", "x~"] {
+        for term in ["foo", "A.foo"] {
+            for (opened, code) in [
+                ("", DiagnosticCode::UndeclaredIdentifier),
+                ("open U, V\n", DiagnosticCode::AmbiguousOpen),
+            ] {
+                let source = format!(
+                    "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+                     H(0) = 42\nH(n) = {{\nA = {a}\nU = {{ public foo = 2 }}\nV = {{ public foo = 3 }}\n\
+                     Outer = {{\nY = {{ open 'm'\npublic X = k\n0 }}\n\
+                     G() = {{ {opened}{term} }}\nG() + P.k.foo + Y.X\n}}\nn\n}}\nH(0)"
+                );
+                let p = read(&source, vec![unit("m", "public k = 5")]);
+                assert!(p.requests().is_empty());
+                let list = p.diagnostics().unwrap();
+                assert_eq!(p.status(), Status::Rejected, "{source} {list:?}");
+                assert_eq!(list.len(), 1, "{source} {list:?}");
+                assert_eq!(list[0].phase, Phase::Detection);
+                assert_eq!(list[0].code, code, "{source} {list:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_a_fallback_can_establish_the_receivers_own_input() {
+    use katlang::DiagnosticCode::{AmbiguousOpen, UnboundLoadReference, UndeclaredIdentifier};
+
+    for row in ["D.bar", "D.bar.baz", "D.q", "Y.X.foo"] {
+        for (reference, code) in [
+            ("A.foo", UndeclaredIdentifier),
+            ("{ open U, V\nA.foo }", AmbiguousOpen),
+            ("A.load", UnboundLoadReference),
+        ] {
+            let pending = row == "Y.X.foo";
+            let body = if pending {
+                "Y = { open 'm'\npublic X = k\n0 }"
+            } else {
+                "Tmp = load('m')\nD = { public q = 1 }"
+            };
+            let source = format!(
+                "open P\nP = {{ public k = {{ public foo = 1 }}\n0 }}\n\
+                 H(0) = 42\nH(n) = {{\n{body}\nU = {{ public foo = 2 }}\nV = {{ public foo = 3 }}\n\
+                 A = {row}\nG() = {reference}\nn\n}}\nH(0)"
+            );
+            let p = read(&source, vec![unit("m", "public Other = 5")]);
+            assert!(p.requests().is_empty());
+            let list = p.diagnostics().unwrap();
+            if pending || row == "D.q" {
+                assert_eq!(p.status(), Status::Admitted, "{source} {list:?}");
+                assert!(list.is_empty());
+            } else {
+                assert_eq!(p.status(), Status::Rejected, "{source} {list:?}");
+                assert_eq!(list.len(), 1);
+                assert_eq!(list[0].code, code, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_an_intrinsic_miss_cannot_give_the_owner_a_parameter() {
+    use katlang::DiagnosticCode::{AmbiguousOpen, InvalidGraceMarker, UndeclaredIdentifier};
+
+    for name in ["string", "Algorithm", "Invoke", "Arguments"] {
+        for (target, code) in [
+            (name.to_owned(), UndeclaredIdentifier),
+            (format!("{{ open U, V\n{name} }}"), AmbiguousOpen),
+            (format!("~{name}"), InvalidGraceMarker),
+        ] {
+            let source = format!(
+                "open P\nP = {{ public k = {{ public foo = 1 }}\n0 }}\n\
+                 H(0) = 42\nH(n) = {{\nU = {{ public {name} = 2 }}\nV = {{ public {name} = 3 }}\n\
+                 Outer = {{\nY = {{ open 'm'\npublic X = k\n0 }}\n\
+                 G() = {target}\nG() + Y.X.{name}\n}}\nn\n}}\nH(0)"
+            );
+            let p = read(&source, vec![unit("m", "public Other = 5")]);
+            assert!(p.requests().is_empty());
+            let list = p.diagnostics().unwrap();
+            assert_eq!(p.status(), Status::Rejected, "{source} {list:?}");
+            if code == InvalidGraceMarker {
+                assert_eq!(list.len(), 2, "{source} {list:?}");
+                assert_eq!(list[0].code, UndeclaredIdentifier);
+                assert_eq!(list[1].code, InvalidGraceMarker);
+            } else {
+                assert_eq!(list.len(), 1, "{source} {list:?}");
+                assert_eq!(list[0].code, code, "{source}");
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_one_certain_miss_can_keep_an_inferred_parameter() {
+    use katlang::DiagnosticCode::{AmbiguousOpen, UndeclaredIdentifier};
+
+    for row in ["x", "~x", "x~"] {
+        for term in ["foo", "5.foo"] {
+            for (head, code) in [
+                ("S() = {", UndeclaredIdentifier),
+                ("S = { open P, Q", AmbiguousOpen),
+            ] {
+                for (other, certain) in [(" + A.k", true), ("", false)] {
+                    let source = format!(
+                        "F(0) = 42\nF(a) = {{\nA = {row}\nP = {{ public foo = 1 }}\nQ = {{ public foo = 2 }}\n\
+                         L = {{\nN = {{\n{head}\n{term}\n}}\nk.foo\n}}\n\
+                         Lib.k{other}\n}}\nLib = load('m')\n0\n}}\nF(0)"
+                    );
+                    for module in ["public k = { public foo = 5 }", "public Other = 5"] {
+                        let p = read(&source, vec![unit("m", module)]);
+                        assert!(p.requests().is_empty());
+                        let list = p.diagnostics().unwrap();
+                        if certain {
+                            assert_eq!(p.status(), Status::Rejected, "{source} {list:?}");
+                            assert_eq!(list.len(), 1, "{source} {list:?}");
+                            assert_eq!(list[0].code, code, "{source}");
+                        } else {
+                            assert_eq!(p.status(), Status::Admitted, "{source} {list:?}");
+                            assert!(list.is_empty());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_another_open_can_keep_the_farther_list_from_gaining_a_name() {
+    use katlang::DiagnosticCode::AmbiguousOpen;
+
+    for target in ["Known", "Stable"] {
+        for term in ["foo", "A.foo"] {
+            let source = format!(
+                "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+                 H(0) = 42\nH(n) = {{\nA = x\nU = {{ public foo = 2 }}\nV = {{ public foo = 3 }}\n\
+                 Known = {{ public foo = 1 }}\nStable = Known\nOuter = {{\nopen {target}\n\
+                 Y = {{ open 'm'\npublic X = k\n0 }}\nG() = {{ open U, V\n{term} }}\n\
+                 G() + foo + Y.X.foo\n}}\nn\n}}\nH(0)"
+            );
+            let p = read(&source, vec![unit("m", "public k = 5")]);
+            assert!(p.requests().is_empty());
+            let list = p.diagnostics().unwrap();
+            assert_eq!(p.status(), Status::Rejected, "{source} {list:?}");
+            assert_eq!(list.len(), 1, "{source} {list:?}");
+            assert_eq!(list[0].code, AmbiguousOpen);
+        }
+    }
+}
+
+#[test]
+fn mod10_a_closed_marker_waits_for_the_reason_its_name_is_bound() {
+    use katlang::DiagnosticCode::InvalidGraceMarker;
+
+    let source = "open P\nP = { public k = { public foo = 1\n0 }\n0 }\n\
+        H(0) = 42\nH(n) = {\nOuter = {\nY = { open 'm'\npublic X = k\n0 }\n\
+        G() = ~foo\nG() + Y.X.foo\n}\nn\n}\nH(0)";
+    for contents in ["public k = 5", "public Other = 5"] {
+        let p = read(source, vec![unit("m", contents)]);
+        assert_eq!(p.status(), Status::Admitted, "{:?}", p.diagnostics());
+        assert!(p.requests().is_empty());
+        let p = next(p);
+        assert_eq!(p.requests(), [u("m")]);
+        assert_eq!(p.status(), Status::Rejected);
+        assert!(
+            p.diagnostics()
+                .unwrap()
+                .iter()
+                .any(|d| d.code == InvalidGraceMarker)
+        );
+    }
+}
+
+#[test]
+fn mod10_grace_waits_when_only_a_module_can_supply_the_name() {
+    use katlang::DiagnosticCode::{InvalidGraceMarker, UndeclaredIdentifier};
+    for marker in ["~foo", "foo~"] {
+        let source = format!(
+            "H(0) = 42\nH(n) = {{\nOuter = {{\nopen 'm'\n\
+             G() = {{\n{marker}\n}}\nG()\n}}\nn\n}}\nH(0)"
+        );
+        for (contents, absent) in [("public Other = 5", true), ("public foo = 5", false)] {
+            let p = read(&source, vec![unit("m", contents)]);
+            assert_eq!(
+                p.status(),
+                Status::Admitted,
+                "{source} {:?}",
+                p.diagnostics()
+            );
+            assert!(p.requests().is_empty());
+            assert!(p.diagnostics().unwrap().is_empty());
+            let p = next(p);
+            assert_eq!(p.requests(), [u("m")]);
+            assert_eq!(p.status(), Status::Rejected);
+            let list = p.diagnostics().unwrap();
+            assert_eq!(list.len(), if absent { 2 } else { 1 }, "{source} {list:?}");
+            let reason = if absent {
+                assert!(list.iter().any(|d| d.code == UndeclaredIdentifier));
+                "explicit parameter list"
+            } else {
+                "already resolves to an opened property"
+            };
+            let grace = list.iter().find(|d| d.code == InvalidGraceMarker).unwrap();
+            assert!(grace.message.contains(reason), "{source} {grace:?}");
+        }
+    }
+}
+
+#[test]
+fn mod10_grace_on_a_fallback_still_checks_the_receiver() {
+    use katlang::DiagnosticCode::InvalidGraceMarker;
+    for (definition, variable) in [
+        ("A = x", false),
+        ("A = ~x", false),
+        ("A = x~", false),
+        ("A = Y.X", true),
+    ] {
+        let source = format!(
+            "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+             H(0) = 42\nH(n) = {{\nU = {{ public foo = 2 }}\nOuter = {{\n\
+             Y = {{ open 'm'\npublic X = k\n0 }}\n{definition}\n\
+             G() = {{ open U\nA.~foo\n}}\nG()\n}}\nn\n}}\nH(0)"
+        );
+        for module in ["public k = 5", "public Other = 5"] {
+            let p = read(&source, vec![unit("m", module)]);
+            assert!(p.requests().is_empty());
+            let p = if variable {
+                assert_eq!(
+                    p.status(),
+                    Status::Admitted,
+                    "{source} {:?}",
+                    p.diagnostics()
+                );
+                let selected = next(p);
+                assert_eq!(selected.requests(), [u("m")]);
+                selected
+            } else {
+                p
+            };
+            assert_eq!(
+                p.status(),
+                Status::Rejected,
+                "{source} {:?}",
+                p.diagnostics()
+            );
+            let list = p.diagnostics().unwrap();
+            assert_eq!(list.len(), 1, "{source} {list:?}");
+            assert_eq!(list[0].code, InvalidGraceMarker);
+            let reason = if variable && module == "public Other = 5" {
+                "always resolves structurally"
+            } else {
+                "already resolves to an opened property"
+            };
+            assert!(list[0].message.contains(reason), "{source} {:?}", list[0]);
+        }
+    }
+}
+
+#[test]
+fn mod10_grace_names_the_binding_only_when_the_reason_is_fixed() {
+    use katlang::DiagnosticCode::InvalidGraceMarker;
+    let opened = "it already resolves to an opened property";
+    let parameter = "it already resolves to a parameter of an enclosing algorithm";
+    let y = "Y = { open 'm'\npublic X = k\n0 }\n";
+    for marker in ["~foo", "foo~"] {
+        for (outer, open, row, variable, k) in [
+            (y, "open U", "G() + Y.X.foo", true, true),
+            (y, "open U", "G() + P.k.foo", false, true),
+            ("open 'm'\n", "open U", "G()", false, false),
+            ("open U\n", "open 'm'", "G()", false, false),
+            ("", "open U, 'm'", "G()", false, false),
+        ] {
+            let source = format!(
+                "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+                 H(0) = 42\nH(n) = {{\nU = {{ public foo = 2 }}\nOuter = {{\n\
+                 {outer}G() = {{ {open}\n{marker}\n}}\n{row}\n}}\nn\n}}\nH(0)"
+            );
+            let hit = if k { "public k = 5" } else { "public foo = 5" };
+            for module in [hit, "public Other = 5"] {
+                let p = read(&source, vec![unit("m", module)]);
+                assert!(p.requests().is_empty());
+                let p = if variable {
+                    assert_eq!(
+                        p.status(),
+                        Status::Admitted,
+                        "{source} {:?}",
+                        p.diagnostics()
+                    );
+                    assert!(p.diagnostics().unwrap().is_empty());
+                    let selected = next(p);
+                    assert_eq!(selected.requests(), [u("m")]);
+                    selected
+                } else {
+                    assert_eq!(
+                        p.status(),
+                        Status::Rejected,
+                        "{source} {:?}",
+                        p.diagnostics()
+                    );
+                    assert_eq!(p.pending().len(), 1);
+                    p
+                };
+                assert_eq!(p.status(), Status::Rejected);
+                let list = p.diagnostics().unwrap();
+                assert_eq!(list.len(), 1, "{source} {list:?}");
+                let d = &list[0];
+                assert_eq!(d.code, InvalidGraceMarker);
+                let reason = if variable && module == hit {
+                    parameter
+                } else {
+                    opened
+                };
+                assert!(d.message.contains(reason), "{source} {module} {d:?}");
+                let span = d.span.unwrap();
+                let line = source.lines().position(|s| s == marker).unwrap() + 1;
+                assert_eq!((span.start.line, span.start.column), (line, 1));
+                assert_eq!((span.end.line, span.end.column), (line, 5));
+                if !variable {
+                    let clause = p.pending()[0];
+                    assert!(p.require(clause).is_none());
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_an_enclosing_input_can_stay_bound_when_its_neighbors_change() {
+    use katlang::DiagnosticCode::InvalidGraceMarker;
+    for marker in ["~foo", "foo~"] {
+        let source = format!(
+            "open P\nP = {{ public k = {{ public foo = 1\n0 }}\n0 }}\n\
+             H(0) = 42\nH(n) = {{\nU = {{ public foo = 2 }}\nOuter = {{\n\
+             Y = {{ open 'm'\npublic X = k\n0 }}\nG() = {{ open U\n{marker}\n}}\n\
+             G() + Y.X.bar + foo\n}}\nn\n}}\nH(0)"
+        );
+        for contents in ["public k = 5", "public k = { public bar = 3 }"] {
+            let p = read(&source, vec![unit("m", contents)]);
+            assert_eq!(
+                p.status(),
+                Status::Rejected,
+                "{source} {:?}",
+                p.diagnostics()
+            );
+            assert!(p.requests().is_empty());
+            let list = p.diagnostics().unwrap();
+            assert_eq!(list.len(), 1, "{source} {list:?}");
+            assert_eq!(list[0].code, InvalidGraceMarker);
+            assert!(
+                list[0]
+                    .message
+                    .contains("parameter of an enclosing algorithm")
+            );
+        }
+    }
+}
+
+// Either provider supplies an opened property. Looking through the
+// invalid marker would make G capture F's p through Z.
+#[test]
+fn mod10_a_fixed_opened_marker_does_not_expose_a_reference() {
+    use katlang::DiagnosticCode::{InvalidGraceMarker, LocalOnlyProperty};
+
+    for clause in [
+        "open 'm'\nA = ~Z\nA + 1",
+        "H = { open { open L, 'm'\nL = { public Z(p) = p * 2 }\npublic A = ~Z }\nA + 1 }\nH",
+    ] {
+        for call in [0, 1] {
+            let source = format!(
+                "Lib = {{ public Z(p) = p * 2 }}\nF(p) = {{\nopen Lib\n\
+                 public G(0) = 1\npublic G(n) = {{\n{clause}\n}}\n0\n}}\nF.G({call})"
+            );
+            for marked in [source.clone(), source.replace("~Z", "Z~")] {
+                let p = read(&marked, vec![unit("m", "public Q = 1")]);
+                assert!(p.requests().is_empty());
+                assert_eq!(
+                    p.status(),
+                    Status::Rejected,
+                    "{marked} {:?}",
+                    p.diagnostics()
+                );
+                let list = p.diagnostics().unwrap();
+                assert_eq!(list.len(), 1, "{marked} {list:?}");
+                assert_eq!(list[0].code, InvalidGraceMarker);
+                assert!(list[0].message.contains("an opened property"));
+            }
+            let other = read(&source.replace('~', " "), vec![unit("m", "public Q = 1")]);
+            assert_eq!(other.status(), Status::Rejected);
+            assert!(other.requests().is_empty());
+            let list = other.diagnostics().unwrap();
+            assert_eq!(list.len(), 1, "{source} {list:?}");
+            assert_eq!(list[0].code, LocalOnlyProperty);
+        }
+    }
+}
+
+#[test]
+fn a_valid_marker_can_end_an_otherwise_circular_reference() {
+    use katlang::DiagnosticCode::SelfDependentInferredParameters;
+
+    for row in ["~b", "b~"] {
+        let body = format!("R = C1\nC1 = {{\nb = 1\nCb\n}}\nCb = {row}\nR.b");
+        for text in [body.clone(), format!("{{\n{body}\n}}")] {
+            let p = read(&text, vec![]);
+            assert_eq!(p.status(), Status::Admitted, "{text} {:?}", p.diagnostics());
+            let other = read(&text.replace('~', " "), vec![]);
+            assert_eq!(other.status(), Status::Rejected);
+            let list = other.diagnostics().unwrap();
+            assert_eq!(list.len(), 2);
+            assert!(
+                list.iter()
+                    .all(|d| d.code == SelfDependentInferredParameters)
+            );
+        }
+        let source = format!("G(0) = 1\nG(n) = {{\nopen 'm'\nH = {{\n{body}\n}}\nH\n}}\nG(1)");
+        let p = read(&source, vec![unit("m", "public Q = 1")]);
+        assert_eq!(
+            p.status(),
+            Status::Admitted,
+            "{source} {:?}",
+            p.diagnostics()
+        );
+        assert!(p.requests().is_empty());
+        let p = next(p);
+        assert_eq!(p.requests(), [u("m")]);
+        assert_eq!(
+            p.status(),
+            Status::Admitted,
+            "{source} {:?}",
+            p.diagnostics()
+        );
+    }
+}
+
 // A different name in Outer can change between a member and an input.
 // Its inferred list has no candidate for foo in any of its own rows.
 #[test]

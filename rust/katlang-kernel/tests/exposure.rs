@@ -58,6 +58,94 @@ fn requirements(a: &Analysis, path: &[&str]) -> Vec<(String, usize)> {
 }
 
 #[test]
+fn crossing_a_repeated_alias_uses_the_recovered_declaration() {
+    for (first, last, expected) in [("D1", "D2", "M"), ("D2", "D1", "N")] {
+        let text = format!(
+            "F(n) = {{\nBox = {{\npublic D1 = {{ public v = 1\nN }}\npublic D2 = {{ public v = 2\nM }}\n0\n}}\nk = Box.{first}\nk = Box.{last}\npublic t(x) = k.v\nt(1)\n}}\nF(1), N, M"
+        );
+        let a = analyze(
+            &text.encode_utf16().collect::<Vec<_>>(),
+            1000,
+            Profile::Native,
+        );
+        assert!(a.document.diagnostics.blocked() && a.admission.is_none() && a.exposure.complete);
+        for path in [&["F"][..], &["F", "t"], &["F", "k"]] {
+            assert_eq!(
+                requirements(&a, path),
+                [(expected.to_owned(), path.len() - 1)],
+                "{text}"
+            );
+        }
+    }
+}
+
+#[test]
+fn repeated_names_select_the_first_path_and_charge_the_last_equation() {
+    // The pair of expected row inputs distinguishes a structural
+    // value crossing from an open walk of the same target.
+    for (first, last, value, open) in [
+        ("{ public v = 1\n0 }", "Box.D2", "", ""),
+        ("Box.D0", "{ public v = 1\nM }", "M", ""),
+        ("Box.D1", "Box.D2", "M", "N"),
+        ("R", "Box.D2", "N", "N"),
+        ("Z", "Box.D2", "", ""),
+        ("Box.D1", "Q", "M", "N"),
+        ("R", "Q", "N", "N"),
+    ] {
+        for (expr, name) in [
+            ("k.v", value),
+            ("AA.v", value),
+            ("{ open k\nv }", open),
+            ("{ open AA\nv }", open),
+            ("k", "M"),
+        ] {
+            let source = format!(
+                "F(n) = {{\nBox = {{\npublic D0 = {{ public v = 0\n0 }}\npublic D1 = {{ public v = 1\nN }}\npublic D2 = {{ public v = 2\nM }}\n0\n}}\nR = Box.D1\nQ = Box.D2\nZ = {{ public v = 1\nN }}\nk = {first}\nk = {last}\nAA = k\npublic t(x) = {expr}\nt(1)\n}}\nF(1), N, M"
+            );
+            let a = analyze(
+                &source.encode_utf16().collect::<Vec<_>>(),
+                1000,
+                Profile::Native,
+            );
+            assert!(
+                a.document.diagnostics.blocked() && a.admission.is_none() && a.exposure.complete
+            );
+            use katlang_kernel::diagnostics::{Issue, Problem};
+            assert_eq!(a.document.diagnostics.errors, 1);
+            assert!(matches!(
+                a.document.diagnostics.prefix[0].issue,
+                Issue::Syntax(Problem::Duplicate(_))
+            ));
+            assert_eq!(requirements(&a, &["F", "k"]), [("M".to_owned(), 1)]);
+            let expected: Vec<_> = if name.is_empty() {
+                vec![]
+            } else {
+                vec![name.to_owned()]
+            };
+            for path in [&["F"][..], &["F", "t"]] {
+                assert_eq!(
+                    requirements(&a, path),
+                    expected
+                        .iter()
+                        .map(|n| (n.clone(), path.len() - 1))
+                        .collect::<Vec<_>>(),
+                    "{source}"
+                );
+            }
+            let rows = &a.exposure.rows.as_ref().unwrap().names;
+            assert_eq!(rows.len(), 3);
+            assert_eq!(
+                rows[0].iter().map(|&n| text(&a, n)).collect::<Vec<_>>(),
+                expected,
+                "{source}"
+            );
+            assert_eq!(text(&a, rows[1][0]), "N");
+            assert_eq!(text(&a, rows[2][0]), "M");
+        }
+    }
+}
+
+#[test]
 fn own_parameter_and_transitive_sibling() {
     let a = input(
         "Quote(amount) = { Fee = 2\n public Net = amount + Fee\n public Gross = Net + Fee\n Gross }\nQuote(5)",

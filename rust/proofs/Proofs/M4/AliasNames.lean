@@ -25,7 +25,7 @@ theorem is_alias (g : graph.Graph) (i : graph.Instance) :
   | none => simp [get]
   | some b => cases form : b.kind <;> simp [get,form]
 
-private theorem put (ok : Aligned a) (n : graph.Name) (room : a.entries.val.length < Usize.max) :
+theorem put_name (ok : Aligned a) (n : graph.Name) (room : a.entries.val.length < Usize.max) :
     ∃ b u, scope.Index.insert a n 0#usize () = .ok (b,u) ∧ Aligned u ∧
       u.entries.val.length ≤ a.entries.val.length + 1 ∧
       ∀ k, Entry u k 0#usize () ↔ Entry a k 0#usize () ∨ k = n := by
@@ -71,7 +71,7 @@ private theorem scan_names (g : graph.Graph) (ok : Aligned a)
       intro k
       simp [seen,active]
     | true =>
-      obtain ⟨b,c,ins,good,len,added⟩ := put ok v.name (by omega)
+      obtain ⟨b,c,ins,good,len,added⟩ := put_name ok v.name (by omega)
       obtain ⟨u,run,final,size,seen⟩ := ih good rest (by omega)
       refine ⟨u,?_,final,by simp only [List.length_cons];omega,?_⟩
       · simpa [ins] using run

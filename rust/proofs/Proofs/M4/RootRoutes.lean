@@ -41,11 +41,14 @@ theorem opened_name (x : Flow) (site : graph.Instance) (k : Slot) (r : «structu
   unfold exposure.paths.Flow.opened_name
   repeat' first | apply opened | port_step
 
+private theorem repeated_loop :
+    exposure.paths.Flow.trail_loop1 = exposure.paths.Flow.trail_loop0 := by rfl'
+
 set_option maxHeartbeats 2600000 in
 theorem paths (site : graph.Instance) (k : Slot) (mode : exposure.paths.Trail) :
     ∀ x node cross, Preserves root x
-      (exposure.paths.Flow.trail_loop x g s facts map site k mode node cross) := by
-  apply exposure.paths.Flow.trail_loop.fixpoint_induct g s facts map site k mode
+      (exposure.paths.Flow.trail_loop0 x g s facts map site k mode node cross) := by
+  apply exposure.paths.Flow.trail_loop0.fixpoint_induct g s facts map site k mode
     (motive := fun loop => ∀ x node cross, Preserves root x (loop x node cross))
   · frame_admissible
   · intro loop ih x node cross
@@ -55,13 +58,13 @@ theorem paths (site : graph.Instance) (k : Slot) (mode : exposure.paths.Trail) :
 theorem trail (x : Flow) (site : graph.Instance) (k : Slot) (n : graph.Node)
     (mode : exposure.paths.Trail) :
     Preserves root x (exposure.paths.Flow.trail x g s facts map site k n mode) := by
-  unfold exposure.paths.Flow.trail
+  simp only [exposure.paths.Flow.trail,repeated_loop]
   repeat' first | apply paths | port_step
 
 theorem path (x : Flow) (atRow : graph.Instance × Slot) (n : graph.Node) :
     Preserves root x (exposure.paths.Flow.path x g s facts map atRow n) := by
   unfold exposure.paths.Flow.path
-  repeat' first | apply paths | port_step
+  repeat' first | apply trail | port_step
 
 theorem reference (x : Flow) (id : graph.Instance) (n : graph.Node) :
     Preserves root x (exposure.paths.Flow.reference x g s facts map id n) := by

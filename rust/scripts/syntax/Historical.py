@@ -26,9 +26,7 @@ ADAPTER = ("Raw.csproj", "Program.cs", "Suites.cs")
 
 def archive(destination=None):
     names = (Compare.HERE / "Suites.txt").read_text(encoding="utf-8").splitlines()
-    repaired_inputs()
-    if (git("diff", "--name-only", ORIGINAL, REPAIRED).splitlines() != [LEXER, CHANGED] or
-            git("diff", "--name-only", REPAIRED, "--", *SOURCES, *names, "conformance")):
+    if git("diff", "--name-only", ORIGINAL, REPAIRED).splitlines() != [LEXER, CHANGED]:
         raise ValueError("the two references or their test inputs changed")
     files = subprocess.check_output(["git", "archive", "--format=zip", ORIGINAL,
                                      "--", *SOURCES, *names], cwd=ROOT)
@@ -100,6 +98,8 @@ def replay(out, fresh):
         raise ValueError("use a new external evidence directory")
     out.mkdir(parents=True)
     identity = candidate(fresh / "manifest.tsv")
+    if repaired_inputs(fresh / "source") != Compare.read(fresh / "reference-inputs.json"):
+        raise ValueError("repaired comparison inputs changed")
     gen = Compare.read(fresh / "generator.json")
     if (gen["candidate"] != identity or gen["reference"] != REPAIRED or
             gen["script"] != digest(Path(Compare.__file__)) or gen["seed"] != Compare.SEED):
@@ -122,7 +122,7 @@ def replay(out, fresh):
     inputs = out / "input.jsonl"
     reference = out / "reference.jsonl"
     rust = out / "rust.jsonl"
-    Compare.inputs(inputs, itertools.chain(Compare.portable(), Compare.generated(),
+    Compare.inputs(inputs, itertools.chain(Compare.portable(fresh / "source"), Compare.generated(),
                                            Compare.suites(reader, out, env, root)))
     try:
         relation = evidence(out, fresh)

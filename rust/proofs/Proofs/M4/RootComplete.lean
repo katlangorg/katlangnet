@@ -87,7 +87,7 @@ theorem RootIndex.completed (h : RootIndex s root) (ok : scope.Scopes.complete s
   obtain ⟨u,extend,ok⟩ := returned ok
   obtain ⟨p,done,ok⟩ := returned ok
   have indexed := index_kept root g u _ (h.extended extend) p done
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_⟩ := p
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_⟩ := p
   cases Result.ok_injective ok
   exact indexed
 

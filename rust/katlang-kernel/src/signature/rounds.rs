@@ -12,6 +12,8 @@ enum Delay {
     Clear,
     Inherited,
     Guard(Key),
+    /// A decided active edge reads a settled component with no answer.
+    Meaningless,
 }
 
 pub(super) struct Reading {
@@ -278,7 +280,12 @@ impl Reading {
     // Every local target remains an edge, even if a previous trial
     // left a closed answer in its cell. An absent lower fact can
     // still make an active read fail.
-    fn relevant(&self, arena: &Graph, groups: &components::Partition, target: Target) -> bool {
+    pub(super) fn relevant(
+        &self,
+        arena: &Graph,
+        groups: &components::Partition,
+        target: Target,
+    ) -> bool {
         match target {
             Target::External(p) => shapes::requires(arena, p),
             Target::Equation(k) => {
@@ -300,24 +307,31 @@ impl Reading {
         own: usize,
         k: Key,
     ) -> Delay {
-        let mut j = 0usize;
-        while let Some(&r) = system.equation(k).reads.get(j) {
-            j = j.saturating_add(1);
+        let mut delay = Delay::Clear;
+        let mut i = 0usize;
+        while let Some(&r) = system.equation(k).reads.get(i) {
+            i = i.saturating_add(1);
             if let Some(g) = r.guard
                 && self.is_unassigned(g)
                 && self.relevant(arena, groups, r.target)
+                && matches!(delay, Delay::Clear)
             {
-                return Delay::Guard(g);
+                delay = Delay::Guard(g);
             }
             if components::active(r, &self.classes)
                 && let Target::Equation(dest) = r.target
                 && !matches!(groups.parent(dest),Some(i) if i==own)
-                && self.pending(dest)
             {
-                return Delay::Inherited;
+                if !self.pending(dest) {
+                    if self.get(dest).is_none() {
+                        return Delay::Meaningless;
+                    }
+                } else if matches!(delay, Delay::Clear) {
+                    delay = Delay::Inherited;
+                }
             }
         }
-        Delay::Clear
+        delay
     }
 
     fn wait_for_guards(
@@ -336,11 +350,18 @@ impl Reading {
         {
             self.consulted = Some(g);
         }
-        let waiting = !matches!(delay, Delay::Clear);
+        let waiting = matches!(delay, Delay::Guard(_) | Delay::Inherited);
         for &k in keys {
             if let Some(slot) = self.waiting.get_mut(k.0) {
                 *slot = waiting;
             }
+        }
+        // Once one member has no meaning, the active component has
+        // none, whatever its unanswered guards would select. Clear
+        // both the cells and any delay inherited from an earlier trial.
+        if matches!(delay, Delay::Meaningless) {
+            self.reset(keys, None);
+            return true;
         }
         waiting
     }
@@ -353,13 +374,17 @@ impl Reading {
         i: usize,
         keys: &[Key],
     ) -> Delay {
+        let mut first = Delay::Clear;
         for &k in keys {
             let delay = self.unknown(arena, system, groups, i, k);
-            if !matches!(delay, Delay::Clear) {
+            if matches!(delay, Delay::Meaningless) {
                 return delay;
             }
+            if matches!(first, Delay::Clear) {
+                first = delay;
+            }
         }
-        Delay::Clear
+        first
     }
 
     pub(super) fn make_final(&mut self, k: Key, a: Option<Answer>) {

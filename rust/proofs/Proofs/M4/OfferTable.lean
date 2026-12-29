@@ -234,7 +234,7 @@ private theorem scanned {ids : List graph.Instance} {it : Iter graph.Instance}
     (tail : Rest it ids) (ok : Published g self)
     (run : Facts.extend_loop2 it self g.levels g.next_identity g.names g.nodes g.rows g.links
       g.patterns g.bodies g.members s.levels s.order s.earlier s.start s.regions s.unused s.sites
-      s.properties s.captures s.inferred s.excluded s.indexed 0#usize = .ok out) :
+      s.properties s.captures s.inferred s.excluded s.indexed s.module_reads 0#usize = .ok out) :
     Published g out := by
   induction ids generalizing it self with
   | nil =>

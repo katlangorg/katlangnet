@@ -96,11 +96,19 @@ theorem ReadsAt.free {k} (ok : Aligned r.places) (a : ReadsAt r p k ns) :
   cases Result.ok_injective ((b.place ok).symm.trans (a.place ok))
   rwa [←Row.same b.2 a.2]
 
+/-- A negative answer is useful only when no submitted property
+anywhere can provide a head of this list. Retain all the syntactic
+mentions, including those without a possible declaration. -/
+def Absent (g : graph.Graph) (r : Store) : Prop :=
+  ∀ k : Usize, r.absent.val[k.val]? = some true →
+    ∃ ns, Row r k ns ∧ ∀ n ∈ ns, ∀ i, declared g i n = none
+
 structure Storage (g : graph.Graph) (d : Network) (root : Part) (r : Store) (xs : List Part) : Prop where
   ok : Aligned r.places
   size : r.places.entries.val.length ≤ xs.length
   width : r.lists.val.length ≤ xs.length + 1
   zero : Row r 0#usize []
+  screened : Absent g r
   source : ∀ p ∈ xs, ∃ k ns, ReadsAt r p k ns ∧ ∀ n ∈ ns, Used g d root n
   absent : ∀ p, p ∉ xs → Exact r.places (address p).1 (address p).2 none
 

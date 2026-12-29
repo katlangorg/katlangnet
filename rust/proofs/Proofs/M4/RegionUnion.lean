@@ -16,6 +16,7 @@ structure Collected (g : graph.Graph) (d : Network) (root : Part) (r : Store)
     (p : Part) (m : Meter) (k : Usize) (t : Store) (w : Meter) : Prop where
   bills : Advances m w
   same : t.places = r.places
+  flags : t.absent = r.absent
   size : t.lists.val.length ≤ r.lists.val.length + 1
   keeps : ∀ {i a}, Row r i a → Row t i a
   result : ∃ ns, Row t k ns ∧ (∀ n ∈ ns, Used g d root n) ∧
@@ -25,7 +26,7 @@ structure Collected (g : graph.Graph) (d : Network) (root : Part) (r : Store)
 theorem Collected.zero (ok : Storage g d root r xs) {w : Meter} (adv : Advances m w)
     (empty : w.failure = none → Relevant g p → ∀ n, Input g d r p n → Hidden g (level p) n) :
     Collected g d root r p m 0#usize r w :=
-  ⟨adv,rfl,by omega,fun h => h,[],ok.zero,by simp,
+  ⟨adv,rfl,rfl,by omega,fun h => h,[],ok.zero,by simp,
     (fun clean relevant n use => .inr (empty clean relevant n use)),by simp⟩
 
 private theorem reserve (m : Meter) (n : Usize) :
@@ -44,7 +45,7 @@ theorem union (table : Table g d) (sv : Surveyed g d root s)
       Collected g d root r p m k t w := by
   obtain ⟨u,make,empty,packed⟩ := fresh g d root (level p)
   obtain ⟨m₁,v,read,bill,named,start,first⟩ := seeded table sv tracked here packed empty m
-  obtain ⟨m₂,f,run,more,found,step⟩ := gather table sv here ok named (i := 0#usize) all
+  obtain ⟨t,m₂,f,init,run,more,found,step⟩ := gather table sv here ok named (i := 0#usize) all
     (by simp) (by simp) m₁
   have adv := bill.trans more
   have seen (clean : m₂.failure = none) (n : graph.Name) (input : Input g d r p n) :
@@ -71,7 +72,7 @@ theorem union (table : Table g d) (sv : Surveyed g d root s)
       refine Eq.trans (b := seed u g s links m (level p)) ?_ rfl
       generalize level p = l
       cases l <;> rfl
-  rw [read,bind_ok,uncurry_apply_pair,run,bind_ok,uncurry_apply_pair]
+  rw [read,bind_ok,uncurry_apply_pair,init,bind_ok,run,bind_ok,uncurry_apply_pair]
   cases size : decide (alloc.vec.Vec.len f.names = 0#usize) with
   | true =>
     have zero := of_decide_eq_true size
@@ -91,7 +92,7 @@ theorem union (table : Table g d) (sv : Surveyed g d root s)
     have bound := table.space.parts
     obtain ⟨ls,push,eq⟩ := RustM2.push r.lists f.names (by omega)
     refine ⟨alloc.vec.Vec.len r.lists,{r with lists := ls},w,by simp [push],
-      adv.trans progress,rfl,by simp [eq],?_,f.names.val,
+      adv.trans progress,rfl,rfl,by simp [eq],?_,f.names.val,
       ⟨f.names,by simp [eq],rfl⟩,found.source,
       (fun clean _ => seen (progress.clean clean)),fun clean => source (progress.clean clean)⟩
     rintro a ns ⟨v,get,content⟩

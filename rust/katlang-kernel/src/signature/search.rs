@@ -123,6 +123,27 @@ impl Assignment {
         }
     }
 
+    /// When no guard is consulted, every remaining bit gives the
+    /// same answers. For consistency only meaningless links remain
+    /// free. For support, prefer a removal of a known empty link. A
+    /// removal with no meaning can witness uncertainty, never lack of
+    /// support. Do not mix it into an otherwise definite refutation.
+    fn finish_unused(&mut self, links: &[Key], state: &Reading, before: Option<&Self>) {
+        let mut definite = false;
+        if let Some(original) = before {
+            for (i, &k) in links.iter().enumerate() {
+                if self.removed(i, original) || (self.vacant(i) && state.get(k).is_some()) {
+                    definite = true;
+                }
+            }
+        }
+        for (i, &k) in links.iter().enumerate() {
+            if self.vacant(i) {
+                self.set(i, definite && state.get(k).is_none());
+            }
+        }
+    }
+
     fn vacant(&self, i: usize) -> bool {
         let Some(&value) = self.values.get(i) else {
             return false;
@@ -264,6 +285,14 @@ impl Frontier {
         }
         match trial.force(links, state, support) {
             Action::Split(i) => {
+                if state.consulted.is_none() {
+                    if let Some(ref original) = self.before {
+                        trial.finish_unused(links, state, Some(original));
+                    } else {
+                        trial.finish_unused(links, state, None);
+                    }
+                    return Some(trial);
+                }
                 let position = trial.split_at(links, state.consulted, i);
                 let other = trial.split(position);
                 self.stack.push(other);

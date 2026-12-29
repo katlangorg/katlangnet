@@ -15,7 +15,7 @@ use crate::walk::{Pending, Position};
 #[derive(Clone, Copy)]
 enum Question {
     Receiver,
-    /// Detection already knows the edge would take a lexical error.
+    /// Detection established a certain lexical error or a retaining miss.
     ClosedMiss,
     Declaration,
     Target,
@@ -31,7 +31,7 @@ enum Question {
 #[derive(Clone, Copy)]
 enum View {
     Written,
-    /// Written facts that can establish the receiver of a lexical error.
+    /// Written facts that settle the receiver of a certain miss.
     ClosedMiss,
     Detected,
     Completed,
@@ -72,14 +72,33 @@ fn input_receiver(id: Instance, summary: &Summary, head: Resolution) -> Option<S
     if !matches!(head, Resolution::Parameter(owner) if owner.0 == id.0) {
         return None;
     }
-    if summary.complete
-        && summary.has_input
-        && matches!(summary.link, Link::Calculation)
-        && matches!(summary.surface, Namespace::Known(surface) if surface.0 == id.0)
-    {
+    if own_calculation(id, summary) {
         Some(Shape::Own)
     } else {
         Some(Shape::Undecided)
+    }
+}
+
+/// A member fallback can introduce the input even when the head
+/// is an ordinary property. The row must have settled as a calculation
+/// with its own namespace. A runtime reference does not qualify.
+fn own_calculation(id: Instance, summary: &Summary) -> bool {
+    summary.complete
+        && summary.has_input
+        && matches!(summary.link, Link::Calculation)
+        && matches!(summary.surface, Namespace::Known(surface) if surface.0 == id.0)
+}
+
+fn calculation_receiver(id: Instance, summary: &Summary, head: Resolution) -> Option<Shape> {
+    if let Some(shape) = input_receiver(id, summary, head) {
+        return Some(shape);
+    }
+    // In A = D.bar the miss itself can infer bar. A possibly
+    // transparent path with no settled input keeps its usual chase.
+    if own_calculation(id, summary) {
+        Some(Shape::Own)
+    } else {
+        None
     }
 }
 
@@ -245,7 +264,7 @@ impl Facts {
         // A = x and A = ~x both have their own structure when x is an
         // established input of A. A signature alone cannot settle a miss.
         if matches!(view, View::ClosedMiss)
-            && let Some(shape) = input_receiver(
+            && let Some(shape) = calculation_receiver(
                 id,
                 self.summary(id),
                 self.reference(super::queries::path_head(arena, n))
@@ -477,6 +496,10 @@ impl Facts {
         self.fixed(arena, scopes, site, path, Question::Declaration)
     }
 
+    pub(super) fn load_value(&self, arena: &Graph, scopes: &Scopes, id: Instance) -> bool {
+        self.loads(arena, scopes, id, View::Written)
+    }
+
     /// Promotion needs an occurrence of this name in the owner's own
     /// rows. A name already supplied by two fixed providers cannot be
     /// promoted at their level or inside it. A more distant owner may
@@ -506,6 +529,21 @@ impl Facts {
             cursor = level.parent;
         }
         true
+    }
+
+    /// When a name is already bound there is no lexical error to
+    /// inspect. A certain miss still uses the same receiver evidence
+    /// to retain the parameter, even if another use is provisional.
+    pub(super) fn retains_input(
+        &self,
+        arena: &Graph,
+        scopes: &Scopes,
+        site: Instance,
+        receiver: Node,
+        route: Route,
+    ) -> bool {
+        matches!(route, Route::Extension(Miss::Always))
+            && self.fixed(arena, scopes, site, receiver, Question::ClosedMiss)
     }
 
     pub(crate) fn fixed_miss(

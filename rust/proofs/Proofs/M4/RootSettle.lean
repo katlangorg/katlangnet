@@ -28,7 +28,7 @@ theorem order_inputs (f : Facts) (s : scope.Scopes) :
   unfold «structure».order.Facts.order_inputs
   repeat' first
     | (refine carry (ordered root g _ _ _) ?_ ?_; assumption;
-       rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_⟩ ok; refine Deferred.final ?_; exact ok)
+       rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_⟩ ok; refine Deferred.final ?_; exact ok)
     | root_step
 
 theorem uncertainty (f : Facts) :
@@ -70,7 +70,7 @@ theorem opened (f : Facts) (s : scope.Scopes) :
   unfold «structure».deferred.Facts.opened_verdicts
   refine carry (uncertainty root g f _ _) ?_ ?_
   · exact h
-  rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_⟩ ok
+  rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_⟩ ok
   refine Deferred.final ?_
   exact ok
 

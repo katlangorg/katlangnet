@@ -122,24 +122,29 @@ impl Clause {
     }
 
     fn expression(&mut self, scopes: &mut Scopes, n: Node) {
-        if let Some(slot) = scopes.sites.get_mut(n.0)
-            && let Some(site) = slot
-            && !site.reads_module
-        {
-            site.reads_module = true;
-            if let Some(parent) = site.parent {
-                self.work.push(Mark::Expression(parent));
-            } else {
-                let owner = site.owner;
-                if matches!(site.position, Position::Open) {
-                    scopes.edit(owner).opens_module = true;
-                }
-                if let Some(&name) = self.sources.get(n.0, 0) {
-                    let region = scopes.level(owner).region;
-                    self.forward(scopes, region, name);
-                }
-                self.work.push(Mark::Body(owner));
+        let Some(site) = scopes.site(n) else { return };
+        while scopes.module_reads.len() <= n.0 {
+            scopes.module_reads.push(false);
+        }
+        let Some(mark) = scopes.module_reads.get_mut(n.0) else {
+            unreachable!("invariant: one slot through the site just reached")
+        };
+        if *mark {
+            return;
+        }
+        *mark = true;
+        if let Some(parent) = site.parent {
+            self.work.push(Mark::Expression(parent));
+        } else {
+            let owner = site.owner;
+            if matches!(site.position, Position::Open) {
+                scopes.edit(owner).opens_module = true;
             }
+            if let Some(&name) = self.sources.get(n.0, 0) {
+                let region = scopes.level(owner).region;
+                self.forward(scopes, region, name);
+            }
+            self.work.push(Mark::Body(owner));
         }
     }
 }
@@ -327,7 +332,7 @@ impl Scopes {
     }
 
     pub(crate) fn reads_module(&self, n: Node) -> bool {
-        matches!(self.site(n), Some(site) if site.reads_module)
+        matches!(self.module_reads.get(n.0), Some(true))
     }
 
     pub(crate) fn fixed_receiver(&self, site: Instance, receiver: Node) -> bool {

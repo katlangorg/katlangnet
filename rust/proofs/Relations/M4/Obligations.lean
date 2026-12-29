@@ -147,7 +147,7 @@ def HostPreflight : Prop :=
 image. Verdict existence needs room for names and either distinct
 declarations or space for their tapes. A resource stop is separate
 from admission. For a declaration refusal with repeated identities,
-canonical comparison also requires Plain and Printed. The independent
+canonical comparison also requires Plain for numeric records. The independent
 written verdict retains every stored number bit on the same packed graph.
 It needs room for the tapes and no canonical comparison premise. -/
 structure HostAnswer (s : host.Submission) (e : host.Entry) (g : graph.Graph)
@@ -163,7 +163,7 @@ structure HostAnswer (s : host.Submission) (e : host.Entry) (g : graph.Graph)
       (HostRules.DataRoot g (Admit.start e) → HostRules.PlainResult g (Admit.start e) v) ∧
       ∀ l stage, HostTree.Image g a.val l e stage →
       (∀ f c, v = .Refused f → f.violation = .Declaration c →
-        HostTree.Distinct g e ∨ (HostTree.Plain g ∧ HostTree.Printed)) →
+        HostTree.Distinct g e ∨ HostTree.Plain g) →
       HostRules.Stopped g e v ∨ HostTree.Judged l g v stage
 
 def HostResult (s : host.Submission) (e : host.Entry) : Prop :=
