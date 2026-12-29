@@ -31,7 +31,8 @@ theorem question (r : Route) (b : Resolution) (directive : graph.Member) :
 theorem own_calculation (id : graph.Instance) (a : Summary) :
     deferred.own_calculation id a = .ok (decide (Own id a)) := by
   cases link : a.link <;> cases view : a.surface <;>
-    simp [deferred.own_calculation,Own,link,view] <;> split_ifs <;> simp_all
+    simp [deferred.own_calculation,Own,link,view]
+  split_ifs <;> simp_all
 
 theorem own_input (id : graph.Instance) (a : Summary) :
     deferred.input_receiver id a (.Parameter id) =

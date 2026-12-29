@@ -1,0 +1,52 @@
+import Proofs.M4.AbsentMembers
+import Proofs.M4.AbsentAcquire
+
+/-! Split the real append at the last declaration pass. Its input
+still has exactly the original document's nodes and bodies. Bound
+the final visitor charge without assuming any address invariant. -/
+
+namespace RustM4.Configured.Absent
+
+open Aeneas.Std katlang_kernel RustM2 modules
+
+variable {g : graph.Graph} {s u : Walk} {xs ys : List Visit} {x : Visit}
+  {i : Usize} {n : graph.Node} {b : graph.Instance} {o : Option graph.Node}
+
+open SourceImage Lowering
+
+variable {h v : graph.Graph} {d : raw.Document} {p : prelude.Prelude}
+  {t : Slice U16} {ops : Slice prelude.Operation} {cap : Usize} {profile : reader.Profile}
+
+structure Tables (g a : graph.Graph) (t : Slice U16) (d : raw.Document) : Prop where
+  data : Rebased (baseOf 0#usize g) t d a
+  lengths : Sizes g a d.tree
+  count : a.bodies.val.length = d.tree.bodies.val.length
+  slots : Bodies (baseOf 0#usize g) g.next_identity.val d.tree a
+
+theorem before_members (stage : Initial t d ops g h p v)
+    (read : parser.parse t cap profile = .ok d) :
+    ∃ a, Tables g a t d ∧ Frame a h (laterCost d.tree d.tree.bodies.val) := by
+  obtain ⟨_,_,again,first,budget,_⟩ := ParserRoom.Meter.parser_storage t cap profile
+  cases Result.ok_injective (again.symm.trans read)
+  cases Result.ok_injective (first.symm.trans stage.first)
+  obtain ⟨_,start,index,_⟩ := Lowering.start
+  cases Result.ok_injective (start.symm.trans stage.first)
+  obtain ⟨a,_,tables,_,_,_,len,_,_,all,_,_,sizes,run⟩ :=
+    initial_keep index budget.tables budget.slots
+  rw [(ParserRoom.offsets stage.first).bodies,Nat.zero_add] at len
+  have done := stage.appended
+  rw [run] at done
+  obtain ⟨_,call,done⟩ := returned done
+  obtain ⟨_,rfl⟩ := Prod.mk.inj (Result.ok_injective done)
+  have tail : Rest (enumerated d.tree.bodies).iter d.tree.bodies.val := iterates _
+  exact ⟨a,⟨tables,sizes,len,all⟩,owners tail (by simp [enumerated]) call⟩
+
+theorem lowered_size (stage : Initial t d ops g h p v)
+    (read : parser.parse t cap profile = .ok d) : size h ≤ volume d.tree := by
+  obtain ⟨a,info,frame⟩ := before_members stage read
+  have chk := frame.fits
+  unfold size at chk
+  rw [info.lengths.nodes,(ParserRoom.offsets stage.first).nodes,Nat.zero_add,info.count] at chk
+  exact chk
+
+end RustM4.Configured.Absent

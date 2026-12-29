@@ -6,7 +6,7 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem atom_edges (t : Tables g n) (term : graph.Term) (h : Bounds.Term g n term) :
+theorem Addressed.atom_edges (t : Addressed g n) (term : graph.Term) (h : Bounds.Term g n term) :
     ∃ atoms, Ownership.children g term = some atoms ∧ Linked g (termEdges term atoms) := by
   have capacity := RustM2.room
   cases term
@@ -50,10 +50,28 @@ theorem atom_edges (t : Tables g n) (term : graph.Term) (h : Bounds.Term g n ter
   all_goals simp [Bounds.Term,termEdges,Ownership.tagged,rowEdge,bare,InRange] at h ⊢
   all_goals first | exact h | omega
 
-theorem terms (t : Tables g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
+theorem atom_edges (t : Tables g n) (term : graph.Term) (h : Bounds.Term g n term) :
+    ∃ atoms, Ownership.children g term = some atoms ∧ Linked g (termEdges term atoms) :=
+  t.addressed.atom_edges term h
+
+theorem Addressed.source_edges (t : Addressed g n) {e} (valid : TermAddress g n e) :
+    ∃ atoms, Ownership.children g e = some atoms ∧ Linked g (termEdges e atoms) := by
+  have capacity := RustM2.room
+  cases valid with
+  | ordinary bound => exact t.atom_edges _ bound
+  | grace bound =>
+    exact ⟨_,rfl,by simp [termEdges]; omega,
+      by simp [termEdges,Ownership.tagged,rowEdge,bare,InRange,bound]⟩
+  | hole => exact ⟨_,rfl,by simp [termEdges],by simp [termEdges]⟩
+
+theorem Addressed.terms (t : Addressed g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
     ∃ xs, Children g false (.Expr i) xs ∧ Linked g xs := by
   have read := List.getElem?_eq_getElem inside
-  obtain ⟨atoms,get,ok⟩ := atom_edges t _ (t.terms _ (List.mem_of_getElem? read))
+  obtain ⟨atoms,get,ok⟩ := t.source_edges (t.termsAt _ (List.mem_of_getElem? read))
   exact ⟨_,.expr read get,ok⟩
+
+theorem terms (t : Tables g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
+    ∃ xs, Children g false (.Expr i) xs ∧ Linked g xs :=
+  t.addressed.terms inside
 
 end RustM4.Host.Storage

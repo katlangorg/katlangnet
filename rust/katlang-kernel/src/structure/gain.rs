@@ -579,6 +579,43 @@ impl Gains {
             .settle(arena, scopes, facts, &mut self.uses, true, &needs)
     }
 
+    /// The closed-body check needs the first use that certainly reads
+    /// the name. Never rely on a later pass's confirmation of a miss in
+    /// provisional text. A computed value has no members, but a module
+    /// replaces the load itself, even at the head of a longer path.
+    pub(crate) fn certain_miss(
+        &mut self,
+        arena: &Graph,
+        scopes: &Scopes,
+        facts: &Facts,
+        site: Instance,
+        edge: Option<Node>,
+    ) -> bool {
+        let Some(n) = edge else {
+            return true;
+        };
+        if scopes.level(site).region == 0 {
+            return true;
+        }
+        let route = facts.reference(n).route;
+        let Term::Dot { receiver, .. } = arena.expr(n).term else {
+            return false;
+        };
+        if !matches!(route, Route::Extension(super::Miss::Always)) {
+            return false;
+        }
+        let head = super::queries::path_head(arena, receiver);
+        if matches!(
+            arena.expr(head).term,
+            Term::Read(_) | Term::Block(_) | Term::Parameter(_)
+        ) {
+            return scopes.independent(site)
+                || self.marker_miss(arena, scopes, facts, site, receiver, route);
+        }
+        let name = arena.property(facts.prelude.directive).name;
+        crate::modules::directive(arena, name, head).is_none()
+    }
+
     /// The surrounding list can change while the receiver's own
     /// calculation stays fixed. Follow its written path and require
     /// each input that keeps the row from becoming a reference.

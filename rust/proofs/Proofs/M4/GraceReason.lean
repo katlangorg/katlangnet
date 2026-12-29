@@ -22,9 +22,9 @@ structure Use (g : graph.Graph) (s : scope.Scopes) (f : Facts) (sugar : graph.No
   marker : graph.Expression
   node : g.nodes.val[sugar.val]? = some marker
   form : marker.term = .Grace core first last
-  name : graph.Expression
-  inner : g.nodes.val[core.val]? = some name
-  spelling : name.term = .Read key
+  operand : graph.Expression
+  inner : g.nodes.val[core.val]? = some operand
+  spelling : operand.term = .Read key
   level : scope.Level
   atLevel : s.levels.val[whereAt.val]? = some level
   inside : level.region ≠ 0#usize
@@ -62,10 +62,11 @@ private theorem emit (u : Use g s f n id key)
     (gate : fixed_marker g s f map (u.core,id) (none,why) st.gains = .ok (b,cache))
     (prior : reports.Reports) :
     grace g s f map n st prior = result g n key st prior why b cache := by
+  have active : u.level.region.val ≠ 0 := fun h => u.inside (UScalar.eq_of_val_eq h)
   cases decided : st.decided <;> cases b <;>
     simp [grace,scope.Scopes.site,fetch,u.site,(Admit.expr_iff ..).mpr u.node,
       plain_core u,u.form,bare,(Admit.expr_iff ..).mpr u.inner,u.spelling,u.owner,reason,
-      scope.Scopes.level,u.atLevel,u.inside,decided,gate,result]
+      scope.Scopes.level,u.atLevel,active,decided,gate,result]
 
 /-- At the production reporter, one provider and multiple providers
 give the same marker reason. The diagnostic of ambiguity is separate. -/
@@ -90,7 +91,8 @@ theorem enclosing (u : Use g s f n id key)
     (prior : reports.Reports) :
     grace g s f map n st prior = result g n key st prior .Enclosing b cache := by
   apply emit u bare
-  · simp [ineffective,(Admit.body_iff ..).mpr u.written,Roles.reference u.found,bound,outer]
+  · have other : provider.val ≠ id.val := fun h => outer (UScalar.eq_of_val_eq h)
+    simp [ineffective,(Admit.body_iff ..).mpr u.written,Roles.reference u.found,bound,other]
   simp [fixed_marker,scope.Scopes.level,fetch,u.atLevel,u.inside,
     (Admit.expr_iff ..).mpr u.inner,u.spelling,Roles.reference u.found,bound,step]
 

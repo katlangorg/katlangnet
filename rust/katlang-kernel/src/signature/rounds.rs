@@ -12,8 +12,6 @@ enum Delay {
     Clear,
     Inherited,
     Guard(Key),
-    /// A decided active edge reads a settled component with no answer.
-    Meaningless,
 }
 
 pub(super) struct Reading {
@@ -307,31 +305,24 @@ impl Reading {
         own: usize,
         k: Key,
     ) -> Delay {
-        let mut delay = Delay::Clear;
-        let mut i = 0usize;
-        while let Some(&r) = system.equation(k).reads.get(i) {
-            i = i.saturating_add(1);
+        let mut j = 0usize;
+        while let Some(&r) = system.equation(k).reads.get(j) {
+            j = j.saturating_add(1);
             if let Some(g) = r.guard
                 && self.is_unassigned(g)
                 && self.relevant(arena, groups, r.target)
-                && matches!(delay, Delay::Clear)
             {
-                delay = Delay::Guard(g);
+                return Delay::Guard(g);
             }
             if components::active(r, &self.classes)
                 && let Target::Equation(dest) = r.target
                 && !matches!(groups.parent(dest),Some(i) if i==own)
+                && self.pending(dest)
             {
-                if !self.pending(dest) {
-                    if self.get(dest).is_none() {
-                        return Delay::Meaningless;
-                    }
-                } else if matches!(delay, Delay::Clear) {
-                    delay = Delay::Inherited;
-                }
+                return Delay::Inherited;
             }
         }
-        delay
+        Delay::Clear
     }
 
     fn wait_for_guards(
@@ -350,18 +341,11 @@ impl Reading {
         {
             self.consulted = Some(g);
         }
-        let waiting = matches!(delay, Delay::Guard(_) | Delay::Inherited);
+        let waiting = !matches!(delay, Delay::Clear);
         for &k in keys {
             if let Some(slot) = self.waiting.get_mut(k.0) {
                 *slot = waiting;
             }
-        }
-        // Once one member has no meaning, the active component has
-        // none, whatever its unanswered guards would select. Clear
-        // both the cells and any delay inherited from an earlier trial.
-        if matches!(delay, Delay::Meaningless) {
-            self.reset(keys, None);
-            return true;
         }
         waiting
     }
@@ -374,17 +358,13 @@ impl Reading {
         i: usize,
         keys: &[Key],
     ) -> Delay {
-        let mut first = Delay::Clear;
         for &k in keys {
             let delay = self.unknown(arena, system, groups, i, k);
-            if matches!(delay, Delay::Meaningless) {
+            if !matches!(delay, Delay::Clear) {
                 return delay;
             }
-            if matches!(first, Delay::Clear) {
-                first = delay;
-            }
         }
-        first
+        Delay::Clear
     }
 
     pub(super) fn make_final(&mut self, k: Key, a: Option<Answer>) {

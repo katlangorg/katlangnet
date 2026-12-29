@@ -6,7 +6,7 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem declarations (t : Tables g n) (ids : List graph.Member)
+theorem Addressed.declarations (t : Addressed g n) (ids : List graph.Member)
     (bound : ∀ i ∈ ids, i.val < g.members.val.length) :
     ∃ ms, List.Forall₂ (memberEdge g) ids ms ∧ ∀ e ∈ ms, InRange g e.part := by
   induction ids with
@@ -22,6 +22,11 @@ theorem declarations (t : Tables g n) (ids : List graph.Member)
     · exact inside
     exact safe _ prior
 
+theorem declarations (t : Tables g n) (ids : List graph.Member)
+    (bound : ∀ i ∈ ids, i.val < g.members.val.length) :
+    ∃ ms, List.Forall₂ (memberEdge g) ids ms ∧ ∀ e ∈ ms, InRange g e.part :=
+  t.addressed.declarations ids bound
+
 theorem arm_length (xs : List graph.Arm) : (arms xs).length = 2 * xs.length := by
   induction xs with
   | nil => rfl
@@ -33,7 +38,7 @@ theorem arm_length (xs : List graph.Arm) : (arms xs).length = 2 * xs.length := b
 theorem small_payload (a : graph.Algorithm) : (payload a).length ≤ 2 * a.arms.val.length + 2 := by
   cases kind : a.kind <;> simp [payload,kind,arm_length]
 
-theorem arm_inside (t : Tables g n) {xs : List graph.Arm}
+theorem Addressed.arm_inside (t : Addressed g n) {xs : List graph.Arm}
     (ok : ∀ a ∈ xs, a.body.val < n ∧ a.patterns.val < g.patterns.val.length) :
     ∀ e ∈ arms xs, InRange g e.part := by
   intro e mem
@@ -44,21 +49,35 @@ theorem arm_inside (t : Tables g n) {xs : List graph.Arm}
   · exact ps
   exact body.trans_le t.bodies
 
-theorem payload_inside (t : Tables g n) {a : graph.Algorithm}
+theorem arm_inside (t : Tables g n) {xs : List graph.Arm}
+    (ok : ∀ a ∈ xs, a.body.val < n ∧ a.patterns.val < g.patterns.val.length) :
+    ∀ e ∈ arms xs, InRange g e.part :=
+  t.addressed.arm_inside ok
+
+theorem Addressed.payload_inside (t : Addressed g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) : ∀ e ∈ payload a, InRange g e.part := by
   obtain ⟨_,output,parameters,_,target,all⟩ := t.entries a mem
   cases kind : a.kind
-  case Family => simpa [payload,kind] using arm_inside t all
+  case Family => simpa [payload,kind] using t.arm_inside all
   case Alias =>
     simp [kind] at target
     simp [kind,payload,rowEdge,bare,InRange,target]
   all_goals simp [payload,kind,bare,InRange,output,parameters]
 
-theorem parent_inside (t : Tables g n) {a : graph.Algorithm}
+theorem payload_inside (t : Tables g n) {a : graph.Algorithm}
+    (mem : a ∈ g.bodies.val) : ∀ e ∈ payload a, InRange g e.part :=
+  t.addressed.payload_inside mem
+
+theorem Addressed.parent_inside (t : Addressed g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) :
     (parents a).length ≤ 1 ∧ ∀ e ∈ parents a, InRange g e.part := by
   have ok := (t.entries a mem).2.2.2.1
   cases h : a.parent <;> simp [h,parents,bare,InRange] at ok ⊢
   exact ok
+
+theorem parent_inside (t : Tables g n) {a : graph.Algorithm}
+    (mem : a ∈ g.bodies.val) :
+    (parents a).length ≤ 1 ∧ ∀ e ∈ parents a, InRange g e.part :=
+  t.addressed.parent_inside mem
 
 end RustM4.Host.Storage

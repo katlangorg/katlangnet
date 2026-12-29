@@ -69,6 +69,44 @@ theorem distinct {a b s z i j first}
     a.identity = b.identity ↔ i = j := by
   rw [UScalar.eq_equiv,l.2.1,h.2.1,Nat.add_right_inj]
 
+theorem initial_keep {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Document}
+    (index : Words.Indexed g.names) (fits : FitsTables u g t d)
+    (bounds : FitsBodies (baseOf u g) g.next_identity.val d.tree) :
+    ∃ h, Existing g h ∧ Rebased (baseOf u g) t d h ∧ Words.Indexed h.names ∧ Words.Embeds g.names h.names ∧
+      h.names.words.val.length ≤ g.names.words.val.length + d.tree.nodes.val.length + headCount d ∧
+      h.bodies.val.length = g.bodies.val.length + d.tree.bodies.val.length ∧
+      h.next_identity.val = g.next_identity.val + d.tree.bodies.val.length ∧
+      h.members = g.members ∧ Bodies (baseOf u g) g.next_identity.val d.tree h ∧
+      (∀ (i : Nat) s, d.tree.bodies.val[i]? = some s →
+        ∃ a, h.bodies.val[g.bodies.val.length+i]? = some a ∧ Empty a) ∧
+      (∀ j, j < g.bodies.val.length → h.bodies.val[j]? = g.bodies.val[j]?) ∧
+      Sizes g h d.tree ∧ lower.append u t d g =
+        (do
+          let c ← declareAt (baseOf u g) t d.tree (enumerated d.tree.bodies) h
+          Result.ok (baseOf u g,c)) := by
+  obtain ⟨a,kept,rebased,ok,e,size,bodies,members,ids,sizes,run⟩ := tables_keep index fits
+  obtain ⟨h,body,frame,count,next,stay,all⟩ :=
+    scopes (iterates d.tree.bodies) a (by rw [bodies];exact bounds.addresses)
+      (by rw [ids];exact bounds.identities) bounds.edges
+  rw [bodies] at count stay all
+  rw [ids] at next all
+  have names : h.names = a.names := by rw [frame]
+  refine ⟨h,?_,?_,by rwa [names],by rwa [names],by rwa [names],count,next,
+    by rw [frame];exact members,?_,?_,stay,?_,?_⟩
+  · rw [frame]
+    exact ⟨kept.rows,kept.heads⟩
+  · rw [frame]
+    exact ⟨rebased.nodes,rebased.rows,rebased.links,rebased.heads⟩
+  · intro i s read
+    obtain ⟨b,atB,fields,_⟩ := all i s read
+    exact ⟨b,atB,fields⟩
+  · intro i s read
+    obtain ⟨b,atB,_,empty⟩ := all i s read
+    exact ⟨b,atB,empty⟩
+  · rw [frame]
+    exact ⟨sizes.nodes,sizes.rows,sizes.patterns⟩
+  · rw [run,body,bind_ok]
+
 theorem initial {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Document}
     (index : Words.Indexed g.names) (fits : FitsTables u g t d)
     (bounds : FitsBodies (baseOf u g) g.next_identity.val d.tree) :
@@ -84,25 +122,7 @@ theorem initial {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Docu
         (do
           let c ← declareAt (baseOf u g) t d.tree (enumerated d.tree.bodies) h
           Result.ok (baseOf u g,c)) := by
-  obtain ⟨a,rebased,ok,e,size,bodies,members,ids,sizes,run⟩ := tables index fits
-  obtain ⟨h,body,frame,count,next,stay,all⟩ :=
-    scopes (iterates d.tree.bodies) a (by rw [bodies];exact bounds.addresses)
-      (by rw [ids];exact bounds.identities) bounds.edges
-  rw [bodies] at count stay all
-  rw [ids] at next all
-  have names : h.names = a.names := by rw [frame]
-  refine ⟨h,?_,by rwa [names],by rwa [names],by rwa [names],count,next,
-    by rw [frame];exact members,?_,?_,stay,?_,?_⟩
-  · rw [frame]
-    exact ⟨rebased.nodes,rebased.rows,rebased.links,rebased.heads⟩
-  · intro i s read
-    obtain ⟨b,atB,fields,_⟩ := all i s read
-    exact ⟨b,atB,fields⟩
-  · intro i s read
-    obtain ⟨b,atB,_,empty⟩ := all i s read
-    exact ⟨b,atB,empty⟩
-  · rw [frame]
-    exact ⟨sizes.nodes,sizes.rows,sizes.patterns⟩
-  · rw [run,body,bind_ok]
+  obtain ⟨h,_,result⟩ := initial_keep index fits bounds
+  exact ⟨h,result⟩
 
 end RustM4.Lowering

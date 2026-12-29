@@ -12,7 +12,7 @@ namespace RustM4.Access
 
 open Aeneas.Std katlang_kernel RustM3 RustM3.Projection Ownership
 
-private theorem root_stored {t cap profile d id}
+theorem root_stored {t cap profile d id}
     (law : Spec Grammar.language t cap profile d) (atRoot : d.root = some id) :
     ∃ b, d.tree.bodies.val[id.val]? = some b := by
   obtain ⟨_,out,_,_,reads,_⟩ := law

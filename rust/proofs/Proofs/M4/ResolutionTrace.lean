@@ -71,10 +71,14 @@ structure Resolution (a b : Analysis) : Prop where
     Process b.scopes b.facts b.selection ⟨picked,overlay,charged,r⟩ b.selection.system.order.val
       ⟨b.program,b.map,b.meter,last⟩ ∧ b.rewrites = {last with complete := true}
 
+theorem Resolution.settled {a b} (chain : Resolution a b) : b.facts.settled = true := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,finish,_⟩ := chain.stages
+  exact (active finish chain.finished).1
+
 set_option maxHeartbeats 2200000 in
-theorem resolution {a root b} (call : resolve a root = .ok b)
+theorem starting {a root b} (call : resolve a root = .ok b)
     (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
-    Resolution a b := by
+    Resolution a b ∧ a.structural = none := by
   rw [resolve] at call
   obtain ⟨⟨s,f,l,m⟩,settle,call⟩ := returned call
   obtain ⟨d,retain,call⟩ := returned call
@@ -126,7 +130,11 @@ theorem resolution {a root b} (call : resolve a root = .ok b)
   obtain ⟨clean,_,done,accepted,r₀,last,beginAt,steps,formed⟩ := all applyStep ready
   cases Result.ok_injective delivered
   split at choice
-  · obtain ⟨⟨_,_,_⟩,finish,choice⟩ := returned choice
+  · rename_i permitted
+    have admitted : a.structural = none := by
+      cases h : a.structural <;> simp [h,core.option.Option.is_none] at permitted ⊢
+    refine ⟨?_,admitted⟩
+    obtain ⟨⟨_,_,_⟩,finish,choice⟩ := returned choice
     cases Result.ok_injective choice
     have clear := (active finish done).2
     simp only [clear,core.option.Option.is_none] at det
@@ -137,5 +145,10 @@ theorem resolution {a root b} (call : resolve a root = .ok b)
     exact steps
   cases Result.ok_injective choice
   cases start.symm.trans done
+
+theorem resolution {a root b} (call : resolve a root = .ok b)
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
+    Resolution a b :=
+  (starting call start complete).1
 
 end RustM4.Applied

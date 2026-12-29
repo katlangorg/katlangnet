@@ -64,15 +64,65 @@ fn passive(system: &System, keys: &[Key]) -> bool {
 }
 
 impl Domain {
-    /// Keep all equations. Only a classification that can affect a read
-    /// needs a choice. The guards of fixed zero-supply reads cannot
-    /// change a cell, even in a counterfactual. Removing just those links
-    /// leaves each removed open link open. Removing any other links
-    /// already tests the same support without the inert choices.
-    ///
-    /// The caller checks the full link count first and uses the original
-    /// domain for diagnostics. A previously calculated cell *inside* the
-    /// domain is never a reason to omit its guard.
+    /// A choice can influence support through a guard's own answer
+    /// or through a component that can fail to settle. Include every
+    /// possible dependency of these equations. The remaining readers
+    /// form an acyclic graph over total external inputs. Their answers
+    /// are needed for publication, but cannot reject a reading.
+    fn influential(
+        &self,
+        arena: &Graph,
+        system: &System,
+        state: &Reading,
+        groups: &Partition,
+    ) -> Index<()> {
+        let mut live = Index::new();
+        for &k in self.keys.iter() {
+            for &r in system.equation(k).reads.iter() {
+                if let Some(g) = r.guard
+                    && state.relevant(arena, groups, r.target)
+                {
+                    live.insert(g.0, 0, ());
+                }
+                if let Target::Equation(dest) = r.target
+                    && groups.parent(dest).is_none()
+                    && (state.pending(dest) || state.get(dest).is_none())
+                {
+                    live.insert(k.0, 0, ());
+                }
+            }
+        }
+        let mut end = groups.groups.len();
+        while end != 0 {
+            end = end.saturating_sub(1);
+            let Some(keys) = groups.groups.get(end) else {
+                unreachable!("invariant: one list per component")
+            };
+            let cyclic = rounds::has_internal(system, keys, &state.classes);
+            for &k in keys.iter() {
+                if cyclic || live.get(k.0, 0).is_some() {
+                    live.insert(k.0, 0, ());
+                    for &r in system.equation(k).reads.iter() {
+                        if let Target::Equation(dest) = r.target
+                            && super::components::active(r, &state.classes)
+                        {
+                            live.insert(dest.0, 0, ());
+                        }
+                    }
+                }
+            }
+        }
+        live
+    }
+
+    /// Keep every equation and apply the link limit to the whole
+    /// component. A guard for a fixed zero-supply read has no effect.
+    /// After those guards are set aside, omit a choice only if all
+    /// its effects are confined to acyclic readers outside the cone.
+    /// Every retained choice and every omitted guard's answer then
+    /// depend only on retained choices. A supported row extends
+    /// uniquely. Removing only omitted open links cannot refute it.
+    /// Removing any other links tests the same support without them.
     fn search(
         mut self,
         arena: &mut Graph,
@@ -81,17 +131,26 @@ impl Domain {
         state: &mut Reading,
         meter: &mut Meter,
     ) -> Verdict {
+        let mut replay = false;
         if !self.links.is_empty() {
-            // The partition is used only for membership, independent
-            // of how the current reading splits it into components.
+            // Fixed guards outside the domain keep their actual
+            // values. Include every possible edge inside the domain.
+            for &k in self.links.iter() {
+                state.fix(k, Some(true));
+            }
             let groups = self.groups(system, &state.classes, false);
+            let live = self.influential(arena, system, state, &groups);
             let mut observed = Index::new();
             for &k in self.keys.iter() {
                 for read in system.equation(k).reads.iter() {
                     if let Some(guard) = read.guard
                         && state.relevant(arena, &groups, read.target)
                     {
-                        observed.insert(guard.0, 0, ());
+                        if live.get(k.0, 0).is_some() {
+                            observed.insert(guard.0, 0, ());
+                        } else {
+                            observed.insert(guard.0, 1, ());
+                        }
                     }
                 }
             }
@@ -99,11 +158,26 @@ impl Domain {
             for &k in self.links.iter() {
                 if observed.get(k.0, 0).is_some() {
                     needed.push(k);
+                } else {
+                    state.fix(k, Some(false));
+                    replay = replay || observed.get(k.0, 1).is_some();
                 }
             }
             self.links = needed;
         }
-        self.solve(arena, scopes, system, state, meter)
+        let mut verdict = self.solve(arena, scopes, system, state, meter);
+        if replay && meter.failure.is_none() && !verdict.chosen.is_empty() {
+            // Recompute the downstream readers with the actual
+            // classification. Inert guards still cannot alter a cell.
+            for (i, &k) in self.keys.iter().enumerate() {
+                if let Some(&answer) = verdict.chosen.get(i) {
+                    state.make_final(k, answer);
+                }
+            }
+            state.classify(arena, scopes, system, &self, meter);
+            verdict.chosen = state.snapshot(&self.keys);
+        }
+        verdict
     }
 }
 

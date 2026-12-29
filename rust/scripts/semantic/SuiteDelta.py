@@ -16,8 +16,9 @@ from Compare import SHARED, validate
 from Corpus import ROOT, read, require, sha
 from Decisions import same
 from DeferredCases import HELD, HELD_TEXT, LITERAL, NEUTRAL, render
-from Evidence import MERGED, REPAIRED, git, repaired_inputs
-from Measure import RUST, run
+from Evidence import (MERGED, PREVIOUS_MERGE, REPAIRED, archived_inputs, git, merged_inputs,
+                      repaired_inputs)
+from Measure import RUST, build, run
 from Mod10 import AMBIGUOUS, REV, TEST, URL, record, verify
 
 GRACE = TEST.replace("FixedVerdict", "GraceEffectiveness")
@@ -39,7 +40,7 @@ def raw(source, historical, folder):
     for file in ("FrontEndInvariantRegressionTests.cs", "RepeatedNameExposureTests.cs"):
         require("dotnet/tests/KatLang.Tests/" + file in paths, file)
     same("suite delta at merge", paths, git("diff", "--name-only", "--diff-filter=AM",
-                                          REPAIRED, MERGED, "--", "dotnet/tests/KatLang.Tests").splitlines())
+                                          REPAIRED, PREVIOUS_MERGE, "--", "dotnet/tests/KatLang.Tests").splitlines())
     tool = historical / "artifacts/validation/bin/Raw/debug/KatLang.Tests.dll"
 
     def extract(repo, tag):
@@ -79,7 +80,8 @@ def fixed(source, historical):
     # The 288a6dd1-only ambiguity cases have a separate exact check in Mod10.
     def rows(root):
         return DICTIONARY.findall((root / TEST).read_text(encoding="utf-8-sig"))
-    old, merged, updated = map(rows, (historical, ROOT, source))
+    old, updated = map(rows, (historical, source))
+    merged = DICTIONARY.findall(git("show", PREVIOUS_MERGE + ":" + TEST))
     same("MOD-10 dictionary counts", [52, 82, 97], list(map(len, (old, merged, updated))))
     require(set(old) < set(merged) < set(updated), "fixed verdict entries changed")
     for pos, entry in enumerate(merged):
@@ -200,7 +202,7 @@ def emit(historical, updated, folder):
     source = updated / "source"
     repaired_inputs(historical)
     same("new compiler", json.loads((updated / "compiler.json").read_bytes()), verify(source))
-    same("merged template", git("show", MERGED + ":" + TEST), (ROOT / TEST).read_text(encoding="utf-8-sig"))
+    same("current template", git("show", MERGED + ":" + TEST), (ROOT / TEST).read_text(encoding="utf-8"))
     groups = Counter()
     seen = set()
     with (folder / "inputs.jsonl").open("xb") as stream:
@@ -215,7 +217,7 @@ def emit(historical, updated, folder):
                 stream.write((json.dumps(row, separators=(",", ":"))+"\n").encode())
     same("expanded suite inventory", dict(dictionary=86, receiver=2, grace=81, imported=32, chain=8, stable=32, suite=1726),
          dict(groups))
-    record(folder / "plan.json", dict(updated=REV, historical=REPAIRED, merged=MERGED, groups=groups,
+    record(folder / "plan.json", dict(updated=REV, historical=REPAIRED, merged=PREVIOUS_MERGE, groups=groups,
                                       files={p.name: sha(p) for p in folder.iterdir() if p.is_file()}))
     print("New suite inputs", dict(groups), flush=True)
 
@@ -263,16 +265,20 @@ def opened_reason(case, ref, out, coverage):
     same(key, ["admission", "reports", "selections"], sorted(k for k in SHARED if ref[k] != out[k]))
     same(key, [[], None, False, [], ["Detection"], "none"],
          [out[k] for k in ("requests", "admission", "published", "selections", "phases", "stop")])
-    # Predict a single detection report at the marker's span from the
-    # actual selected C# report. Keep every other graph and lookup check.
+    early_report(case, ref, out, marker, coverage)
+    return dict(reference=digest, site=site, csharp="selection", rust="detection",
+                code=marker[1], reason=marker[3], requests=[first["requests"], retry["requests"]])
+
+
+def early_report(case, ref, out, marker, coverage):
+    # Predict a single detection report at the written span from the
+    # actual selected C# report. Keep every graph and lookup check.
     stages = ["syntax", *ref["events"], "end"]
     clock = [int(i >= stages.index("-pass:detect")) for i in range(len(stages))]
     predicted = dict(ref, admission=None, selections=[], reports=dict(count=1, errors=1, list=[marker]),
                      boundaries=[[s, v, v] for s, v in zip(stages, clock, strict=True)],
                      positions=dict(reservations=[[v, 0] for v in clock], kept=[[1, 0, 0]], provisional=False))
     validate(case, predicted, out, {}, [], coverage)
-    return dict(reference=digest, site=site, csharp="selection", rust="detection",
-                code=marker[1], reason=marker[3], requests=[first["requests"], retry["requests"]])
 
 
 def opened_controls(case, ref, out):
@@ -345,11 +351,15 @@ def compare(folder, target):
 
 def history(old, updated, folder):
     """Keep the original tapes intact. Observe the same 32 owner questions at every revision."""
-    from Evidence import merged_inputs
     from Mod10 import cases, check
     repaired_inputs(old / "source")
     merged = merged_inputs()
     same("merge inputs", json.loads((old / "merged/compiler.json").read_bytes()), merged)
+    same("merge revision", MERGED, json.loads((old / "merged/summary.json").read_bytes())["reference"])
+    previous = folder / "previous"
+    earlier = archived_inputs(previous, PREVIOUS_MERGE, create=True)
+    record(folder / "previous-compiler.json", dict(reference=PREVIOUS_MERGE, files=earlier))
+    build(previous / "rust/scripts/semantic/Reference/Passes.csproj", folder / "previous-build")
     same("current inputs", json.loads((updated / "compiler.json").read_bytes()), verify(updated / "source"))
     rows = list(cases(updated / "source"))
     same("authority inputs", rows, list(read(updated / "inputs.jsonl")))
@@ -361,12 +371,14 @@ def history(old, updated, folder):
             out.write((json.dumps(q, separators=(",", ":"))+"\n").encode())
     answers = {}
     files = [tape, updated / "inputs.jsonl", updated / "reference.jsonl"]
-    for rev, output in [(REPAIRED, old / "source/artifacts/validation"), (MERGED, old / "merged/build")]:
+    for rev, output in [(REPAIRED, old / "source/artifacts/validation"),
+                        (PREVIOUS_MERGE, folder / "previous-build"), (MERGED, old / "merged/build")]:
         result = folder / (rev[:8] + "-owners.jsonl")
         files.append(result)
         run("dotnet", output / "bin/Passes/debug/KatLang.Tests.dll", tape, result)
         answers[rev] = list(read(result))
     repaired_inputs(old / "source")
+    same("previous after", earlier, archived_inputs(previous, PREVIOUS_MERGE))
     same("merged after", merged, merged_inputs())
     answers[REV] = []
     for case, ref in zip(rows, read(updated / "reference.jsonl"), strict=True):
@@ -380,6 +392,8 @@ def history(old, updated, folder):
         _, _, form, path, _, _ = key.split("/")
         for rev, item in zip(answers, results, strict=True):
             same(key, key, item["id"])
+            if rev == MERGED:
+                check(case, item)
             same(key, 0, item["syntax"]["errors"])
             same(key, [], item["requests"])
             reports = [r[1] for r in item["reports"]["list"]]

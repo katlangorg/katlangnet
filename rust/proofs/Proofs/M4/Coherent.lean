@@ -31,7 +31,7 @@ structure Join (l : Loaded) (a : Analysis) : Prop where
     exposure.derive a.program a.scopes a.facts a.map l.root true result.meter = .ok (a.exposure,exit) ∧
     Access.Derives a.program a.scopes a.facts a.map l.root result.meter a.exposure exit
 
-private theorem initial_selection {s} (beginAt : signature.Selection.empty = .ok s) :
+theorem initial_selection {s} (beginAt : signature.Selection.empty = .ok s) :
     s.finished = false := by
   rw [signature.Selection.empty] at beginAt
   obtain ⟨_,_,beginAt⟩ := returned beginAt

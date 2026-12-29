@@ -105,7 +105,88 @@ count and overflow marker when the internal report capacity is zero.
    checks rows reached from the root, blocks, properties and arms.
    [Stored examples](proofs/Proofs/M4/ClauseWrapper.lean) distinguish
    discarded grouping bodies from a second use of the clause block.
-   A proof of this separation for every parser result remains open.
+   [Parser storage](proofs/Proofs/M4/ParserLedger.lean) reduces the initial
+   budget to one sum, the shifted list addresses, literal indices, source
+   extents and member obligations. All numeric records on a bounded input
+   are representable, including the records of discarded syntax.
+   [The parser trace](proofs/Proofs/M4/ParserTrace.lean) identifies the
+   actual arena after the stack finishes or stops early. The completed
+   stack gives a bound on table lengths.
+   [The parser record proof](proofs/Proofs/M4/ParserRecords.lean) covers
+   every returned parse, every profile and every diagnostic cap. It follows
+   the actual [stack steps](proofs/Proofs/M4/ParserSteps.lean) through
+   [expressions](proofs/Proofs/M4/ExpressionParser.lean),
+   [patterns](proofs/Proofs/M4/PatternParser.lean) and
+   [declarations](proofs/Proofs/M4/BodyParser.lean). Number indices,
+   identifier and content spans in expressions and patterns, and the
+   offsets shifted by one in these records and scopes are valid even
+   for discarded entries.
+   [Assignment target storage](proofs/Proofs/M4/AssignmentTargets.lean)
+   covers the same domain. Each assignment names a distinct list of
+   binders. A repeated spelling within a list is allowed by this storage
+   invariant. An unfinished assignment reserves its list on the active
+   stack until the declaration takes it. Pattern writers have separate
+   destinations, including during recovery.
+   [ShellRecords](proofs/Proofs/M4/ShellRecords.lean) proves that each
+   assignment has a distinct, nonzero holder in the body table. No
+   holder contains an assignment. The root, properties, expression
+   blocks and all clause arms use other bodies. This discharges the
+   assignment member check and the address check on other members.
+   [FamilyRecords](proofs/Proofs/M4/FamilyRecords.lean) settles the
+   remaining member checks, including the one-slot offset for clause
+   parameters. Each pending scope owns the indices in its table order.
+   Publication transfers each index once. Every declared group has a
+   first arm and an ordinary group has exactly one. Pending groups may
+   remain unfinished when parsing stops.
+   The [cost proof](proofs/Proofs/M4/AssignmentCost.lean) bounds lowering
+   by the table count plus thirteen units per raw pattern and four per
+   declaration. [BlockReached](proofs/Proofs/M4/BlockReached.lean)
+   proves all property and clause body addresses are distinct on every
+   parser return. The active stack holds each pending destination.
+   A callback can reuse the block of a sole row only once. Parentheses
+   can copy a block, and recovery can strip spreads and return their
+   operand. Both preserve this accounting. The argument works even
+   when a stopped reader leaves an unfinished stack.
+   [BlockBudget](proofs/Proofs/M4/BlockBudget.lean) proves that no two
+   lowering edits overlap and the declaration count is at most the
+   body count. Clean parses also require separation from ordinary
+   uses. A block
+   wrapper left in the arena does not by itself establish an ordinary
+   use. The use check is independent of the region offset.
+   [JournalDispatch](proofs/Proofs/M4/JournalDispatch.lean) proves that
+   every parser action preserves the two cursor bounds, accumulated
+   errors and terminal stops. [JournalTrace](proofs/Proofs/M4/JournalTrace.lean)
+   relates the published table and reader to one actual terminal state.
+   On a clean parse all earlier readers were clean, even at diagnostic
+   limit zero. [UseFree](proofs/Proofs/M4/UseFree.lean) recovers the
+   ordinary-use condition from the stronger table and stack conditions
+   in [UseSpace](proofs/Proofs/M4/UseSpace.lean).
+   [UseTrace](proofs/Proofs/M4/UseTrace.lean) connects the live stack
+   prefix to the result register. A direct block stays available for
+   adoption until an operand or row takes it for ordinary use. Pending
+   declarations reserve their destinations until publication.
+   [UseDispatch](proofs/Proofs/M4/UseDispatch.lean),
+   [UseNested](proofs/Proofs/M4/UseNested.lean) and
+   [UseExpressions](proofs/Proofs/M4/UseExpressions.lean) prove
+   preservation across the three action families. Consequently
+   [Uses.separate](proofs/Proofs/M4/UseBudget.lean) holds at every
+   region offset on every clean return within the source bound.
+   [Meter.parser_storage](proofs/Proofs/M4/MeterStorage.lean) proves
+   the complete storage obligation for every input, diagnostic capacity
+   and reader profile. The [cost](proofs/Proofs/M4/MeterCost.lean)
+   covers the raw tables, the total pattern widths and four extra
+   slots per body. A suspended open list reserves up to 256 additional
+   nodes per item, the parser's maximum receiver chain. The
+   [stack proof](proofs/Proofs/M4/MeterCredit.lean) counts only active
+   frames. An item without a separator can borrow 288 units only at
+   the front of the stack, where its producer must consume input,
+   transfer that credit or stop. The significant token index and
+   the last consumed trivia position give a
+   [clock](proofs/Proofs/M4/MeterClock.lean) bounded by 4,194,305.
+   [Every reached state](proofs/Proofs/M4/MeterRoute.lean) uses at most
+   700 times that clock plus 296. This gives 2,936,013,796 allocations
+   even with errors or a stop. Oversize input takes the tokenless
+   refusal before allocating a root.
 2. [Acquisition](katlang-kernel/src/modules.rs) considers the root syntax
    decision before any host request. A [structural check](katlang-kernel/src/preflight.rs)
    measures the combined graph. [Scopes](katlang-kernel/src/scope.rs)
@@ -126,14 +207,15 @@ count and overflow marker when the internal report capacity is zero.
    for every member. Guard choices need support.
    [Support search](katlang-kernel/src/signature/select.rs) retains the
    full guard limit and diagnostic links. A guard for a settled read
-   that cannot contribute a binding no longer forces a split. The same
-   relevance test controls delayed reads. A component that already
-   reads a settled dependency without a meaning has no meaning either.
-   This holds even when the decisive read follows a guarded one.
-   If a trial consults no remaining guard, every completion gives the
-   same answers. A support check then prefers removing a link known
-   to be empty. Removing a link without a meaning can establish
-   uncertainty but cannot establish lack of support.
+   that cannot contribute a binding can be omitted. For the other
+   guards, build the components with every local edge available.
+   Start at the equations that determine a relevant guard, the cycles
+   and the readers of unresolved external answers. Include their
+   dependencies. Only guards used inside that set require a choice.
+   Outside it, the acyclic readers can change the patterns published
+   without changing the support decision. Replay those readers with
+   the chosen classifications before publishing the answers in order.
+   A pending guard inside the search still requires a split.
    [Independent groups](katlang-kernel/src/signature/regions.rs)
    that share only settled dependencies can combine their answers
    when every blocked reader is acyclic, has no guards and introduces
@@ -522,10 +604,18 @@ the main counter.
 
 ## Comparing the stages
 
+[Evidence.py](scripts/syntax/Evidence.py) takes the original M4
+manifest with `--m4-start`. It checks the merge `90b7a0c9` and its mainline
+parent `4438a02e`. For the committed checkpoint, also supply
+`--m4-checkpoint` with its full commit ID. That commit must have the
+merge as its sole parent and change only files under `rust/` and the proof
+ledger. The new manifest records the live commit. Every old hash
+still comes from the original M4 manifest.
+
 Run from the checkout root with an unused output path. The differential
 driver materializes the repaired C# revision `3db93d45` in that directory.
 It runs each Rust observer separately, including the ignored host test.
-The second command compares the merged C# revision `c7bf4f8a` on the same
+The second command compares the merged C# revision `4438a02e` on the same
 80,272 source and 177 review inputs. It also measures the 14 new cases
 and nine probes separately. It checks the merged compiler and corpus
 before and after observation and allows none of the historical Grace or
@@ -533,9 +623,11 @@ MOD-10 differences. The original source, host and control tapes stay intact.
 The third command checks [owner-sensitive ambiguity](#when-an-enclosing-owner-can-resolve-an-ambiguity)
 separately at `288a6dd1`. Its fresh archive includes that revision's
 Constitution and compiler. The fourth command measures additional C#
-suite programs and replays the same 32 owner cases on the two earlier
-compilers. Keep both output directories. The commands need the named Git
-objects.
+suite programs and replays the same 32 owner cases across four revisions.
+It reads the older dictionary from the Git object at `c7bf4f8a` and builds
+that compiler in its own archive. The fifth command checks the three
+MOD-10 changes together on the merged compiler. Keep every output
+directory. The commands need the named Git objects.
 
 ```powershell
 $out = Join-Path ([IO.Path]::GetTempPath()) ("katlang-semantic-" + [guid]::NewGuid())
@@ -547,6 +639,8 @@ python -X utf8 -B ./rust/scripts/semantic/Mod10.py "$out-mod10"
 if ($LASTEXITCODE -ne 0) { throw "MOD-10 comparison failed" }
 python -X utf8 -B ./rust/scripts/semantic/SuiteDelta.py $out "$out-mod10"
 if ($LASTEXITCODE -ne 0) { throw "Additional comparisons failed" }
+python -X utf8 -B ./rust/scripts/semantic/Current.py "$out-current"
+if ($LASTEXITCODE -ne 0) { throw "Mainline MOD-10 comparison failed" }
 ```
 
 * [Corpus](scripts/semantic/Corpus.py) authenticates the reference inputs.
@@ -855,8 +949,20 @@ columns 9–12, during detection. The error blocks admission without a
 request. [Materialization tests](katlang/tests/materialization.rs)
 also exercise an open that can supply `x` or `foo`, a receiver reached
 through a load, a captured input, a structural hit, an existing
-extension and the provisional miss in `Box.R + R`. The latter reports
-only `Box` initially. Bare forwarding has its own check.
+extension and the provisional miss in `Box.R + R`. Bare forwarding has
+its own check.
+
+**First certain use.** The closed-body check implements the decision
+in [41ea6d2f](https://github.com/katlangorg/katlangnet/commit/41ea6d2f4022e444dde98ad2098ddf1c9a00f345).
+In `Box.R` the unknown receiver is certain and the member miss waits.
+In `Box.R + R` the separate bare `R` is also certain. The first use that
+requires an absent binding sets the position, wording and order of each
+report. Only that use consumes a diagnostic slot. A provisional edge
+cannot reserve the name even if a later pass confirms the miss. A
+computed value declares no member. A module replacing a direct load can
+still supply one. A written path also needs evidence for its receiver.
+The [receiver and owner checks](katlang-kernel/src/structure/gain.rs)
+are separate. The latter applies to bare uses and dot fallbacks alike.
 
 **Historical C# difference.** At the repaired reference,
 [WrittenProvider](https://github.com/katlangorg/katlangnet/blob/3db93d45781636cf946cc66d0ab10f64eb14dc04/dotnet/src/KatLang/FixedVerdicts.cs#L599)
@@ -1151,7 +1257,7 @@ ambiguity. A marked dot fallback also requires evidence about its
 receiver. The [controls](katlang/tests/materialization.rs) inspect
 the reason, span, timing, requests and admission.
 
-**Separate C# alignment task.** At
+**Historical Grace comparison.** At
 [`288a6dd1`](https://github.com/katlangorg/katlangnet/blob/288a6dd1ee8d147fc8dfc33257e1440a02011380/dotnet/src/KatLang/ParameterDetector.cs#L2835-L2875)
 `DescribeFixedGraceBinding` uses `FixesOpened`. It reports immediately
 in the example where the owner can acquire `foo`. It waits in the
@@ -1160,13 +1266,38 @@ test of continued supply and enclosing owners for both marker positions.
 This discrepancy is distinct from the aligned two-provider ambiguity
 cases above. The original C# observations remain pinned.
 
+**Current provider-only difference.** At
+[4438a02e](https://github.com/katlangorg/katlangnet/blob/4438a02e87dc08854a60e46625575358340fd5aa/dotnet/src/KatLang/ParameterDetector.cs#L2859-L2871)
+the C# check uses the deciding open level and considers enclosing
+inference. It still waits for a nearer or same-level pending provider
+when the reason must remain “opened property”. The Rust owner decision
+fixes that reason for both `~foo` and `foo~`. A possible enclosing
+parameter changes the reason and requires deferral. A farther open
+that cannot displace the deciding level leaves the error immediate.
+[Current.py](scripts/semantic/Current.py) separates those cases.
+Changes to C# and the Constitution belong to a separate decision.
+
 There is also a separate receiver difference on that revision.
 With `A = z` in `Far`, a certain `A.x` in its output can keep
 `x` bound even beside a provisional `T.other`. In a nested body
 containing `G() = foo` and `x.foo`, Rust reports the fixed absence
 of `foo` before selection for `z`, `~z` and `z~`. C# delays the
-two marked rows. A module that can actually remove the input or
-change the structural step still requires deferral.
+two marked rows. With `T.x` in the same position, the possible
+change concerns the input itself and both engines wait for all three
+spellings. Moving `A` outside `Far` gives immediate reports in all six
+controls. These compiler differences remain separate alignment work.
+
+The [focused mainline comparison](scripts/semantic/Current.py) covers
+184 inputs. Of the first 168, the engines agree on the 32 owner and
+ambiguity cases, 108 mixed first-use cases, eight receiver controls
+and 12 of 20 Grace cases. In the remaining eight, a nearer or
+same-level provider can change while the Grace reason stays fixed.
+Sixteen additional controls include four more provider differences
+and the two marked `T.other` cases above. In all 14 timing differences
+Rust reports before selection and C# waits. A second same-level
+provider can add `AmbiguousOpen` on the name at selection. Check that
+separately from `InvalidGraceMarker` on the whole marked occurrence.
+These results concern the focused inputs only.
 
 [GraceReason](proofs/Proofs/M4/GraceReason.lean) connects a stored
 bare occurrence of either weight to the extracted reporting path.
@@ -1177,6 +1308,37 @@ also requires a surviving supply. The proof does not derive these
 inputs from text. [ReportHistory](proofs/Relations/M4/Completion.lean)
 requires the initial and selected outcomes from source at every
 diagnostic capacity. This obligation is open.
+
+## Diagnostic history
+
+[The source trace](proofs/Proofs/M4/NoticeSource.lean) starts at the
+actual parser history and follows loading, resolution, recovery,
+validation, exposure and publication when the configured call returns
+on the ordinary route. A missing module restores the original reports.
+In both cases [the final writes](proofs/Proofs/M4/NoticeEnding.lean)
+place a static limit before any structural refusal. A hidden limit still
+belongs to the history. Cancellation produces no static-limit entry.
+A syntax error blocks admission and causes the loader to skip imports.
+
+[Forwarding](proofs/Proofs/M4/NoticeScan.lean) reports missing positions
+in order until the prefix fills. [The bulk update](proofs/Proofs/M4/NoticeBulk.lean)
+then has the same effect as the individual remaining writes, including
+saturation of either counter. [The count proof](proofs/Proofs/M4/NoticeRows.lean)
+checks both the general argument walk and the shared ranges for flat
+written signatures. It relies on the capture directory for the written
+rows, the absence of inferred bindings on those rows and the index
+invariant on entry. Repeated local names remove a position only once.
+
+[The rewrite proof](proofs/Proofs/M4/NoticeStages.lean) establishes
+the index invariant through the normal pass and interrupted recovery.
+It needs the written capture directory and absence of inferred entries
+on written rows at the solver outputs used by these passes.
+[The returned analysis](proofs/Proofs/M4/NoticeWitness.lean) needs this
+solver property only for a nonprovisional result whose rewrite log
+contains an unsupplied argument. The visible summary also requires a
+final count strictly below the machine maximum. The count equation
+itself covers saturation. Establishing these premises on the remaining
+calls, general progress and source witnesses at every capacity remain open.
 
 ## Proof boundary
 
@@ -1211,6 +1373,210 @@ the capture index invariant. For a graph satisfying the frame, the public
 run produces the original M2 result, state and demand trace. The two
 historical diagnostic families require no graph hypothesis. A returned
 analysis with either diagnosis reaches neither admission nor execution.
+[Sheet.agreement](proofs/Proofs/M4/FragmentDelivery.lean) proves both
+directions of the reduction to analyzer progress and successful admission
+and elaboration on the clean part of the original domain. A successful
+projection forces the root's stored signature to be empty. This gives
+the ready gate before using the M2 execution theorem. Proving all clean
+historical inputs reach that elaboration remains open.
+
+[The closed-body proof](proofs/Proofs/M4/FirstUse.lean) derives an
+ordered, duplicate-free list of missing names from each returned scan.
+Only a certain occurrence claims a position. [The report proof](proofs/Proofs/M4/FirstNotices.lean)
+counts the full list and computes the retained prefix and severity of
+omitted messages from the prior history. It requires room in the total
+counter. The scan records the actual answers to the receiver and owner
+queries. Proving their semantic correctness from the source remains open.
+
+[The initial loader](proofs/Proofs/M4/PendingSource.lean) supplies a
+pending table free of earlier refusals. [Selection](proofs/Proofs/M4/ClauseResult.lean)
+uses the original clause address throughout copying and compilation.
+An invalid handle makes no request. Successful admission removes the
+matching pending entries in one pass. A rejected body cannot change
+the admitted host submission. [Configured.progress](proofs/Proofs/M4/ConfiguredProgress.lean)
+still requires total initial analysis, the support examples at every
+capacity and profile, and totality for valid requests and applicable host
+joins. The configured and ordinary calls for those examples coincide.
+
+### Native parameters and storage
+
+[NativeContents](proofs/Relations/M4/NativeContents.lean) checks a binder
+twice. The vector passed to the allocator contains the exact `New` record.
+The stored binder carries `Formal(listId, ordinal)` with the signature ID
+of its body and a zero-based ordinal. The spelling, mode and other fields
+are unchanged. For example, the `step` parameter of `while` has mode
+`Meta` and ordinal zero.
+
+[The original check](proofs/Proofs/M4/NativeBinders.lean) would reject
+every nonempty signature built from those inputs. The owner approved the
+two-stage correction. [Registration](proofs/Proofs/M4/NativePosition.lean)
+uses the actual input and allocation result. [Publication](proofs/Proofs/M4/NativeSlot.lean)
+ties that result to the fresh body's parameter field. For a given output
+[the original vector is unique](proofs/Proofs/M4/NativeCoordinates.lean).
+[Preservation](proofs/Proofs/M4/NativePreserved.lean) transfers these facts
+when a later graph preserves the earlier program.
+
+[Installation](proofs/Proofs/M4/NativeInstall.lean) returns for every
+supplied operation vector when the initial graph is prepared with the
+stated capacity. The bound reserves 358 slots per table for fixed entries,
+four per external operation and one per external parameter. It overcounts
+when names repeat or a step grows only one table. The result preserves the initial graph and the reserved
+tail capacity. [Initial metering](proofs/Proofs/M4/InitialCharge.lean)
+returns on every graph and policy, including cancellation at zero.
+
+The change to the checked relation affects the dependency closure of
+`Completion.SourceLookup`. The theorem `Allocation.catalogue` checks the actual
+installer for every operation slice when the graph has the stated room
+and the reserved empty rows and signature at zero. The [builtins](proofs/Proofs/M4/FixedPrelude.lean),
+[load directive and Math declaration](proofs/Proofs/M4/NativeCore.lean),
+[paired Math names](proofs/Proofs/M4/NativeMath.lean) and
+[caller operations](proofs/Proofs/M4/NativeOperations.lean) retain their
+exact publication order. Both names of each Math operation lead to one
+body, distinct from every other catalogue entry. The proof follows
+the actual [argument construction](proofs/Proofs/M4/NativeArguments.lean)
+and registration before reading the completed lists.
+
+[Lowering](proofs/Proofs/M4/Lowering.lean) now carries unused capacity
+through every member insertion. [Initial construction](proofs/Proofs/M4/InitialImage.lean)
+proves the prelude and all linked source fields from the raw lowering
+budget and a combined capacity bound. That bound suffices for arbitrary
+caller operations satisfying `CallerTables.Fits` when `4 * (allocationCount d + 360) ≤ 3 * Usize.max`. [Standalone acquisition](proofs/Proofs/M4/StandaloneImage.lean)
+derives all fields of `Acquired` when acquisition returns without a
+module table. [The parser bound](proofs/Proofs/M4/MeterSource.lean)
+discharges both storage and prelude capacity for all parsed inputs.
+The loaded history and general progress remain open.
+
+[Resource registration](proofs/Proofs/M4/ResourceStart.lean) starts
+from the actual caller table and the indexed native graph. It constructs
+the loader, including every cold cache position and all three clamped
+limits. [Lookup](proofs/Proofs/M4/ResourceLookup.lean) connects its
+index to the first resource that advertised each spelling. If a later
+entry reuses a known canonical spelling, its new aliases lead to the
+earlier target. A miss means no resource advertised the queried text.
+The [capacity calculation](proofs/Proofs/M4/IdleLoader.lean) includes
+all canonical names and aliases under the joint bound above.
+
+[Rootless acquisition](proofs/Proofs/M4/IdleSource.lean) constructs
+the full source image from a raw budget and that bound. With
+[no surviving tokens](proofs/Proofs/M4/Tokenless.lean), including
+every overlong source, both conditions follow from the parser and
+caller bounds. For every admitted operation and resource table, profile,
+policy and diagnostic cap, the extracted acquisition returns with no
+requests or pending clauses and the initial analysis step succeeds.
+A proof of the subsequent passes and publication is still required.
+
+For a nonempty syntax tree the loader may mark clauses even if it
+makes no requests. [The scan](proofs/Proofs/M4/RowlessSites.lean)
+excludes a body from enclosing a discovered directive if every body
+in its member tree, including itself, has empty open and output rows
+and a kind other than a clause family. [Catalogue preservation](proofs/Proofs/M4/RowlessCatalogue.lean)
+applies this to all prelude bodies including Math, the owner and
+caller operations. [The loading trace](proofs/Proofs/M4/FlagLoad.lean)
+identifies the exact writes behind the appended deferred list.
+
+[Acquisition without a fetch](proofs/Proofs/M4/Unfetched.lean) proves
+the full source image when syntax blocks loading or the installed
+graph satisfies `OnlyInClauses`. It uses the actual acquisition return,
+initial graph and URL capacity. [Configured analysis](proofs/Proofs/M4/InactiveAnalysis.lean)
+connects a returned ordinary analysis to acquisition on the same
+document for an absent table, absent root or parser error.
+[SourceImage.inactive_image](proofs/Proofs/M4/MeterSource.lean) needs
+only the caller table bound on that path. With no module table,
+[owner queries and placement](proofs/Proofs/M4/MeterConsumers.lean)
+also discharge acquisition. Traversal safety and location facts remain
+explicit. Eager imports still require their source and splice histories.
+
+With no module table, the [visitor](proofs/Proofs/M4/AbsentStart.lean)
+starts with fresh body and expression flags. Every first visit reduces
+the unseen count. For the other steps the remaining sibling positions
+and stack work decrease. The [size bound](proofs/Proofs/M4/AbsentLowered.lean)
+charges three slots per body and one per expression. Each assignment
+target adds two bodies and four expressions. [Prelude installation](proofs/Proofs/M4/AbsentInstall.lean)
+counts the two spellings of a Math function against one body.
+[Absent.visitor_room](proofs/Proofs/M4/AbsentFinal.lean) gives enough
+room for any parsed document and fitting caller operations.
+[Absent.closed](proofs/Proofs/M4/AbsentFinal.lean) derives an actual
+acquisition and the ordered, untruncated unavailable-module writes.
+[Extent.indices](proofs/Proofs/M4/ExtentComplete.lean) supplies the
+[raw indices and widths](proofs/Proofs/M4/AbsentIndex.lean) for every
+parse. Each output and open list has an allocated address. The
+[width bound](proofs/Proofs/M4/ExtentCore.lean) counts nodes, bundles
+and bodies. A pending open list reserves its width before the parser
+copies it. The [stack invariant](proofs/Proofs/M4/ExtentFrames.lean)
+also reserves space for the expression register and delayed writes.
+Both bounds survive a stop with unfinished frames.
+[Extent.parse_acquire](proofs/Proofs/M4/ExtentComplete.lean) combines
+the parser and acquisition proofs for any input, diagnostic cap, reader
+profile, policy and fitting operations when there is no module table.
+The later elaboration stages and the module-table route still need
+their own progress and reporting proofs.
+
+[Aggregate rejection](proofs/Proofs/M4/AggregateProgress.lean) proves
+that every configured root over its aggregate allowance within the
+source-size limit returns the required early refusal. This includes a
+zero diagnostic cap and cancellation. The proof uses the empty raw tree,
+the complete native installer, the actual empty-root module walk, both
+prelude levels and the diagnostic sink. It discharges this part of
+`Configured.Total` without any input-table or parser precondition.
+
+### Scope and exposure construction after the merge
+
+[Lowering.append_keep](proofs/Proofs/M4/Lowering.lean) preserves every old
+row and pattern slot when appending a document within the existing storage
+bounds. [Acquired.reserved](proofs/Proofs/M4/PreludeOrigin.lean) transports
+the two empty zero slots through the acquisition history. Given the actual
+acquisition image, the storage and caller bounds then give the prelude's
+outer levels.
+The [root position](proofs/Proofs/M4/LoadedScopes.lean) precedes those two
+levels. Deriving the complete acquisition history and traversal bounds
+from arbitrary submitted text remains open.
+
+[Ownership.queries](proofs/Proofs/M4/OriginLookup.lean) uses the returned
+scope builder and the initial graph bounds. It derives the directory and
+the entire ownership trace through pending inspection, then compares every
+addressed name and both lookup modes under any injective spelling with
+`KatLang.selectOwnedDeclaration`. The rank comes from the traversal.
+[Applied.receipt](proofs/Proofs/M4/SelectionReceipt.lean) follows every
+returned source analysis below the aggregate refusal threshold through
+resolution. A complete rewrite used settled facts and a finished selection
+with an unblocked eager region. This includes later refusals. The complete
+derivation of the written survey and its winning answers is still due.
+
+[Access.records](proofs/Proofs/M4/AccessRecords.lean) derives the layout,
+root body and all stored row order and name claims of `AccessConstruction`
+on returned eligible source with a root. [Access.lineage](proofs/Proofs/M4/AccessLineage.lean)
+follows the original levels and sites through settlement and completion for
+every returned admission verdict. Additional slots start vacant. The
+[traversal](proofs/Proofs/M4/HolderSites.lean) records both the lexical owner
+and the physical container of a hoisted assignment. [Physical placement](proofs/Proofs/M4/AccessSource.lean) reduces the
+forest claim to the acquired graph. [Resolution](proofs/Proofs/M4/ResolutionPlacement.lean)
+preserves every member, spelling, host level and original declaration
+field used in this argument, including assignment and module tags. A
+new identity can differ from the written identity. [Acquisition](proofs/Proofs/M4/MemberSource.lean)
+starts with no host levels. Every key in an algorithm's property list
+points back to that owner, including after a module replaces a property's
+body. [Publication](proofs/Proofs/M4/MemberPublication.lean) retains both
+facts for every admission verdict. The initial traversal bound and the
+placement and unique writers of holders still need proof from the source,
+as do totality and the required source witnesses.
+
+### The two walks at source admission
+
+[The structural walk](proofs/Proofs/M4/HostReach.lean) needs the addresses
+of all children. A retained Grace node has one child and a recovery hole
+has none. Preflight can inspect pending bodies. The original host theorems
+still use their own stricter input conditions. [The source entry](proofs/Proofs/M4/AdmissionRecords.lean)
+derives the final wrapper, empty access slice, absence of host levels,
+member destinations and validity of listed keys on the returned graph.
+
+[The order proof](proofs/Proofs/M4/ActiveNetwork.lean) removes skipped
+pending bodies from a tour, preserving the order of the surviving visits
+including shared declarations. [The decision proof](proofs/Proofs/M4/AdmissionAnalysis.lean)
+derives the structural refusal under the remaining address and size bounds.
+On a structural pass it constructs the filtered declaration network.
+[Composition](proofs/Proofs/M4/AdmissionCoverage.lean) still requires
+configured totality, those remaining bounds and proofs of the actual
+declaration order, comparison and validation on the filtered network.
 
 ### What survived the M3 change
 
@@ -1221,7 +1587,11 @@ now has two parts. Every source has a result in the
 `run` returns a delivery, that delivery has a
 [`Projection.Case`](proofs/Relations/Reports.lean), including the case
 where syntax succeeds and a later check refuses the program. The second
-part assumes a return. It cannot supply one. Likewise,
+part assumes a return. [DeliveryProof.no_invariant](proofs/Proofs/M4/DeliveredLimit.lean)
+excludes the invariant limit on every such return. [The projection checks](proofs/Proofs/M4/Program.lean)
+establish the bounds on the retained property and the two indexed
+traversals. Existence of the initial analysis and of the admitted
+execution remains open. Likewise,
 [`Examples.Covered`](proofs/Proofs/Examples.lean) and
 [`Application.Rejected`](proofs/Proofs/Theorems.lean) use the projection
 for their witnesses. The 15 example theorems and three arity refusal theorems
@@ -1248,8 +1618,11 @@ refusal for `G(x) = { public P = x + 1\n0 }\nG.P`. For `1\nx\n0` it
 requires the first input at the second row on the decoded program.
 The report goal requires both errors on `open "here"\n2` at every
 capacity, even when truncation hides one or both. These witnesses do
-not establish completeness of all reads, classifications or reports. The eleventh requirement, [structural agreement](proofs/Relations/M4/HostImage.lean),
-is proved independently. The default verification command checks for
+not establish completeness of all reads, classifications or reports.
+[Parser storage](proofs/Proofs/M4/MeterStorage.lean) and
+[structural agreement](proofs/Relations/M4/HostImage.lean) have
+proofs. Nine production obligations remain open. The parser storage requirement is also proved.
+The default verification command checks for
 a compiled witness to each proposition. The [development option](README.md#read-only-verification)
 permits inspection of a partial build. Passing an individual stage
 theorem or a finite comparison never discharges these requirements.
@@ -1265,8 +1638,10 @@ change the dependency digest of `ReportHistory`. A third copy exchanges
 the modules installed at two sites. Only the dependency digest of
 `SourceLookup` may change. Dropping one implication of the structural
 comparison must change `StructuralAgreement`. Making `Plain` impossible
-must affect both host verdicts. The [required theorem inventory](proofs/M4-theorems.tsv)
-also pins each statement and its local dependencies. Adding a false
+must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
+pins 376 statements and their local dependencies. The current [audit
+roots](proofs/KatLangRust.lean) require 2646 M4 theorems. The expanded
+inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
 
@@ -1288,8 +1663,20 @@ This remains an obligation. In addition to a minimum size guarantee,
 `HostDecisionBound` requires a decision for every graph satisfying
 the [context and alias path bounds](proofs/Relations/M4/ContextCost.lean).
 The bounds count visits by part and relevant context, plus alias paths,
-member steps and parent chains. Their sufficiency for the actual walk
-remains open. So does admission on joining and selecting bodies.
+member steps and parent chains. [Data-only entries](proofs/Proofs/M4/DataContexts.lean)
+satisfy the bound by counting each reachable part against a separate
+context key. [The minimum bound](proofs/Proofs/M4/DataBytes.lean)
+also suffices for these entries. An empty row contributes no link units,
+so that proof counts the expression edges that enter the row.
+
+[Submission](proofs/Proofs/M4/HostDecisions.lean) produces a recorded
+answer for every request list in the domain, including invalid handles.
+[Both dotted families](proofs/Proofs/M4/DottedSubmission.lean) have
+unique inputs and actual submissions for every required size. The
+remaining proof must show those answers are admissions and exclude work
+and storage stops for well-formed non-data entries under either bound.
+The reduction is an equivalence with the original obligation.
+Admission on joining and selecting bodies also remains open.
 
 [SourceLookup](proofs/Relations/M4/Completion.lean) requires each imported
 document to correspond to its text and the installed graph, including

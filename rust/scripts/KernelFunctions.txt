@@ -1134,7 +1134,6 @@ reports.detection.reports_block
 reports.detection.route
 reports.detection.step
 reports.detection.targets
-reports.detection.unsettled
 reports.detection.withheld
 reports.error
 reports.formation.Progress.DropGlue
@@ -1643,7 +1642,6 @@ signature.search.counterfactual
 signature.search.decide
 signature.search.enumerate
 signature.search.failure
-signature.search.finish_unused
 signature.search.force
 signature.search.install
 signature.search.is
@@ -1671,6 +1669,7 @@ signature.select.crowded
 signature.select.decline
 signature.select.discard_answers
 signature.select.import
+signature.select.influential
 signature.select.joint
 signature.select.local
 signature.select.order
@@ -1832,6 +1831,7 @@ structure.gain.Gains.DropGlue
 structure.gain.Uses.DropGlue
 structure.gain.ask
 structure.gain.can_promote
+structure.gain.certain_miss
 structure.gain.check_uses
 structure.gain.clone
 structure.gain.enclosing_reason

@@ -46,7 +46,7 @@ private theorem positions (id i : Usize) (v : Vec graph.Pattern)
     rw [next] at rest
     exact ⟨w,a::ys,(numbered id i q read).trans run,by simpa using eq,.next rest⟩
 
-private theorem signature (g : graph.Graph) (xs : List Item) {v : Vec graph.Pattern}
+theorem allocatePatterns (g : graph.Graph) (xs : List Item) {v : Vec graph.Pattern}
     (record : v.val = xs.map (item .New)) (room : g.patterns.val.length < Usize.max) :
     ∃ id t, graph.Graph.signature g v = .ok (id,t) ∧ Signature g t id xs := by
   let id := alloc.vec.Vec.len g.patterns
@@ -67,7 +67,7 @@ theorem patterns (s : host.Submission) (xs : Slice Item)
       rw [host.Submission.patterns_loop,get,bind_ok]
       simp only [item,location] at put
       simp [captured,Registration.site,put]) xs
-  obtain ⟨id,g,save,ok⟩ := signature s.arena xs.val contents room
+  obtain ⟨id,g,save,ok⟩ := allocatePatterns s.arena xs.val contents room
   exact ⟨id,{s with arena := g},by simp [host.Submission.patterns,
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,run,save],rfl,ok⟩
 
@@ -83,7 +83,7 @@ theorem named (s : host.Submission) (l : host.Level) (ns : Slice graph.Name)
       rw [host.Submission.level_with_parameters_loop,get,bind_ok]
       simp [item,parameter,location] at put
       simp [captured,put]) ns
-  obtain ⟨id,g,save,ok⟩ := signature s.arena (ns.val.map parameter)
+  obtain ⟨id,g,save,ok⟩ := allocatePatterns s.arena (ns.val.map parameter)
     (v := v) (by simpa [List.map_map,Function.comp_def] using contents) room
   obtain ⟨ps,push,eq⟩ := RustM2.push s.parents (l,id) space
   exact ⟨alloc.vec.Vec.len s.parents,{s with arena := g,parents := ps},

@@ -7,14 +7,14 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem describe (t : Tables g n) :
+theorem Addressed.describe (t : Addressed g n) :
     ∃ (d : Diagram) (r : ParentGraph.Network), Layout g .Evaluation d ∧
       ParentGraph.Describes g r ∧ d.nodes = vertices g ∧ r.nodes = d.nodes ∧ r.children = d.edges := by
   have families (x : Part) : ∃ (xs : List Arc) (w : Nat), InRange g x →
       Children g false x xs ∧ Linked g xs ∧
       ∀ site, ∃ s, Charge g .Evaluation site x w s := by
     by_cases ok : InRange g x
-    · obtain ⟨xs,read,valid⟩ := edges t ok
+    · obtain ⟨xs,read,valid⟩ := t.edges ok
       obtain ⟨w,assign⟩ := weight ok
       exact ⟨xs,w,fun _ => ⟨read,valid,assign⟩⟩
     exact ⟨[],0,fun h => (ok h).elim⟩
@@ -33,5 +33,10 @@ theorem describe (t : Tables g n) :
     fun x mem => (localPart x mem).2.2,fun _ _ _ _ => rfl⟩,visited,rfl,rfl,rfl⟩
   intro x mem
   exact visited.read _ mem
+
+theorem describe (t : Tables g n) :
+    ∃ (d : Diagram) (r : ParentGraph.Network), Layout g .Evaluation d ∧
+      ParentGraph.Describes g r ∧ d.nodes = vertices g ∧ r.nodes = d.nodes ∧ r.children = d.edges :=
+  t.addressed.describe
 
 end RustM4.Host.Storage

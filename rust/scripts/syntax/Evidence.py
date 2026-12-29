@@ -47,7 +47,11 @@ def observer_inputs(baseline):
     return baseline | {SOLUTION: blob_id(linked)}
 
 
-MERGED = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
+M4_START = "3f9fd170f36e4817e6321ce6b5bb58374e7bd2a40b6d1a7608c977ac97d77818"
+M4_MERGE = "90b7a0c9938c45c8f52eb633f2060b0963b41516"
+MERGED = "4438a02e87dc08854a60e46625575358340fd5aa"
+FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
+PREVIOUS_MERGE = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
 SOURCES = ["README.md", "LICENSE", "NOTICE", "PATENTS", "dotnet/", "conformance/", "global.json",
            "KatLangVersion.props", "lean/KatLangArityLaws/SignatureCompletion.lean"]
 # The reference test assembly locates the corpus using the grammar file.
@@ -69,7 +73,8 @@ def reference_inputs(root, revision):
 
     baseline = objects(revision)
     expected = observer_inputs(baseline)
-    require(len(baseline) == {REPAIRED: 1873, MERGED: 1877}[revision], "reference inventory changed")
+    counts = {REPAIRED: 1873, PREVIOUS_MERGE: 1877, FIRST_CERTAIN: 1877, MERGED: 1877}
+    require(len(baseline) == counts[revision], "reference inventory changed")
     if root == ROOT:
         require(objects("HEAD") in (baseline, expected), "reference revision changed")
         pending = subprocess.check_output(
@@ -87,20 +92,22 @@ def merged_inputs():
     return reference_inputs(ROOT, MERGED)
 
 
-def repaired_inputs(root, *, create=False):
+def archived_inputs(root, revision, *, create=False):
     """Materialize the historical C# baseline without moving the checkout.
 
     Verify the original blob before adding only the four observer registrations.
     Only the semantic generator needs build products under artifacts/validation.
     """
+    if revision not in (REPAIRED, PREVIOUS_MERGE, FIRST_CERTAIN):
+        raise ValueError("unexpected historical revision")
     if root.resolve().is_relative_to(ROOT):
         raise ValueError("use an isolated reference outside the checkout")
     if create:
         root.mkdir()
-    baseline = objects(REPAIRED)
-    auxiliary = {p: git("rev-parse", REPAIRED + ":" + p).strip() for p in AUXILIARY}
+    baseline = objects(revision)
+    auxiliary = {p: git("rev-parse", revision + ":" + p).strip() for p in AUXILIARY}
     if create:
-        files = subprocess.check_output(["git", "archive", "--format=zip", REPAIRED,
+        files = subprocess.check_output(["git", "archive", "--format=zip", revision,
                                          "--", *SOURCES, *AUXILIARY], cwd=ROOT)
         with zipfile.ZipFile(io.BytesIO(files)) as source:
             for entry in source.infolist():
@@ -138,7 +145,11 @@ def repaired_inputs(root, *, create=False):
               if p.is_file() and not p.is_relative_to(root / "artifacts/validation")}
     if actual != expected:
         raise ValueError("unexpected file in historical observer tree")
-    return reference_inputs(root, REPAIRED)
+    return reference_inputs(root, revision)
+
+
+def repaired_inputs(root, *, create=False):
+    return archived_inputs(root, REPAIRED, create=create)
 
 
 def header():
@@ -179,7 +190,42 @@ def rows(data, live):
         raise ValueError("empty manifest")
 
 
-def candidate(path):
+def m4_inputs(start, *, checkpoint=None):
+    """Use the precise original M4 bytes, including pending work at task start.
+
+    The merged index is a separate integrity check in the snapshot tool.
+    Neither parent of the merge is the baseline for the M4 file delta.
+    """
+    data = start.read_bytes()
+    if hashlib.sha256(data).hexdigest() != M4_START:
+        raise ValueError("expected the original M4 starting manifest")
+    expected = M4_MERGE if checkpoint is None else checkpoint
+    if header() != ["branch aeneas_rust", "commit " + expected]:
+        raise ValueError("unexpected M4 revision or branch")
+    if checkpoint is not None:
+        if (not re.fullmatch(r"[a-f0-9]{40}", checkpoint)
+                or git("rev-list", "--parents", "-n", "1", checkpoint).split() != [checkpoint, M4_MERGE]):
+            raise ValueError("expected a direct M4 checkpoint after the merge")
+        paths = git("diff", "--no-renames", "--name-only", "-z", M4_MERGE, checkpoint).split("\0")
+        if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
+               for p in paths):
+            raise ValueError("unexpected path in M4 checkpoint")
+    if git("rev-parse", M4_MERGE + "^2").strip() != MERGED:
+        raise ValueError("unexpected mainline parent")
+    return {p: h for p, h in rows(data, False) if h != "-"}
+
+
+def manifest_lines(now, prior):
+    lines = header()
+    for name in now.keys() | prior.keys():
+        old, new = prior.get(name, "-"), now.get(name, "-")
+        lines.append("\t".join((name, change(old, new), old, new)))
+    return ("\n".join(sorted(lines)) + "\n").encode()
+
+
+def candidate(path, *, m4_start=None, m4_checkpoint=None):
+    if m4_checkpoint is not None and m4_start is None:
+        raise ValueError("a checkpoint requires the original M4 manifest")
     data = path.read_bytes()
     pending = inputs()
     for name, new in rows(data, True):
@@ -193,27 +239,31 @@ def candidate(path):
             pending.remove(name)
     if pending:
         raise ValueError(f"unlisted inputs {sorted(pending)[:10]}")
+    if m4_start is not None:
+        final = {p: h for p, h in rows(data, True) if h != "-"}
+        if data != manifest_lines(final, m4_inputs(m4_start, checkpoint=m4_checkpoint)):
+            raise ValueError("unexpected M4 delta")
     return hashlib.sha256(data).hexdigest()
 
 
-def write_manifest(path, m2=None):
+def write_manifest(path, m2=None, *, m4_start=None, m4_checkpoint=None):
     """Include every tracked and non-ignored untracked input, using the M2 base when supplied."""
     if path.resolve().is_relative_to(ROOT):
         raise ValueError("write the manifest outside the checkout")
     now = {p: digest(ROOT / p) for p in inputs()}
-    prior = now
+    if m2 is not None and m4_start is not None:
+        raise ValueError("choose a single historical baseline")
+    if m4_checkpoint is not None and m4_start is None:
+        raise ValueError("a checkpoint requires the original M4 manifest")
+    prior = now if m4_start is None else m4_inputs(m4_start, checkpoint=m4_checkpoint)
     if m2 is not None:
         data = m2.read_bytes()
         if hashlib.sha256(data).hexdigest() != M2:
             raise ValueError("expected the reviewed M2 manifest")
         prior = {p: value for p, value in rows(data, False) if value != "-"}
-    lines = header()
-    for name in now.keys() | prior.keys():
-        old, new = prior.get(name, "-"), now.get(name, "-")
-        lines.append("\t".join((name, change(old, new), old, new)))
     with path.open("xb") as stream:
-        stream.write(("\n".join(sorted(lines)) + "\n").encode())
-    return candidate(path)
+        stream.write(manifest_lines(now, prior))
+    return candidate(path, m4_start=m4_start, m4_checkpoint=m4_checkpoint)
 
 
 if __name__ == "__main__":
@@ -222,5 +272,12 @@ if __name__ == "__main__":
     options = cli.add_mutually_exclusive_group()
     options.add_argument("--m2", type=Path, help="write relative to the reviewed M2 input manifest")
     options.add_argument("--check", action="store_true", help="verify an existing manifest")
+    cli.add_argument("--m4-start", type=Path, help="write or verify the full delta from the original M4 input set")
+    cli.add_argument("--m4-checkpoint", help="pin the full commit ID of the M4 checkpoint on the merge")
     args = cli.parse_args()
-    print(candidate(args.manifest) if args.check else write_manifest(args.manifest, args.m2))
+    if args.m4_checkpoint is not None and not args.m4_start:
+        cli.error("--m4-checkpoint requires --m4-start")
+    if args.m4_start and args.m2:
+        cli.error("--m4-start and --m2 use different baselines")
+    pins = dict(m4_start=args.m4_start, m4_checkpoint=args.m4_checkpoint)
+    print(candidate(args.manifest, **pins) if args.check else write_manifest(args.manifest, args.m2, **pins))

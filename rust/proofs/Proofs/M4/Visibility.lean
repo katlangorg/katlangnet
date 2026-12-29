@@ -48,19 +48,34 @@ def Visible (l : Loaded) (a : Analysis) : Prop :=
       else a.reports = out ∧ a.withheld = none)
 
 set_option maxHeartbeats 3200000 in
-theorem visible {l a} (run : passes l = .ok a) : Visible l a := by
+theorem inspected {l a} (run : passes l = .ok a) :
+    Visible l a ∧ ∃ first old root staged,
+      katlang_kernel.begin l = .ok (first,old,root) ∧ resolve first root = .ok staged ∧
+      scope.build l.program l.prelude root = .ok first.scopes ∧
+      signature.Selection.empty = .ok first.selection ∧ first.program = l.program ∧
+      a.selection = staged.selection ∧ a.rewrites = staged.rewrites ∧
+      a.facts = staged.facts ∧ a.map = staged.map ∧
+      (first.structural = none → first.meter.failure = none → root = l.root) := by
   rw [passes] at run
   obtain ⟨⟨base,old,root₀⟩,opening,run⟩ := returned run
+  have entry := opening
   rw [katlang_kernel.begin] at opening
   obtain ⟨⟨_,_,o⟩,rawReports,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
+  obtain ⟨pre,_,opening⟩ := returned opening
+  obtain ⟨⟨meter,start⟩,startup,opening⟩ := returned opening
+  have fullRoot : pre = none → meter.failure = none → start = l.root := by
+    intro normal clear
+    simp only [normal,core.option.Option.is_some] at startup
+    obtain ⟨_,init,startup⟩ := returned startup
+    cases Result.ok_injective startup
+    simp only [clear] at init
+    exact (Result.ok_injective init).symm
+  obtain ⟨_,built,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨⟨_,_⟩,_,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
+  obtain ⟨_,empty,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
   obtain ⟨_,_,opening⟩ := returned opening
   cases Result.ok_injective opening
@@ -115,15 +130,20 @@ theorem visible {l a} (run : passes l = .ok a) : Visible l a := by
     rw [problem] at run derive active
     obtain ⟨_,_,run⟩ := returned run
     cases Result.ok_injective run
+    refine ⟨?_,_,_,_,result,entry,res,built,empty,rfl,rfl,rfl,rfl,rfl,fullRoot⟩
     exact ⟨before,flag,exit,out,last,rfl,rfl,rfl,rfl,rfl,root,selected,derive,guard,active,by simp⟩
   | none =>
     rw [problem] at run derive active
     cases Result.ok_injective run
+    refine ⟨?_,_,_,_,result,entry,res,built,empty,rfl,rfl,rfl,rfl,rfl,fullRoot⟩
     refine ⟨before,flag,exit,out,last,rfl,rfl,rfl,rfl,rfl,root,selected,derive,guard,active,?_⟩
     intro clean _
     rw [original] at display
     have eq : reports = shown := same clean
     cases h : l.modules.missing <;> simp [h,sink,eq] at display ⊢ <;>
       exact ⟨display.2.symm,display.1.symm⟩
+
+theorem visible {l a} (run : passes l = .ok a) : Visible l a :=
+  (inspected run).1
 
 end RustM4.Access

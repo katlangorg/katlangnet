@@ -82,20 +82,19 @@ theorem body_frame {P : exposure.Flow → Result exposure.Flow → Prop}
   refine pass ?_
   intro l _
   rcases l.ingress with _|(_|_|_|m|_|_|_)
-  all_goals
-    try
-      refine pass ?_
-      intro recovered _
-      split
-      · refine chain (reading x recovered) ?_
-        intro y
-        cases b.kind
-        all_goals
-          first
-          | exact done y
-          | (split
-             · exact referred y _
-             · exact done y)
+  all_goals dsimp only
+  case' Member =>
+    refine pass (m := «structure».Facts.recovered_member facts g m) ?_
+    intro recovered _
+    split
+    · refine chain (reading x recovered) ?_
+      intro y
+      cases b.kind with
+      | Alias target ref _ =>
+        cases ref
+        · exact done y
+        · exact referred y target
+      | _ => exact done y
   all_goals
     refine chain (opens x valid) ?_
     intro y

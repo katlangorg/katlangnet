@@ -64348,7 +64348,7 @@ def signature.shapes.answer
     }
 
 /-- [katlang_kernel::signature::rounds::nonempty]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 29:0-31:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 27:0-29:1 -/
 def signature.rounds.nonempty (a : signature.Answer) : Result Bool := do
   let i := a.patterns
   ok (i != 0#usize)
@@ -64660,7 +64660,7 @@ def signature.components.active
                 else ok false
 
 /-- [katlang_kernel::signature::rounds::recursive_read]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 434:4-442:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 414:4-422:1 -/
 @[rust_loop]
 def signature.rounds.recursive_read_loop
   (iter : core.slice.iter.Iter signature.Read) (k : signature.Key)
@@ -64690,7 +64690,7 @@ def signature.rounds.recursive_read_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::recursive_read]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 433:0-442:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 413:0-422:1 -/
 def signature.rounds.recursive_read
   (reads : Slice signature.Read) (k : signature.Key) (classes : Slice Bool) :
   Result Bool
@@ -64701,7 +64701,7 @@ def signature.rounds.recursive_read
   signature.rounds.recursive_read_loop iter k classes
 
 /-- [katlang_kernel::signature::rounds::has_internal]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 422:0-431:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 402:0-411:1 -/
 def signature.rounds.has_internal
   (system : signature.System) (keys : Slice signature.Key)
   (classes : Slice Bool) :
@@ -71212,7 +71212,7 @@ def signature.Selection.reopen
     }
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_turn]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 378:4-389:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 452:4-463:5 -/
 def signature.select.Selection.record_turn
   (self : signature.Selection) (i : Std.Usize) (turn : Std.Usize)
   (first : Std.Usize) (failure : Option budget.Stop) :
@@ -71252,7 +71252,7 @@ def signature.select.Selection.record_turn
     else ok (false, self)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::discard_answers]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 371:8-375:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 445:8-449:9 -/
 @[rust_loop]
 def signature.select.Selection.discard_answers_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection) :
@@ -71280,7 +71280,7 @@ def signature.select.Selection.discard_answers_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::discard_answers]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 370:4-376:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 444:4-450:5 -/
 def signature.select.Selection.discard_answers
   (self : signature.Selection) (keys : Slice signature.Key) :
   Result signature.Selection
@@ -71312,7 +71312,7 @@ def scope.deferred.Scopes.starts_region
   else ok none
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::order]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 356:12-362:13 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 430:12-436:13 -/
 @[rust_loop]
 def signature.select.Selection.order_loop
   (map : overlay.Map) (arena : graph.Graph) (v : alloc.vec.Vec scope.Level)
@@ -71387,7 +71387,7 @@ def signature.select.Selection.order_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::order]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 351:4-365:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 425:4-439:5 -/
 def signature.select.Selection.order
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (map : overlay.Map) :
@@ -71420,7 +71420,7 @@ def signature.Selection.selects
   else ok false
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::import]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 316:4-334:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 390:4-408:5 -/
 def signature.select.Selection.import
   (self : signature.Selection) (scopes : scope.Scopes) (region : Std.Usize)
   (read : signature.Read) :
@@ -71487,7 +71487,7 @@ def signature.select.Selection.import
         else ok none
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 339:12-343:13 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 413:12-417:13 -/
 @[rust_loop]
 def signature.select.Selection.boundaries_loop0_loop0
   (iter : core.slice.iter.Iter signature.Read) (b : Bool)
@@ -71534,7 +71534,7 @@ def signature.select.Selection.boundaries_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 337:8-345:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 411:8-419:9 -/
 @[rust_loop]
 def signature.select.Selection.boundaries_loop0
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection)
@@ -71560,7 +71560,7 @@ def signature.select.Selection.boundaries_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::boundaries]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 336:4-346:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 410:4-420:5 -/
 def signature.select.Selection.boundaries
   (self : signature.Selection) (scopes : scope.Scopes)
   (keys : Slice signature.Key) (region : Std.Usize) :
@@ -71576,7 +71576,7 @@ def signature.select.Selection.boundaries
 @[global_simps, irreducible] def signature.select.LINKS : Std.Usize := 62#usize
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::crowded]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 193:8-202:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 267:8-276:5 -/
 @[rust_loop]
 def signature.select.Selection.crowded_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -71607,7 +71607,7 @@ def signature.select.Selection.crowded_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::crowded]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 192:4-202:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 266:4-276:5 -/
 def signature.select.Selection.crowded
   (self : signature.Selection) (groups : signature.components.Partition)
   (parts : Slice Std.Usize) :
@@ -71620,7 +71620,7 @@ def signature.select.Selection.crowded
   signature.select.Selection.crowded_loop iter self groups
 
 /-- [katlang_kernel::signature::rounds::Reading]
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 19:0-27:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 17:0-25:1 -/
 structure signature.rounds.Reading where
   consulted : Option signature.Key
   classes : alloc.vec.Vec Bool
@@ -71630,8 +71630,57 @@ structure signature.rounds.Reading where
   rounds : Std.Usize
   classifications : Std.Usize
 
+/-- [katlang_kernel::signature::components::{katlang_kernel::signature::components::Partition}::parent]:
+    Source: 'katlang-kernel/src/signature/components.rs', lines 258:4-264:5 -/
+def signature.components.Partition.parent
+  (self : signature.components.Partition) (k : signature.Key) :
+  Result (Option Std.Usize)
+  := do
+  let o ← scope.Index.get self.owners k 0#usize
+  match o with
+  | none => ok none
+  | some _ => ok o
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::relevant]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 281:4-298:5 -/
+def signature.rounds.Reading.relevant
+  (self : signature.rounds.Reading) (arena : graph.Graph)
+  (groups : signature.components.Partition) (target : signature.Target) :
+  Result Bool
+  := do
+  match target with
+  | signature.Target.Equation k =>
+    let o ← signature.components.Partition.parent groups k
+    let b := core.option.Option.is_none o
+    if b
+    then
+      let s := alloc.vec.Vec.deref self.cells
+      let o1 ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
+          signature.Answer)) s k
+      match o1 with
+      | none => ok true
+      | some o2 => match o2 with
+                   | none => ok true
+                   | some a => ok a.requires
+    else ok true
+  | signature.Target.External p => signature.shapes.requires arena p
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::pending]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 269:4-271:5 -/
+def signature.rounds.Reading.pending
+  (self : signature.rounds.Reading) (k : signature.Key) : Result Bool := do
+  let s := alloc.vec.Vec.deref self.waiting
+  let o ←
+    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s k
+  match o with
+  | none => ok false
+  | some b => if b
+              then ok true
+              else ok false
+
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::get]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 56:4-61:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 54:4-59:5 -/
 def signature.rounds.Reading.get
   (self : signature.rounds.Reading) (key : signature.Key) :
   Result (Option signature.Answer)
@@ -71644,8 +71693,228 @@ def signature.rounds.Reading.get
   | none => fail panic
   | some answer => ok answer
 
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 1:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 81:12-93:13 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop0_loop0
+  (iter : core.slice.iter.Iter signature.Read) (arena : graph.Graph)
+  (state : signature.rounds.Reading) (groups : signature.components.Partition)
+  (live : scope.Index Unit) (k : signature.Key) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok live
+  | some r =>
+    let (live1, iter2) ←
+      match r.guard with
+      | none => ok (live, iter1)
+      | some g =>
+        do
+        let b ← signature.rounds.Reading.relevant state arena groups r.target
+        let i ←
+          if b
+          then
+            do
+            let (_, live2) ← scope.Index.insert live g 0#usize ()
+            ok live2
+          else ok live
+        ok (i, iter1)
+    match r.target with
+    | signature.Target.Equation dest =>
+      let o1 ← signature.components.Partition.parent groups dest
+      let b := core.option.Option.is_none o1
+      if b
+      then
+        let b1 ← signature.rounds.Reading.pending state dest
+        if b1
+        then
+          let (_, live2) ← scope.Index.insert live1 k 0#usize ()
+          signature.select.Domain.influential_loop0_loop0 iter2 arena state
+            groups live2 k
+        else
+          let o2 ← signature.rounds.Reading.get state dest
+          let b2 := core.option.Option.is_none o2
+          if b2
+          then
+            let (_, live2) ← scope.Index.insert live1 k 0#usize ()
+            signature.select.Domain.influential_loop0_loop0 iter2 arena state
+              groups live2 k
+          else
+            signature.select.Domain.influential_loop0_loop0 iter2 arena state
+              groups live1 k
+      else
+        signature.select.Domain.influential_loop0_loop0 iter2 arena state
+          groups live1 k
+    | signature.Target.External _ =>
+      signature.select.Domain.influential_loop0_loop0 iter2 arena state groups
+        live1 k
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 80:8-94:9 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop0
+  (iter : core.slice.iter.Iter signature.Key) (arena : graph.Graph)
+  (system : signature.System) (state : signature.rounds.Reading)
+  (groups : signature.components.Partition) (live : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok live
+  | some k =>
+    let e ← signature.System.equation system k
+    let s := alloc.vec.Vec.deref e.reads
+    let iter2 ← core.slice.Slice.iter s
+    let live1 ←
+      signature.select.Domain.influential_loop0_loop0 iter2 arena state groups
+        live k
+    signature.select.Domain.influential_loop0 iter1 arena system state groups
+      live1
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 4:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 105:20-111:21 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop1_loop0_loop0
+  (iter : core.slice.iter.Iter signature.Read) (v : alloc.vec.Vec Bool)
+  (live : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok live
+  | some r =>
+    match r.target with
+    | signature.Target.Equation dest =>
+      let s := alloc.vec.Vec.deref v
+      let b ← signature.components.active r s
+      if b
+      then
+        let (_, live1) ← scope.Index.insert live dest 0#usize ()
+        signature.select.Domain.influential_loop1_loop0_loop0 iter1 v live1
+      else signature.select.Domain.influential_loop1_loop0_loop0 iter1 v live
+    | signature.Target.External _ =>
+      signature.select.Domain.influential_loop1_loop0_loop0 iter1 v live
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 5:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 105:20-111:21 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop1_loop0_loop1
+  (iter : core.slice.iter.Iter signature.Read) (v : alloc.vec.Vec Bool)
+  (live : scope.Index Unit) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok live
+  | some r =>
+    match r.target with
+    | signature.Target.Equation dest =>
+      let s := alloc.vec.Vec.deref v
+      let b ← signature.components.active r s
+      if b
+      then
+        let (_, live1) ← scope.Index.insert live dest 0#usize ()
+        signature.select.Domain.influential_loop1_loop0_loop1 iter1 v live1
+      else signature.select.Domain.influential_loop1_loop0_loop1 iter1 v live
+    | signature.Target.External _ =>
+      signature.select.Domain.influential_loop1_loop0_loop1 iter1 v live
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 3:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 102:12-113:13 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop1_loop0
+  (iter : core.slice.iter.Iter signature.Key) (system : signature.System)
+  (v : alloc.vec.Vec Bool) (live : scope.Index Unit) (cyclic : Bool) :
+  Result (scope.Index Unit)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok live
+  | some k =>
+    if cyclic
+    then
+      let (_, live1) ← scope.Index.insert live k 0#usize ()
+      let e ← signature.System.equation system k
+      let s := alloc.vec.Vec.deref e.reads
+      let iter2 ← core.slice.Slice.iter s
+      let live2 ←
+        signature.select.Domain.influential_loop1_loop0_loop0 iter2 v live1
+      signature.select.Domain.influential_loop1_loop0 iter1 system v live2
+        cyclic
+    else
+      let o1 ← scope.Index.get live k 0#usize
+      let b := core.option.Option.is_some o1
+      if b
+      then
+        let (_, live1) ← scope.Index.insert live k 0#usize ()
+        let e ← signature.System.equation system k
+        let s := alloc.vec.Vec.deref e.reads
+        let iter2 ← core.slice.Slice.iter s
+        let live2 ←
+          signature.select.Domain.influential_loop1_loop0_loop1 iter2 v live1
+        signature.select.Domain.influential_loop1_loop0 iter1 system v live2
+          cyclic
+      else
+        signature.select.Domain.influential_loop1_loop0 iter1 system v live
+          cyclic
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]: loop 2:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 96:8-114:9 -/
+@[rust_loop]
+def signature.select.Domain.influential_loop1
+  (system : signature.System) (state : signature.rounds.Reading)
+  (v : alloc.vec.Vec (alloc.vec.Vec signature.Key)) (live : scope.Index Unit)
+  («end» : Std.Usize) :
+  Result (scope.Index Unit)
+  := do
+  if «end» != 0#usize
+  then
+    let end1 ← lift (core.num.Usize.saturating_sub «end» 1#usize)
+    let s := alloc.vec.Vec.deref v
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+        (alloc.vec.Vec signature.Key)) s end1
+    match o with
+    | none => fail panic
+    | some keys =>
+      let s1 := alloc.vec.Vec.deref keys
+      let s2 := alloc.vec.Vec.deref state.classes
+      let cyclic ← signature.rounds.has_internal system s1 s2
+      let s3 := alloc.vec.Vec.deref keys
+      let iter ← core.slice.Slice.iter s3
+      let live1 ←
+        signature.select.Domain.influential_loop1_loop0 iter system
+          state.classes live cyclic
+      signature.select.Domain.influential_loop1 system state v live1 end1
+  else ok live
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::influential]:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 72:4-116:5 -/
+def signature.select.Domain.influential
+  (self : signature.components.Domain) (arena : graph.Graph)
+  (system : signature.System) (state : signature.rounds.Reading)
+  (groups : signature.components.Partition) :
+  Result (scope.Index Unit)
+  := do
+  let live ← scope.Index.new Unit
+  let s := alloc.vec.Vec.deref self.keys
+  let iter ← core.slice.Slice.iter s
+  let live1 ←
+    signature.select.Domain.influential_loop0 iter arena system state groups
+      live
+  let «end» := alloc.vec.Vec.len groups.groups
+  signature.select.Domain.influential_loop1 system state groups.groups live1
+    «end»
+
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::all_calculated]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 358:8-364:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 329:8-335:5 -/
 @[rust_loop]
 def signature.search.Domain.all_calculated_loop
   (iter : core.slice.iter.Iter signature.Key)
@@ -71664,7 +71933,7 @@ def signature.search.Domain.all_calculated_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::all_calculated]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 357:4-364:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 328:4-335:5 -/
 def signature.search.Domain.all_calculated
   (self : signature.components.Domain) (state : signature.rounds.Reading) :
   Result Bool
@@ -71679,7 +71948,7 @@ structure signature.search.Assignment where
   values : alloc.vec.Vec (Option Bool)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::is]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 170:4-175:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 149:4-154:5 -/
 def signature.search.Assignment.is
   (self : signature.search.Assignment) (i : Std.Usize) (required : Bool) :
   Result Bool
@@ -71696,7 +71965,7 @@ def signature.search.Assignment.is
     | some value => ok (value = required)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::removed]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 177:4-179:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 156:4-158:5 -/
 def signature.search.Assignment.removed
   (self : signature.search.Assignment) (i : Std.Usize)
   (before : signature.search.Assignment) :
@@ -71707,21 +71976,8 @@ def signature.search.Assignment.removed
   then signature.search.Assignment.is self i false
   else ok false
 
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::pending]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 271:4-273:5 -/
-def signature.rounds.Reading.pending
-  (self : signature.rounds.Reading) (k : signature.Key) : Result Bool := do
-  let s := alloc.vec.Vec.deref self.waiting
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Bool) s k
-  match o with
-  | none => ok false
-  | some b => if b
-              then ok true
-              else ok false
-
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::refuted]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 182:8-191:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 161:8-170:5 -/
 @[rust_loop]
 def signature.search.Assignment.refuted_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -71757,7 +72013,7 @@ def signature.search.Assignment.refuted_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::refuted]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 181:4-191:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 160:4-170:5 -/
 def signature.search.Assignment.refuted
   (self : signature.search.Assignment) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (before : signature.search.Assignment) :
@@ -71770,7 +72026,7 @@ def signature.search.Assignment.refuted
   signature.search.Assignment.refuted_loop iter self state before
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::vacant]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 147:4-152:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 126:4-131:5 -/
 def signature.search.Assignment.vacant
   (self : signature.search.Assignment) (i : Std.Usize) : Result Bool := do
   let s := alloc.vec.Vec.deref self.values
@@ -71782,7 +72038,7 @@ def signature.search.Assignment.vacant
   | some value => ok (core.option.Option.is_none value)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::split_at]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 161:8-166:9 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-145:9 -/
 @[rust_loop]
 def signature.search.Assignment.split_at_loop
   (j : Std.Usize) (self : signature.search.Assignment)
@@ -71819,7 +72075,7 @@ def signature.search.Assignment.split_at_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::split_at]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 158:4-168:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 137:4-147:5 -/
 @[reducible]
 def signature.search.Assignment.split_at
   (self : signature.search.Assignment) (links : Slice signature.Key)
@@ -71847,132 +72103,6 @@ def signature.search.Assignment.set
     let s1 := get_mut_back (some (some value))
     let v := deref_mut_back s1
     ok { values := v }
-
-/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-144:9 -/
-@[rust_loop]
-def signature.search.Assignment.finish_unused_loop0
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  signature.Key)) (self : signature.search.Assignment) :
-  Result signature.search.Assignment
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.IteratorEnumerate.next
-      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
-  match o with
-  | none => ok self
-  | some p =>
-    let (i, _) := p
-    let b ← signature.search.Assignment.vacant self i
-    if b
-    then
-      let self1 ← signature.search.Assignment.set self i false
-      signature.search.Assignment.finish_unused_loop0 iter1 self1
-    else signature.search.Assignment.finish_unused_loop0 iter1 self
-partial_fixpoint
-
-/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 1:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 134:12-138:13 -/
-@[rust_loop]
-def signature.search.Assignment.finish_unused_loop1
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  signature.Key)) (self : signature.search.Assignment)
-  (state : signature.rounds.Reading) (original : signature.search.Assignment)
-  (definite : Bool) :
-  Result Bool
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.IteratorEnumerate.next
-      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
-  match o with
-  | none => ok definite
-  | some p =>
-    let (i, k) := p
-    let b ← signature.search.Assignment.removed self i original
-    if b
-    then
-      signature.search.Assignment.finish_unused_loop1 iter1 self state original
-        true
-    else
-      let b1 ← signature.search.Assignment.vacant self i
-      if b1
-      then
-        let o1 ← signature.rounds.Reading.get state k
-        let b2 := core.option.Option.is_some o1
-        if b2
-        then
-          signature.search.Assignment.finish_unused_loop1 iter1 self state
-            original true
-        else
-          signature.search.Assignment.finish_unused_loop1 iter1 self state
-            original definite
-      else
-        signature.search.Assignment.finish_unused_loop1 iter1 self state
-          original definite
-partial_fixpoint
-
-/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]: loop 2:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 140:8-144:9 -/
-@[rust_loop]
-def signature.search.Assignment.finish_unused_loop2
-  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  signature.Key)) (self : signature.search.Assignment)
-  (state : signature.rounds.Reading) (definite : Bool) :
-  Result signature.search.Assignment
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.enumerate.IteratorEnumerate.next
-      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
-  match o with
-  | none => ok self
-  | some p =>
-    let (i, k) := p
-    let b ← signature.search.Assignment.vacant self i
-    if b
-    then
-      if definite
-      then
-        let o1 ← signature.rounds.Reading.get state k
-        let b1 := core.option.Option.is_none o1
-        let self1 ← signature.search.Assignment.set self i b1
-        signature.search.Assignment.finish_unused_loop2 iter1 self1 state
-          definite
-      else
-        let self1 ← signature.search.Assignment.set self i false
-        signature.search.Assignment.finish_unused_loop2 iter1 self1 state
-          definite
-    else
-      signature.search.Assignment.finish_unused_loop2 iter1 self state definite
-partial_fixpoint
-
-/-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::finish_unused]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 131:4-145:5 -/
-def signature.search.Assignment.finish_unused
-  (self : signature.search.Assignment) (links : Slice signature.Key)
-  (state : signature.rounds.Reading)
-  (before : Option signature.search.Assignment) :
-  Result signature.search.Assignment
-  := do
-  match before with
-  | none =>
-    let i ← core.slice.Slice.iter links
-    let iter ←
-      core.iter.traits.iterator.Iterator.enumerate.trait_default
-        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
-    signature.search.Assignment.finish_unused_loop0 iter self
-  | some original =>
-    let i ← core.slice.Slice.iter links
-    let iter ←
-      core.iter.traits.iterator.Iterator.enumerate.trait_default
-        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
-    let definite ←
-      signature.search.Assignment.finish_unused_loop1 iter self state original
-        false
-    let i1 ← core.slice.Slice.iter links
-    let iter1 ←
-      core.iter.traits.iterator.Iterator.enumerate.trait_default
-        (core.iter.traits.iterator.IteratorSliceIter signature.Key) i1
-    signature.search.Assignment.finish_unused_loop2 iter1 self state definite
 
 /-- [katlang_kernel::signature::search::Action]
     Source: 'katlang-kernel/src/signature/search.rs', lines 32:0-37:1 -/
@@ -72126,7 +72256,7 @@ structure signature.search.Frontier where
   stack : walk.Pending signature.search.Assignment
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::decide]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 274:4-306:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 253:4-277:5 -/
 def signature.search.Frontier.decide
   (self : signature.search.Frontier) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (trial : signature.search.Assignment) :
@@ -72143,20 +72273,12 @@ def signature.search.Frontier.decide
       let p ← walk.Pending.push self.stack trial1
       ok (none, { before := none, stack := p })
     | signature.search.Action.Split i =>
-      let b := core.option.Option.is_none state.consulted
-      if b
-      then
-        let trial2 ←
-          signature.search.Assignment.finish_unused trial1 links state none
-        ok (some trial2, self)
-      else
-        let position ←
-          signature.search.Assignment.split_at trial1 links state.consulted i
-        let (other, trial2) ←
-          signature.search.Assignment.split trial1 position
-        let p ← walk.Pending.push self.stack other
-        let p1 ← walk.Pending.push p trial2
-        ok (none, { before := none, stack := p1 })
+      let position ←
+        signature.search.Assignment.split_at trial1 links state.consulted i
+      let (other, trial2) ← signature.search.Assignment.split trial1 position
+      let p ← walk.Pending.push self.stack other
+      let p1 ← walk.Pending.push p trial2
+      ok (none, { before := none, stack := p1 })
     | signature.search.Action.Complete => ok (some trial1, self)
   | some assigned =>
     let b ← signature.search.Assignment.refuted trial links state assigned
@@ -72171,25 +72293,17 @@ def signature.search.Frontier.decide
         let p ← walk.Pending.push self.stack trial1
         ok (none, { before := self.before, stack := p })
       | signature.search.Action.Split i =>
-        let b1 := core.option.Option.is_none state.consulted
-        if b1
-        then
-          let trial2 ←
-            signature.search.Assignment.finish_unused trial1 links state
-              self.before
-          ok (some trial2, self)
-        else
-          let position ←
-            signature.search.Assignment.split_at trial1 links state.consulted i
-          let (other, trial2) ←
-            signature.search.Assignment.split trial1 position
-          let p ← walk.Pending.push self.stack other
-          let p1 ← walk.Pending.push p trial2
-          ok (none, { before := self.before, stack := p1 })
+        let position ←
+          signature.search.Assignment.split_at trial1 links state.consulted i
+        let (other, trial2) ←
+          signature.search.Assignment.split trial1 position
+        let p ← walk.Pending.push self.stack other
+        let p1 ← walk.Pending.push p trial2
+        ok (none, { before := self.before, stack := p1 })
       | signature.search.Action.Complete => ok (some trial1, self)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::pop]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 266:4-272:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 245:4-251:5 -/
 def signature.search.Frontier.pop
   (self : signature.search.Frontier) :
   Result ((Option signature.search.Assignment) × signature.search.Frontier)
@@ -72202,7 +72316,7 @@ def signature.search.Frontier.pop
     ok (some a, { self with stack := p })
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::fix]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 262:4-269:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 260:4-267:5 -/
 def signature.rounds.Reading.fix
   (self : signature.rounds.Reading) (k : signature.Key)
   (assigned : Option Bool) :
@@ -72284,44 +72398,8 @@ def signature.search.Assignment.install
       (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
   signature.search.Assignment.install_loop iter self state
 
-/-- [katlang_kernel::signature::components::{katlang_kernel::signature::components::Partition}::parent]:
-    Source: 'katlang-kernel/src/signature/components.rs', lines 258:4-264:5 -/
-def signature.components.Partition.parent
-  (self : signature.components.Partition) (k : signature.Key) :
-  Result (Option Std.Usize)
-  := do
-  let o ← scope.Index.get self.owners k 0#usize
-  match o with
-  | none => ok none
-  | some _ => ok o
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::relevant]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 283:4-300:5 -/
-def signature.rounds.Reading.relevant
-  (self : signature.rounds.Reading) (arena : graph.Graph)
-  (groups : signature.components.Partition) (target : signature.Target) :
-  Result Bool
-  := do
-  match target with
-  | signature.Target.Equation k =>
-    let o ← signature.components.Partition.parent groups k
-    let b := core.option.Option.is_none o
-    if b
-    then
-      let s := alloc.vec.Vec.deref self.cells
-      let o1 ←
-        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
-          signature.Answer)) s k
-      match o1 with
-      | none => ok true
-      | some o2 => match o2 with
-                   | none => ok true
-                   | some a => ok a.requires
-    else ok true
-  | signature.Target.External p => signature.shapes.requires arena p
-
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::is_unassigned]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 275:4-277:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 273:4-275:5 -/
 def signature.rounds.Reading.is_unassigned
   (self : signature.rounds.Reading) (g : signature.Key) : Result Bool := do
   let s := alloc.vec.Vec.deref self.unassigned
@@ -72334,111 +72412,135 @@ def signature.rounds.Reading.is_unassigned
               else ok false
 
 /-- [katlang_kernel::signature::rounds::Delay]
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 11:0-17:1 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 11:0-15:1 -/
 @[discriminant isize]
 inductive signature.rounds.Delay where
 | Clear : signature.rounds.Delay
 | Inherited : signature.rounds.Delay
 | Guard : signature.Key → signature.rounds.Delay
-| Meaningless : signature.rounds.Delay
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::unknown]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 312:8-335:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 309:8-326:5 -/
 @[rust_loop]
 def signature.rounds.Reading.unknown_loop
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
-  (own : Std.Usize) (k : signature.Key) (delay : signature.rounds.Delay)
-  (i : Std.Usize) :
+  (own : Std.Usize) (k : signature.Key) (j : Std.Usize) :
   Result signature.rounds.Delay
   := do
   let e ← signature.System.equation system k
   let s := alloc.vec.Vec.deref e.reads
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice signature.Read)
-      s i
+      s j
   match o with
-  | none => ok delay
+  | none => ok signature.rounds.Delay.Clear
   | some r =>
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    let (delay1, o1) ←
-      match r.guard with
-      | none => ok (delay, none)
-      | some g =>
-        do
-        let b ← signature.rounds.Reading.is_unassigned self g
-        let d ←
-          if b
+    let j1 ← lift (core.num.Usize.saturating_add j 1#usize)
+    match r.guard with
+    | none =>
+      let s1 := alloc.vec.Vec.deref self.classes
+      let b ← signature.components.active r s1
+      if b
+      then
+        match r.target with
+        | signature.Target.Equation dest =>
+          let o1 ← signature.components.Partition.parent groups dest
+          let b1 ←
+            match o1 with
+            | none => ok false
+            | some i => if i = own
+                        then ok true
+                        else ok false
+          if b1
           then
-            do
-            let b1 ←
-              signature.rounds.Reading.relevant self arena groups r.target
-            if b1
-            then
-              let b2 ←
-                match delay with
-                | signature.rounds.Delay.Clear => ok true
-                | signature.rounds.Delay.Inherited => ok false
-                | signature.rounds.Delay.Guard _ => ok false
-                | signature.rounds.Delay.Meaningless => ok false
-              if b2
-              then ok (signature.rounds.Delay.Guard g)
-              else ok delay
-            else ok delay
-          else ok delay
-        ok (d, r.guard)
-    let s1 := alloc.vec.Vec.deref self.classes
-    let b ← signature.components.active { r with guard := o1 } s1
-    if b
-    then
-      match r.target with
-      | signature.Target.Equation dest =>
-        let o2 ← signature.components.Partition.parent groups dest
-        let b1 ←
-          match o2 with
-          | none => ok false
-          | some i2 => if i2 = own
-                       then ok true
-                       else ok false
-        if b1
-        then
+            signature.rounds.Reading.unknown_loop self arena system groups own
+              k j1
+          else
+            let b2 ← signature.rounds.Reading.pending self dest
+            if b2
+            then ok signature.rounds.Delay.Inherited
+            else
+              signature.rounds.Reading.unknown_loop self arena system groups
+                own k j1
+        | signature.Target.External _ =>
           signature.rounds.Reading.unknown_loop self arena system groups own k
-            delay1 i1
+            j1
+      else
+        signature.rounds.Reading.unknown_loop self arena system groups own k j1
+    | some g =>
+      let b ← signature.rounds.Reading.is_unassigned self g
+      if b
+      then
+        let b1 ← signature.rounds.Reading.relevant self arena groups r.target
+        if b1
+        then ok (signature.rounds.Delay.Guard g)
         else
-          let b2 ← signature.rounds.Reading.pending self dest
+          let s1 := alloc.vec.Vec.deref self.classes
+          let b2 ← signature.components.active r s1
           if b2
           then
-            let b3 ←
-              match delay1 with
-              | signature.rounds.Delay.Clear => ok true
-              | signature.rounds.Delay.Inherited => ok false
-              | signature.rounds.Delay.Guard _ => ok false
-              | signature.rounds.Delay.Meaningless => ok false
-            if b3
+            match r.target with
+            | signature.Target.Equation dest =>
+              let o1 ← signature.components.Partition.parent groups dest
+              let b3 ←
+                match o1 with
+                | none => ok false
+                | some i => if i = own
+                            then ok true
+                            else ok false
+              if b3
+              then
+                signature.rounds.Reading.unknown_loop self arena system groups
+                  own k j1
+              else
+                let b4 ← signature.rounds.Reading.pending self dest
+                if b4
+                then ok signature.rounds.Delay.Inherited
+                else
+                  signature.rounds.Reading.unknown_loop self arena system
+                    groups own k j1
+            | signature.Target.External _ =>
+              signature.rounds.Reading.unknown_loop self arena system groups
+                own k j1
+          else
+            signature.rounds.Reading.unknown_loop self arena system groups own
+              k j1
+      else
+        let s1 := alloc.vec.Vec.deref self.classes
+        let b1 ← signature.components.active r s1
+        if b1
+        then
+          match r.target with
+          | signature.Target.Equation dest =>
+            let o1 ← signature.components.Partition.parent groups dest
+            let b2 ←
+              match o1 with
+              | none => ok false
+              | some i => if i = own
+                          then ok true
+                          else ok false
+            if b2
             then
               signature.rounds.Reading.unknown_loop self arena system groups
-                own k signature.rounds.Delay.Inherited i1
+                own k j1
             else
-              signature.rounds.Reading.unknown_loop self arena system groups
-                own k delay1 i1
-          else
-            let o3 ← signature.rounds.Reading.get self dest
-            let b3 := core.option.Option.is_none o3
-            if b3
-            then ok signature.rounds.Delay.Meaningless
-            else
-              signature.rounds.Reading.unknown_loop self arena system groups
-                own k delay1 i1
-      | signature.Target.External _ =>
-        signature.rounds.Reading.unknown_loop self arena system groups own k
-          delay1 i1
-    else
-      signature.rounds.Reading.unknown_loop self arena system groups own k
-        delay1 i1
+              let b3 ← signature.rounds.Reading.pending self dest
+              if b3
+              then ok signature.rounds.Delay.Inherited
+              else
+                signature.rounds.Reading.unknown_loop self arena system groups
+                  own k j1
+          | signature.Target.External _ =>
+            signature.rounds.Reading.unknown_loop self arena system groups own
+              k j1
+        else
+          signature.rounds.Reading.unknown_loop self arena system groups own k
+            j1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::unknown]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 302:4-335:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 300:4-326:5 -/
 @[reducible]
 def signature.rounds.Reading.unknown
   (self : signature.rounds.Reading) (arena : graph.Graph)
@@ -72446,50 +72548,36 @@ def signature.rounds.Reading.unknown
   (own : Std.Usize) (k : signature.Key) :
   Result signature.rounds.Delay
   := do
-  signature.rounds.Reading.unknown_loop self arena system groups own k
-    signature.rounds.Delay.Clear 0#usize
+  signature.rounds.Reading.unknown_loop self arena system groups own k 0#usize
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::some_pending]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 378:8-388:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 361:8-368:5 -/
 @[rust_loop]
 def signature.rounds.Reading.some_pending_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
   (arena : graph.Graph) (system : signature.System)
-  (groups : signature.components.Partition) (i : Std.Usize)
-  (first : signature.rounds.Delay) :
+  (groups : signature.components.Partition) (i : Std.Usize) :
   Result signature.rounds.Delay
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
-  | none => ok first
+  | none => ok signature.rounds.Delay.Clear
   | some k =>
     let delay ← signature.rounds.Reading.unknown self arena system groups i k
     let b ←
       match delay with
-      | signature.rounds.Delay.Clear => ok false
+      | signature.rounds.Delay.Clear => ok true
       | signature.rounds.Delay.Inherited => ok false
       | signature.rounds.Delay.Guard _ => ok false
-      | signature.rounds.Delay.Meaningless => ok true
     if b
-    then ok delay
-    else
-      let b1 ←
-        match first with
-        | signature.rounds.Delay.Clear => ok true
-        | signature.rounds.Delay.Inherited => ok false
-        | signature.rounds.Delay.Guard _ => ok false
-        | signature.rounds.Delay.Meaningless => ok false
-      if b1
-      then
-        signature.rounds.Reading.some_pending_loop iter1 self arena system
-          groups i delay
-      else
-        signature.rounds.Reading.some_pending_loop iter1 self arena system
-          groups i first
+    then
+      signature.rounds.Reading.some_pending_loop iter1 self arena system groups
+        i
+    else ok delay
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::some_pending]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 369:4-388:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 353:4-368:5 -/
 def signature.rounds.Reading.some_pending
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
@@ -72500,59 +72588,9 @@ def signature.rounds.Reading.some_pending
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
       keys
   signature.rounds.Reading.some_pending_loop iter self arena system groups i
-    signature.rounds.Delay.Clear
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::set]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 63:4-67:5 -/
-def signature.rounds.Reading.set
-  (self : signature.rounds.Reading) (key : signature.Key)
-  (a : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.cells)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
-      signature.Answer)) s key
-  match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v := deref_mut_back s1
-    ok { self with cells := v }
-  | some _ =>
-    let s1 := get_mut_back (some a)
-    let v := deref_mut_back s1
-    ok { self with cells := v }
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 86:8-88:9 -/
-@[rust_loop]
-def signature.rounds.Reading.reset_loop
-  (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
-  (initial : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok self
-  | some k =>
-    let self1 ← signature.rounds.Reading.set self k initial
-    signature.rounds.Reading.reset_loop iter1 self1 initial
-partial_fixpoint
-
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 85:4-89:5 -/
-def signature.rounds.Reading.reset
-  (self : signature.rounds.Reading) (keys : Slice signature.Key)
-  (initial : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-      keys
-  signature.rounds.Reading.reset_loop iter self initial
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::wait_for_guards]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 354:8-358:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 345:8-349:9 -/
 @[rust_loop]
 def signature.rounds.Reading.wait_for_guards_loop
   (iter : core.slice.iter.Iter signature.Key) (v : alloc.vec.Vec Bool)
@@ -72578,7 +72616,7 @@ def signature.rounds.Reading.wait_for_guards_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::wait_for_guards]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 337:4-367:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 328:4-351:5 -/
 def signature.rounds.Reading.wait_for_guards
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (system : signature.System) (groups : signature.components.Partition)
@@ -72597,36 +72635,22 @@ def signature.rounds.Reading.wait_for_guards
         | signature.rounds.Delay.Clear => ok self.consulted
         | signature.rounds.Delay.Inherited => ok self.consulted
         | signature.rounds.Delay.Guard g => ok (some g)
-        | signature.rounds.Delay.Meaningless => ok self.consulted
       ok (o1, delay)
     else ok (self.consulted, delay)
-  let waiting ←
+  let b1 ←
     match delay1 with
-    | signature.rounds.Delay.Clear => ok false
-    | signature.rounds.Delay.Inherited => ok true
-    | signature.rounds.Delay.Guard _ => ok true
-    | signature.rounds.Delay.Meaningless => ok false
+    | signature.rounds.Delay.Clear => ok true
+    | signature.rounds.Delay.Inherited => ok false
+    | signature.rounds.Delay.Guard _ => ok false
   let iter ←
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
       keys
   let v ←
-    signature.rounds.Reading.wait_for_guards_loop iter self.waiting waiting
-  let b1 ←
-    match delay1 with
-    | signature.rounds.Delay.Clear => ok false
-    | signature.rounds.Delay.Inherited => ok false
-    | signature.rounds.Delay.Guard _ => ok false
-    | signature.rounds.Delay.Meaningless => ok true
-  if b1
-  then
-    let self1 ←
-      signature.rounds.Reading.reset { self with consulted := o, waiting := v }
-        keys none
-    ok (true, self1)
-  else ok (waiting, { self with consulted := o, waiting := v })
+    signature.rounds.Reading.wait_for_guards_loop iter self.waiting (¬ b1)
+  ok (¬ b1, { self with consulted := o, waiting := v })
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equal]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 224:8-236:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 222:8-234:5 -/
 @[rust_loop]
 def signature.rounds.Reading.equal_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -72661,7 +72685,7 @@ def signature.rounds.Reading.equal_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equal]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 223:4-236:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 221:4-234:5 -/
 def signature.rounds.Reading.equal
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (keys : Slice signature.Key) (other : Slice (Option signature.Answer)) :
@@ -72752,7 +72776,7 @@ def signature.shapes.compose
          }, arena3)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::target]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 91:4-96:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 89:4-94:5 -/
 def signature.rounds.Reading.target
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (dest : signature.Target) :
@@ -72765,7 +72789,7 @@ def signature.rounds.Reading.target
     ok (some a)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::demands]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 110:8-124:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 108:8-122:5 -/
 @[rust_loop]
 def signature.rounds.Reading.demands_loop
   (iter : core.slice.iter.Iter signature.Read)
@@ -72813,7 +72837,7 @@ def signature.rounds.Reading.demands_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::demands]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 102:4-124:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 100:4-122:5 -/
 def signature.rounds.Reading.demands
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (reads : Slice signature.Read) (meter : budget.Meter) :
@@ -72827,7 +72851,7 @@ def signature.rounds.Reading.demands
     (alloc.vec.Vec.new signature.Answer) seen
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::equation]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 130:4-157:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 128:4-155:5 -/
 def signature.rounds.Reading.equation
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System) (key : signature.Key)
@@ -72860,7 +72884,7 @@ def signature.rounds.Reading.equation
   else ok (none, arena, meter1)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::step]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 169:8-177:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 167:8-175:5 -/
 @[rust_loop]
 def signature.rounds.Reading.step_loop
   (iter : core.slice.iter.Iter signature.Key) (o : Option signature.Key)
@@ -72897,7 +72921,7 @@ def signature.rounds.Reading.step_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::step]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 159:4-177:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 157:4-175:5 -/
 def signature.rounds.Reading.step
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -72915,8 +72939,57 @@ def signature.rounds.Reading.step
       scopes system meter (alloc.vec.Vec.new (Option signature.Answer))
   ok (v, { self with rounds := i }, arena1, meter1)
 
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::set]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 61:4-65:5 -/
+def signature.rounds.Reading.set
+  (self : signature.rounds.Reading) (key : signature.Key)
+  (a : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.cells)
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
+      signature.Answer)) s key
+  match o with
+  | none =>
+    let s1 := get_mut_back none
+    let v := deref_mut_back s1
+    ok { self with cells := v }
+  | some _ =>
+    let s1 := get_mut_back (some a)
+    let v := deref_mut_back s1
+    ok { self with cells := v }
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]: loop 0:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 84:8-86:9 -/
+@[rust_loop]
+def signature.rounds.Reading.reset_loop
+  (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
+  (initial : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok self
+  | some k =>
+    let self1 ← signature.rounds.Reading.set self k initial
+    signature.rounds.Reading.reset_loop iter1 self1 initial
+partial_fixpoint
+
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::reset]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 83:4-87:5 -/
+def signature.rounds.Reading.reset
+  (self : signature.rounds.Reading) (keys : Slice signature.Key)
+  (initial : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let iter ←
+    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+      keys
+  signature.rounds.Reading.reset_loop iter self initial
+
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::install]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 78:8-82:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 76:8-80:9 -/
 @[rust_loop]
 def signature.rounds.Reading.install_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -72942,7 +73015,7 @@ def signature.rounds.Reading.install_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::install]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 77:4-83:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 75:4-81:5 -/
 def signature.rounds.Reading.install
   (self : signature.rounds.Reading) (keys : Slice signature.Key)
   (values : Slice (Option signature.Answer)) :
@@ -72955,7 +73028,7 @@ def signature.rounds.Reading.install
   signature.rounds.Reading.install_loop iter self values
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::snapshot]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 71:8-73:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 69:8-71:9 -/
 @[rust_loop]
 def signature.rounds.Reading.snapshot_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
@@ -72972,7 +73045,7 @@ def signature.rounds.Reading.snapshot_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::snapshot]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 69:4-75:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 67:4-73:5 -/
 def signature.rounds.Reading.snapshot
   (self : signature.rounds.Reading) (keys : Slice signature.Key) :
   Result (alloc.vec.Vec (Option signature.Answer))
@@ -72984,7 +73057,7 @@ def signature.rounds.Reading.snapshot
     signature.Answer))
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::settle]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 199:8-220:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 197:8-218:9 -/
 @[rust_loop]
 def signature.rounds.Reading.settle_loop
   (self : signature.rounds.Reading) (arena : graph.Graph)
@@ -73032,7 +73105,7 @@ def signature.rounds.Reading.settle_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::settle]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 188:4-221:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 186:4-219:5 -/
 def signature.rounds.Reading.settle
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73044,7 +73117,7 @@ def signature.rounds.Reading.settle
     saved 0#usize 1#usize
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::lifts]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 180:8-186:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 178:8-184:5 -/
 @[rust_loop]
 def signature.rounds.Reading.lifts_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.rounds.Reading)
@@ -73071,7 +73144,7 @@ def signature.rounds.Reading.lifts_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::lifts]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 179:4-186:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 177:4-184:5 -/
 def signature.rounds.Reading.lifts
   (self : signature.rounds.Reading) (keys : Slice signature.Key) :
   Result Bool
@@ -73082,7 +73155,7 @@ def signature.rounds.Reading.lifts
   signature.rounds.Reading.lifts_loop iter self
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::component]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 238:4-260:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 236:4-258:5 -/
 def signature.rounds.Reading.component
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73112,7 +73185,7 @@ def signature.rounds.Reading.component
     else ok (self3, arena1, meter1)
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::classify]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 409:8-419:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 389:8-399:5 -/
 @[rust_loop]
 def signature.rounds.Reading.classify_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -73156,7 +73229,7 @@ def signature.rounds.Reading.classify_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::classify]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 398:4-419:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 378:4-399:5 -/
 def signature.rounds.Reading.classify
   (self : signature.rounds.Reading) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73177,7 +73250,7 @@ def signature.rounds.Reading.classify
     meter active.groups active.owners
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::step]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 320:8-334:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 291:8-305:5 -/
 @[rust_loop]
 def signature.search.Domain.step_loop
   (frontier : signature.search.Frontier) (i : scope.Index Std.Usize)
@@ -73217,7 +73290,7 @@ def signature.search.Domain.step_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::step]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 310:4-334:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 281:4-305:5 -/
 def signature.search.Domain.step
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73233,7 +73306,7 @@ def signature.search.Domain.step
     self.links arena scopes system state meter width
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Frontier}::new]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 259:4-263:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 238:4-242:5 -/
 def signature.search.Frontier.new
   (first : signature.search.Assignment)
   (before : Option signature.search.Assignment) :
@@ -73252,7 +73325,7 @@ inductive signature.search.Ground where
 | Unsupported : signature.search.Ground
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::counterfactual]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 195:8-208:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 174:8-187:5 -/
 @[rust_loop]
 def signature.search.Assignment.counterfactual_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -73287,7 +73360,7 @@ def signature.search.Assignment.counterfactual_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Assignment}::counterfactual]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 193:4-208:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 172:4-187:5 -/
 def signature.search.Assignment.counterfactual
   (self : signature.search.Assignment) (links : Slice signature.Key)
   (state : signature.rounds.Reading) (before : signature.search.Assignment) :
@@ -73343,7 +73416,7 @@ def signature.search.Assignment.reduced
   ok { values }
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::support]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 347:8-355:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 318:8-326:5 -/
 @[rust_loop]
 def signature.search.Domain.support_loop
   (frontier : signature.search.Frontier) (self : signature.components.Domain)
@@ -73374,7 +73447,7 @@ def signature.search.Domain.support_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::support]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 336:4-355:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 307:4-326:5 -/
 def signature.search.Domain.support
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73390,7 +73463,7 @@ def signature.search.Domain.support
     meter assigned signature.search.Ground.Grounded
 
 /-- [katlang_kernel::signature::search::Rule]
-    Source: 'katlang-kernel/src/signature/search.rs', lines 211:0-217:1 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 190:0-196:1 -/
 structure signature.search.Rule where
   grounded : Std.Usize
   undetermined : Bool
@@ -73399,7 +73472,7 @@ structure signature.search.Rule where
   chosen : alloc.vec.Vec (Option signature.Answer)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::record]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 230:4-239:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 209:4-218:5 -/
 def signature.search.Rule.record
   (self : signature.search.Rule) (verdict : signature.search.Ground)
   (values : alloc.vec.Vec (Option signature.Answer)) :
@@ -73441,7 +73514,7 @@ def signature.search.Assignment.new
   ok { values }
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::enumerate]: loop 0:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 376:8-387:9 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 347:8-358:9 -/
 @[rust_loop]
 def signature.search.Domain.enumerate_loop
   (frontier : signature.search.Frontier) (i : scope.Index Std.Usize)
@@ -73481,7 +73554,7 @@ def signature.search.Domain.enumerate_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::enumerate]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 366:4-388:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 337:4-359:5 -/
 def signature.search.Domain.enumerate
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73497,7 +73570,7 @@ def signature.search.Domain.enumerate
     self.links arena scopes system state meter rule
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::failure]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 241:4-255:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 220:4-234:5 -/
 def signature.search.Rule.failure
   (self : signature.search.Rule) : Result (Option signature.Outcome) := do
   if self.grounded >= 2#usize
@@ -73517,7 +73590,7 @@ def signature.search.Rule.failure
           else ok (some signature.Outcome.Contradiction)
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::search::Rule}::new]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 220:4-228:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 199:4-207:5 -/
 def signature.search.Rule.new : Result signature.search.Rule := do
   ok
     {
@@ -73536,7 +73609,7 @@ structure signature.search.Verdict where
   others : Bool
 
 /-- [katlang_kernel::signature::search::{katlang_kernel::signature::components::Domain}::solve]:
-    Source: 'katlang-kernel/src/signature/search.rs', lines 390:4-405:5 -/
+    Source: 'katlang-kernel/src/signature/search.rs', lines 361:4-376:5 -/
 def signature.search.Domain.solve
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73556,15 +73629,89 @@ def signature.search.Domain.solve
     ok ({ failure := o, chosen := rule1.chosen, others := rule1.meaningless },
       arena1, state1, meter1)
 
-/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 90:16-96:17 -/
+/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::make_final]:
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 370:4-376:5 -/
+def signature.rounds.Reading.make_final
+  (self : signature.rounds.Reading) (k : signature.Key)
+  (a : Option signature.Answer) :
+  Result signature.rounds.Reading
+  := do
+  let self1 ← signature.rounds.Reading.set self k a
+  match a with
+  | none =>
+    let self2 ← signature.rounds.Reading.fix self1 k (some false)
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s k
+    match o with
+    | none =>
+      let s1 := get_mut_back none
+      let v := deref_mut_back s1
+      ok { self2 with waiting := v }
+    | some _ =>
+      let s1 := get_mut_back (some false)
+      let v := deref_mut_back s1
+      ok { self2 with waiting := v }
+  | some fact =>
+    let b ← signature.rounds.nonempty fact
+    if b
+    then
+      let self2 ← signature.rounds.Reading.fix self1 k (some true)
+      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s
+          k
+      match o with
+      | none =>
+        let s1 := get_mut_back none
+        let v := deref_mut_back s1
+        ok { self2 with waiting := v }
+      | some _ =>
+        let s1 := get_mut_back (some false)
+        let v := deref_mut_back s1
+        ok { self2 with waiting := v }
+    else
+      let self2 ← signature.rounds.Reading.fix self1 k (some false)
+      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
+      let (o, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s
+          k
+      match o with
+      | none =>
+        let s1 := get_mut_back none
+        let v := deref_mut_back s1
+        ok { self2 with waiting := v }
+      | some _ =>
+        let s1 := get_mut_back (some false)
+        let v := deref_mut_back s1
+        ok { self2 with waiting := v }
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 0:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 138:12-140:13 -/
 @[rust_loop]
-def signature.select.Domain.search_loop0_loop0
+def signature.select.Domain.search_loop0
+  (iter : core.slice.iter.Iter signature.Key)
+  (state : signature.rounds.Reading) :
+  Result signature.rounds.Reading
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok state
+  | some k =>
+    let state1 ← signature.rounds.Reading.fix state k (some true)
+    signature.select.Domain.search_loop0 iter1 state1
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 2:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 145:16-155:17 -/
+@[rust_loop]
+def signature.select.Domain.search_loop1_loop0
   (iter : core.slice.iter.Iter signature.Read) (arena : graph.Graph)
   (o : Option signature.Key) (v : alloc.vec.Vec Bool)
   (v1 : alloc.vec.Vec (Option signature.Answer)) (v2 : alloc.vec.Vec Bool)
   (v3 : alloc.vec.Vec Bool) (i : Std.Usize) (i1 : Std.Usize)
-  (groups : signature.components.Partition) (observed : scope.Index Unit) :
+  (groups : signature.components.Partition) (live : scope.Index Unit)
+  (observed : scope.Index Unit) (k : signature.Key) :
   Result (scope.Index Unit)
   := do
   let (o1, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -73573,8 +73720,8 @@ def signature.select.Domain.search_loop0_loop0
   | some read =>
     match read.guard with
     | none =>
-      signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i i1
-        groups observed
+      signature.select.Domain.search_loop1_loop0 iter1 arena o v v1 v2 v3 i i1
+        groups live observed k
     | some guard =>
       let b ←
         signature.rounds.Reading.relevant
@@ -73589,24 +73736,32 @@ def signature.select.Domain.search_loop0_loop0
           } arena groups read.target
       if b
       then
-        let (_, observed1) ← scope.Index.insert observed guard 0#usize ()
-        signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i
-          i1 groups observed1
+        let o2 ← scope.Index.get live k 0#usize
+        let b1 := core.option.Option.is_some o2
+        if b1
+        then
+          let (_, observed1) ← scope.Index.insert observed guard 0#usize ()
+          signature.select.Domain.search_loop1_loop0 iter1 arena o v v1 v2 v3 i
+            i1 groups live observed1 k
+        else
+          let (_, observed1) ← scope.Index.insert observed guard 1#usize ()
+          signature.select.Domain.search_loop1_loop0 iter1 arena o v v1 v2 v3 i
+            i1 groups live observed1 k
       else
-        signature.select.Domain.search_loop0_loop0 iter1 arena o v v1 v2 v3 i
-          i1 groups observed
+        signature.select.Domain.search_loop1_loop0 iter1 arena o v v1 v2 v3 i
+          i1 groups live observed k
 partial_fixpoint
 
-/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 89:12-97:13 -/
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 1:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 144:12-156:13 -/
 @[rust_loop]
-def signature.select.Domain.search_loop0
+def signature.select.Domain.search_loop1
   (iter : core.slice.iter.Iter signature.Key) (arena : graph.Graph)
   (system : signature.System) (o : Option signature.Key)
   (v : alloc.vec.Vec Bool) (v1 : alloc.vec.Vec (Option signature.Answer))
   (v2 : alloc.vec.Vec Bool) (v3 : alloc.vec.Vec Bool) (i : Std.Usize)
   (i1 : Std.Usize) (groups : signature.components.Partition)
-  (observed : scope.Index Unit) :
+  (live : scope.Index Unit) (observed : scope.Index Unit) :
   Result (scope.Index Unit)
   := do
   let (o1, iter1) ← core.slice.iter.IteratorSliceIter.next iter
@@ -73617,35 +73772,72 @@ def signature.select.Domain.search_loop0
     let s := alloc.vec.Vec.deref e.reads
     let iter2 ← core.slice.Slice.iter s
     let observed1 ←
-      signature.select.Domain.search_loop0_loop0 iter2 arena o v v1 v2 v3 i i1
-        groups observed
-    signature.select.Domain.search_loop0 iter1 arena system o v v1 v2 v3 i i1
-      groups observed1
+      signature.select.Domain.search_loop1_loop0 iter2 arena o v v1 v2 v3 i i1
+        groups live observed k
+    signature.select.Domain.search_loop1 iter1 arena system o v v1 v2 v3 i i1
+      groups live observed1
 partial_fixpoint
 
-/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 2:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 99:12-103:13 -/
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 3:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 158:12-165:13 -/
 @[rust_loop]
-def signature.select.Domain.search_loop1
-  (iter : core.slice.iter.Iter signature.Key) (observed : scope.Index Unit)
-  (needed : alloc.vec.Vec signature.Key) :
-  Result (alloc.vec.Vec signature.Key)
+def signature.select.Domain.search_loop2
+  (iter : core.slice.iter.Iter signature.Key)
+  (state : signature.rounds.Reading) (replay : Bool)
+  (observed : scope.Index Unit) (needed : alloc.vec.Vec signature.Key) :
+  Result (signature.rounds.Reading × Bool × (alloc.vec.Vec signature.Key))
   := do
   let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
   match o with
-  | none => ok needed
+  | none => ok (state, replay, needed)
   | some k =>
     let o1 ← scope.Index.get observed k 0#usize
     let b := core.option.Option.is_some o1
     if b
     then
       let needed1 ← alloc.vec.Vec.push needed k
-      signature.select.Domain.search_loop1 iter1 observed needed1
-    else signature.select.Domain.search_loop1 iter1 observed needed
+      signature.select.Domain.search_loop2 iter1 state replay observed needed1
+    else
+      let state1 ← signature.rounds.Reading.fix state k (some false)
+      if replay
+      then
+        signature.select.Domain.search_loop2 iter1 state1 true observed needed
+      else
+        let o2 ← scope.Index.get observed k 1#usize
+        let replay1 := core.option.Option.is_some o2
+        signature.select.Domain.search_loop2 iter1 state1 replay1 observed
+          needed
+partial_fixpoint
+
+/-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]: loop 4:
+    Source: 'katlang-kernel/src/signature/select.rs', lines 172:12-176:13 -/
+@[rust_loop]
+def signature.select.Domain.search_loop3
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  signature.Key)) (state : signature.rounds.Reading)
+  (v : alloc.vec.Vec (Option signature.Answer)) :
+  Result signature.rounds.Reading
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter signature.Key) iter
+  match o with
+  | none => ok state
+  | some p =>
+    let (i, k) := p
+    let s := alloc.vec.Vec.deref v
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
+        signature.Answer)) s i
+    match o1 with
+    | none => signature.select.Domain.search_loop3 iter1 state v
+    | some answer =>
+      let state1 ← signature.rounds.Reading.make_final state k answer
+      signature.select.Domain.search_loop3 iter1 state1 v
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::components::Domain}::search]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 76:4-107:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 126:4-181:5 -/
 def signature.select.Domain.search
   (self : signature.components.Domain) (arena : graph.Graph)
   (scopes : scope.Scopes) (system : signature.System)
@@ -73657,22 +73849,52 @@ def signature.select.Domain.search
   if b
   then signature.search.Domain.solve self arena scopes system state meter
   else
-    let s := alloc.vec.Vec.deref state.classes
-    let groups ← signature.components.Domain.groups self system s false
+    let s := alloc.vec.Vec.deref self.links
+    let iter ← core.slice.Slice.iter s
+    let state1 ← signature.select.Domain.search_loop0 iter state
+    let s1 := alloc.vec.Vec.deref state1.classes
+    let groups ← signature.components.Domain.groups self system s1 false
+    let live ←
+      signature.select.Domain.influential self arena system state1 groups
     let observed ← scope.Index.new Unit
-    let s1 := alloc.vec.Vec.deref self.keys
-    let iter ← core.slice.Slice.iter s1
-    let observed1 ←
-      signature.select.Domain.search_loop0 iter arena system state.consulted
-        state.classes state.cells state.unassigned state.waiting state.rounds
-        state.classifications groups observed
-    let s2 := alloc.vec.Vec.deref self.links
+    let s2 := alloc.vec.Vec.deref self.keys
     let iter1 ← core.slice.Slice.iter s2
-    let needed ←
-      signature.select.Domain.search_loop1 iter1 observed1 (alloc.vec.Vec.new
-        signature.Key)
-    signature.search.Domain.solve { self with links := needed } arena scopes
-      system state meter
+    let observed1 ←
+      signature.select.Domain.search_loop1 iter1 arena system state1.consulted
+        state1.classes state1.cells state1.unassigned state1.waiting
+        state1.rounds state1.classifications groups live observed
+    let s3 := alloc.vec.Vec.deref self.links
+    let iter2 ← core.slice.Slice.iter s3
+    let (state2, replay, needed) ←
+      signature.select.Domain.search_loop2 iter2 state1 false observed1
+        (alloc.vec.Vec.new signature.Key)
+    let (verdict, arena1, state3, meter1) ←
+      signature.search.Domain.solve { self with links := needed } arena scopes
+        system state2 meter
+    if replay
+    then
+      let b1 := core.option.Option.is_none meter1.failure
+      if b1
+      then
+        let b2 ← alloc.vec.Vec.is_empty verdict.chosen
+        if b2
+        then ok (verdict, arena1, state3, meter1)
+        else
+          let s4 := alloc.vec.Vec.deref self.keys
+          let i ← core.slice.Slice.iter s4
+          let iter3 ←
+            core.iter.traits.iterator.Iterator.enumerate.trait_default
+              (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
+          let state4 ←
+            signature.select.Domain.search_loop3 iter3 state3 verdict.chosen
+          let (state5, arena2, meter2) ←
+            signature.rounds.Reading.classify state4 arena1 scopes system
+              { self with links := needed } meter1
+          let s5 := alloc.vec.Vec.deref self.keys
+          let v ← signature.rounds.Reading.snapshot state5 s5
+          ok ({ verdict with chosen := v }, arena2, state5, meter2)
+      else ok (verdict, arena1, state3, meter1)
+    else ok (verdict, arena1, state3, meter1)
 
 /-- [katlang_kernel::signature::select::append]: loop 0:
     Source: 'katlang-kernel/src/signature/select.rs', lines 18:4-20:5 -/
@@ -73747,7 +73969,7 @@ def signature.select.union
     signature.Key)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::region]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 207:4-226:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 281:4-300:5 -/
 def signature.select.Selection.region
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (groups : signature.components.Partition)
@@ -73799,7 +74021,7 @@ def signature.select.copy
   signature.select.append (alloc.vec.Vec.new signature.Key) keys
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::decline]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 170:4-176:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 244:4-250:5 -/
 def signature.select.Selection.decline
   (self : signature.Selection) (keys : Slice signature.Key)
   (links : Slice signature.Key) (outcome : signature.Outcome) :
@@ -73825,7 +74047,7 @@ structure signature.regions.Region where
   passive_readers : Bool
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::refuse_separately]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 179:8-188:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 253:8-262:9 -/
 @[rust_loop]
 def signature.select.Selection.refuse_separately_loop
   (iter : core.slice.iter.Iter (Std.Usize × signature.Outcome))
@@ -73868,7 +74090,7 @@ def signature.select.Selection.refuse_separately_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::refuse_separately]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 178:4-189:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 252:4-263:5 -/
 def signature.select.Selection.refuse_separately
   (self : signature.Selection) (groups : signature.components.Partition)
   (region : signature.regions.Region) :
@@ -73878,65 +74100,8 @@ def signature.select.Selection.refuse_separately
   let iter ← core.slice.Slice.iter s
   signature.select.Selection.refuse_separately_loop iter self groups
 
-/-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::make_final]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 390:4-396:5 -/
-def signature.rounds.Reading.make_final
-  (self : signature.rounds.Reading) (k : signature.Key)
-  (a : Option signature.Answer) :
-  Result signature.rounds.Reading
-  := do
-  let self1 ← signature.rounds.Reading.set self k a
-  match a with
-  | none =>
-    let self2 ← signature.rounds.Reading.fix self1 k (some false)
-    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
-    let (o, get_mut_back) ←
-      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s k
-    match o with
-    | none =>
-      let s1 := get_mut_back none
-      let v := deref_mut_back s1
-      ok { self2 with waiting := v }
-    | some _ =>
-      let s1 := get_mut_back (some false)
-      let v := deref_mut_back s1
-      ok { self2 with waiting := v }
-  | some fact =>
-    let b ← signature.rounds.nonempty fact
-    if b
-    then
-      let self2 ← signature.rounds.Reading.fix self1 k (some true)
-      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
-      let (o, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s
-          k
-      match o with
-      | none =>
-        let s1 := get_mut_back none
-        let v := deref_mut_back s1
-        ok { self2 with waiting := v }
-      | some _ =>
-        let s1 := get_mut_back (some false)
-        let v := deref_mut_back s1
-        ok { self2 with waiting := v }
-    else
-      let self2 ← signature.rounds.Reading.fix self1 k (some false)
-      let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self2.waiting)
-      let (o, get_mut_back) ←
-        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Bool) s
-          k
-      match o with
-      | none =>
-        let s1 := get_mut_back none
-        let v := deref_mut_back s1
-        ok { self2 with waiting := v }
-      | some _ =>
-        let s1 := get_mut_back (some false)
-        let v := deref_mut_back s1
-        ok { self2 with waiting := v }
-
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::choose]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 111:4-116:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 185:4-190:5 -/
 def signature.select.Selection.choose
   (self : signature.Selection) (state : signature.rounds.Reading)
   (k : signature.Key) (answer : Option signature.Answer) :
@@ -73958,7 +74123,7 @@ def signature.select.Selection.choose
     ok ({ self with answers := v }, state1)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::publish]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 119:8-123:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 193:8-197:9 -/
 @[rust_loop]
 def signature.select.Selection.publish_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -73986,7 +74151,7 @@ def signature.select.Selection.publish_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::publish]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 118:4-124:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 192:4-198:5 -/
 def signature.select.Selection.publish
   (self : signature.Selection) (state : signature.rounds.Reading)
   (keys : Slice signature.Key) (values : Slice (Option signature.Answer)) :
@@ -74061,7 +74226,7 @@ def signature.regions.Region.independent
   else ok none
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::joint]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 230:4-275:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 304:4-349:5 -/
 def signature.select.Selection.joint
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (groups : signature.components.Partition)
@@ -74266,7 +74431,7 @@ def signature.select.Selection.joint
             ok (self2, arena1, state1, meter1)
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_local]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 127:8-130:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 201:8-204:9 -/
 @[rust_loop]
 def signature.select.Selection.record_local_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.Selection)
@@ -74284,7 +74449,7 @@ def signature.select.Selection.record_local_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::record_local]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 126:4-131:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 200:4-205:5 -/
 def signature.select.Selection.record_local
   (self : signature.Selection) (state : signature.rounds.Reading)
   (keys : Slice signature.Key) :
@@ -74304,7 +74469,7 @@ inductive signature.regions.Local where
 | Blocked : Bool → signature.regions.Local
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::local]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 154:12-160:41 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 228:12-234:41 -/
 @[rust_loop]
 def signature.select.Selection.local_loop
   (iter : core.slice.iter.Iter signature.Key) (b : Bool) (s : signature.System)
@@ -74367,7 +74532,7 @@ def signature.select.Selection.local_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::local]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 133:4-168:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 207:4-242:5 -/
 def signature.select.Selection.local
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (keys : Slice signature.Key)
@@ -75075,7 +75240,7 @@ def signature.regions.Regions.new
     }
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 289:8-301:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 363:8-375:9 -/
 @[rust_loop]
 def signature.select.Selection.unit_loop0
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -75133,7 +75298,7 @@ def signature.select.Selection.unit_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 305:8-309:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 379:8-383:9 -/
 @[rust_loop]
 def signature.select.Selection.unit_loop1
   (iter : core.slice.iter.Iter signature.regions.Region)
@@ -75168,7 +75333,7 @@ def signature.select.Selection.unit_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::unit]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 277:4-310:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 351:4-384:5 -/
 def signature.select.Selection.unit
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (state : signature.rounds.Reading) (keys : Slice signature.Key)
@@ -75206,7 +75371,7 @@ def signature.select.Selection.unit
     } groups1
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::new]: loop 0:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 39:8-44:9 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 37:8-42:9 -/
 @[rust_loop]
 def signature.rounds.Reading.new_loop
   (iter : core.slice.iter.Iter signature.Equation)
@@ -75229,7 +75394,7 @@ def signature.rounds.Reading.new_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::rounds::{katlang_kernel::signature::rounds::Reading}::new]:
-    Source: 'katlang-kernel/src/signature/rounds.rs', lines 34:4-54:5 -/
+    Source: 'katlang-kernel/src/signature/rounds.rs', lines 32:4-52:5 -/
 def signature.rounds.Reading.new
   (system : signature.System) : Result signature.rounds.Reading := do
   let s := alloc.vec.Vec.deref system.equations
@@ -75285,7 +75450,7 @@ def signature.equations.Selection.survey
     meter
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]: loop 0:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 407:8-409:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 481:8-483:9 -/
 @[rust_loop]
 def signature.select.Selection.select_loop0
   (iter : core.slice.iter.Iter (alloc.vec.Vec signature.Key))
@@ -75301,7 +75466,7 @@ def signature.select.Selection.select_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]: loop 1:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 412:8-430:9 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 486:8-504:9 -/
 @[rust_loop]
 def signature.select.Selection.select_loop1
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -75365,7 +75530,7 @@ def signature.select.Selection.select_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::select::{katlang_kernel::signature::Selection}::select]:
-    Source: 'katlang-kernel/src/signature/select.rs', lines 393:4-433:5 -/
+    Source: 'katlang-kernel/src/signature/select.rs', lines 467:4-507:5 -/
 def signature.select.Selection.select
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (meter : budget.Meter) :
@@ -82652,7 +82817,7 @@ def structure.deferred.Facts.fixed_lookup
   else ok false
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::settled]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 631:4-656:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 668:4-693:5 -/
 def structure.gain.Gains.settled
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) («name» : graph.Name)
@@ -82765,7 +82930,7 @@ def structure.deferred.Facts.fixed_miss
     | graph.Term.Comparison _ _ => ok true
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detect]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 633:4-639:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 601:4-607:5 -/
 def reports.detection.Reports.detect
   (self : reports.Reports) (arena : graph.Graph) (n : graph.Node)
   (issue : reports.detection.Issue) :
@@ -82959,7 +83124,7 @@ def reports.detection.read
   | graph.Term.Comparison _ _ => ok (notices, gains)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::enclosing_reason]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 608:4-626:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 645:4-663:5 -/
 def structure.gain.Gains.enclosing_reason
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (owner : graph.Instance) («name» : graph.Name) :
@@ -82983,7 +83148,7 @@ def structure.gain.Gains.enclosing_reason
     else ok (false, self)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::marker_miss]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 585:4-603:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 622:4-640:5 -/
 def structure.gain.Gains.marker_miss
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) (receiver : graph.Node)
@@ -86422,7 +86587,7 @@ def reports.detection.grace
     | graph.Term.Comparison _ _ => ok (state, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::expression]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 503:4-560:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 471:4-528:5 -/
 def reports.detection.State.expression
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -86512,7 +86677,7 @@ def reports.detection.State.expression
     ok ({ self with work := p }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 495:8-500:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 463:8-468:9 -/
 @[rust_loop]
 def reports.detection.State.enter_loop
   (self : reports.detection.State) (list : Slice scope.Inner) (i : Std.Usize) :
@@ -86533,7 +86698,7 @@ def reports.detection.State.enter_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 493:4-501:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 461:4-469:5 -/
 def reports.detection.State.enter
   (self : reports.detection.State) (list : Slice scope.Inner) :
   Result reports.detection.State
@@ -86542,7 +86707,7 @@ def reports.detection.State.enter
   reports.detection.State.enter_loop self list i
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 483:8-490:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 451:8-458:9 -/
 @[rust_loop]
 def reports.detection.State.nodes_loop
   (self : reports.detection.State) (assignments : Bool)
@@ -86585,7 +86750,7 @@ def reports.detection.State.nodes_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 480:4-491:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 448:4-459:5 -/
 def reports.detection.State.nodes
   (self : reports.detection.State) (scopes : scope.Scopes)
   (id : graph.Instance) (assignments : Bool) :
@@ -86596,7 +86761,7 @@ def reports.detection.State.nodes
   reports.detection.State.nodes_loop self assignments l.written i
 
 /-- [katlang_kernel::reports::detection::reports_block]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 452:4-477:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 420:4-445:1 -/
 @[rust_loop]
 def reports.detection.reports_block_loop
   (n : graph.Node) (arena : graph.Graph) (scopes : scope.Scopes) :
@@ -86658,7 +86823,7 @@ def reports.detection.reports_block_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::reports_block]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 448:0-477:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 416:0-445:1 -/
 def reports.detection.reports_block
   (arena : graph.Graph) (scopes : scope.Scopes) (body : graph.Instance) :
   Result Bool
@@ -86676,6 +86841,245 @@ def reports.detection.reports_block
     | scope.Ingress.Block _ => ok true
     | scope.Ingress.Inline n =>
       reports.detection.reports_block_loop n arena scopes
+
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::certain_miss]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 586:4-617:5 -/
+def structure.gain.Gains.certain_miss
+  (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
+  (facts : structure.Facts) (site : graph.Instance) (edge : Option graph.Node)
+  :
+  Result (Bool × structure.gain.Gains)
+  := do
+  match edge with
+  | none => ok (true, self)
+  | some n =>
+    let l ← scope.Scopes.level scopes site
+    if l.region = 0#usize
+    then ok (true, self)
+    else
+      let r ← structure.Facts.reference facts n
+      let e ← graph.Graph.expr arena n
+      match e.term with
+      | graph.Term.Number _ => ok (false, self)
+      | graph.Term.Text _ _ => ok (false, self)
+      | graph.Term.Boolean _ => ok (false, self)
+      | graph.Term.Empty => ok (false, self)
+      | graph.Term.Read _ => ok (false, self)
+      | graph.Term.Parameter _ => ok (false, self)
+      | graph.Term.Hole => ok (false, self)
+      | graph.Term.Grace _ _ _ => ok (false, self)
+      | graph.Term.Block _ => ok (false, self)
+      | graph.Term.Capture _ => ok (false, self)
+      | graph.Term.List _ => ok (false, self)
+      | graph.Term.Call _ _ => ok (false, self)
+      | graph.Term.Dot receiver _ _ _ _ =>
+        let (route, b) ←
+          match r.route with
+          | structure.Route.Pending => ok (structure.Route.Pending, false)
+          | structure.Route.Declared _ => ok (r.route, false)
+          | structure.Route.BranchOnly _ => ok (r.route, false)
+          | structure.Route.Failure => ok (structure.Route.Failure, false)
+          | structure.Route.Intrinsic _ _ => ok (r.route, false)
+          | structure.Route.Extension m =>
+            do
+            let b1 ←
+              match m with
+              | structure.Miss.May => ok false
+              | structure.Miss.Always => ok true
+            ok (r.route, b1)
+        if b
+        then
+          let head ← structure.queries.path_head arena receiver
+          let e1 ← graph.Graph.expr arena head
+          let b1 ←
+            match e1.term with
+            | graph.Term.Number _ => ok false
+            | graph.Term.Text _ _ => ok false
+            | graph.Term.Boolean _ => ok false
+            | graph.Term.Empty => ok false
+            | graph.Term.Read _ => ok true
+            | graph.Term.Parameter _ => ok true
+            | graph.Term.Hole => ok false
+            | graph.Term.Grace _ _ _ => ok false
+            | graph.Term.Block _ => ok true
+            | graph.Term.Capture _ => ok false
+            | graph.Term.List _ => ok false
+            | graph.Term.Call _ _ => ok false
+            | graph.Term.Dot _ _ _ _ _ => ok false
+            | graph.Term.Select _ _ => ok false
+            | graph.Term.Spread _ _ => ok false
+            | graph.Term.Unary _ _ => ok false
+            | graph.Term.Binary _ _ _ => ok false
+            | graph.Term.Comparison _ _ => ok false
+          if b1
+          then
+            let b2 ← scope.deferred.Scopes.independent scopes site
+            if b2
+            then ok (true, self)
+            else
+              structure.gain.Gains.marker_miss self arena scopes facts site
+                receiver route
+          else
+            let p ← graph.Graph.property arena facts.prelude.directive
+            let o ← modules.directive arena p.name head
+            let b2 := core.option.Option.is_none o
+            ok (b2, self)
+        else ok (false, self)
+      | graph.Term.Select _ _ => ok (false, self)
+      | graph.Term.Spread _ _ => ok (false, self)
+      | graph.Term.Unary _ _ => ok (false, self)
+      | graph.Term.Binary _ _ _ => ok (false, self)
+      | graph.Term.Comparison _ _ => ok (false, self)
+
+/-- [katlang_kernel::reports::detection::closed]: loop 0:
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 391:4-409:5 -/
+@[rust_loop]
+def reports.detection.closed_loop
+  (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
+  (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
+  (id : graph.Instance) (notices : reports.Reports)
+  (gains : structure.gain.Gains) (missing : scope.Index Unit) :
+  Result (reports.Reports × structure.gain.Gains)
+  := do
+  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  match o with
+  | none => ok (notices, gains)
+  | some n =>
+    let e ← graph.Graph.expr arena n
+    match e.term with
+    | graph.Term.Number _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Text _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Boolean _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Empty =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Read «name» =>
+      let o1 ← scope.Scopes.site scopes n
+      match o1 with
+      | none =>
+        reports.detection.closed_loop iter1 arena scopes facts map id notices
+          gains missing
+      | some «at» =>
+        if «at».in_open
+        then
+          reports.detection.closed_loop iter1 arena scopes facts map id notices
+            gains missing
+        else
+          let r ← structure.Facts.reference facts n
+          let b ←
+            match r.resolution with
+            | structure.Resolution.Unused => ok false
+            | structure.Resolution.Pending => ok false
+            | structure.Resolution.Present => ok false
+            | structure.Resolution.Missing => ok true
+            | structure.Resolution.Parameter _ => ok false
+            | structure.Resolution.Direct _ => ok false
+            | structure.Resolution.Opened _ _ => ok false
+            | structure.Resolution.Ambiguous _ => ok false
+          if b
+          then
+            let fallback ← structure.fallback arena scopes n
+            let o2 ← scope.Index.get missing «name» 0#usize
+            let b1 := core.option.Option.is_none o2
+            if b1
+            then
+              let b2 ← reports.detection.participates map facts fallback
+              if b2
+              then
+                let (b3, gains1) ←
+                  structure.gain.Gains.certain_miss gains arena scopes facts id
+                    fallback
+                if b3
+                then
+                  let (b4, gains2) ←
+                    structure.gain.Gains.settled gains1 arena scopes facts id
+                      «name» none
+                  if b4
+                  then
+                    let (_, missing1) ←
+                      scope.Index.insert missing «name» 0#usize ()
+                    let notices1 ←
+                      reports.detection.Reports.detect notices arena n
+                        (reports.detection.Issue.Undeclared id «name»
+                        fallback)
+                    reports.detection.closed_loop iter1 arena scopes facts map
+                      id notices1 gains2 missing1
+                  else
+                    reports.detection.closed_loop iter1 arena scopes facts map
+                      id notices gains2 missing
+                else
+                  reports.detection.closed_loop iter1 arena scopes facts map id
+                    notices gains1 missing
+              else
+                reports.detection.closed_loop iter1 arena scopes facts map id
+                  notices gains missing
+            else
+              reports.detection.closed_loop iter1 arena scopes facts map id
+                notices gains missing
+          else
+            reports.detection.closed_loop iter1 arena scopes facts map id
+              notices gains missing
+    | graph.Term.Parameter _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Hole =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Grace _ _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Block _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Capture _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.List _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Call _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Dot _ _ _ _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Select _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Spread _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Unary _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Binary _ _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+    | graph.Term.Comparison _ _ =>
+      reports.detection.closed_loop iter1 arena scopes facts map id notices
+        gains missing
+partial_fixpoint
+
+/-- [katlang_kernel::reports::detection::closed]:
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 379:0-410:1 -/
+def reports.detection.closed
+  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
+  (map : overlay.Map) (id : graph.Instance) (notices : reports.Reports)
+  (gains : structure.gain.Gains) :
+  Result (reports.Reports × structure.gain.Gains)
+  := do
+  let missing ← scope.Index.new Unit
+  let s ← structure.Facts.summary facts id
+  let s1 := alloc.vec.Vec.deref s.detected
+  let iter ← core.slice.Slice.iter s1
+  reports.detection.closed_loop iter arena scopes facts map id notices gains
+    missing
 
 /-- [katlang_kernel::reports::detection::open_miss]:
     Source: 'katlang-kernel/src/reports/detection.rs', lines 349:0-360:1 -/
@@ -86723,372 +87127,6 @@ def reports.detection.open_miss
     | graph.Term.Unary _ _ => ok false
     | graph.Term.Binary _ _ _ => ok false
     | graph.Term.Comparison _ _ => ok false
-
-/-- [katlang_kernel::reports::detection::unsettled]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 384:4-397:5 -/
-@[rust_loop]
-def reports.detection.unsettled_loop
-  (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
-  (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
-  (id : graph.Instance) (names : scope.Index Unit) :
-  Result (scope.Index Unit)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok names
-  | some n =>
-    let e ← graph.Graph.expr arena n
-    match e.term with
-    | graph.Term.Number _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Text _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Boolean _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Empty =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Read «name» =>
-      let o1 ← scope.Scopes.site scopes n
-      let (iter2, b) ←
-        match o1 with
-        | none => ok (iter1, false)
-        | some site =>
-          do
-          let b1 ← if site.in_open
-                     then ok false
-                     else ok true
-          ok (iter1, b1)
-      if b
-      then
-        let o2 ← structure.fallback arena scopes n
-        match o2 with
-        | none =>
-          reports.detection.unsettled_loop iter2 arena scopes facts map id
-            names
-        | some _ =>
-          let r ← structure.Facts.reference facts n
-          let b1 ←
-            match r.resolution with
-            | structure.Resolution.Unused => ok false
-            | structure.Resolution.Pending => ok false
-            | structure.Resolution.Present => ok false
-            | structure.Resolution.Missing => ok true
-            | structure.Resolution.Parameter _ => ok false
-            | structure.Resolution.Direct _ => ok false
-            | structure.Resolution.Opened _ _ => ok false
-            | structure.Resolution.Ambiguous _ => ok false
-          if b1
-          then
-            let shown ←
-              match e.site with
-              | none => ok false
-              | some s =>
-                do
-                let b2 ← graph.Site.in_document s
-                if b2
-                then ok true
-                else ok false
-            let b2 ← reports.detection.participates map facts o2
-            let fixed ←
-              if b2
-              then structure.deferred.Facts.fixed_miss facts arena scopes id o2
-              else ok true
-            let b3 ← reports.detection.open_miss arena facts map o2
-            if b3
-            then
-              let (_, names1) ← scope.Index.insert names «name» 0#usize ()
-              reports.detection.unsettled_loop iter2 arena scopes facts map id
-                names1
-            else
-              if shown
-              then
-                reports.detection.unsettled_loop iter2 arena scopes facts map
-                  id names
-              else
-                if fixed
-                then
-                  reports.detection.unsettled_loop iter2 arena scopes facts map
-                    id names
-                else
-                  let (_, names1) ←
-                    scope.Index.insert names «name» 0#usize ()
-                  reports.detection.unsettled_loop iter2 arena scopes facts map
-                    id names1
-          else
-            reports.detection.unsettled_loop iter2 arena scopes facts map id
-              names
-      else
-        reports.detection.unsettled_loop iter2 arena scopes facts map id names
-    | graph.Term.Parameter _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Hole =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Grace _ _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Block _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Capture _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.List _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Call _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Dot _ _ _ _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Select _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Spread _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Unary _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Binary _ _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-    | graph.Term.Comparison _ _ =>
-      reports.detection.unsettled_loop iter1 arena scopes facts map id names
-partial_fixpoint
-
-/-- [katlang_kernel::reports::detection::unsettled]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 382:0-399:1 -/
-def reports.detection.unsettled
-  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (map : overlay.Map) (id : graph.Instance) :
-  Result (scope.Index Unit)
-  := do
-  let names ← scope.Index.new Unit
-  let l ← scope.Scopes.level scopes id
-  let s := alloc.vec.Vec.deref l.occurrences
-  let iter ← core.slice.Slice.iter s
-  reports.detection.unsettled_loop iter arena scopes facts map id names
-
-/-- [katlang_kernel::reports::detection::closed]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 419:4-441:5 -/
-@[rust_loop]
-def reports.detection.closed_loop
-  (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
-  (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
-  (id : graph.Instance) (notices : reports.Reports)
-  (gains : structure.gain.Gains) (waiting : Bool) («open» : scope.Index Unit)
-  (missing : scope.Index Unit) :
-  Result (reports.Reports × structure.gain.Gains)
-  := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
-  match o with
-  | none => ok (notices, gains)
-  | some n =>
-    let e ← graph.Graph.expr arena n
-    match e.term with
-    | graph.Term.Number _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Text _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Boolean _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Empty =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Read «name» =>
-      let o1 ← scope.Scopes.site scopes n
-      match o1 with
-      | none =>
-        reports.detection.closed_loop iter1 arena scopes facts map id notices
-          gains waiting «open» missing
-      | some «at» =>
-        if «at».in_open
-        then
-          reports.detection.closed_loop iter1 arena scopes facts map id notices
-            gains waiting «open» missing
-        else
-          let r ← structure.Facts.reference facts n
-          let b ←
-            match r.resolution with
-            | structure.Resolution.Unused => ok false
-            | structure.Resolution.Pending => ok false
-            | structure.Resolution.Present => ok false
-            | structure.Resolution.Missing => ok true
-            | structure.Resolution.Parameter _ => ok false
-            | structure.Resolution.Direct _ => ok false
-            | structure.Resolution.Opened _ _ => ok false
-            | structure.Resolution.Ambiguous _ => ok false
-          if b
-          then
-            let fallback ← structure.fallback arena scopes n
-            let late ←
-              if waiting
-              then reports.detection.open_miss arena facts map fallback
-              else ok false
-            let o2 ← scope.Index.get «open» «name» 0#usize
-            let b1 := core.option.Option.is_none o2
-            let settled ←
-              if b1
-              then ok true
-              else
-                let b2 := core.option.Option.is_none fallback
-                if b2
-                then
-                  match e.site with
-                  | none => ok false
-                  | some s =>
-                    do
-                    let b3 ← graph.Site.in_document s
-                    if b3
-                    then ok true
-                    else ok false
-                else ok false
-            if late
-            then
-              let (b2, missing1) ←
-                scope.Index.insert missing «name» 0#usize ()
-              if b2
-              then
-                if late
-                then
-                  reports.detection.closed_loop iter1 arena scopes facts map id
-                    notices gains waiting «open» missing1
-                else
-                  if settled
-                  then
-                    let (b3, gains1) ←
-                      structure.gain.Gains.settled gains arena scopes facts id
-                        «name» none
-                    if b3
-                    then
-                      let b4 ←
-                        structure.deferred.Facts.fixed_miss facts arena scopes
-                          id fallback
-                      if b4
-                      then
-                        let notices1 ←
-                          reports.detection.Reports.detect notices arena n
-                            (reports.detection.Issue.Undeclared id «name»
-                            fallback)
-                        reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices1 gains1 waiting «open» missing1
-                      else
-                        reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices gains1 waiting «open» missing1
-                    else
-                      reports.detection.closed_loop iter1 arena scopes facts
-                        map id notices gains1 waiting «open» missing1
-                  else
-                    reports.detection.closed_loop iter1 arena scopes facts map
-                      id notices gains waiting «open» missing1
-              else
-                reports.detection.closed_loop iter1 arena scopes facts map id
-                  notices gains waiting «open» missing1
-            else
-              let b2 ← reports.detection.participates map facts fallback
-              if b2
-              then
-                let (b3, missing1) ←
-                  scope.Index.insert missing «name» 0#usize ()
-                if b3
-                then
-                  if late
-                  then
-                    reports.detection.closed_loop iter1 arena scopes facts map
-                      id notices gains waiting «open» missing1
-                  else
-                    if settled
-                    then
-                      let (b4, gains1) ←
-                        structure.gain.Gains.settled gains arena scopes facts
-                          id «name» none
-                      if b4
-                      then
-                        let b5 ←
-                          structure.deferred.Facts.fixed_miss facts arena
-                            scopes id fallback
-                        if b5
-                        then
-                          let notices1 ←
-                            reports.detection.Reports.detect notices arena n
-                              (reports.detection.Issue.Undeclared id «name»
-                              fallback)
-                          reports.detection.closed_loop iter1 arena scopes
-                            facts map id notices1 gains1 waiting «open»
-                            missing1
-                        else
-                          reports.detection.closed_loop iter1 arena scopes
-                            facts map id notices gains1 waiting «open»
-                            missing1
-                      else
-                        reports.detection.closed_loop iter1 arena scopes facts
-                          map id notices gains1 waiting «open» missing1
-                    else
-                      reports.detection.closed_loop iter1 arena scopes facts
-                        map id notices gains waiting «open» missing1
-                else
-                  reports.detection.closed_loop iter1 arena scopes facts map id
-                    notices gains waiting «open» missing1
-              else
-                reports.detection.closed_loop iter1 arena scopes facts map id
-                  notices gains waiting «open» missing
-          else
-            reports.detection.closed_loop iter1 arena scopes facts map id
-              notices gains waiting «open» missing
-    | graph.Term.Parameter _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Hole =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Grace _ _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Block _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Capture _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.List _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Call _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Dot _ _ _ _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Select _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Spread _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Unary _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Binary _ _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-    | graph.Term.Comparison _ _ =>
-      reports.detection.closed_loop iter1 arena scopes facts map id notices
-        gains waiting «open» missing
-partial_fixpoint
-
-/-- [katlang_kernel::reports::detection::closed]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 401:0-442:1 -/
-def reports.detection.closed
-  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
-  (map : overlay.Map) (id : graph.Instance) (notices : reports.Reports)
-  (gains : structure.gain.Gains) :
-  Result (reports.Reports × structure.gain.Gains)
-  := do
-  let l ← scope.Scopes.level scopes id
-  let «open» ←
-    if l.region != 0#usize
-    then reports.detection.unsettled arena scopes facts map id
-    else scope.Index.new Unit
-  let missing ← scope.Index.new Unit
-  let s ← structure.Facts.summary facts id
-  let s1 := alloc.vec.Vec.deref s.detected
-  let iter ← core.slice.Slice.iter s1
-  reports.detection.closed_loop iter arena scopes facts map id notices gains
-    (l.region != 0#usize) «open» missing
 
 /-- [katlang_kernel::reports::detection::withheld]: loop 0:
     Source: 'katlang-kernel/src/reports/detection.rs', lines 366:4-375:5 -/
@@ -87354,7 +87392,7 @@ def reports.detection.targets
   reports.detection.targets_loop iter arena scopes facts id own notices written
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::step]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 562:4-629:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 530:4-597:5 -/
 def reports.detection.State.step
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -87508,7 +87546,7 @@ def reports.detection.State.step
       ok ({ self with work := p1 }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 659:8-661:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 627:8-629:9 -/
 @[rust_loop]
 def reports.detection.Reports.detection_loop
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -87528,7 +87566,7 @@ def reports.detection.Reports.detection_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 641:4-662:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 609:4-630:5 -/
 def reports.detection.Reports.detection
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (root : Option graph.Instance)

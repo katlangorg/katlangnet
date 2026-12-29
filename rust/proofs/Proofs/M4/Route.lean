@@ -54,10 +54,11 @@ private theorem recovered {a b : Analysis} (h : report_prefix a = .ok b) :
 
 /-- Diagnostic recovery can rebuild the earlier clauses. It preserves
 the submitted document, module context, root and withheld sink. -/
-theorem resolution_frame {a root b} (h : resolve a root = .ok b) :
+private theorem resolution_context {a root b} (h : resolve a root = .ok b) :
     b.document = a.document ∧ b.provisional = a.provisional ∧
     b.modules = a.modules ∧ b.region = a.region ∧ b.prelude = a.prelude ∧
-    b.admission = a.admission ∧ b.root = a.root ∧ b.withheld = a.withheld := by
+    b.admission = a.admission ∧ b.root = a.root ∧ b.withheld = a.withheld ∧
+    b.clause = a.clause := by
   rw [resolve] at h
   obtain ⟨⟨_,_,_,_⟩,_,h⟩ := returned h
   obtain ⟨_,_,h⟩ := returned h
@@ -70,7 +71,7 @@ theorem resolution_frame {a root b} (h : resolve a root = .ok b) :
   split at h
   · obtain ⟨_,_,h⟩ := returned h
     cases Result.ok_injective h
-    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   dsimp only at h
   split at h
   case' isTrue =>
@@ -78,32 +79,53 @@ theorem resolution_frame {a root b} (h : resolve a root = .ok b) :
     split at h
     · obtain ⟨_,_,h⟩ := returned h
       cases Result.ok_injective h
-      exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+      exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
   all_goals
     split at h
     · obtain ⟨_,recover,h⟩ := returned h
       obtain ⟨_,_,_,_,_,rfl⟩ := recovered recover
       cases Result.ok_injective h
-      exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+      exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
     cases Result.ok_injective h
-    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+theorem resolution_frame {a root b} (h : resolve a root = .ok b) :
+    b.document = a.document ∧ b.provisional = a.provisional ∧
+    b.modules = a.modules ∧ b.region = a.region ∧ b.prelude = a.prelude ∧
+    b.admission = a.admission ∧ b.root = a.root ∧ b.withheld = a.withheld := by
+  obtain ⟨d,p,m,r,f,u,i,w,_⟩ := resolution_context h
+  exact ⟨d,p,m,r,f,u,i,w⟩
+
+theorem resolution_clause {a root b} (h : resolve a root = .ok b) :
+    b.clause = a.clause :=
+  (resolution_context h).2.2.2.2.2.2.2.2
 
 private theorem from_resolve {a root b} (h : resolve a root = .ok b) :
     source b = source a := by
   obtain ⟨d,p,m,r,f,u,_,_⟩ := resolution_frame h
   simp only [source,d,p,m,r,f,u]
 
-private theorem from_checks {a id b} (h : check_reads a id = .ok b) :
-    source b = source a := by
+private theorem context_checks {a id b} (h : check_reads a id = .ok b) :
+    source b = source a ∧ b.clause = a.clause := by
   rw [check_reads] at h
   obtain ⟨⟨_,_⟩,_,h⟩ := returned h
   obtain ⟨_,_,h⟩ := returned h
   split at h
   · obtain ⟨_,_,h⟩ := returned h
     cases Result.ok_injective h
-    rfl
+    exact ⟨rfl,rfl⟩
   cases Result.ok_injective h
-  rfl
+  exact ⟨rfl,rfl⟩
+
+private theorem from_checks {a id b} (h : check_reads a id = .ok b) :
+    source b = source a :=
+  (context_checks h).1
+
+theorem checks_context {a id b} (h : check_reads a id = .ok b) :
+    b.document = a.document ∧ b.clause = a.clause ∧ b.admission = a.admission := by
+  obtain ⟨ctx,same⟩ := context_checks h
+  simp only [source,Prod.mk.injEq] at ctx
+  exact ⟨ctx.1,same,ctx.2.2.2.2.2⟩
 
 private theorem from_classify {a flag b} (h : classify a flag = .ok b) :
     source b = source a := by
@@ -126,20 +148,30 @@ private theorem from_classify {a flag b} (h : classify a flag = .ok b) :
   cases Result.ok_injective h
   rfl
 
-private theorem from_limits {a b} (h : check_limits a = .ok b) :
-    source b = source a := by
+private theorem context_limits {a b} (h : check_limits a = .ok b) :
+    source b = source a ∧ b.clause = a.clause := by
   rw [check_limits] at h
   split at h
   · obtain ⟨⟨_,_⟩,_,h⟩ := returned h
     simp only [uncurry_apply_pair] at h
     split at h
     · cases Result.ok_injective h
-      rfl
+      exact ⟨rfl,rfl⟩
     obtain ⟨_,_,h⟩ := returned h
     cases Result.ok_injective h
-    rfl
+    exact ⟨rfl,rfl⟩
   cases Result.ok_injective h
-  rfl
+  exact ⟨rfl,rfl⟩
+
+private theorem from_limits {a b} (h : check_limits a = .ok b) :
+    source b = source a :=
+  (context_limits h).1
+
+theorem limits_context {a b} (h : check_limits a = .ok b) :
+    b.document = a.document ∧ b.clause = a.clause ∧ b.admission = a.admission := by
+  obtain ⟨ctx,same⟩ := context_limits h
+  simp only [source,Prod.mk.injEq] at ctx
+  exact ⟨ctx.1,same,ctx.2.2.2.2.2⟩
 
 set_option maxHeartbeats 3200000 in
 theorem retains {l a} (h : passes l = .ok a) :

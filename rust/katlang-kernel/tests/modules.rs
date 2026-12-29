@@ -434,9 +434,13 @@ fn a_pending_receiver_does_not_publish_a_miss_or_member_metadata() {
             .is_some()
     );
     let uncertain = pending("Tmp = load('m')\nBox.R + R");
-    assert_eq!(uncertain.reports.errors, 1);
+    assert_eq!(uncertain.reports.errors, 2);
+    let bare = uncertain.reports.prefix[1].site.unwrap();
+    let blocked = pending("Tmp = load('m')\nBox.R");
+    assert_eq!(blocked.reports.errors, 1);
     let first = uncertain.reports.prefix[0].site.unwrap();
     assert_eq!(first.span.end.0 - first.span.start.0, 3);
+    assert_eq!(bare.span.start.0, first.span.start.0 + 8);
     let reversed = pending("Tmp = load('m')\nR + Box.R");
     assert_eq!(reversed.reports.errors, 2);
 }

@@ -68,7 +68,7 @@ private theorem impossible {n : graph.Name} (no : ¬∃ p ∈ g.members.val, p.n
 private def Missing (g : graph.Graph) (ns : List graph.Name) : Prop :=
   ∀ n ∈ ns, ¬∃ p ∈ g.members.val, p.name = n
 
-private theorem scan (valid : SubmittedNames g a)
+private theorem scan_names (valid : SubmittedNames g a)
     {it : Iter graph.Name} {ns : List graph.Name} (tail : Rest it ns) (b : Bool) :
     ∃ flag, admission.regions.absent_loop0_loop0 it a b = .ok flag ∧
       (flag = true ↔ b = true ∧ Missing g ns) := by
@@ -111,7 +111,7 @@ private theorem all_lists (valid : SubmittedNames g a)
   | cons ns ys ih =>
     obtain ⟨j,get,rest⟩ := RustM2.more tail
     simp only [List.length_cons] at bound
-    obtain ⟨bit,run,correct⟩ := scan valid (rest_start (alloc.vec.Vec.deref ns)) true
+    obtain ⟨bit,run,correct⟩ := scan_names valid (rest_start (alloc.vec.Vec.deref ns)) true
     have right : bit = flag g ns := by
       apply Bool.eq_iff_iff.mpr
       simpa [flag] using correct
@@ -130,7 +130,8 @@ theorem screen_flags (g : graph.Graph) (r : Store) :
   refine ⟨bs,by simp [admission.regions.absent,construct,
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,run],?_⟩
   intro k hit
-  simp only [eq,deref_val,List.nil_append,List.getElem?_map] at hit
+  simp only [eq,deref_val,show (alloc.vec.Vec.new Bool).val = [] from rfl,
+    List.nil_append,List.getElem?_map] at hit
   obtain ⟨ns,get,bit⟩ := Option.map_eq_some_iff.mp hit
   have clear : Missing g ns.val := by simpa [flag] using bit
   exact ⟨ns.val,⟨ns,get,rfl⟩,fun n mem => impossible (clear n mem)⟩

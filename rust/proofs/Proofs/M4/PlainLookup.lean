@@ -47,21 +47,20 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
       | some b =>
         cases b <;> simp [admission.regions.Regions.independent,atZero,fetch,h]
     obtain ⟨bit,decide_scope⟩ := decide_scope
-    have result : (do
-        let ignore ← admission.regions.Regions.independent v.regions q
-        if ignore then Result.ok (v.clock,0#usize) else
+    have result : (if bit then Result.ok (v.clock,0#usize) else do
           let names ← admission.regions.Regions.names v.regions q
           let (j,w) ← admission.aliases.Chains.region v.chains s names 0#usize v.clock
           Result.ok (w,j)) = .ok (v.clock,0#usize) := by
-      cases bit <;> simp [decide_scope,pick,region]
+      cases bit <;> simp [pick,region]
     obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe ready.memo q 0#usize
     have found : out.isSome = true ↔ q ∈ seen := by rw [law,ready.saved];simp [present]
+    simp only [decide_scope,bind_ok,result,uncurry_apply_pair]
     cases out with
     | some j =>
       have mem := found.mp rfl
       have off := Bool.eq_false_iff.mpr (fun yes => (flag.mp yes).2 mem)
       refine ⟨false,v.visited,v.clock,?_,by rw [off];rfl,.inl ⟨rfl,.inr ⟨mem,ready⟩⟩⟩
-      simp [result,pair,pushed,probeAt,core.option.Option.is_some]
+      simp [pair,pushed,probeAt,core.option.Option.is_some]
     | none =>
       have fresh : q ∉ seen := fun h => nomatch found.mpr h
       rw [flag.mpr ⟨present,fresh⟩]
@@ -73,7 +72,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
         have yes := Bool.eq_true_of_not_eq_false (fun h => fresh ((ready.saved q).mp (saved.hit.mp h).2).2)
         subst b
         refine ⟨true,t,w,?_,eq,.inr ⟨rfl,fresh,ready.blank,ok,ready.calm,kept.trans ready.cancel,?_⟩⟩
-        · simp [result,pair,pushed,probeAt,
+        · simp [pair,pushed,probeAt,
             core.option.Option.is_some,alloc,add]
         intro a
         change Visited t a 0#usize ↔ _
@@ -84,7 +83,7 @@ theorem lookup (sv : Surveyed g d root s) (ready : Ready d root seen v)
       · have lt : v.clock.max_storage.val - v.clock.storage.val < 3 := by omega
         refine ⟨false,v.visited,{v.clock with failure := some (.Storage v.clock.max_storage)},
           ?_,by simp [forecast,due,lt],.inl ⟨rfl,.inl (by simp)⟩⟩
-        simp [result,pair,pushed,probeAt,
+        simp [pair,pushed,probeAt,
           core.option.Option.is_some,no_space clean room]
 
 end RustM4.HostRules.Short

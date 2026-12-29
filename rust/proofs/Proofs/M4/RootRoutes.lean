@@ -63,8 +63,8 @@ theorem trail (x : Flow) (site : graph.Instance) (k : Slot) (n : graph.Node)
 
 theorem path (x : Flow) (atRow : graph.Instance × Slot) (n : graph.Node) :
     Preserves root x (exposure.paths.Flow.path x g s facts map atRow n) := by
-  unfold exposure.paths.Flow.path
-  repeat' first | apply trail | port_step
+  obtain ⟨site,k⟩ := atRow
+  exact trail root g s facts map x site k n .Value
 
 theorem reference (x : Flow) (id : graph.Instance) (n : graph.Node) :
     Preserves root x (exposure.paths.Flow.reference x g s facts map id n) := by

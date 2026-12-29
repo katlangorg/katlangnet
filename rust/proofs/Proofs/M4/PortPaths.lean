@@ -60,8 +60,8 @@ theorem trail (x : Flow) (site : graph.Instance) (k : Slot) (n : graph.Node)
 
 theorem path (x : Flow) (atRow : graph.Instance × Slot) (n : graph.Node) :
     Checks g atRow.2 x (exposure.paths.Flow.path x g s facts map atRow n) := by
-  unfold exposure.paths.Flow.path
-  repeat' first | apply Ports.trail | check_step
+  obtain ⟨site,k⟩ := atRow
+  exact Ports.trail g s facts map x site k n .Value
 
 theorem reference (x : Flow) (id : graph.Instance) (n : graph.Node) :
     Checks g id x (exposure.paths.Flow.reference x g s facts map id n) := by

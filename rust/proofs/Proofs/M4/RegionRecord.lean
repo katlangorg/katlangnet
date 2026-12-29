@@ -83,7 +83,7 @@ private theorem loop (table : Table g d) (sv : Surveyed g d root s)
     (all : s.after.val ⊆ d.nodes) (one : s.after.val.Nodup)
     {ys : List Part} (order : s.after.val = xs ++ ys)
     {it : Iter Part} (tail : Rest it ys) (before : Recorded g d root r xs m) :
-    ∃ t w, scan_order g s links it m r = .ok (t,w) ∧ Advances m w ∧ Recorded g d root t s.after.val w := by
+    ∃ t w, scan_order g s links it m r = .ok (w,t) ∧ Advances m w ∧ Recorded g d root t s.after.val w := by
   induction ys generalizing it r xs m with
   | nil =>
     exact ⟨r,m,by rw [scan_order,admission.regions.Regions.new_loop,exhausted tail,bind_ok];rfl,

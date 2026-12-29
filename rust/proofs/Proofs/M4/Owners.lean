@@ -37,19 +37,20 @@ theorem preserveBefore {h k : graph.Graph} {i : graph.Instance} {ms}
   obtain ⟨c,read,same⟩ := prior j (by omega) b found
   exact ⟨c,read,by simp [same,eq,ne]⟩
 
-theorem owners {it : Cursor raw.Scope} {xs : List raw.Scope} (tail : Rest it.iter xs)
+theorem owners_room {left : Nat} {it : Cursor raw.Scope} {xs : List raw.Scope}
+    (tail : Rest it.iter xs)
     (valid : ∀ s ∈ xs, ∀ p ∈ s.declarations.val, ValidMember r t tree bound p)
     (within : r.bodies.val + it.count.val + xs.length ≤ bound)
-    (inside : bound ≤ g.bodies.val.length) (start : Prepared g (total tree xs))
+    (inside : bound ≤ g.bodies.val.length) (start : Prepared g (total tree xs + left))
     (blank : Blank g (r.bodies.val+it.count.val) xs.length)
     (fresh : Fresh g (touched r tree xs)) (disjoint : (touched r tree xs).Nodup) :
-    ∃ h, declareAt r t tree it g = .ok h ∧ Words.Indexed h.names ∧ Counted h ∧
+    ∃ h, declareAt r t tree it g = .ok h ∧ Prepared h left ∧
       Retains g h ∧ Unchanged g h (touched r tree xs) ∧ Before g h (r.bodies.val+it.count.val) ∧
       Assigned r t tree h (r.bodies.val+it.count.val) xs := by
   induction xs generalizing it g with
   | nil =>
     rw [declareAt,lower.append_loop5,last tail,bind_ok]
-    exact ⟨g,rfl,start.indexed,start.counted,Retains.refl _,Unchanged.refl _,
+    exact ⟨g,rfl,by simpa [total] using start,Retains.refl _,Unchanged.refl _,
       fun _ _ _ get => ⟨_,get,rfl⟩,by simp [Assigned]⟩
   | cons s xs ih =>
     have limit := inside.trans g.bodies.property
@@ -58,7 +59,7 @@ theorem owners {it : Cursor raw.Scope} {xs : List raw.Scope} (tail : Rest it.ite
     have load : total tree (s::xs) = demand tree s.declarations.val + total tree xs := by simp [total]
     have split' : touched r tree (s::xs) =
         edits r tree s.declarations.val ++ touched r tree xs := by simp [touched]
-    rw [load] at start
+    rw [load,Nat.add_assoc] at start
     rw [split'] at fresh disjoint ⊢
     obtain ⟨i,get,edge⟩ := body_at r it.count (by unfold Room;omega)
     unfold Edge at edge
@@ -69,12 +70,12 @@ theorem owners {it : Cursor raw.Scope} {xs : List raw.Scope} (tail : Rest it.ite
     have remain := untouchedTail added.order blank
     have next : r.bodies.val + k.count.val = i.val + 1 := by omega
     rw [←next] at remain
-    obtain ⟨h,run,index,count,grow,stable,earlier,done⟩ :=
+    obtain ⟨h,run,final,grow,stable,earlier,done⟩ :=
       ih rest (fun _ m => valid _ (List.mem_cons_of_mem _ m)) (by omega)
         (inside.trans added.grows.length) added.after remain free (List.nodup_append.mp disjoint).2.1
     rw [next] at earlier done
     have kept := stored.later grow (free.classified stable) (earlier i (by omega))
-    refine ⟨h,?_,index,count,added.grows.trans grow,added.steady.trans stable,
+    refine ⟨h,?_,final,added.grows.trans grow,added.steady.trans stable,
       by rw [←edge];exact preserveBefore added.order earlier,?_⟩
     · unfold declareAt at run ⊢
       rw [lower.append_loop5,read,bind_ok]
@@ -88,5 +89,18 @@ theorem owners {it : Cursor raw.Scope} {xs : List raw.Scope} (tail : Rest it.ite
         subst j
         exact kept
       | succ n => exact done n body seen j (by omega)
+
+theorem owners {it : Cursor raw.Scope} {xs : List raw.Scope} (tail : Rest it.iter xs)
+    (valid : ∀ s ∈ xs, ∀ p ∈ s.declarations.val, ValidMember r t tree bound p)
+    (within : r.bodies.val + it.count.val + xs.length ≤ bound)
+    (inside : bound ≤ g.bodies.val.length) (start : Prepared g (total tree xs))
+    (blank : Blank g (r.bodies.val+it.count.val) xs.length)
+    (fresh : Fresh g (touched r tree xs)) (disjoint : (touched r tree xs).Nodup) :
+    ∃ h, declareAt r t tree it g = .ok h ∧ Words.Indexed h.names ∧ Counted h ∧
+      Retains g h ∧ Unchanged g h (touched r tree xs) ∧ Before g h (r.bodies.val+it.count.val) ∧
+      Assigned r t tree h (r.bodies.val+it.count.val) xs := by
+  obtain ⟨h,run,final,kept⟩ :=
+    owners_room (left := 0) tail valid within inside start blank fresh disjoint
+  exact ⟨h,run,final.indexed,final.counted,kept⟩
 
 end RustM4.Lowering

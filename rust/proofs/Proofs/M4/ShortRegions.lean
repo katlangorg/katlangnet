@@ -49,7 +49,7 @@ private theorem empty_record (links : Aliases) (table : Table g d) (here : p ∈
 private theorem empty_loop (links : Aliases) (table : Table g d) (empty : Vacant r)
     {xs : List Part} (plain : ∀ p ∈ xs, simple p) (all : xs ⊆ d.nodes) {it : Iter Part} (tail : Rest it xs) (m : Meter) :
     admission.regions.Regions.new_loop it g s.before s.after s.duplicate s.members s.repeated
-      s.heads s.active s.shared s.identities m r links = .ok (r,m) := by
+      s.heads s.active s.shared s.identities m r links = .ok (m,r) := by
   induction xs generalizing it with
   | nil => rw [admission.regions.Regions.new_loop,exhausted tail,bind_ok];rfl
   | cons p xs ih =>

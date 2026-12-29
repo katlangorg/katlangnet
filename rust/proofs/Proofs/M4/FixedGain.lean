@@ -43,7 +43,7 @@ theorem can_promote (f : Facts) (key : graph.Name) (edge : Option graph.Node) :
   cases edge with
   | none => rfl
   | some _ =>
-    simp only [gain.can_promote,core.option.Option.is_none,core.option.Option.is_some,
+    simp only [gain.can_promote,core.option.Option.is_none,
       Facts.intrinsic,Lookup.ordinary]
     split_ifs <;> simp_all
 

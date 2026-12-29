@@ -104,6 +104,10 @@ def cases(source):
             answer, = re.findall(r'"(public [^"]+)"', lines[number])
             yield sample(f"changes/{number}/binds", text, answer, [], [])
             yield sample(f"changes/{number}/neutral", text, NEUTRAL, [], [AMBIGUOUS])
+    yield from owners()
+
+
+def owners():
     # Same row with the route settled by P or dependent on the pending module.
     for role, receiver in [("bare", "x"), ("plain", "x"), ("prefix", "~x"), ("postfix", "x~")]:
         use = "foo" if role == "bare" else "A.foo"

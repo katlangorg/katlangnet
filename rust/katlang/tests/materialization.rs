@@ -566,6 +566,113 @@ fn mod10_another_open_can_keep_the_farther_list_from_gaining_a_name() {
     }
 }
 
+// MOD-10, first certain use. An uncertain fallback cannot reserve
+// a place in the report, decide its wording or consume the limit.
+#[test]
+fn mod10_first_certain_use_sets_the_site_message_and_order() {
+    use katlang::DiagnosticCode::{DiagnosticCountExceeded, UndeclaredIdentifier};
+    use katlang::Phase;
+    for (member, body, hit, miss) in [
+        (
+            "foo",
+            "open 'm'\n        public X = k",
+            "public unrelated = 1",
+            "public k = 5",
+        ),
+        (
+            "bar",
+            "open 'm'\n        public X = k",
+            "public k = { public foo = 7 }",
+            "public unrelated = 1",
+        ),
+        (
+            "bar",
+            "public Z = 1\n        public X = load('m')",
+            "public foo = 7",
+            "public unrelated = 1",
+        ),
+    ] {
+        for (row, column, fallback, missing) in [
+            ("Y.X.foo + foo", 15, false, None),
+            ("foo + Y.X.foo", 5, false, None),
+            ("Y.X.foo + Y.X.foo + foo", 25, false, None),
+            ("Y.X.foo + 5.foo + foo", 17, true, None),
+            ("Y.X.foo(foo)", 13, false, None),
+            ("Y.X.foo + missing + foo", 25, false, Some(15)),
+            ("missing + Y.X.foo + foo", 25, false, Some(5)),
+        ] {
+            for source in [hit, miss] {
+                for call in [0, 1] {
+                    let text = format!(
+                        "open {{ public k = {{ public {member} = 1 }} }}\nH(0) = 42\nH(n) = {{\n    Y = {{\n        {body}\n    }}\n    {row}\n}}\nH({call})"
+                    );
+                    let p = read(&text, vec![unit("m", source)]);
+                    assert_eq!(p.status(), Status::Rejected, "{text}");
+                    assert!(p.requests().is_empty());
+                    let reports = p.diagnostics().unwrap();
+                    assert_eq!(
+                        reports.len(),
+                        1 + usize::from(missing.is_some()),
+                        "{text} {reports:?}"
+                    );
+                    for d in &reports {
+                        assert_eq!(d.code, UndeclaredIdentifier);
+                        assert_eq!(d.phase, Phase::Detection);
+                        assert_eq!(d.span.unwrap().start.line, 8);
+                    }
+                    if let Some(first) = missing {
+                        assert_eq!(reports[0].span.unwrap().start.column, first);
+                        assert!(reports[0].message.contains("'missing'"));
+                        let q = prepare(
+                            &text,
+                            Inputs {
+                                resources: vec![unit("m", source)],
+                                limits: Limits::standard(),
+                            },
+                            1,
+                        );
+                        let kept = q.diagnostics().unwrap();
+                        assert!(q.requests().is_empty());
+                        assert_eq!(kept.len(), 2);
+                        assert_eq!(kept[0], reports[0]);
+                        assert_eq!(kept[1].code, DiagnosticCountExceeded);
+                    }
+                    let d = reports.last().unwrap();
+                    assert_eq!(d.span.unwrap().start.column, column, "{text} {d:?}");
+                    assert_eq!(d.span.unwrap().end.column, column + 3);
+                    assert!(d.message.contains("'foo'"));
+                    assert_eq!(d.message.contains("foo(5)"), fallback, "{d:?}");
+                    assert!(!d.message.contains("Y.X"), "{d:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mod10_computed_receivers_and_fixed_paths_keep_the_first_miss() {
+    use katlang::DiagnosticCode::UndeclaredIdentifier;
+    for (body, row) in [
+        ("T = load('m')", "(T + 1).foo"),
+        ("T = load('m')\nA(a) = a", "A(T).foo"),
+        ("T = load('m')", "[T, 2][0].foo"),
+        ("T = load('m')", "T.foo(1).foo"),
+        ("T = load('m')\nA = 5", "A.string.foo"),
+        ("Y = { open 'm'\npublic X = 5\n0 }", "Y.X.foo"),
+        ("T = load('m')\nA = B\nB = A", "A.foo"),
+    ] {
+        let text = format!("H(0) = 42\nH(n) = {{\n{body}\n{row} + foo\n}}\nH(0)");
+        let p = read(&text, vec![unit("m", "public foo(a) = a")]);
+        assert_eq!(p.status(), Status::Rejected, "{text}");
+        assert!(p.requests().is_empty());
+        let reports = p.diagnostics().unwrap();
+        assert_eq!(reports.len(), 1, "{text} {reports:?}");
+        let d = &reports[0];
+        assert_eq!(d.code, UndeclaredIdentifier);
+        assert_eq!(d.span.unwrap().start.column, row.len() - 2, "{text} {d:?}");
+    }
+}
+
 #[test]
 fn mod10_a_closed_marker_waits_for_the_reason_its_name_is_bound() {
     use katlang::DiagnosticCode::InvalidGraceMarker;
@@ -990,22 +1097,65 @@ fn mod10_a_signature_alone_does_not_establish_a_missing_extension() {
 }
 
 #[test]
-fn mod10_only_the_unknown_receiver_is_fixed_while_the_miss_is_provisional() {
+fn mod10_only_the_provisional_use_waits() {
     use katlang::DiagnosticCode::UndeclaredIdentifier;
+    for (row, want) in [
+        ("Box.R", vec![("Box", 1)]),
+        ("Box.R + R", vec![("Box", 1), ("R", 9)]),
+        ("R + Box.R", vec![("R", 1), ("Box", 5)]),
+        ("T.foo + foo", vec![("foo", 9)]),
+        ("T.string.foo + foo", vec![("foo", 16)]),
+        ("n.foo + foo", vec![("foo", 9)]),
+    ] {
+        let source = format!("H(0) = 42\nH(n) = {{\nT = load('m')\n{row}\n}}\nH(0)");
+        let p = read(&source, vec![unit("m", "public Other = 1")]);
+        assert_eq!(p.status(), Status::Rejected, "{row}");
+        assert!(p.requests().is_empty());
+        let list = p.diagnostics().unwrap();
+        assert_eq!(list.len(), want.len(), "{row} {list:?}");
+        for (d, (name, col)) in list.iter().zip(want) {
+            assert_eq!(d.code, UndeclaredIdentifier);
+            assert!(d.message.contains(&format!("'{name}'")), "{row} {d:?}");
+            let span = d.span.unwrap();
+            assert_eq!(
+                (span.start.line, span.start.column, span.end.column),
+                (4, col, col + name.len()),
+                "{row} {d:?}"
+            );
+        }
+    }
+}
 
-    let source = "H(0) = 42\nH(n) = {\nTmp = load('m')\nBox.R + R\n}\nH(0)";
-    let p = read(source, vec![unit("m", "public Other = 1")]);
-    assert_eq!(p.status(), Status::Rejected);
-    assert!(p.requests().is_empty());
-    let list = p.diagnostics().unwrap();
-    assert_eq!(list.len(), 1, "{list:?}");
-    assert_eq!(list[0].code, UndeclaredIdentifier);
-    assert!(list[0].message.contains("'Box'"));
-    let span = list[0].span.unwrap();
-    assert_eq!(
-        (span.start.line, span.start.column, span.end.column),
-        (4, 1, 4)
-    );
+#[test]
+fn mod10_a_load_itself_can_still_provide_the_member() {
+    for row in [
+        "T.foo",
+        "T.string.foo",
+        "load('m').foo",
+        "load('m').string.foo",
+    ] {
+        let text = format!("H(0) = 42\nH(n) = {{\nT = load('m')\n{row}\n}}\nH(0)");
+        for m in [
+            "public Other = 1",
+            "public foo = 1\npublic string = { public foo = 2 }",
+        ] {
+            let p = read(&text, vec![unit("m", m)]);
+            assert_eq!(p.status(), Status::Admitted, "{text} {:?}", p.diagnostics());
+            assert!(p.diagnostics().unwrap().is_empty());
+            assert!(p.requests().is_empty());
+            let q = next(p);
+            assert_eq!(q.requests(), [u("m")]);
+            if m.starts_with("public Other") {
+                assert_eq!(q.status(), Status::Rejected, "{text}");
+                assert_eq!(
+                    q.diagnostics().unwrap()[0].code,
+                    katlang::DiagnosticCode::UndeclaredIdentifier
+                );
+            } else {
+                assert_eq!(q.status(), Status::Admitted, "{text} {:?}", q.diagnostics());
+            }
+        }
+    }
 }
 
 #[test]

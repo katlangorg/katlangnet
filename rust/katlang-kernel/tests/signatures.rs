@@ -220,45 +220,55 @@ fn closing_links_to_a_fixed_zero_argument_read_cannot_change_support() {
     }
 }
 
+fn late_guards(count: usize, retained: bool, last: bool, distinct: bool) -> Vec<String> {
+    let mut rows = Vec::new();
+    if last {
+        rows.push("E = Cap(Id(1 + 0)).Algorithm".to_owned());
+    }
+    rows.extend([
+        "G = Cap(Id(M + 0)).Algorithm".to_owned(),
+        "H = Cap(Id(J + 0)).Algorithm".to_owned(),
+        "J = G.repeat(A0) + B".to_owned(),
+    ]);
+    if retained {
+        rows.extend([
+            "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
+            "Q = P.repeat(D) + S".to_owned(),
+            "U = Cap(Id(V + 0)).Algorithm".to_owned(),
+            "V = P.repeat(A0) + B".to_owned(),
+        ]);
+    }
+    let extra = if retained { "U.repeat(Z) + " } else { "" };
+    let m = format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S");
+    let n = "N = M + Y".to_owned();
+    rows.extend(if last { [m, n] } else { [n, m] });
+    let mut guarded = Vec::new();
+    for i in 0..count {
+        rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
+        if distinct {
+            rows.push(format!("D{i}(input{i}) = input{i}"));
+            guarded.push(format!("L{i}.repeat(D{i})"));
+        } else {
+            guarded.push(format!("L{i}.repeat(D)"));
+        }
+    }
+    let terms = guarded.join(" + ");
+    if last {
+        rows.push(format!("T = {terms} + M"));
+        rows.push("S = E.repeat(T) + 0".to_owned());
+    } else {
+        rows.push("S = T.repeat(K) + 0".to_owned());
+        rows.push("T = Cap(Id(R + 0)).Algorithm".to_owned());
+        rows.push(format!("R = M + {terms}"));
+    }
+    rows
+}
+
 #[test]
 fn a_reader_without_meaning_cannot_require_independent_guard_choices() {
     for count in 1..=40 {
         for (retained, last) in [(true, false), (true, true), (false, false)] {
-            let mut rows = Vec::new();
-            if last {
-                rows.push("E = Cap(Id(1 + 0)).Algorithm".to_owned());
-            }
-            rows.extend([
-                "G = Cap(Id(M + 0)).Algorithm".to_owned(),
-                "H = Cap(Id(J + 0)).Algorithm".to_owned(),
-                "J = G.repeat(A0) + B".to_owned(),
-            ]);
-            if retained {
-                rows.extend([
-                    "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
-                    "Q = P.repeat(D) + S".to_owned(),
-                    "U = Cap(Id(V + 0)).Algorithm".to_owned(),
-                    "V = P.repeat(A0) + B".to_owned(),
-                ]);
-            }
-            let extra = if retained { "U.repeat(Z) + " } else { "" };
-            let m = format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S");
-            let n = "N = M + Y".to_owned();
-            rows.extend(if last { [m, n] } else { [n, m] });
-            let mut guarded = Vec::new();
-            for i in 0..count {
-                rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
-                guarded.push(format!("L{i}.repeat(D)"));
-            }
-            let terms = guarded.join(" + ");
-            if last {
-                rows.push(format!("T = {terms} + M"));
-                rows.push("S = E.repeat(T) + 0".to_owned());
-            } else {
-                rows.push("S = T.repeat(K) + 0".to_owned());
-                rows.push("T = Cap(Id(R + 0)).Algorithm".to_owned());
-                rows.push(format!("R = M + {terms}"));
-            }
+            let rows = late_guards(count, retained, last, false);
             for reverse in [false, true] {
                 let a = support_system(&rows, reverse);
                 assert!(
@@ -281,6 +291,34 @@ fn a_reader_without_meaning_cannot_require_independent_guard_choices() {
                     assert_eq!(refused.equations.len(), count + 8);
                     assert_eq!(a.reports.errors, count + 8);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn projected_readers_publish_the_actual_patterns_in_written_order() {
+    for count in [1, 4, 40] {
+        for last in [false, true] {
+            let rows = late_guards(count, true, last, true);
+            for reverse in [false, true] {
+                let a = support_system(&rows, reverse);
+                assert!(a.meter.failure.is_none(), "{count} {last} {reverse}");
+                let selection = a.selected().unwrap();
+                assert!(selection.classifications <= 64 + 4 * count);
+                assert!(a.admission.is_some());
+                let outer = find(&a, a.root.unwrap(), "Outer");
+                let reader = find(&a, outer, if last { "T" } else { "R" });
+                let inputs = (0..count)
+                    .map(|i| format!("input{i}"))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let expected = if last {
+                    format!("{inputs},x,y")
+                } else {
+                    format!("x,y,{inputs}")
+                };
+                assert_eq!(signature(&a, selected(&a, reader).patterns), expected);
             }
         }
     }

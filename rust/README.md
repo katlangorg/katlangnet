@@ -232,10 +232,12 @@ Lean 4.36.0 checks the proof build with zero warnings.
 The [MOD-10 comparison](ELABORATION.md#when-an-enclosing-owner-can-resolve-an-ambiguity)
 uses a separate source archive at `288a6dd1` for ambiguity timing.
 [SuiteDelta.py](scripts/semantic/SuiteDelta.py) compares the same
-owner-sensitive lookups across three revisions. It also checks the
-additional suite inputs on the newer compiler. The
+owner-sensitive lookups across four revisions, keeping the previous
+merge at `c7bf4f8a` separate. [Current.py](scripts/semantic/Current.py)
+checks the three MOD-10 changes on `4438a02e`, including the first
+certain use and both Grace spellings. The
 [Grace timing decision](ELABORATION.md#when-grace-names-an-opened-property)
-records the remaining difference in the reason for an invalid marker.
+records the timing difference when only the provider can change.
 It leaves the Lean package at `c7bf4f8a` and keeps the earlier C# tapes.
 
 The [historical Q-56 comparison](SYNTAX.md#original-q-56-comparison)
@@ -349,8 +351,10 @@ bound](proofs/Relations/M4/CallerTables.lean) for configured inputs.
 
 [GoalSurface](scripts/GoalSurface.py) compares the 45 compiled M4
 propositions and their local dependencies with the [M4 table](proofs/M4-surfaces.tsv).
-It also compares the 395 required theorem types and their dependencies
-with the [theorem table](proofs/M4-theorems.tsv). The fresh run must
+It also compares the 2646 required theorem types and their dependencies
+with the [theorem table](proofs/M4-theorems.tsv). The historical table
+still pins 376 entries. The expanded inventory requires a new proposal
+and independent review before this gate can pass. The fresh run must
 detect a trivialized goal, a missing diagnostic site, exchanged module
 destinations, a one-way comparison law, an impossible numeric
 condition and an added false premise. Changes to statements or their

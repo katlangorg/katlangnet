@@ -1,6 +1,7 @@
 import Proofs.M4.RebasedRows
 import Proofs.M4.HeadLists
 import Relations.M4.Document
+import Relations.M4.Frames
 
 /-! Composition for the actual imported arena. The remainder on the
 right consists of the two declaration passes of the same call. It does
@@ -22,9 +23,15 @@ def enumerated {α : Type} (xs : Vec α) : Cursor α := ⟨⟨alloc.vec.Vec.dere
 
 theorem iterates {α : Type} (v : Vec α) : Rest ⟨alloc.vec.Vec.deref v,0⟩ v.val := by simp [Rest]
 
-theorem tables {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Document}
+/-- The two indexed lists that use zero as the empty row or signature.
+Preserve the complete prefix, even when importing a second graph. -/
+structure Existing (g h : graph.Graph) : Prop where
+  rows : Keeps g.rows.val h.rows.val
+  heads : Keeps g.patterns.val h.patterns.val
+
+theorem tables_keep {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Document}
     (index : Indexed g.names) (fits : FitsTables u g t d) :
-    ∃ a, Rebased (baseOf u g) t d a ∧ Indexed a.names ∧ Embeds g.names a.names ∧
+    ∃ a, Existing g a ∧ Rebased (baseOf u g) t d a ∧ Indexed a.names ∧ Embeds g.names a.names ∧
       a.names.words.val.length ≤ g.names.words.val.length + d.tree.nodes.val.length + headCount d ∧
       a.bodies = g.bodies ∧ a.members = g.members ∧ a.next_identity = g.next_identity ∧
       Sizes g a d.tree ∧ lower.append u t d g =
@@ -46,8 +53,18 @@ theorem tables {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Docum
   have space : x.words.val.length + Heads.weight d.tree.patterns.val ≤ Usize.max := by
     change x.words.val.length + headCount d ≤ Usize.max
     omega
-  obtain ⟨z,run,good,old,names,frame,patterns,heads⟩ :=
-    Heads.installed c ok (r := r) rfl space fits.patterns fits.heads
+  obtain ⟨z,run,good,old,names,frame,patterns,earlier,heads⟩ :=
+    Heads.storeAll (r := r) (t := t) (d := d) (iterates d.tree.patterns) c ok space fits.patterns fits.heads
+  have kept : Existing g z := by
+    constructor
+    · intro i x read
+      rw [frame]
+      change rows.val[i]? = some x
+      rw [same,List.getElem?_append_left (List.getElem?_eq_some_iff.mp read).choose]
+      exact read
+    intro i x read
+    rw [earlier i (List.getElem?_eq_some_iff.mp read).choose]
+    exact read
   have data : z.nodes = v ∧ z.rows = rows ∧ z.links = links ∧
       z.bodies = g.bodies ∧ z.members = g.members ∧ z.next_identity = g.next_identity := by
     rw [frame]
@@ -64,7 +81,7 @@ theorem tables {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Docum
     rw [data.2.2.1]
     exact sectionOf pairs rfl last'
   change z.names.words.val.length ≤ x.words.val.length + headCount d at names
-  refine ⟨z,⟨es',rs',ls',heads⟩,good,ext.trans old,by omega,data.2.2.2.1,data.2.2.2.2.1,
+  refine ⟨z,kept,⟨es',rs',ls',heads⟩,good,ext.trans old,by omega,data.2.2.2.1,data.2.2.2.2.1,
     data.2.2.2.2.2,?_,?_⟩
   · exact ⟨by rw [data.1,final,List.length_append,←all.length_eq],
       by rw [data.2.1,same,List.length_append,←items.length_eq],patterns⟩
@@ -76,5 +93,18 @@ theorem tables {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Docum
   simp [lower.append,core.slice.Slice.iter,get,step,next,run,
     core.iter.traits.iterator.Iterator.enumerate.trait_default,
     core.iter.traits.iterator.Iterator.enumerate.default,bodiesAt,declareAt,enumerated,baseOf]
+
+theorem tables {u : graph.Unit} {g : graph.Graph} {t : Slice U16} {d : raw.Document}
+    (index : Indexed g.names) (fits : FitsTables u g t d) :
+    ∃ a, Rebased (baseOf u g) t d a ∧ Indexed a.names ∧ Embeds g.names a.names ∧
+      a.names.words.val.length ≤ g.names.words.val.length + d.tree.nodes.val.length + headCount d ∧
+      a.bodies = g.bodies ∧ a.members = g.members ∧ a.next_identity = g.next_identity ∧
+      Sizes g a d.tree ∧ lower.append u t d g =
+        (do
+          let b ← bodiesAt (baseOf u g) ⟨alloc.vec.Vec.deref d.tree.bodies,0⟩ a
+          let c ← declareAt (baseOf u g) t d.tree (enumerated d.tree.bodies) b
+          Result.ok (baseOf u g,c)) := by
+  obtain ⟨a,_,result⟩ := tables_keep index fits
+  exact ⟨a,result⟩
 
 end RustM4.Lowering

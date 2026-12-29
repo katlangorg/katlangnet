@@ -26,21 +26,29 @@ private theorem bounds (fit : Budget u g t d) {i : Nat}
     obtain ⟨c,seen,rfl⟩ := List.mem_map.mp atGroup
     exact ⟨Nat.le_add_right _ _,(room c seen).1⟩
 
-private theorem capacity (fit : Budget u g t d) (sizes : Sizes g h d.tree)
+/-- The conservative allocation count already used by the lowering budget. -/
+def allocationCount (d : raw.Document) : Nat :=
+  d.tree.nodes.val.length + headCount d + d.tree.bundles.val.length +
+    d.tree.patterns.val.length + d.tree.bodies.val.length + total d.tree d.tree.bodies.val
+
+private theorem capacity {left : Nat} (room : Space g (allocationCount d + left))
+    (sizes : Sizes g h d.tree)
     (names : h.names.words.val.length ≤ g.names.words.val.length + d.tree.nodes.val.length + headCount d)
     (bodies : h.bodies.val.length = g.bodies.val.length + d.tree.bodies.val.length)
     (identities : h.next_identity.val = g.next_identity.val + d.tree.bodies.val.length)
-    (same : h.members = g.members) : Space h (total d.tree d.tree.bodies.val) := by
-  obtain ⟨_,_,_,_,_,_,_⟩ := fit.reserve
+    (same : h.members = g.members) : Space h (total d.tree d.tree.bodies.val + left) := by
+  unfold allocationCount at room
+  obtain ⟨_,_,_,_,_,_,_⟩ := room
   obtain ⟨_,_,_⟩ := sizes
   have := congrArg (fun v : Vec graph.Property => v.val.length) same
   constructor <;> omega
 
-theorem append (index : Words.Indexed g.names) (count : Counted g) (fit : Budget u g t d) :
-    ∃ h, lower.append u t d g = .ok (baseOf u g,h) ∧ Words.Indexed h.names ∧ Counted h ∧
+theorem append_room {left : Nat} (index : Words.Indexed g.names) (count : Counted g)
+    (fit : Budget u g t d) (room : Space g (allocationCount d + left)) :
+    ∃ h, Existing g h ∧ lower.append u t d g = .ok (baseOf u g,h) ∧ Prepared h left ∧
       CoreView.Linked (baseOf u g) t d h ∧ Bodies (baseOf u g) g.next_identity.val d.tree h := by
-  obtain ⟨a,tables,ok,_,size,len,ids,same,all,empty,prior,sizes,run⟩ :=
-    initial index fit.tables fit.slots
+  obtain ⟨a,kept,tables,ok,_,size,len,ids,same,all,empty,prior,sizes,run⟩ :=
+    initial_keep index fit.tables fit.slots
   have openSlots : ∀ i, g.bodies.val.length ≤ i →
       i < g.bodies.val.length + d.tree.bodies.val.length →
       ∃ b, a.bodies.val[i]? = some b ∧ Empty b := by
@@ -68,18 +76,19 @@ theorem append (index : Words.Indexed g.names) (count : Counted g) (fit : Budget
     intro i le lt
     obtain ⟨b,seen,free⟩ := openSlots i.val le lt
     exact ⟨b,seen,free.2.1⟩
-  have ready : Prepared a (total d.tree d.tree.bodies.val) :=
-    ⟨ok,counted,capacity fit sizes size len ids same⟩
+  have ready : Prepared a (total d.tree d.tree.bodies.val + left) :=
+    ⟨ok,counted,capacity room sizes size len ids same⟩
   have tail : Rest (enumerated d.tree.bodies).iter d.tree.bodies.val := iterates _
-  obtain ⟨h,done,valid,occupied,grow,stable,_,registered⟩ :=
-    owners tail fit.members (by simp [baseOf,enumerated]) len.ge ready blank unused' fit.separate
+  obtain ⟨h,done,final,grow,stable,_,registered⟩ :=
+    owners_room tail fit.members (by simp [baseOf,enumerated]) len.ge ready blank unused' fit.separate
   have members : CoreView.Members (baseOf u g) t d.tree h := by
     intro i s read j b edge stored
     have pos : j.val = (baseOf u g).bodies.val + (enumerated d.tree.bodies).count.val + i.val := edge
     obtain ⟨x,seen,held⟩ := registered i.val s read j pos
     cases Option.some.inj (stored.symm.trans seen)
     exact held
-  refine ⟨h,by rw [run,done,bind_ok],valid,occupied,
+  have earlier : Existing g h := ⟨kept.rows.trans grow.rows,kept.heads.trans grow.patterns⟩
+  refine ⟨h,earlier,by rw [run,done,bind_ok],final,
     ⟨grow.tables tables,⟨_,grow.shells all⟩,members,?_⟩,grow.shells all⟩
   intro i s read j edge outside
   obtain ⟨b,seen,free⟩ := empty _ _ read
@@ -87,6 +96,18 @@ theorem append (index : Words.Indexed g.names) (count : Counted g) (fit : Budget
   obtain ⟨c,stored,kept⟩ := stable j b (by rw [pos]; exact seen) (by rwa [pos])
   exact ⟨c,stored,kept.kind.trans free.1,kept.parameters.trans free.2.2.2.1,
     by rw [kept.arms]; exact free.2.2.1⟩
+
+theorem append_keep (index : Words.Indexed g.names) (count : Counted g) (fit : Budget u g t d) :
+    ∃ h, Existing g h ∧ lower.append u t d g = .ok (baseOf u g,h) ∧ Words.Indexed h.names ∧ Counted h ∧
+      CoreView.Linked (baseOf u g) t d h ∧ Bodies (baseOf u g) g.next_identity.val d.tree h := by
+  obtain ⟨h,earlier,run,final,linked⟩ := append_room (left := 0) index count fit fit.reserve
+  exact ⟨h,earlier,run,final.indexed,final.counted,linked⟩
+
+theorem append (index : Words.Indexed g.names) (count : Counted g) (fit : Budget u g t d) :
+    ∃ h, lower.append u t d g = .ok (baseOf u g,h) ∧ Words.Indexed h.names ∧ Counted h ∧
+      CoreView.Linked (baseOf u g) t d h ∧ Bodies (baseOf u g) g.next_identity.val d.tree h := by
+  obtain ⟨h,_,result⟩ := append_keep index count fit
+  exact ⟨h,result⟩
 
 theorem root (doc : raw.Document) {r : lower.Region}
     (fits : ∀ b : raw.Body, doc.root = some b → Room r.bodies b) :

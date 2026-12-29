@@ -376,28 +376,6 @@ fn withheld(arena: &Graph, scopes: &Scopes, facts: &Facts, map: &Map, id: Instan
     open
 }
 
-/// The names whose report a module can still change. A member with an
-/// open miss can use its name as well. Imported text shows no occurrence,
-/// so each of its members must be fixed.
-fn unsettled(arena: &Graph, scopes: &Scopes, facts: &Facts, map: &Map, id: Instance) -> Index<()> {
-    let mut names = Index::new();
-    for &n in scopes.level(id).occurrences.iter() {
-        if let Term::Read(name) = arena.expr(n).term
-            && matches!(scopes.site(n), Some(site) if !site.in_open)
-            && let Some(edge) = structure::fallback(arena, scopes, n)
-            && matches!(facts.reference(n).resolution, Resolution::Missing)
-        {
-            let shown = matches!(arena.expr(n).site, Some(s) if s.in_document());
-            let fixed = !participates(map, facts, Some(edge))
-                || facts.fixed_miss(arena, scopes, id, Some(edge));
-            if open_miss(arena, facts, map, Some(edge)) || (!shown && !fixed) {
-                names.insert(name.0, 0, ());
-            }
-        }
-    }
-    names
-}
-
 fn closed(
     arena: &Graph,
     scopes: &Scopes,
@@ -407,12 +385,6 @@ fn closed(
     notices: &mut Reports,
     gains: &mut structure::Gains,
 ) {
-    let waiting = scopes.level(id).region != 0;
-    let open = if waiting {
-        unsettled(arena, scopes, facts, map, id)
-    } else {
-        Index::new()
-    };
     let mut missing = Index::new();
     // A marked extension reads the callee first (D1). Keep the written
     // dot for the diagnostic explanation even when detection lowers it.
@@ -423,18 +395,14 @@ fn closed(
             && matches!(facts.reference(n).resolution, Resolution::Missing)
         {
             let fallback = structure::fallback(arena, scopes, n);
-            let late = waiting && open_miss(arena, facts, map, fallback);
-            // A plain name that comes first settles the occurrence order.
-            // Its binding still depends on the enclosing parameter lists.
-            let settled = open.get(name.0, 0).is_none()
-                || (fallback.is_none() && matches!(arena.expr(n).site, Some(s) if s.in_document()));
-            if (late || participates(map, facts, fallback))
-                && missing.insert(name.0, 0, ())
-                && !late
-                && settled
+            // Order only the certain uses. A provisional edge contributes
+            // neither a position nor a suggestion, even in imported text.
+            if missing.get(name.0, 0).is_none()
+                && participates(map, facts, fallback)
+                && gains.certain_miss(arena, scopes, facts, id, fallback)
                 && gains.settled(arena, scopes, facts, id, name, None)
-                && facts.fixed_miss(arena, scopes, id, fallback)
             {
+                missing.insert(name.0, 0, ());
                 notices.detect(arena, n, Issue::Undeclared(id, name, fallback));
             }
         }

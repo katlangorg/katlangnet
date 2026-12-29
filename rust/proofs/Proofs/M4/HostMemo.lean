@@ -76,9 +76,8 @@ theorem first (sv : Surveyed g d root s)
   by_cases present : Multiple d root q ∨ 1 < v.regions.lists.val.length
   · have active : o.isSome = true ∨ 1 < v.regions.lists.val.length := by rwa [flag]
     have key_result : ∃ (r : Usize) (a : Meter),
-        (do
-          let ignored ← admission.regions.Regions.independent v.regions q
-          if ignored then Result.ok (v.clock,0#usize) else
+        ∃ ignored : Bool, admission.regions.Regions.independent v.regions q = .ok ignored ∧
+        (if ignored then Result.ok (v.clock,0#usize) else do
             let names ← admission.regions.Regions.names v.regions q
             let (j,w) ← admission.aliases.Chains.region v.chains s names k v.clock
             Result.ok (w,j)) = .ok (a,r) ∧ Advances v.clock a ∧
@@ -99,13 +98,13 @@ theorem first (sv : Surveyed g d root s)
         cases read.2.same row
         have miss (n) (hit : Regions.Free v.regions q n) (i : graph.Instance) :
             declared g i n = none := no n ((read.free reg.ok).mp hit) i
-        have empty : Regions.Cut g (Regions.Free v.regions q) p [] := by
+        have dropped : Regions.Cut g (Regions.Free v.regions q) p [] := by
           clear code known
           induction p with
           | nil => exact .empty
           | cons i _ ih => exact .drop (fun n hit => miss n hit i) ih
-        refine ⟨0#usize,v.clock,by simp [check,skip],.refl _,
-          ⟨[],.nil,fun _ use => empty.keeps use.2⟩,fun _ => ⟨[],.nil,empty.change needs⟩⟩
+        refine ⟨0#usize,v.clock,true,by simp [check,skip],rfl,.refl _,
+          ⟨[],.nil,fun _ use => dropped.keeps use.2⟩,fun _ => ⟨[],.nil,dropped.change needs⟩⟩
       have use : v.regions.absent.val[idx.val]?.getD false = false := by
         cases h : v.regions.absent.val[idx.val]? with
         | none => rfl
@@ -113,7 +112,7 @@ theorem first (sv : Surveyed g d root s)
           | false => rfl
           | true => exact (skip h).elim
       obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
-      refine ⟨r,a,by simp [check,use,pick,find],adv,
+      refine ⟨r,a,false,by simp [check,use],by simp [pick,find],adv,
         ⟨path,held,?_⟩,fun _ => ⟨path,held,?_⟩⟩
       · intro n use
         exact same.keeps (by rw [eq]; exact (read.free reg.ok).mp use.2)
@@ -121,10 +120,10 @@ theorem first (sv : Surveyed g d root s)
       intro n
       rw [eq]
       exact (read.free reg.ok).symm.trans (needs n)
-    obtain ⟨r,a,firstRegion,adv,keep,cut⟩ := key_result
+    obtain ⟨r,a,ignored,independent,firstRegion,adv,keep,cut⟩ := key_result
     obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe memo q r
     have go (empty : o = none) : 1 < v.regions.lists.val.length := by simpa [empty] using active
-    simp only [admission.regions.Regions.has_dependencies,bind_ok,firstRegion,
+    simp only [admission.regions.Regions.has_dependencies,independent,bind_ok,firstRegion,
       pair,pushed,probeAt,
       uncurry_apply_pair]
     cases out with
