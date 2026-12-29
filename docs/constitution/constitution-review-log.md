@@ -3903,3 +3903,31 @@ The last row holds the controls. `H(0)` still gives `42` for them and `H(1)` giv
 - **Left in place, reasons 2 and 5.** A dot use can be certain although the check cannot show it. This happens where only lifting settles the miss, and where a module may undo a reference whose target lacks the member too. Those uses wait as before, and a later certain use carries the report.
 
 When C# fetches and reports remains outside the [Lean boundary](../../lean/KatLang.lean). No proof or numbered question changed.
+
+## MOD-10 — Why a Grace marker is refused — 2026-12-29
+
+Applied the [owner decision](decision-lineages.md#why-a-grace-marker-is-refused--2026-12-29) over `41ea6d2f`. It settles **Left in place, Grace wording** of the [section on ambiguous names](#mod-10--ambiguous-names-an-enclosing-list-may-gain--2026-12-28). [MOD-10](constitution.md#law-mod-10) now counts the reason as part of a Grace verdict (**Before selection**) and says when a provider settles that reason (**Lookups**, **Enclosing inference** and reasons 1 and 2 of **What waits**). It also names the receiver check that a marker on a dot edge already had (**Dot fallback in a closed body**). [PAR-06](constitution.md#law-par-06), PAT-04 and the [error index](constitution-summary.md) follow. The titles, anchors and scope notes are unchanged, and so are the entries of the law index.
+
+`DescribeFixedGraceBinding` in [ParameterDetector](../../dotnet/src/KatLang/ParameterDetector.cs) found an opened name by counting its providers. It then asked only whether some level around the marker opens a module. That question knew neither the name nor the level that provides it. It missed a module in a sibling block that makes an enclosing algorithm infer the name, and it waited for a module that is only opened farther out than the provider. The marker now takes the level from the lookup that finds the name and asks about it what `AmbiguousOpen` already asked. The old shortcut is gone.
+
+Both witnesses read `foo` in `G() = { open U ⏎ ~foo }` with a `foo` in `U`. They have the form of the law's two examples. In the first, the module is opened in the sibling `Y`, and `Outer` holds the row `G() + Y.X.foo`. In the second, it is opened in `Outer` around `G`. Every refusal below is `InvalidGraceMarker` at the marker, with the reason that follows it. The rows hold for `~foo` and `foo~`.
+
+| Module | Call | Before | Now |
+| --- | --- | --- | --- |
+| In the sibling, `public k = 5` | `H(0)` | refused on admission, an opened property | `42` |
+| In the sibling, `public k = 5` | `H(1)` | refused on admission, an opened property | one request, then refused on materialization, a parameter of an enclosing algorithm |
+| In the sibling, `public Other = 5` | `H(0)` | refused on admission, an opened property | `42` |
+| In the sibling, `public Other = 5` | `H(1)` | refused on admission, an opened property | one request, then refused on materialization, an opened property |
+| Farther out, `public foo = 5` or `public Other = 5` | `H(0)` | `42` | refused on admission, an opened property |
+| Farther out, `public foo = 5` or `public Other = 5` | `H(1)` | one request, then refused on materialization, an opened property | refused on admission, an opened property |
+
+A cell that names no request had none, and a refusal on admission charges no module.
+
+- **Tests.** [FixedVerdictTests](../../dotnet/tests/KatLang.Tests/FixedVerdictTests.cs) compares each cell with eager source and checks the reason, guidance, severity and span on their own. `AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused` and `AFartherModuleOpen_CannotChangeWhyAMarkerIsRefused` hold the two programs, also with the marker on the fallback of `n.~foo`. `AReceiverAModuleDecides_KeepsAMarkerOnAnOpenedNameWaiting` keeps the receiver check and `AMarkerOnAnOwnInput_IsNeverRefused` a valid marker. In `AMarkerThatWaits_DoesNotHoldBackAFixedError` a waiting marker takes no place under a diagnostic limit. The witness table gains six forms that are refused at once and one control that waits. Rows of the existing tests cover a nested clause, an imported module and the linear cost of many marked bodies.
+- **Regression evidence.** Of the 391 tests in the class, 17 fail with the library of `41ea6d2f`, all of them new. Each of six faults introduced separately caused at least two tests to fail.
+- **Generated programs.** A search over 6,578 generated loading clauses compared their initial reports with eager source under ten module contents. On `41ea6d2f`, 28 markers were refused before selection with a reason that one of the modules changes. None is now. Another 1,971 markers are refused before selection for the first time, and all ten modules agree with each of them. No other report changed. The generators of the three sections above give 4,455 loading programs. There too only `InvalidGraceMarker` moved, 48 reports to admission and 4 to selection.
+- **What still waits.** A module opened at the provider's level or nearer can change the provider, so the marker waits although it stays invalid with the same reason. `WaitingMarkerOfAnUnselectedClause_ChangesNothingBeforeTheSelection` in [GraceEffectivenessTests](../../dotnet/tests/KatLang.Tests/GraceEffectivenessTests.cs) holds that form. A marker on a parameter that an enclosing algorithm infers waits, as before, if that list reads a module anywhere, even if the name is certain to stay a parameter.
+- **Left in place, computed receivers.** A marker on a dot fallback keeps the receiver test it had. That test asks more than the one for undeclared names. So `5.~foo` waits under a module opened farther out than the provider of `foo`, although a number declares no member.
+- **Left in place, a second error.** With `open L` and `L = { public Z = { public foo = 1 } }` in the program, a clause with an unread load, `A = ~Z` and `G() = A.foo` is refused at `~Z` and also at `foo`. Eager source gives only the first error. The unselected clause keeps the marked row a calculation, which has no members. This was so before.
+
+When C# fetches and reports remains outside the [Lean boundary](../../lean/KatLang.lean), and Lean never sees Grace. No proof or numbered question changed.

@@ -2822,9 +2822,11 @@ internal static class ParameterDetector
     /// <para>In a loading clause's provisional text (<paramref name="fixedVerdicts"/> set) the reason is given only when
     /// what it reads is fixed (MOD-10, <see cref="FixedVerdicts"/>): a parameter binding a module cannot take away (written,
     /// or of a list no module can reach), a declaration on the owner walk (no <c>open</c> shadows one), an opened name when
-    /// no level of the clause holds a module's <c>open</c>, and a free name on a closed level when no level its lookup
-    /// consults holds one and no list inferred around it can gain the name;
-    /// <paramref name="isFixed"/> is cleared otherwise.</para>
+    /// no level up to and including the one that supplies it holds a module's <c>open</c> and no list inferred farther out
+    /// can gain the name, and a free name on a closed level when no level its lookup consults holds one and no list inferred
+    /// around it can gain the name; <paramref name="isFixed"/> is cleared otherwise. A marker on an opened name can wait
+    /// although every module refuses it: once an enclosing algorithm infers the name, its parameter is found before any
+    /// <c>open</c>, however near (RES-02), and is the reason to report.</para>
     /// </summary>
     private static (string Reason, string Guidance) DescribeFixedGraceBinding(
         string name,
@@ -2855,9 +2857,10 @@ internal static class ParameterDetector
                 : "it already resolves to a property", GraceOnlyReordersOwnInferredParameters);
         }
 
-        if (ElaboratedScopeLookup.LookupOpenPropertyMatches(scope, name).Count > 0)
+        // One lookup says both that an open supplies the name and which level decides it (RES-03).
+        if (ElaboratedScopeLookup.SelectFirstOpenLevel(scope, name).Level is { } deciding)
         {
-            isFixed &= fixedVerdicts is null || fixedVerdicts.FixesOpened(scope);
+            isFixed &= fixedVerdicts is null || fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Opened, deciding: deciding);
             return ("it already resolves to an opened property", GraceOnlyReordersOwnInferredParameters);
         }
 

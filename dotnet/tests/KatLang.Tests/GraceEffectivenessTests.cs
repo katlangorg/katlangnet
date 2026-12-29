@@ -610,10 +610,10 @@ public class GraceEffectivenessTests
     }
 
     /// <summary>
-    /// A marker on a name the clause's text only opens waits for the selection: a module of the clause may bind the name
-    /// nearer. Until then its row stays the calculation it is written as. Read as a reference it would charge the family
-    /// with the parameter `A` forwards, and refuse a program whose marker nobody has judged; the unmarked text is refused
-    /// for exactly that.
+    /// A marker on an opened name waits for the selection while a module of the clause is opened no farther out than the
+    /// name's provider (MOD-10): the module may supply the name first, or beside that provider. Until then the marker's row
+    /// stays the calculation it is written as. Read as a reference it would charge the family with the parameter `A`
+    /// forwards, and refuse a program whose marker nobody has judged; the unmarked text is refused for exactly that.
     /// </summary>
     [Theory]
     [InlineData("Lib = { public Z(p) = p * 2 }\nF(p) = {\n    open Lib\n    public G(0) = 1\n    public G(n) = {\n        open 'https://modules.example/m.kat'\n        A = ~Z\n        A + 1\n    }\n    0\n}\nF.G(0)")]

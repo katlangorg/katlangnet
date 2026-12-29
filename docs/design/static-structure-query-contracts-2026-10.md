@@ -134,9 +134,11 @@ The original seven-family key catalog is too coarse to name distinct equations t
   of a program whose markers are all valid also solve that reading's equations, so its least solution calls none of the
   marked names bound and no marker is read past: such a program keeps every fact. A row the unmarked reading leaves
   undecided stays as written.
-- In the text of a loading clause that is not selected yet, only a marker whose refusal is already fixed is read past:
-  the text itself declares the name or binds it in a written list (`IsRefusedBeforeSelection`). Every other marker is
-  judged at the selection (MOD-10), and its row stays a calculation until then. A block written as an `open` target is
+- In the text of a loading clause that is not selected yet, a marker is read past only if the text itself declares the
+  name or binds it in a written list (`IsRefusedBeforeSelection`). The row of every other marker stays a calculation
+  until the selection. Detection can refuse some of those markers before the selection too (MOD-10), on an opened name or
+  an inferred parameter it finds fixed. It asks that of the facts these queries are still deciding, so they cannot read
+  its answer, and the marker's error stops the program anyway. A block written as an `open` target is
   keyed at the prelude. Admission records the blocks inside loading clauses (`BlocksInDeferredText`) so an unrelated
   clause cannot change recovery in an eager block. A shared body with several sites or a deferred unit without that
   index keeps the provisional treatment. `GraceEffectivenessTests.IneffectiveMarkerWhereAModuleTakesPart_LeavesTheTreeOfItsUnmarkedTwin`

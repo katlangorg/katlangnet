@@ -2,15 +2,16 @@ namespace KatLang;
 
 /// <summary>
 /// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), of 2026-12-12, option (b), of 2026-12-14,
-/// option (c), and of 2026-12-28, option A): the one question every pass asks on the provisional text of a clause that loads
-/// a module, before it withholds a diagnostic of that text — whether the verdict reads only written text no module of the
-/// clause can change. One condition decides it for every pass and every diagnostic, whatever its code: no list of kinds is
-/// kept, and a new error code joins without a decision. A fixed verdict is reported before the clause is selected, as the
-/// very diagnostic the pass gives the same text when the clause is selected (the same code, message, fields and position),
-/// and in the order the passes give it for the same clause without its load. Every other verdict waits for the clause's
-/// selection (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is acquired, fetched or
-/// elaborated for the question: it reads the provisional text the pass is walking anyway, elaborated as if the clause's
-/// modules were empty, and the facts of the written text recorded when detection first reached it (<see cref="Clause"/>).
+/// option (c), of 2026-12-28, option A, and of 2026-12-29, option 1): the one question every pass asks on the provisional
+/// text of a clause that loads a module, before it withholds a diagnostic of that text — whether the verdict reads only
+/// written text no module of the clause can change. One condition decides it for every pass and every diagnostic, whatever
+/// its code: no list of kinds is kept, and a new error code joins without a decision. A fixed verdict is reported before
+/// the clause is selected, as the very diagnostic the pass gives the same text when the clause is selected (the same code,
+/// message, fields and position), and in the order the passes give it for the same clause without its load. Every other
+/// verdict waits for the clause's selection (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is
+/// acquired, fetched or elaborated for the question: it reads the provisional text the pass is walking anyway, elaborated as
+/// if the clause's modules were empty, and the facts of the written text recorded when detection first reached it
+/// (<see cref="Clause"/>).
 /// <para>ONE EXCEPTION TO THE SAME PLACE. A closed body reports a name once, and a module can decide which of its uses comes
 /// first although the name is undeclared under every module. The report then stands at the first use that is certain now, with
 /// that use's wording and order. The loaded text could give an earlier one.</para>
@@ -22,11 +23,11 @@ namespace KatLang;
 /// <list type="bullet">
 /// <item>a name the owner walk finds, which consults no <c>open</c> (a prelude name included: an opened member never shadows
 /// it), or the reserved <c>load</c>, which nothing declares;</item>
-/// <item>an ambiguity when no level up to and including the deciding one holds an <c>open</c> that may be a module's
-/// (<see cref="ConsultsModule"/>): an <c>open</c> supplies names to its own body and the bodies inside it only. No list
-/// inferred farther out than that level may be able to gain the name either (<see cref="FartherListMayGain"/>): the owner
-/// walk finds a parameter before it reads any <c>open</c> (RES-02), the two providers' included;</item>
-/// <item>an opened name when no level of the clause holds such an <c>open</c> (<see cref="FixesOpened"/>);</item>
+/// <item>a name the opens of one level decide, one provider being enough (the reason a Grace marker on it is refused,
+/// PAR-06) and several an ambiguity, when no level up to and including the deciding one holds an <c>open</c> that may be a
+/// module's (<see cref="ConsultsModule"/>): an <c>open</c> supplies names to its own body and the bodies inside it only. No
+/// list inferred farther out than that level may be able to gain the name either (<see cref="FartherListMayGain"/>): the
+/// owner walk finds a parameter before it reads any <c>open</c> (RES-02), those providers' included;</item>
 /// <item>a free name when no level its lookup consults holds such an <c>open</c> and no list inferred around it can gain the
 /// name (<see cref="FixesAbsentName"/>): a module in any block of the clause can make a dot edge of an enclosing level fall
 /// back to a name it does not use now (DOT-05), and the level then infers that name (PAR-03);</item>
@@ -798,9 +799,6 @@ internal sealed class FixedVerdicts
         var (structure, level) = (value, declaring);
         return WrittenProvider(ref structure, ref level) && structure is not Algorithm.Alias ? (structure, level) : null;
     }
-
-    /// <summary>Whether an opened name read at <paramref name="site"/> is fixed: no level of the clause holds a module's <c>open</c>.</summary>
-    internal bool FixesOpened(ElaboratedPropertyScope site) => !ConsultsModule(site, upTo: null);
 
     /// <summary>
     /// Whether <paramref name="level"/> is written in the clause: below the family's level, or in an inline <c>open</c> block

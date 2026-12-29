@@ -34,6 +34,10 @@ namespace KatLang.Tests;
 /// comes first although it can bind none of them. The report then stands at the first use that is certain now, and a use that waits
 /// takes no place (<see cref="ANameIsReported_AtItsFirstCertainUse"/>). The loaded text may give the name an earlier use, so position,
 /// wording and order can differ from the eager twin's. The name and the refusal cannot.</para>
+/// <para>WHY A MARKER IS REFUSED (2026-12-29). A Grace marker on an opened name is refused under every module that leaves its
+/// provider in place, but the reason can change: a parameter that a list farther out gains precedes every <c>open</c>. Such a marker
+/// waits (<see cref="AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused"/>). A module opened farther out than the
+/// provider changes nothing by itself (<see cref="AFartherModuleOpen_CannotChangeWhyAMarkerIsRefused"/>).</para>
 /// </summary>
 public sealed class FixedVerdictTests
 {
@@ -42,6 +46,8 @@ public sealed class FixedVerdictTests
     private const string InferenceUrl = "https://mods.test/inference.kat";
     private const string NeutralModule = "public A = 1";
     private const string HeldModule = "public G(x) = {\n    public F(z) = z + x\n    0\n}";
+    private const string AnEnclosingParameter = "it already resolves to a parameter of an enclosing algorithm";
+    private const string AnOpenedProperty = "it already resolves to an opened property";
 
     private sealed record Witness(string Program, DiagnosticCode Code, SourceSpan Span);
 
@@ -286,6 +292,21 @@ public sealed class FixedVerdictTests
         // An inline open block is a region at the prelude: the owner walk of its rows never reaches `Outer`.
         ["6: two written providers in an inline open block"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open {\n                open { public foo = 2 }, { public foo = 3 }\n                public Z = foo\n                0\n            }\n            Z\n        }\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
             DiagnosticCode.AmbiguousOpen, new SourceSpan(20, 28, 20, 31)),
+        // The reason a marker on an opened name is refused (2026-12-29): the same condition as for two providers.
+        ["(c): a Grace marker on an opened name, in a body with its own input under a module's open farther out"] = new("H(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        $OPEN\n        G = {\n            open U\n            ~foo + z\n        }\n        G(1)\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(8, 13, 8, 17)),
+        ["(c): a Grace marker on an opened name, beside a list that may gain another name"] = new("open P\nP = { public k = { public other = 1 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n        }\n        G() = {\n            open U\n            foo~\n        }\n        G() + Y.X.other\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(13, 13, 13, 17)),
+        ["(c): a Grace marker on an opened name inside a written list"] = new("open P\nP = { public k = { public foo = 1 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer(y) = {\n        Y = {\n            $OPEN\n            public X = k\n        }\n        G() = {\n            open U\n            ~foo\n        }\n        G() + y\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(13, 13, 13, 17)),
+        ["(c): a Grace marker on an opened name inside a list whose own open supplies it too"] = new("open P\nP = { public k = { public foo = 1 } }\nQ = { public foo = 9 }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        open Q\n        Y = {\n            $OPEN\n            public X = k\n        }\n        G() = {\n            open U\n            ~foo\n        }\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(15, 13, 15, 17)),
+        ["(c): a Grace marker on a written enclosing parameter a nearer open supplies too"] = new("open P\nP = { public k = { public foo = 1 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer(foo) = {\n        Y = {\n            $OPEN\n            public X = k\n        }\n        G() = {\n            open U\n            ~foo\n        }\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(13, 13, 13, 17)),
+        // Unmarked, `A` forwards the parameter of `Z` and leaves `G` a branch-only member (LocalOnlyProperty). The marked row is
+        // a calculation, so the marker is the one error.
+        ["(c): a Grace marker that keeps a row from being a reference to an opened name"] = new("F(p) = {\n    public G(0) = 1\n    public G(n) = {\n        $OPEN\n        L = { public Z(p) = p * 2 }\n        In = {\n            open L\n            A = ~Z\n            A + 1\n        }\n        In\n    }\n    0\n}\nF.G(0)",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(8, 17, 8, 19)),
     };
 
     public static TheoryData<string> WitnessNames => [.. Witnesses.Keys];
@@ -325,6 +346,9 @@ public sealed class FixedVerdictTests
         // A module that supplies `y` makes the marker name an opened property.
         ["(c): a Grace marker on a name the module may supply"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = ~y + 1\n    n\n}\n$CALL",
             DiagnosticCode.InvalidGraceMarker, new SourceSpan(4, 9, 4, 11), NeutralModule, "1", "public y = 1"),
+        // Under a module that supplies `X`, `Ref` is no reference (OD-D) and supplies nothing, so `K` infers `Q` and the marker is valid.
+        ["(c): a Grace marker on an opened name whose provider the module may take away"] = new("H(0) = 42\nH(n) = {\n    open $MODULE, Back\n    Back = { public N = G.R }\n    G = {\n        public R = C\n        C = {\n            public X = Ref\n            N\n        }\n        0\n    }\n    F = {\n        open G.R\n        X\n    }\n    P = {\n        public Q = 42\n        F\n    }\n    Ref = P\n    K = {\n        open Ref\n        ~Q + 0\n    }\n    K(7)\n}\n$CALL",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(24, 9, 24, 11), "public X = 1", "7"),
         ["(c): an inferred parameter list without an output, which the module may empty"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = { a, b = x, 1 }\n    n\n}\n$CALL",
             DiagnosticCode.ExplicitParametersRequireOutput, new SourceSpan(4, 18, 4, 19), "public x = 1", "1"),
         ["(c): a self-dependent inference the module may settle"] = new("H(0) = 42\nH(k) = {\n    $OPEN\n    L = { public m = P.R }\n    L2 = { public n = { public m = 1 } }\n    P = {\n        public R = C\n        C = {\n            open L\n            public n = 1\n            m\n        }\n        N = {\n            open L2\n            public S = n\n            0\n        }\n        R.n + N.S.m\n    }\n    k\n}\n$CALL",
@@ -477,6 +501,17 @@ public sealed class FixedVerdictTests
         return error;
     }
 
+    // The one error of a refused marker on `foo`. The reason and the guidance are written out here, not taken from the twin.
+    private static Diagnostic RefusedMarker(IReadOnlyList<Diagnostic> diagnostics, string reason, int line, int column)
+    {
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCode.InvalidGraceMarker, DiagnosticSeverity.Error, new SourceSpan(line, column, line, column + 4)),
+            (error.Code, error.Severity, error.Span));
+        Assert.Equal($"Grace cannot reorder 'foo' because {reason}. Grace `~` only reorders the parameters an algorithm infers from its own free names; remove the marker.",
+            error.Message);
+        return error;
+    }
+
     private static Diagnostic MissingFoo(IReadOnlyList<Diagnostic> diagnostics, int line, int column = 13)
     {
         var error = Assert.Single(diagnostics);
@@ -572,27 +607,150 @@ public sealed class FixedVerdictTests
             module, binds ? null : twin => Ambiguous(twin, "foo", "U, V", 22, row == "foo" ? 13 : 15), row != "foo");
 
     /// <summary>
+    /// THE SAME MODULE DECIDES WHY A MARKER IS REFUSED (owner decision of 2026-12-29). <c>U</c> supplies <c>foo</c> to the closed
+    /// <c>G</c>, so no module can make the marker valid. But once <c>Outer</c> infers <c>foo</c>, the owner walk finds that parameter
+    /// before any <c>open</c>, and the parameter is why the marker is refused. So the diagnostic waits, in both spellings and as the
+    /// fallback of a clause binder's edge, and selection gives the reason its module makes true.
+    /// </summary>
+    [Theory]
+    [InlineData("~foo", 1, "public k = 5", AnEnclosingParameter)]
+    [InlineData("~foo", 1, "public Other = 5", AnOpenedProperty)]
+    [InlineData("foo~", 1, "public k = 5", AnEnclosingParameter)]
+    [InlineData("foo~", 1, "public Other = 5", AnOpenedProperty)]
+    [InlineData("n.~foo", 3, "public k = 5", AnEnclosingParameter)]
+    [InlineData("n.~foo", 3, "public Other = 5", AnOpenedProperty)]
+    public Task AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused(string row, int column, string module, string reason)
+        => SelectionDecides($$"""
+            open P
+            P = { public k = { public foo = 1 }
+            0 }
+            H(0) = 42
+            H(n) = {
+            U = { public foo = 2 }
+            Outer = {
+            Y = { open $MODULE
+            public X = k
+            0 }
+            G() = { open U
+            {{row}}
+            }
+            G() + Y.X.foo
+            }
+            n
+            }
+
+            """, module, twin => RefusedMarker(twin, reason, 12, column), fallback: null, url: ModuleUrl);
+
+    /// <summary>
+    /// A FARTHER OPEN CANNOT CHANGE THE REASON. <c>open U</c> is the first level that supplies <c>foo</c>, so a module opened around
+    /// it does not displace <c>U</c> even when it exports the name (RES-03), and no list around <c>G</c> can gain it. The marker is
+    /// refused before selection, whichever clause is called, with nothing fetched or charged.
+    /// </summary>
+    [Theory]
+    [InlineData("~foo", 1)]
+    [InlineData("foo~", 1)]
+    [InlineData("n.~foo", 3)]
+    public async Task AFartherModuleOpen_CannotChangeWhyAMarkerIsRefused(string row, int column)
+    {
+        var source = $$"""
+            H(0) = 42
+            H(n) = {
+            U = { public foo = 2 }
+            Outer = {
+            open $MODULE
+            G() = { open U
+            {{row}}
+            }
+            G()
+            }
+            n
+            }
+
+            """;
+        foreach (var module in new[] { "public foo = 5", "public Other = 5" })
+        {
+            await RefusedBeforeSelection(source, module, (errors, eager) =>
+            {
+                Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+                RefusedMarker(errors, AnOpenedProperty, 7, column);
+                Assert.Equal(Parser.Parse(eager).Diagnostics, errors);
+            }, url: ModuleUrl);
+        }
+    }
+
+    /// <summary>
+    /// A RECEIVER THE MODULE DECIDES KEEPS THE MARKER WAITING, although no module can change which <c>open</c> supplies <c>foo</c>. With
+    /// a <c>k</c> that has the member, the edge never reads the opened name, and that is the reason to report.
+    /// </summary>
+    [Theory]
+    [InlineData("public k = { public foo = 1 }", "the member 'foo' always resolves structurally on its receiver, so this occurrence never joins the implicit parameters")]
+    [InlineData("public Other = 5", AnOpenedProperty)]
+    public Task AReceiverAModuleDecides_KeepsAMarkerOnAnOpenedNameWaiting(string module, string reason)
+        => SelectionDecides("open P\nP = { public k = 5 }\nH(0) = 42\nH(n) = {\n    U = { public foo(v) = v }\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    G() = {\n        open U\n        Y.X.~foo\n    }\n    G()\n}\n",
+            module, twin => RefusedMarker(twin, reason, 12, 13), fallback: null);
+
+    /// <summary>
+    /// A MARKER THAT WAITS HOLDS NOTHING BACK. <c>U</c> and <c>V</c> both supply <c>foo</c>, whose marker and ambiguity wait together
+    /// for the module that may give <c>Outer</c> the name. Nothing can give it <c>bar</c> or <c>missing</c>, so those errors are given
+    /// before selection, in the twin's place and order, and a waiting error uses none of a diagnostic limit. Without the edge that
+    /// could bring in <c>foo</c> nothing waits.
+    /// </summary>
+    [Theory]
+    [InlineData("~foo + missing", "UndeclaredIdentifier missing", "InvalidGraceMarker foo", "AmbiguousOpen foo")]
+    [InlineData("~foo + bar~", "InvalidGraceMarker foo", "AmbiguousOpen foo", "InvalidGraceMarker bar")]
+    [InlineData("bar~ + foo~ + ~bar", "InvalidGraceMarker bar", "InvalidGraceMarker foo", "AmbiguousOpen foo", "InvalidGraceMarker bar")]
+    public async Task AMarkerThatWaits_DoesNotHoldBackAFixedError(string row, params string[] all)
+    {
+        static string Name(Diagnostic d) => $"{d.Code} {d.Message.Split('\'')[1]}";
+        foreach (var (rows, waits) in new[] { ("G() + Y.X.foo", true), ("G() + Y.X", false) })
+        foreach (var module in new[] { "public unrelated = 1", "public k = 5" })
+        {
+            var source = "open P\nP = { public k = { public foo = 1 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2\n        public bar = 2 }\n    V = { public foo = 3 }\n    Outer = {\n        Y = {\n            open $MODULE\n            public X = k\n        }\n        G() = {\n            open U, V\n            "
+                + row + "\n        }\n        " + rows + "\n    }\n    n\n}\n";
+            var twin = Parser.Parse(Pending(source, module).Eager + "H(0)").Diagnostics;
+            // Under `k = 5` the list has the name, so the providers are never read and only the marker is refused.
+            var bound = waits && module == "public k = 5";
+            Assert.Equal(all.Where(name => !bound || name != "AmbiguousOpen foo"), twin.Select(Name));
+            var expected = twin.Where(d => !waits || Name(d) is not ("InvalidGraceMarker foo" or "AmbiguousOpen foo")).ToList();
+            Assert.NotEmpty(expected);
+            await RefusedBeforeSelection(source, module, (errors, _) => Assert.Equal(expected, errors));
+        }
+    }
+
+    /// <summary>
+    /// A MARKER ON THE BODY'S OWN INPUT IS VALID and never reported, beside an opened name and under a module's open alike: <c>z</c>
+    /// goes before <c>y</c>, so <c>G(1, 43)</c> is 43 - 1 + 2.
+    /// </summary>
+    [Theory]
+    [InlineData("public foo = 5")]
+    [InlineData("public Other = 5")]
+    public Task AMarkerOnAnOwnInput_IsNeverRefused(string module)
+        => SelectionDecides("H(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        open $MODULE\n        G = {\n            open U\n            y - ~z + foo\n        }\n        G(1, 43)\n    }\n    Outer\n}\n",
+            module, refused: null, fallback: null, value: "44");
+
+    /// <summary>
     /// Runs <c>H(0)</c> and <c>H(1)</c> over <paramref name="source"/>, whose clause loads the module (<see cref="Pending"/>).
     /// Neither call reports or fetches anything before selection. <c>H(0)</c> never selects the clause. <c>H(1)</c> fetches
     /// the module once and gives what the eager twin gives: the diagnostic <paramref name="refused"/> checks, or, when it is
     /// null, <paramref name="value"/>. With <paramref name="fallback"/>, that clause has an <c>Outer</c> that infers <c>foo</c> and
     /// a <c>G</c> that captures it, as the fallback of an edge or in a bare row.
     /// </summary>
-    private static async Task SelectionDecides(string source, string module, Func<IReadOnlyList<Diagnostic>, Diagnostic>? refused, bool? fallback, string value = "1")
+    private static async Task SelectionDecides(string source, string module, Func<IReadOnlyList<Diagnostic>, Diagnostic>? refused,
+        bool? fallback, string value = "1", string url = InferenceUrl)
     {
         foreach (var call in new[] { 0, 1 })
         {
-            var (program, eager) = Pending(source, module);
+            var (program, eager) = Pending(source, module, url);
             (program, eager) = (program + $"H({call})", eager + $"H({call})");
             Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
             Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
             var twin = Parser.Parse(eager);
             var refusal = refused?.Invoke(twin.Diagnostics);
             if (refusal is null) Assert.Empty(twin.Diagnostics);
-            Dictionary<string, int> requests = call == 0 ? [] : new() { [InferenceUrl] = 1 };
+            Dictionary<string, int> requests = call == 0 ? [] : new() { [url] = 1 };
 
-            var served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
-            var parsed = await Parser.ParseAsync(program, served.Options());
+            var served = new ModuleRouteAgreement.Modules((url, module));
+            var parsed = await Parser.ParseAsync(program, PendingOptions(served, url));
             Assert.Empty(parsed.Diagnostics);
             Assert.Empty(served.Fetches);
             var region = Assert.IsType<DeferredModuleRegion>(LoadingClause(parsed).DeferredRegion);
@@ -626,8 +784,8 @@ public sealed class FixedVerdictTests
 
             foreach (var force in new[] { false, true })
             {
-                served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
-                var run = await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)));
+                served = new ModuleRouteAgreement.Modules((url, module));
+                var run = await KatLangEngine.RunAsync(program, PendingOptions(served, url, force));
                 if (refusal is not null && call == 1)
                 {
                     var error = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
@@ -642,9 +800,17 @@ public sealed class FixedVerdictTests
     }
 
     // A program and its eager twin: `$MODULE` is an open target and `$LOAD` a load value, and the twin has the module's text in place.
-    private static (string Program, string Eager) Pending(string source, string module) => (
-        source.Replace("$MODULE", $"'{InferenceUrl}'", StringComparison.Ordinal).Replace("$LOAD", $"load('{InferenceUrl}')", StringComparison.Ordinal),
+    private static (string Program, string Eager) Pending(string source, string module, string url = InferenceUrl) => (
+        source.Replace("$MODULE", $"'{url}'", StringComparison.Ordinal).Replace("$LOAD", $"load('{url}')", StringComparison.Ordinal),
         source.Replace("$MODULE", "{ " + module + " }", StringComparison.Ordinal).Replace("$LOAD", "{ " + module + " }", StringComparison.Ordinal));
+
+    private static RunOptions PendingOptions(ModuleRouteAgreement.Modules served, string url, bool force = false, int? limit = null) => new()
+    {
+        DownloadCode = served.Download,
+        AllowedHosts = [new Uri(url).Host],
+        HostOperations = AsyncTwin(force),
+        SourceProcessingLimits = limit is int max ? new SourceProcessingLimits { MaxDiagnosticCount = max } : null,
+    };
 
     // The clause H(n): its written body and, before selection, its region.
     private static Algorithm LoadingClause(ParseResult parsed)
@@ -775,16 +941,19 @@ public sealed class FixedVerdictTests
     /// that moves the inference around <c>G</c>; in the second the outer clause does, and <c>I(m)</c> holds <c>G</c> and an
     /// unread load of its own. Selecting <c>H(n)</c> loads its module and reports nothing about <c>I(m)</c>, whose text the
     /// outer clause already examined; the name is refused, or bound, when <c>I(m)</c> is selected in its turn. A name two
-    /// written providers supply waits alike.
+    /// written providers supply waits alike. So does a marker on an opened name, for the reason it is refused.
     /// </summary>
     [Theory]
     [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = foo\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true, KatLangErrorCode.UndeclaredIdentifier, 20, 19)]
     [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = foo\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false, KatLangErrorCode.UndeclaredIdentifier, 20, 19)]
     [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = {\n                    open { public foo = 2 }, { public foo = 3 }\n                    foo\n                }\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true, KatLangErrorCode.AmbiguousOpen, 22, 21)]
+    [InlineData("    T = load('$OUTER')\n    I(0) = 7\n    I(m) = {\n        Outer = {\n            Y = {\n                open '$INNER'\n                public X = k\n                0\n            }\n            G() = {\n                    open { public foo = 2 }\n                    ~foo\n                }\n            G() + Y.X.foo\n        }\n        m\n    }\n    I(n - 1)\n", true, KatLangErrorCode.InvalidGraceMarker, 22, 21)]
     [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = {\n                    open { public foo = 2 }, { public foo = 3 }\n                    foo\n                }\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false, KatLangErrorCode.AmbiguousOpen, 22, 21)]
+    [InlineData("    Outer = {\n        Y = {\n            open '$OUTER'\n            public X = k\n            0\n        }\n        public I(0) = 7\n        public I(m) = {\n            T = load('$INNER')\n            G() = {\n                    open { public foo = 2 }\n                    ~foo\n                }\n            m\n        }\n        1 + Y.X.foo\n    }\n    Outer.I(n - 1)\n", false, KatLangErrorCode.InvalidGraceMarker, 22, 21)]
     public async Task ANestedClausesName_WaitsForItsOwnSelection(string body, bool innerDecides, KatLangErrorCode code, int line, int column)
     {
         const string outer = "https://mods.test/outer.kat", inner = "https://mods.test/inner.kat";
+        var marked = code == KatLangErrorCode.InvalidGraceMarker;
         var source = "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n"
             + body.Replace("$OUTER", outer, StringComparison.Ordinal).Replace("$INNER", inner, StringComparison.Ordinal) + "}\n";
         foreach (var (module, binds) in new[] { ("public k = 5", true), ("public unrelated = 1", false) })
@@ -797,11 +966,11 @@ public sealed class FixedVerdictTests
             Assert.Empty(served.Fetches);
             var run = await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)));
             Assert.Equal(fetches.ToDictionary(static url => url, static _ => 1), served.Fetches);
-            if (call == 2 && !binds)
+            if (call == 2 && (marked || !binds))
             {
                 var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
-                Assert.Equal((code, new SourceSpan(line, column, line, column + 3)), (refusal.Code, refusal.Span));
-                Assert.Contains("'foo'", refusal.Message, StringComparison.Ordinal);
+                Assert.Equal((code, new SourceSpan(line, column, line, column + (marked ? 4 : 3))), (refusal.Code, refusal.Span));
+                Assert.Contains(marked ? $"'foo' because {(binds ? AnEnclosingParameter : AnOpenedProperty)}. " : "'foo'", refusal.Message, StringComparison.Ordinal);
             }
             else
                 Assert.Equal(call switch { 0 => "42", 1 => "7", _ => "1" }, Assert.IsType<RunResult.Success>(run).ToDisplayString());
@@ -1334,39 +1503,44 @@ public sealed class FixedVerdictTests
     }
 
     /// <summary>
-    /// Requires exactly <paramref name="uses"/> before selection, whichever clause of <c>H</c> is called: from the parse an editor reads
-    /// and from both engines, with nothing fetched or charged. A diagnostic limit keeps the first of them and adds its notice. Gives the errors.
+    /// Requires exactly <paramref name="uses"/> before selection (<see cref="Use"/>), whichever clause of <c>H</c> is called. Gives the errors.
     /// </summary>
-    private static async Task<IReadOnlyList<Diagnostic>> RefusedBeforeSelection(string source, string module, params string[] uses)
+    private static Task<IReadOnlyList<Diagnostic>> RefusedBeforeSelection(string source, string module, params string[] uses)
+        => RefusedBeforeSelection(source, module, (errors, _) => Assert.Equal(uses, errors.Select(Use)));
+
+    /// <summary>
+    /// Requires the errors <paramref name="check"/> accepts before selection, whichever clause of <c>H</c> is called: from the parse an
+    /// editor reads and from both engines, with nothing fetched or charged. A diagnostic limit keeps the first of them and adds its
+    /// notice. Gives the errors.
+    /// </summary>
+    private static async Task<IReadOnlyList<Diagnostic>> RefusedBeforeSelection(string source, string module,
+        Action<IReadOnlyList<Diagnostic>, string> check, string url = InferenceUrl)
     {
         IReadOnlyList<Diagnostic> errors = [];
         foreach (var call in new[] { 0, 1 })
         {
-            var program = Pending(source, module).Program + $"H({call})";
+            var (program, eager) = Pending(source, module, url);
+            program += $"H({call})";
             Assert.Empty(Parser.ParseSyntax(program).Diagnostics);
-            var served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
-            var parsed = await Parser.ParseAsync(program, served.Options());
+            var served = new ModuleRouteAgreement.Modules((url, module));
+            var parsed = await Parser.ParseAsync(program, PendingOptions(served, url));
             errors = parsed.Diagnostics;
-            Assert.Equal(uses, errors.Select(Use));
+            check(errors, eager + $"H({call})");
             Assert.NotNull(SemanticModelBuilder.Build(parsed));
             var budget = Assert.IsType<DeferredModuleRegion>(LoadingClause(parsed).DeferredRegion).Loader.SourceBudget;
             Assert.Equal((0, program.Length), (budget.ModuleCount, budget.AggregateSource));
             Assert.Empty(served.Fetches);
             foreach (var force in new[] { false, true })
             {
-                served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
-                Assert.Equal(Reports(errors), Reports(Assert.IsType<RunResult.ParseFailure>(
-                    await KatLangEngine.RunAsync(program, served.Options(AsyncTwin(force)))).Errors));
+                served = new ModuleRouteAgreement.Modules((url, module));
+                var run = await KatLangEngine.RunAsync(program, PendingOptions(served, url, force));
+                Assert.Equal(Reports(errors), Reports(Assert.IsType<RunResult.ParseFailure>(run).Errors));
                 Assert.Empty(served.Fetches);
             }
-            for (var limit = 1; limit <= uses.Length; limit++)
+            for (var limit = 1; limit <= errors.Count; limit++)
             {
-                served = new ModuleRouteAgreement.Modules((InferenceUrl, module));
-                var limited = (await Parser.ParseAsync(program, new RunOptions
-                {
-                    DownloadCode = served.Download, AllowedHosts = ["mods.test"],
-                    SourceProcessingLimits = new SourceProcessingLimits { MaxDiagnosticCount = limit },
-                })).Diagnostics;
+                served = new ModuleRouteAgreement.Modules((url, module));
+                var limited = (await Parser.ParseAsync(program, PendingOptions(served, url, limit: limit))).Diagnostics;
                 AssertLimited(errors, limited, limit);
                 Assert.Empty(served.Fetches);
             }
@@ -1795,20 +1969,22 @@ public sealed class FixedVerdictTests
     /// <summary>
     /// THE SAME RULE HOLDS IN IMPORTED TEXT: a name a list around the closed body may gain waits for the clause's selection,
     /// and one no list can gain is refused before it, both at the program's import site. So does a name two written providers
-    /// supply.
+    /// supply, and the reason a marker on an opened name is refused.
     /// </summary>
     [Theory]
     [InlineData("foo", DiagnosticCode.UndeclaredIdentifier)]
     [InlineData("A.foo", DiagnosticCode.UndeclaredIdentifier)]
     [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            foo\n        }", DiagnosticCode.AmbiguousOpen)]
     [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            A.foo\n        }", DiagnosticCode.AmbiguousOpen)]
+    [InlineData("{\n            open { public foo = 2 }\n            ~foo\n        }", DiagnosticCode.InvalidGraceMarker)]
     public async Task ANameOfALoadingClauseInALoadedModule_WaitsOnlyForAnInferenceItsModuleCanMove(string row, DiagnosticCode code)
     {
         const string outer = "https://mods.test/outer.kat";
         string Module(string receiver) => "open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\npublic F(0) = 42\npublic F(n) = {\n    A = x\n    Outer = {\n        Y = {\n            open '"
             + InferenceUrl + "'\n            public X = k\n            0\n        }\n        G() = " + row + "\n        G() + " + receiver + ".foo + Y\n    }\n    n\n}";
         var site = new SourceSpan(1, 6, 1, 6 + outer.Length + 2);
-        foreach (var (call, module, value) in new[] { (0, "public k = 5", "42"), (0, NeutralModule, "42"), (1, "public k = 5", "1"), (1, NeutralModule, null) })
+        var marked = code == DiagnosticCode.InvalidGraceMarker;
+        foreach (var (call, module, value) in new[] { (0, "public k = 5", "42"), (0, NeutralModule, "42"), (1, "public k = 5", marked ? null : "1"), (1, NeutralModule, null) })
         {
             var program = $"open '{outer}'\nF({call})";
             var served = new ModuleRouteAgreement.Modules((outer, Module("Y.X")), (InferenceUrl, module));
@@ -1823,7 +1999,7 @@ public sealed class FixedVerdictTests
             {
                 var refusal = Assert.Single(Assert.IsType<RunResult.EvalFailure>(run).Errors);
                 Assert.Equal((Enum.Parse<KatLangErrorCode>(code.ToString()), site), (refusal.Code, refusal.Span));
-                Assert.Contains("'foo'", refusal.Message, StringComparison.Ordinal);
+                Assert.Contains(marked ? $"'foo' because {(module == NeutralModule ? AnOpenedProperty : AnEnclosingParameter)}. " : "'foo'", refusal.Message, StringComparison.Ordinal);
             }
 
             var kept = new ModuleRouteAgreement.Modules((outer, Module("k")), (InferenceUrl, module));
@@ -1836,16 +2012,17 @@ public sealed class FixedVerdictTests
     /// <summary>
     /// THE WORK OF THE DECISION IS LINEAR. Many edges share one chain of references, and many closed bodies miss one name
     /// under one list: each reference is followed once and each list is asked about a name once, so the program twice as large
-    /// reads at most twice as many facts. Nothing is fetched. The bodies either miss the name or read it from two providers.
+    /// reads at most twice as many facts. Nothing is fetched. The bodies miss the name, read it from two providers, or mark it.
     /// </summary>
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public async Task ManyEdgesOverOneChainOfReferences_TakeLinearWork(bool manyBodies, bool ambiguous)
+    [InlineData(false, DiagnosticCode.UndeclaredIdentifier, "foo")]
+    [InlineData(true, DiagnosticCode.UndeclaredIdentifier, "foo")]
+    [InlineData(false, DiagnosticCode.AmbiguousOpen, "{ open U, V\nfoo }")]
+    [InlineData(true, DiagnosticCode.AmbiguousOpen, "{ open U, V\nfoo }")]
+    [InlineData(false, DiagnosticCode.InvalidGraceMarker, "{ open U\n~foo }")]
+    [InlineData(true, DiagnosticCode.InvalidGraceMarker, "{ open U\n~foo }")]
+    public async Task ManyEdgesOverOneChainOfReferences_TakeLinearWork(bool manyBodies, DiagnosticCode code, string body)
     {
-        var body = ambiguous ? "{ open U, V\nfoo }" : "foo";
         async Task<long> Reads(int n)
         {
             var links = string.Concat(Enumerable.Range(1, n - 1).Select(static i => $"R{i} = R{i + 1}\n"));
@@ -1855,7 +2032,7 @@ public sealed class FixedVerdictTests
             var fetched = new List<string>();
             var observations = new FrontEndTraversalObservations();
             var parsed = await FrontEndPipeline.ProcessAsync(program, Serving(fetched), comparisonObservations: null, observations);
-            Assert.Equal(Enumerable.Repeat(ambiguous ? DiagnosticCode.AmbiguousOpen : DiagnosticCode.UndeclaredIdentifier, manyBodies ? n : 1), parsed.Diagnostics.Select(static d => d.Code));
+            Assert.Equal(Enumerable.Repeat(code, manyBodies ? n : 1), parsed.Diagnostics.Select(static d => d.Code));
             Assert.Empty(fetched);
             return observations.StaticQueryReads;
         }
