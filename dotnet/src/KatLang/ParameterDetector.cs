@@ -1185,7 +1185,8 @@ internal static class ParameterDetector
         /// DeclaredNameCheck only: the dot edges whose fallback name this walk did NOT check because the runtime receiver
         /// decides whether the edge misses (MAY). Implicit-argument resolution may find the miss certain from the processed
         /// receiver (M4★: a body whose parameters inference and lifting decide), and then the check is made again with that
-        /// verdict (<see cref="DeferredUndeclaredNames"/>). Each edge once (the walk memoizes shared nodes).
+        /// verdict (<see cref="DeferredUndeclaredNames"/>). Each edge once (the walk memoizes shared nodes). A loading clause's
+        /// provisional text (<see cref="FixedVerdicts"/>) records none: resolution is provisional for it too, so the edge waits.
         /// </summary>
         public List<Expr.DotCall>? ProvisionalFallbacks;
 
@@ -1195,6 +1196,17 @@ internal static class ParameterDetector
         /// MUST-selected ones; every other MAY edge stays unchecked. Null on detection's own walk.
         /// </summary>
         public IReadOnlySet<Expr.DotCall>? CertainMisses;
+
+        /// <summary>
+        /// DeclaredNameCheck of a loading clause's provisional text (<see cref="ReportFixedUndeclaredNames"/>): the walk then
+        /// checks a fallback name only where no module of the clause can change the miss (<see cref="ChecksFallback"/>). Null
+        /// on every other walk.
+        /// </summary>
+        public FixedVerdicts? FixedVerdicts;
+
+        // Distinct edges can share the same receiver path. Once an edge certainly misses in the provisional
+        // text, whether its receiver can change depends only on that path and the scope of this walk.
+        public Dictionary<Expr, bool>? FixedMissReceivers;
     }
 
     /// <summary>
@@ -1956,6 +1968,9 @@ internal static class ParameterDetector
     /// checked only once implicit-argument resolution decided that miss: <paramref name="deferred"/> is
     /// then set, with no names (<see cref="DeferredUndeclaredNames"/>), unless
     /// <paramref name="certainMisses"/> gives the decided verdicts — the check made again with them.
+    /// With <paramref name="fixedVerdicts"/> (a loading clause's provisional text, <see cref="ReportFixedUndeclaredNames"/>)
+    /// only the uses no module of the clause can change count, and only the names no module can bind: every other use and
+    /// name is left out before anything is ordered, positioned, worded or given a suggestion.
     /// </summary>
     private static List<UndeclaredName> CollectUndeclaredNames(
         IReadOnlyList<Expr> rows,
@@ -1965,24 +1980,25 @@ internal static class ParameterDetector
         FrontEndTraversalObservations? observations,
         out List<Expr.DotCall>? deferred,
         IReadOnlySet<Expr.DotCall>? certainMisses = null,
-        List<Expr.DotCall>? checkedFallbacks = null)
+        FixedVerdicts? fixedVerdicts = null)
     {
         deferred = null;
         var freeNames = new HashSet<string>();
         var freeOrder = new List<string>();
-        var memo = new FreeNameWalkMemo(observations) { CertainMisses = certainMisses };
+        var memo = new FreeNameWalkMemo(observations) { CertainMisses = certainMisses, FixedVerdicts = fixedVerdicts };
         CollectFreeParams(
             rows, scope, boundParameters, freeNames, freeOrder,
             FreeNameCollection.DeclaredNameCheck,
             recorder: null,
             memo);
-        if (checkedFallbacks is not null && memo.CheckedFallbacks is { } checkedEdges)
-            checkedFallbacks.AddRange(checkedEdges.Keys);
         if (memo.ProvisionalFallbacks is { } provisional && HasCheckableFallbackName(provisional, scope, boundParameters, observations))
         {
             deferred = provisional;
             return [];
         }
+
+        if (fixedVerdicts is not null)
+            freeOrder.RemoveAll(name => !fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Unbound));
 
         var undeclared = new List<UndeclaredName>(freeOrder.Count);
         if (freeOrder.Count == 0)
@@ -2204,78 +2220,23 @@ internal static class ParameterDetector
 
     /// <summary>
     /// The closed-body check of a loading clause's provisional text (MOD-10, <see cref="FixedVerdicts"/>): a free name is
-    /// reported before the clause is selected when its verdict is fixed — no level its lookup consults holds an <c>open</c>
-    /// that may be a module's, no list inferred around the body can gain the name, and the receiver of an edge whose certain
-    /// fallback it is has a structure the written text fixes.
-    /// <para>A check that waits for implicit-argument resolution to decide misses (<see cref="DeferredUndeclaredNames"/>)
-    /// is not made here: that resolution is provisional for this text, and its decision would be read after the
-    /// provisional resolution ended, where an undecided fact is a defect. A miss decided certain adds the edge's fallback
-    /// name and nothing else, so the check made with NO such miss certain gives every other name at the place, in the
-    /// order and with the wording any decision gives it: those names are reported, and a name some waiting edge falls
-    /// back to waits for the selection with the edge.</para>
-    /// <para>A name whose occurrence the rows do not show (imported content, reported at the import site) carries no edge,
-    /// although it may be the certain fallback of one whose receiver a module decides: it is fixed only when every edge
-    /// it is the checked fallback of has a receiver the written text fixes.</para>
+    /// reported before the clause is selected, once, at its first use that is certain whatever the clause's modules hold
+    /// (owner decision of 2026-12-28). A use is certain when it needs a lexical lookup and the lookup finds nothing under
+    /// every module: no level it consults holds an <c>open</c> that may be a module's, and no list inferred around the body
+    /// can gain the name. A bare use always needs the lookup. A dot edge needs it when no module can change its miss
+    /// (<see cref="FixedVerdicts.FixesMiss"/>). An edge whose miss only implicit-argument resolution decides
+    /// (<see cref="DeferredUndeclaredNames"/>) is never certain here: that resolution is provisional for this text, and its
+    /// decision would be read after the provisional resolution ended, where an undecided fact is a defect.
+    /// <para>The walk leaves the uncertain uses out before it orders the names. So such an edge gives a name no place,
+    /// position, wording or suggestion, and holds back no later certain use, in imported content as in the document's own.
+    /// A name with no certain use waits for the clause's selection, whose check starts again from the loaded text.</para>
     /// </summary>
     private static void ReportFixedUndeclaredNames(FixedVerdicts fixedVerdicts, IReadOnlyList<Expr> rows,
         ElaboratedPropertyScope scope, ParameterOwnership boundParameters, DetectionRun run,
         FrontEndTraversalObservations? observations, string? branchName)
     {
-        var checkedFallbacks = new List<Expr.DotCall>();
-        var undeclaredNames = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out var provisional,
-            checkedFallbacks: checkedFallbacks);
-        HashSet<string>? waiting = null;
-        if (provisional is not null)
-        {
-            waiting = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var edge in provisional)
-            {
-                if (FallbackName(edge) is { } name)
-                    waiting.Add(name);
-            }
-
-            checkedFallbacks.Clear();
-            undeclaredNames = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _,
-                certainMisses: new HashSet<Expr.DotCall>(ReferenceEqualityComparer.Instance), checkedFallbacks: checkedFallbacks);
-            // A name is reported once, at its first occurrence in the walk, and a miss decided certain only adds its edge's
-            // fallback as one more occurrence. So a name whose first occurrence is the same when no waiting miss is certain
-            // and when every one is, is the same for every decision: it is reported at that occurrence whatever the edges
-            // decide, and only a name an edge's fallback may come first for waits with the edge.
-            var everyMissCertain = CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _,
-                certainMisses: new HashSet<Expr.DotCall>(provisional, ReferenceEqualityComparer.Instance))
-                .ToDictionary(static first => first.Name, StringComparer.Ordinal);
-            foreach (var undeclared in undeclaredNames)
-            {
-                if (waiting.Contains(undeclared.Name) && everyMissCertain.TryGetValue(undeclared.Name, out var first)
-                    && first.MemberOf is null && undeclared.MemberOf is null && Equals(first.Span, undeclared.Span)
-                    && !Equals(first.Span, run.ImportSite))
-                    waiting.Remove(undeclared.Name);
-            }
-        }
-
-        foreach (var undeclared in undeclaredNames)
-        {
-            if (waiting?.Contains(undeclared.Name) == true
-                || !fixedVerdicts.Fixes(scope, undeclared.Name, FixedVerdicts.NameRead.Unbound, path: undeclared.MemberOf?.Target)
-                || undeclared.MemberOf is null && Equals(undeclared.Span, run.ImportSite) && !FallbackReceiversFixed(undeclared.Name))
-                continue;
+        foreach (var undeclared in CollectUndeclaredNames(rows, scope, boundParameters, run, observations, out _, fixedVerdicts: fixedVerdicts))
             ReportUndeclaredName(fixedVerdicts.Diagnostics, undeclared, branchName);
-        }
-
-        bool FallbackReceiversFixed(string name)
-        {
-            foreach (var edge in checkedFallbacks)
-            {
-                if (FallbackName(edge) == name
-                    && !fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Unbound, path: edge.Target))
-                    return false;
-            }
-
-            return true;
-        }
-
-        static string? FallbackName(Expr.DotCall edge)
-            => edge.EffectiveLexicalFallback.UnwrapGraceOperand() is Expr.Resolve fallback ? fallback.Name : null;
     }
 
     /// <summary>
@@ -2319,6 +2280,33 @@ internal static class ParameterDetector
         => mode == FreeNameCollection.ImplicitSignature
             ? selection != LexicalFallbackSelection.Never
             : selection == LexicalFallbackSelection.Always;
+
+    /// <summary>
+    /// Whether a closed body's check charges the fallback name <paramref name="edge"/> certainly selects, recording the edge as
+    /// the name's occurrence when it does. In a loading clause's provisional text it charges the name only when no module of the
+    /// clause can change that miss (MOD-10, <see cref="ReportFixedUndeclaredNames"/>). The question is put for a name nothing
+    /// binds, since no other name is ever reported, so an ordinary extension call costs nothing.
+    /// </summary>
+    private static bool ChecksFallback(
+        Expr.DotCall edge,
+        StaticStructuralMemberProvider receiver,
+        bool isCallee,
+        ElaboratedPropertyScope scope,
+        FreeNameWalkMemo memo)
+    {
+        if (memo.FixedVerdicts is { } fixedVerdicts)
+        {
+            if (edge.EffectiveLexicalFallback.UnwrapGraceOperand() is Expr.Resolve(var name) && IsBoundName(name, scope))
+                return false;
+            var receivers = memo.FixedMissReceivers ??= new(ReferenceEqualityComparer.Instance);
+            if (!receivers.TryGetValue(edge.Target, out var fixedMiss))
+                receivers.Add(edge.Target, fixedMiss = fixedVerdicts.FixesMiss(scope, edge.Target));
+            if (!fixedMiss) return false;
+        }
+
+        memo.RecordCheckedFallback(edge, receiver, isCallee);
+        return true;
+    }
 
     /// <summary>Reads the operation's Q7 signature, retaining occurrence provenance in written order.</summary>
     private static ImplicitParameterOccurrenceRecorder CollectOwnInputs(
@@ -2503,9 +2491,9 @@ internal static class ParameterDetector
                 {
                     // Its miss is certain, so a closed body checks the callee like every certain fallback:
                     // reported at the member token and worded as the edge it is written as.
-                    if (mode == FreeNameCollection.DeclaredNameCheck)
-                        memo.RecordCheckedFallback(dotCall, ResolveDotCallReceiverProvider(dotCall, scope), isCallee: true);
-                    CollectFreeParams(dotCall.EffectiveLexicalFallback, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
+                    if (mode != FreeNameCollection.DeclaredNameCheck
+                        || ChecksFallback(dotCall, ResolveDotCallReceiverProvider(dotCall, scope), isCallee: true, scope, memo))
+                        CollectFreeParams(dotCall.EffectiveLexicalFallback, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                     CollectFreeParams(dotCall.Target, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
                     if (dotCall.Args is { } loweredArgs)
                         CollectFreeParams(loweredArgs, scope, boundParameters, paramNames, paramOrder, mode, recorder, memo);
@@ -2531,7 +2519,8 @@ internal static class ParameterDetector
                     var receiverProvider = ResolveDotCallReceiverProvider(dotCall, scope);
                     var fallbackSelection = dotCall.LexicalFallbackSelectionOf(
                         scope.StaticContext!.Operation.Miss(scope.StaticContext.Key, dotCall));
-                    if (mode == FreeNameCollection.DeclaredNameCheck && fallbackSelection == LexicalFallbackSelection.Conditional)
+                    if (mode == FreeNameCollection.DeclaredNameCheck && fallbackSelection == LexicalFallbackSelection.Conditional
+                        && memo.FixedVerdicts is null)
                     {
                         // A MAY fallback is checked once resolution decided its miss (DeferredUndeclaredNames): as a MUST
                         // one when the processed receiver certainly lacks the member, otherwise not at all.
@@ -2540,13 +2529,11 @@ internal static class ParameterDetector
                         else if (certainMisses.Contains(dotCall))
                             fallbackSelection = LexicalFallbackSelection.Always;
                     }
-                    if (CollectsFallbackName(mode, fallbackSelection))
+                    // A checked fallback occurrence is reported at its member token and worded receiver-aware
+                    // (CollectUndeclaredNames).
+                    if (CollectsFallbackName(mode, fallbackSelection)
+                        && (mode != FreeNameCollection.DeclaredNameCheck || ChecksFallback(dotCall, receiverProvider, isCallee: false, scope, memo)))
                     {
-                        // A checked fallback occurrence is reported at its member token and
-                        // worded receiver-aware (CollectUndeclaredNames).
-                        if (mode == FreeNameCollection.DeclaredNameCheck)
-                            memo.RecordCheckedFallback(dotCall, receiverProvider, isCallee: false);
-
                         // While collecting the member/fallback occurrence, the
                         // recorder knows the receiver's statically known
                         // algorithm — a KnownAlgorithm receiver reaching this
@@ -2835,9 +2822,11 @@ internal static class ParameterDetector
     /// <para>In a loading clause's provisional text (<paramref name="fixedVerdicts"/> set) the reason is given only when
     /// what it reads is fixed (MOD-10, <see cref="FixedVerdicts"/>): a parameter binding a module cannot take away (written,
     /// or of a list no module can reach), a declaration on the owner walk (no <c>open</c> shadows one), an opened name when
-    /// no level of the clause holds a module's <c>open</c>, and a free name on a closed level when no level its lookup
-    /// consults holds one and no list inferred around it can gain the name;
-    /// <paramref name="isFixed"/> is cleared otherwise.</para>
+    /// no level up to and including the one that supplies it holds a module's <c>open</c> and no list inferred farther out
+    /// can gain the name, and a free name on a closed level when no level its lookup consults holds one and no list inferred
+    /// around it can gain the name; <paramref name="isFixed"/> is cleared otherwise. A marker on an opened name can wait
+    /// although every module refuses it: once an enclosing algorithm infers the name, its parameter is found before any
+    /// <c>open</c>, however near (RES-02), and is the reason to report.</para>
     /// </summary>
     private static (string Reason, string Guidance) DescribeFixedGraceBinding(
         string name,
@@ -2868,9 +2857,10 @@ internal static class ParameterDetector
                 : "it already resolves to a property", GraceOnlyReordersOwnInferredParameters);
         }
 
-        if (ElaboratedScopeLookup.LookupOpenPropertyMatches(scope, name).Count > 0)
+        // One lookup says both that an open supplies the name and which level decides it (RES-03).
+        if (ElaboratedScopeLookup.SelectFirstOpenLevel(scope, name).Level is { } deciding)
         {
-            isFixed &= fixedVerdicts is null || fixedVerdicts.FixesOpened(scope);
+            isFixed &= fixedVerdicts is null || fixedVerdicts.Fixes(scope, name, FixedVerdicts.NameRead.Opened, deciding: deciding);
             return ("it already resolves to an opened property", GraceOnlyReordersOwnInferredParameters);
         }
 
@@ -3039,7 +3029,8 @@ internal static class ParameterDetector
     /// when the edge certainly selects it (<see cref="RewriteDotCall"/>). Once per occurrence per
     /// region: written leaves are memoized by <see cref="RewriteParams(Expr, ElaboratedPropertyScope, ParameterOwnership, RewriteWalkMemo)"/>.
     /// A provisional walk (a deferred region's eager elaboration) reports only an ambiguity no module of the clause can
-    /// change: written providers at the deciding level, with no open of a module at or before it (MOD-10, FixedVerdicts).
+    /// change: written providers at the deciding level, no open of a module at or before it, and no list inferred farther out
+    /// that can gain the name, whose parameter the owner walk would find first (MOD-10, FixedVerdicts).
     /// </summary>
     private static Expr.Resolve ReportAmbiguousOpenUse(Expr.Resolve resolve, ElaboratedPropertyScope scope, RewriteWalkMemo memo)
     {
@@ -3049,7 +3040,7 @@ internal static class ParameterDetector
             return resolve;
 
         // A loading clause's provisional text: the ambiguity is fixed when every open its lookup reads, up to the level that
-        // decides it, is one the written text fixes (MOD-10).
+        // decides it, is one the written text fixes, and no list inferred farther out can gain the name (MOD-10).
         if (memo.Diagnostics is null && !memo.Run.FixedVerdicts!.Fixes(scope, resolve.Name, FixedVerdicts.NameRead.Opened,
                 deciding: ElaboratedScopeLookup.SelectFirstOpenLevel(scope, resolve.Name).Level, path: memo.FallbackReceiver))
             return resolve;

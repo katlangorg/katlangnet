@@ -101,11 +101,13 @@ internal sealed partial class StaticStructureQueries
 
     /// <summary>
     /// Whether detection refuses the marker of a loading clause's text BEFORE the clause is selected
-    /// (<see cref="FixedVerdicts"/>): the text itself binds the name, by a declaration or a written parameter on the body's
-    /// owner walk, which no module of the clause can change. Any other marker of the clause waits for the selection, and its
-    /// row stays a calculation until then: read as a reference, it could charge the clause's family with a parameter, and so
-    /// refuse a program nobody has found fault with. A program whose text holds one body at several places has no such verdict
-    /// (<see cref="FixedVerdicts.Inspect"/>), nor has a selected clause, whose text was judged with the program.
+    /// (<see cref="FixedVerdicts"/>) for a reason these queries already know: the text itself binds the name, by a
+    /// declaration or a written parameter on the body's owner walk, which no module of the clause can change. The row of any
+    /// other marker of the clause stays a calculation until the selection: read as a reference, it could charge the clause's
+    /// family with a parameter, and so refuse a program nobody has found fault with. Detection may refuse such a marker before
+    /// the selection too, on an opened name or an inferred parameter it finds fixed. It asks that of the facts these queries
+    /// are still deciding, so they cannot read its answer. A program whose text holds one body at several places has no such
+    /// verdict (<see cref="FixedVerdicts.Inspect"/>), nor has a selected clause, whose text was judged with the program.
     /// </summary>
     private bool IsRefusedBeforeSelection(BodyContext context, string name)
     {
