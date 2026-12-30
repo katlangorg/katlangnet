@@ -2224,8 +2224,16 @@ gives an arm of a conditional family for each waiting site, even when
 the clause handle is inherited. An ordinary written function stores
 its own arm, but its body scan never enters the clause loop. [A delayed visit](proofs/Proofs/M4/SourceBranchVisit.lean)
 preserves the branch facts for pending bodies and queued sites.
-The loader still needs the branch kind for each conditional arm and
-preservation through the rest of acquisition. [Detection](proofs/Proofs/M4/SourceDetectedBranches.lean)
+[Lowering](proofs/Proofs/M4/SourceBranchOwners.lean) gives each new
+conditional arm an allocated branch body. [Assignment lowering](proofs/Proofs/M4/SourceAssignmentBranches.lean)
+preserves every existing kind and arm vector. New slots start with a
+clear pending flag in [document append](proofs/Proofs/M4/SourceAppendPending.lean)
+and [prelude installation](proofs/Proofs/M4/SourcePreludeBranches.lean).
+[The initial graph](proofs/Proofs/M4/SourceBranchStart.lean) therefore
+has a branch at every conditional arm address. The [queue](proofs/Proofs/M4/SourceBranchQueue.lean)
+retains that address through later appends and splices, and
+[marking](proofs/Proofs/M4/SourceBranchMarks.lean) preserves it when
+a visit postpones a clause. [Detection](proofs/Proofs/M4/SourceDetectedBranches.lean)
 preserves the kind and pending flag in every slot, including slots outside
 the scope order. [The rewrite input proof](proofs/Proofs/M4/SourceSettledRewrite.lean)
 uses that equality to read the solver summary at the pending body's
@@ -2255,8 +2263,13 @@ work and allocation in lookup, receiver traversal and alias chasing.
 discharges the charge premise on every returned check.
 [coverage_from_acquisition](proofs/Proofs/M4/SourceWaitingCoverage.lean)
 reduces the rewrite premise to the branch kind of pending bodies in the
-acquired graph. Totality, the address and storage bounds and the strict
-name bound for pending graphs are still required. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+acquired graph. [coverage_from_loads](proofs/Proofs/M4/SourceBranchCoverage.lean)
+uses eligibility to exclude syntax errors and prior aggregate refusal.
+[The recovery allocation](proofs/Proofs/M4/SourceBranchLoad.lean) preserves
+the branch invariant. Only loading with a supplied table still needs to
+establish it for the graph returned by the complete walk. Totality,
+address and storage bounds and the strict name bound for pending
+graphs are still required. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2337,7 +2350,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4827 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4854 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

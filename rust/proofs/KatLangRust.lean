@@ -58,6 +58,7 @@ import Proofs.M4.SourceBranchVisit
 import Proofs.M4.SourceTargetCoverage
 import Proofs.M4.SourceChargedCoverage
 import Proofs.M4.SourceWaitingCoverage
+import Proofs.M4.SourceBranchCoverage
 import Proofs.M4.SourceBranchRounds
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
@@ -1018,6 +1019,33 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostRules.heads_check_of_children
 #print axioms RustM4.HostRules.spine_of_children
 #print axioms RustM4.HostRules.algorithm_at
+#print axioms RustM4.SourceAdmission.source_append_pending
+#print axioms RustM4.SourceAdmission.source_prelude_branches
+#print axioms RustM4.SourceAdmission.source_assignment_branches
+#print axioms RustM4.SourceAdmission.SourceBranches.Stored.branch
+#print axioms RustM4.SourceAdmission.SourceBranches.Carries.trans
+#print axioms RustM4.SourceAdmission.SourceBranches.Queued.later
+#print axioms RustM4.SourceAdmission.SourceBranches.Queued.discover
+#print axioms RustM4.SourceAdmission.SourceBranches.Queued.finish
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.extend
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.same
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.splice
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.mark
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.flags
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.postpone
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.names
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.move
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.edit
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.declare
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.ordinary
+#print axioms RustM4.SourceAdmission.SourceBranches.Tracked.clause_group
+#print axioms RustM4.SourceAdmission.SourceBranches.new_families
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.append
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.recovery
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.install
+#print axioms RustM4.SourceAdmission.SourceBranches.initial
+#print axioms RustM4.SourceAdmission.SourceBranches.on_acquire
+#print axioms RustM4.SourceAdmission.coverage_from_loads
 #print axioms RustM4.SourceAdmission.source_detected_branches
 #print axioms RustM4.SourceAdmission.before_rewrite
 #print axioms RustM4.SourceAdmission.coverage_from_acquisition
