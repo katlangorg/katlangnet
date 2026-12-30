@@ -1724,8 +1724,68 @@ that 380 would suffice. The tighter per-document estimate is unproved.
 acquisition and recovery given that space, discovery and a
 preserving, terminating walk. [Imported.without_sites](proofs/Proofs/M4/ImportWithout.lean)
 needs no such aggregate reserve when the submitted root's scan
-returns no sites. Discovery, the general walk invariant, import
-closure and traversal of loaded programs still require proofs.
+returns no sites.
+
+[Each discovered waiting address](proofs/Proofs/M4/ImportLocations.lean)
+comes from a clause whose body was read before the directive.
+[Postponement](proofs/Proofs/M4/ImportPostpone.lean) adds at most
+one pending record per encounter. Repeated encounters still run the
+spelling check. When syntax blocks fetching, [the loader](proofs/Proofs/M4/ImportBlocked.lean)
+can diagnose a missing or active target before stopping.
+[The visit loop](proofs/Proofs/M4/ImportSilent.lean) terminates in both
+cases using the remaining visits to bound the pending records.
+Given successful discovery and either a syntax error or confinement
+of directives to clauses, [acquisition](proofs/Proofs/M4/ImportSkipping.lean)
+returns with no requests, sources or splices. [Initial lookup](proofs/Proofs/M4/ImportEntry.lean)
+then returns the first queries and an empty promotion index or a
+complete entry refusal. The rootless case needs no discovery.
+
+[Discovery](proofs/Proofs/M4/DiscoverLoop.lean) terminates for a
+[finite forest](proofs/Proofs/M4/DiscoverForest.lean) of occurrences
+that fits the machine limit. Each stack task consumes an occurrence.
+The count includes child cursors and charges repeated visits separately.
+A dot cursor advances past the stored fallback without traversing it.
+A directive stops descent and records exactly one site. The bound thus
+covers both the work stack and the site vector. [The scan inputs](proofs/Proofs/M4/DiscoverInput.lean)
+satisfy the address checks before adding the recovery slot.
+[Discovery.quiet](proofs/Proofs/M4/DiscoverEntry.lean) uses these facts
+in place of a successful scan premise.
+
+[The storage bound](proofs/Proofs/M4/DiscoverCompact.lean)
+counts the live slots separately from the steps. A cursor can use
+one slot for a whole list. [An occurrence count](proofs/Proofs/M4/DiscoverCount.lean)
+therefore suffices even when the number of scan steps exceeds a
+machine word. The count must cover the roots and all the children
+with their exact multiplicities. [Distinct addresses](proofs/Proofs/M4/DiscoverDistinct.lean)
+are sufficient for the size bound. [Initial discovery](proofs/Proofs/M4/DiscoverSource.lean)
+takes this count before the prelude and proves the size limit from
+the parser bound. [Discovery.entry](proofs/Proofs/M4/DiscoverOrigin.lean)
+reduces this count to distinct addresses among the root and the
+incoming edges of reachable records on the lowered graph. Normalizing
+`open A.B` can leave a disconnected dot pointing at the same receiver.
+[Discovery.sufficient](proofs/Proofs/M4/DiscoverLinks.lean) counts
+the edges of the reachable dot only.
+
+For a new module, [Discovery.local_count](proofs/Proofs/M4/DiscoverSuffix.lean)
+counts the fresh body and expression addresses if all reachable
+addresses are fresh and the incoming edges satisfy the same condition.
+[Discovery.region](proofs/Proofs/M4/DiscoverGrowth.lean) bounds the
+size of that region by the parser charge for the actual response.
+[The initial stack](proofs/Proofs/M4/DiscoverReserve.lean) reserves
+the unspent aggregate allowance, a constant per remaining request
+and one recovery slot.
+[A fresh fetch](proofs/Proofs/M4/DiscoverAcquire.lean) preserves
+the graph and work stack bounds and decreases the loader rank, given
+the initial reserve, the inactive target and source table facts, the parser
+and scan rates and the structural premises for each placed response.
+[The completion task](proofs/Proofs/M4/DiscoverResponse.lean) uses
+the slot freed by popping the visit. The admitted child's visits use
+its own allocation allowance. Refusals, failures and cancellation
+preserve the bound too. [Clean acquisition](proofs/Proofs/M4/DiscoverAcquire.lean)
+now derives the initial scan and reserve under the source address
+condition and price bounds. Establishing these structural premises
+in general, the remaining walk invariant including reuse and splicing,
+import closure and traversal of loaded programs still require proofs.
 
 With no module table, [initial metering](proofs/Proofs/M4/SourceEnvelope.lean)
 checks cancellation at zero before the source size. The byte envelope
@@ -1896,14 +1956,34 @@ still use their own stricter input conditions. [The source entry](proofs/Proofs/
 derives the final wrapper, empty access slice, absence of host levels,
 member destinations and validity of listed keys on the returned graph.
 
-[The order proof](proofs/Proofs/M4/ActiveNetwork.lean) removes skipped
-pending bodies from a tour, preserving the order of the surviving visits
-including shared declarations. [The decision proof](proofs/Proofs/M4/AdmissionAnalysis.lean)
-derives the structural refusal under the remaining address and size bounds.
+[The decision proof](proofs/Proofs/M4/AdmissionAnalysis.lean) derives
+the structural refusal under the remaining address and size bounds.
 On a structural pass it constructs the filtered declaration network.
-[Composition](proofs/Proofs/M4/AdmissionCoverage.lean) still requires
-configured totality, those remaining bounds and proofs of the actual
-declaration order, comparison and validation on the filtered network.
+[The source walk](proofs/Proofs/M4/SourceDeclOrder.lean) follows the
+actual child reads in a returned declaration scan. It marks a pending
+body and skips its children. A child shared with a live path can still
+be reached there. The absence of host levels and the parent bound rule
+out an extra visit through a pending body's parent.
+
+[Filtering the tour](proofs/Proofs/M4/ActiveNetwork.lean) keeps the
+order of first visits. The proof gives the exact written declarations,
+the equivalence between a clear repeated flag and distinct identities,
+and the first same-level duplicate. [Composition](proofs/Proofs/M4/AdmissionSequence.lean)
+supplies `Stages.order` to [the original decision](proofs/Proofs/M4/AdmissionCoverage.lean).
+
+[The postorder proof](proofs/Proofs/M4/SourceSequence.lean) connects the
+same scan to the actual comparison pass. Its postorder log contains
+exactly the active parts in the first-encounter log. Each child finishes
+before its owner. [When identities are distinct](proofs/Proofs/M4/SourceDistinct.lean),
+the kernel skips the comparison table. Earlier addresses of each sort
+still give labels that agree exactly on equal fields. This establishes
+the absence of a conflict without assuming that an unused allocation
+would have succeeded.
+
+[A returned table insertion](proofs/Proofs/M4/SourceTracker.lean) preserves
+earlier labels and their fields. The comparison of repeated identities,
+validation on this network, configured totality and the remaining
+address and size bounds are open.
 
 ### What survived the M3 change
 
@@ -1968,7 +2048,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4455 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4540 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

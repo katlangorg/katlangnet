@@ -51,6 +51,7 @@ M4_START = "3f9fd170f36e4817e6321ce6b5bb58374e7bd2a40b6d1a7608c977ac97d77818"
 M4_MERGE = "90b7a0c9938c45c8f52eb633f2060b0963b41516"
 M4_FIRST = "cf5b4de8b0419210354d3d8f4a7b3aee7e76c824"
 M4_SECOND = "6bca5dfed893d33eafdf59a7cdbdaa0a879eefee"
+M4_THIRD = "20731c391ffbcf6cee432e57842765cf8c940021"
 MERGED = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
 PREVIOUS_MERGE = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
@@ -209,7 +210,7 @@ def m4_inputs(start, *, checkpoint=None):
             raise ValueError("expected a full M4 checkpoint ID")
         # Check each edge separately so a later revert cannot mask an out-of-scope edit.
         parent = M4_MERGE
-        for child in (M4_FIRST, M4_SECOND, checkpoint):
+        for child in (M4_FIRST, M4_SECOND, M4_THIRD, checkpoint):
             if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
                 raise ValueError("unexpected M4 checkpoint parent")
             paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")

@@ -27,6 +27,9 @@ import Proofs.M4.IdentityPlacement
 import Proofs.M4.AccessSource
 import Proofs.M4.FragmentDelivery
 import Proofs.M4.AdmissionCoverage
+import Proofs.M4.AdmissionSequence
+import Proofs.M4.SourceDistinct
+import Proofs.M4.SourceTracker
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -110,6 +113,12 @@ import Proofs.M4.ImportOrigin
 import Proofs.M4.ImportReceived
 import Proofs.M4.ImportLoop
 import Proofs.M4.ImportWithout
+import Proofs.M4.ImportEntry
+import Proofs.M4.DiscoverEntry
+import Proofs.M4.DiscoverDistinct
+import Proofs.M4.DiscoverOrigin
+import Proofs.M4.DiscoverGrowth
+import Proofs.M4.DiscoverAcquire
 import Proofs.M4.ScopeLimits
 import Proofs.M4.GainExample
 import Proofs.M4.Origins
@@ -761,6 +770,91 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Ownership.Settlement.Tracks.atRoot
 #print axioms RustM4.Ownership.Settlement.Tracks.ranked
 #print axioms RustM4.Access.inspected
+#print axioms RustM4.SourceImage.Discovery.Reserve.after_fetch
+#print axioms RustM4.SourceImage.Discovery.Reserve.fetch_room
+#print axioms RustM4.SourceImage.Discovery.child_scan
+#print axioms RustM4.SourceImage.Discovery.child_space
+#print axioms RustM4.SourceImage.Discovery.clean_entry
+#print axioms RustM4.SourceImage.Discovery.fresh_request
+#print axioms RustM4.SourceImage.Discovery.initial_reserve
+#print axioms RustM4.SourceImage.Discovery.stack_credit
+#print axioms RustM4.SourceAdmission.Labels.Coded.change
+#print axioms RustM4.SourceAdmission.Labels.Coded.extend
+#print axioms RustM4.SourceAdmission.Labels.Fixed.more
+#print axioms RustM4.SourceAdmission.Labels.completed
+#print axioms RustM4.SourceAdmission.Labels.concat_eq
+#print axioms RustM4.SourceAdmission.Labels.distinct
+#print axioms RustM4.SourceAdmission.Labels.head_group
+#print axioms RustM4.SourceAdmission.Labels.included
+#print axioms RustM4.SourceAdmission.Labels.term_eq
+#print axioms RustM4.SourceAdmission.Post.entry
+#print axioms RustM4.SourceAdmission.Post.restrict
+#print axioms RustM4.SourceAdmission.Post.skip_pending
+#print axioms RustM4.SourceAdmission.Post.walk
+#print axioms RustM4.SourceAdmission.Tracker.put
+#print axioms RustM4.SourceAdmission.source_sequence
+#print axioms RustM4.SourceAdmission.coverage_after_order
+#print axioms RustM4.SourceAdmission.ordered
+#print axioms RustM4.SourceAdmission.source_declaration_order
+#print axioms RustM4.SourceImage.Discovery.covered_by
+#print axioms RustM4.SourceImage.Discovery.local_count
+#print axioms RustM4.SourceImage.Discovery.region
+#print axioms RustM4.SourceImage.Discovery.scan_rate
+#print axioms RustM4.SourceImage.Discovery.supply_count
+#print axioms RustM4.SourceImage.Discovery.table_size
+#print axioms RustM4.SourceImage.Discovery.entry
+#print axioms RustM4.SourceImage.Discovery.listed
+#print axioms RustM4.SourceImage.Discovery.source_links
+#print axioms RustM4.SourceImage.Discovery.sufficient
+#print axioms RustM4.SourceImage.Discovery.supply
+#print axioms RustM4.SourceImage.Discovery.written
+#print axioms RustM4.SourceImage.Discovery.Compact.append
+#print axioms RustM4.SourceImage.Discovery.Compact.forest
+#print axioms RustM4.SourceImage.Discovery.Compact.length
+#print axioms RustM4.SourceImage.Discovery.Compact.split
+#print axioms RustM4.SourceImage.Discovery.Counted.forest
+#print axioms RustM4.SourceImage.Discovery.Covered.compact
+#print axioms RustM4.SourceImage.Discovery.Covered.kept
+#print axioms RustM4.SourceImage.Discovery.Forest.compact
+#print axioms RustM4.SourceImage.Discovery.Forest.split
+#print axioms RustM4.SourceImage.Discovery.Written.kept
+#print axioms RustM4.SourceImage.Discovery.Written.valid
+#print axioms RustM4.SourceImage.Discovery.bounded
+#print axioms RustM4.SourceImage.Discovery.consume
+#print axioms RustM4.SourceImage.Discovery.coverage
+#print axioms RustM4.SourceImage.Discovery.cursors
+#print axioms RustM4.SourceImage.Discovery.finite
+#print axioms RustM4.SourceImage.Discovery.initial_scan
+#print axioms RustM4.SourceImage.Discovery.local_entry
+#print axioms RustM4.SourceImage.Discovery.Forest.append
+#print axioms RustM4.SourceImage.Discovery.Forest.length
+#print axioms RustM4.SourceImage.Discovery.Forest.words
+#print axioms RustM4.SourceImage.Discovery.Holds.empty
+#print axioms RustM4.SourceImage.Discovery.Holds.push
+#print axioms RustM4.SourceImage.Discovery.Holds.take
+#print axioms RustM4.SourceImage.Discovery.addresses
+#print axioms RustM4.SourceImage.Discovery.body
+#print axioms RustM4.SourceImage.Discovery.clauses
+#print axioms RustM4.SourceImage.Discovery.cursor
+#print axioms RustM4.SourceImage.Discovery.descend
+#print axioms RustM4.SourceImage.Discovery.discover
+#print axioms RustM4.SourceImage.Discovery.properties
+#print axioms RustM4.SourceImage.Discovery.quiet
+#print axioms RustM4.SourceImage.Discovery.register
+#print axioms RustM4.SourceImage.Discovery.rows
+#print axioms RustM4.SourceImage.Discovery.scannable
+#print axioms RustM4.SourceImage.Discovery.schedule
+#print axioms RustM4.SourceImage.Discovery.step
+#print axioms RustM4.Configured.Unloaded.entry_result
+#print axioms RustM4.Configured.Unloaded.quiet_start
+#print axioms RustM4.SourceImage.Imported.Location.Located.add
+#print axioms RustM4.SourceImage.Imported.Location.addresses
+#print axioms RustM4.SourceImage.Imported.Location.body
+#print axioms RustM4.SourceImage.Imported.blocked_visit
+#print axioms RustM4.SourceImage.Imported.delayed_visit
+#print axioms RustM4.SourceImage.Imported.postpone
+#print axioms RustM4.SourceImage.Imported.silent_run
+#print axioms RustM4.SourceImage.Imported.without_requests
 #print axioms RustM4.SourceImage.Imported.Answer.funds
 #print axioms RustM4.SourceImage.Imported.Capacity.interned
 #print axioms RustM4.SourceImage.Imported.Capacity.less
