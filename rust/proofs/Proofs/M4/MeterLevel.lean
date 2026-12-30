@@ -48,7 +48,7 @@ theorem front {m : Parser} {e} (flow : Flow p.tree p.stack m.tree m.stack i)
 theorem Start.pass {m : Parser} {e} (h : Start w p q)
     (flow : Flow p.tree p.stack m.tree m.stack i)
     (step : Parser.expression m e = .ok q) (empty : key x = [])
-    (price : i + fee (.Expr e) ≤ fee x)
+    (price : i + fee (.Expr e) ≤ minimumFee x)
     (old : Due p.input x → Ordinary p.input)
     (new : Ordinary q.input → Due q.input (.Expr e)) : Issued p x q := by
   have cost := flow.trans (expression step)

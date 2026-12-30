@@ -87,7 +87,7 @@ scoped macro "free_step" : tactic => `(tactic|
   | simp only [Access.Placement.Pass.uncurryPair, Function.uncurry])
 
 scoped macro "price_step" : tactic => `(tactic|
-  first | decide | (simp only [fee]; decide))
+  first | decide | (simp only [minimumFee,fee]; decide))
 
 scoped macro "charge_step" t:tactic : tactic => `(tactic|
   first

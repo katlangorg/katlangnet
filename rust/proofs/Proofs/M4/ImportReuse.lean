@@ -32,17 +32,22 @@ private theorem retains {owner} (step : Direct l k owner u) :
       k.limits = l.limits ∧ k.state.requests = l.state.requests := by
   cases step <;> exact ⟨rfl,rfl,rfl,rfl⟩
 
+theorem spare_after_charge (price : Nat) (lim : k.limits = l.limits)
+    (req : k.state.requests = l.state.requests)
+    (paid : l.state.aggregate.val ≤ k.state.aggregate.val) : spare price k ≤ spare price l := by
+  have same : remaining k = remaining l := by simp only [remaining,lim,req]
+  unfold spare
+  rw [lim,same]
+  exact Nat.add_le_add_right (Nat.add_le_add_right
+    (Nat.mul_le_mul_left price (Nat.sub_le_sub_left paid _)) _) _
+
 private theorem reserve (before : Discovery.Reserve price l g (x :: todo))
     (cap : Capacity h (spare price l)) (lim : k.limits = l.limits)
     (req : k.state.requests = l.state.requests)
     (paid : l.state.aggregate.val ≤ k.state.aggregate.val) :
     Discovery.Reserve price k h todo ∧ rank k todo < rank l (x :: todo) := by
   have same : remaining k = remaining l := by simp only [remaining,lim,req]
-  have le : spare price k ≤ spare price l := by
-    unfold spare
-    rw [lim,same]
-    exact Nat.add_le_add_right (Nat.add_le_add_right
-      (Nat.mul_le_mul_left price (Nat.sub_le_sub_left paid _)) _) _
+  have le := spare_after_charge price lim req paid
   have stack := before.stack
   refine ⟨⟨cap.less le,by rw [List.length_cons] at stack; omega⟩,?_⟩
   simp [rank,same]

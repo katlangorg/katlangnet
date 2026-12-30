@@ -58,7 +58,7 @@ theorem primary (h : Start w p q)
         (delimited _ _ _ run) (by decide)
     case LBracket =>
       exact before.finish (brackets_progress ok current (by simp [kind]) _ run)
-        (brackets _ _ _ run) (by decide)
+        (fresh_brackets _ _ _ run) (by decide)
     case Star =>
       exact before.finish (initial_star ok current (by simp [kind]) run)
         (leading_star _ _ _ run) (by decide)

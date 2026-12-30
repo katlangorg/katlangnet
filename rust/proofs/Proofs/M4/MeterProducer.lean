@@ -23,10 +23,10 @@ structure Stage (p m : Parser) : Prop where
 variable {m : Parser}
 
 theorem Stage.finish (before : Stage p m) (lt : clock m.input < clock q.input)
-    (work : Flow m.tree m.stack q.tree q.stack i) (cap : i ≤ 400) :
+    (work : Flow m.tree m.stack q.tree q.stack i) (cap : i ≤ 123) :
     Issued p (.Expr .Primary) q :=
   paid ((monotone before.move).trans_lt lt) rfl (before.cost.trans work)
-    (show 1 + i ≤ 32 + 412 by omega)
+    (show 1 + i ≤ 32 + 92 by omega)
 
 theorem Stage.other {t} (before : Stage p m) (h : Start w p q)
     (read : reader.Reader.current m.input = .ok t)

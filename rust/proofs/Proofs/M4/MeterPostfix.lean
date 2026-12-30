@@ -19,11 +19,11 @@ open Journal
 private theorem resumed {u : Parser} {f : Result Parser}
     (push : Parser.expression p .Postfix = .ok u)
     (step : f = .ok q) (move : Brisk u.input f)
-    (work : Work u.tree u.stack i f) (price : i ≤ 412) : Issued p (.Expr .Postfix) q := by
+    (work : Work u.tree u.stack i f) (price : i ≤ 92) : Issued p (.Expr .Postfix) q := by
   have lt := brisk_run move step
   rw [queued push] at lt
   exact paid lt rfl ((expression push).trans (work _ step))
-    (show 0 + i ≤ 0 + 412 by omega)
+    (show 0 + i ≤ 0 + 92 by omega)
 
 theorem spread_progress {t lhs} (ok : Journal.OnTape w (stamp p.input))
     (current : reader.Reader.current p.input = .ok t) (live : t.kind ≠ .EndOfFile) :
@@ -79,7 +79,7 @@ theorem postfix_step (h : Start w p q) (run : expression.Parser.postfix p = .ok 
     cases owned
     case true => cases Result.ok_injective run;exact h.closed rfl id (.refl _ _) (by decide)
     obtain ⟨u,push,run⟩ := returned run
-    refine resumed push run ?_ (Meter.brackets u _) (by decide)
+    refine resumed push run ?_ (Meter.fresh_brackets u _) (by decide)
     refine brackets_progress (w := w) (t := t) ?_ ?_ (by simp [kind])
     · rw [queued push]; exact h.prior
     rw [queued push];exact current

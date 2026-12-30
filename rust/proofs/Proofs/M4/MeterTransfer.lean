@@ -14,18 +14,19 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
   {x : Action} {i j k : Nat} {n : raw.Node} {out : raw.Bundle}
 
 theorem Start.borrow (h : Start w p q) (empty : key x = []) (none : ¬Due p.input x)
-    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ fee x + 288)
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x + 288)
     (front : ∀ ys, Machine.Pending q.stack ys → Credit q.input ys 288) : Issued p x q := by
   rintro xs stack ⟨ok,k,owed,bound⟩
   obtain ⟨ys,after,work⟩ := step xs stack
   rw [cons _ _ _ empty,owed.zero h.live none] at bound
   simp only [keys,List.flatMap_cons,empty,List.nil_append] at ok
   obtain ⟨final,used⟩ := work ok
+  have debit := (due_bounds x xs).1
   have := h.mono
   exact ⟨ys,after,final,288,front ys after,by omega⟩
 
 theorem Start.transfer (h : Start w p q) (empty : key x = [])
-    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ fee x)
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x)
     (front : Due p.input x → ∀ ys, Machine.Pending q.stack ys → Credit q.input ys 288) :
     Issued p x q := by
   by_cases needed : Due p.input x
@@ -34,13 +35,14 @@ theorem Start.transfer (h : Start w p q) (empty : key x = [])
     rw [cons _ _ _ empty] at bound
     simp only [keys,List.flatMap_cons,empty,List.nil_append] at ok
     obtain ⟨final,used⟩ := work ok
+    have debit := (due_bounds x xs).1
     have := h.mono
     have high := owed.high
     exact ⟨ys,after,final,288,front needed ys after,by omega⟩
   exact h.closed empty needed step price
 
 theorem Start.stop (h : Start w p q) (empty : key x = [])
-    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ fee x)
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x)
     (stopped : q.input.stopped = true) : Issued p x q :=
   h.transfer empty step price (fun _ _ _ => .stop stopped)
 

@@ -83,7 +83,7 @@ theorem row {text scope} (h : Start w p q)
   case true =>
     exact h.within (m := m) current live prep.1 mid (Journal.begin_open _ _ _ run)
       (fun ok read hot => begin_progress ok read hot run) (Meter.begin_open m _ _ run)
-      (by decide) rfl
+      (by decide) rfl id
   obtain ⟨p1,schedule,run⟩ := returned run
   have state : Flow p.tree p.stack p1.tree p1.stack 0 := prep.1.trans (Meter.plan schedule rfl)
   have last : Tracked (stamp u) (stamp p1.input) := Journal.plan m _ _ schedule
@@ -105,7 +105,7 @@ theorem row {text scope} (h : Start w p q)
   | Property | PublicProperty | Clause | PublicClause =>
     exact h.within (m := p1) current live state tr (Journal.named p1 _ _ _ _ _ run)
       (fun ok read hot => named_progress ok read hot run) (Meter.named p1 _ _ _ _ _ run)
-      (by decide) rfl
+      (by decide) rfl id
   | Reserved =>
     exact h.closed rfl id (state.trans (Meter.reserved_literal p1 _ _ run)) (by price_step)
   | Binding => exact Meter.assignment h current live state tr run

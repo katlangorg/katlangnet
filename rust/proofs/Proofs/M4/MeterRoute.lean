@@ -28,7 +28,7 @@ theorem initial (w : Driver.SourceFile) : Funded w.initial.input w.initial.tree 
       Machine.blank,Arena.addBody,alloc.vec.Vec.new]
   · simp [Protected,keys,key,Machine.start,Machine.root,Machine.setup,Machine.rootTree,
       Machine.output,Machine.blank,Arena.addBody,Arena.vacant,Arena.list,alloc.vec.Vec.new,Arena.fresh]
-  change 7 ≤ 700 * clock w.initial.input + 8 + 0
+  change 7 ≤ 380 * clock w.initial.input + 8 + 0
   omega
 
 theorem start_tape (w : Driver.SourceFile) : Journal.OnTape w (stamp w.initial.input) := by
@@ -53,12 +53,17 @@ theorem ledger (actions : Actions) (path : Reached w p) :
       have tape := (Journal.history seen).bound (start_tape w)
       exact actions (p := { m with stack := s }) ⟨tape,live,Journal.travel step⟩ step ys next ok
 
-theorem reached_length (actions : Actions) (path : Reached w p) :
-    cells p.tree ≤ 700 * w.text.val.length + 296 := by
+theorem reached_narrow (actions : Actions) (path : Reached w p) :
+    cells p.tree ≤ 380 * w.text.val.length + 296 := by
   obtain ⟨xs,_,_,i,credit,spent⟩ := ledger actions path
   have cap := length_bound ((Journal.history path).bound (start_tape w))
   have high := credit.high
   unfold total load at spent
+  omega
+
+theorem reached_length (actions : Actions) (path : Reached w p) :
+    cells p.tree ≤ 700 * w.text.val.length + 296 := by
+  have := reached_narrow actions path
   omega
 
 theorem reached (actions : Actions) (path : Reached w p) : cells p.tree ≤ 2936013796 := by

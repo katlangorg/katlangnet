@@ -65,13 +65,14 @@ theorem Start.within {m : Parser} {t} (h : Start w p q)
     (later : Tracked (stamp m.input) (stamp q.input))
     (strict : Journal.OnTape w (stamp m.input) →
       reader.Reader.current m.input = .ok t → t.kind ≠ .EndOfFile → clock m.input < clock q.input)
-    (work : Flow m.tree m.stack q.tree q.stack i) (price : i ≤ 412) (empty : key x = []) :
+    (work : Flow m.tree m.stack q.tree q.stack i) (price : i ≤ 380) (empty : key x = [])
+    (none : ¬Due p.input x) :
     Issued p x q := by
   have progress : clock p.input < clock q.input := by
     by_cases earlier : clock p.input < clock m.input
     · exact earlier.trans_le (monotone later)
     have eq := Nat.le_antisymm (Nat.le_of_not_gt earlier) (monotone track)
     exact (monotone track).trans_lt (strict (track.bound h.prior) (still track eq read) live)
-  exact paid progress empty (prior.trans work) (by omega)
+  exact h.advanced progress empty none (prior.trans work) (by omega)
 
 end RustM4.ParserRoom.Meter

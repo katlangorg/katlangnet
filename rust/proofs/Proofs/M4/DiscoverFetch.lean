@@ -58,19 +58,24 @@ private theorem next_tasks {resp}
       simp only [entered,replace,spare,remaining] at len ⊢
       omega
 
-theorem Reserve.after_fetch (before : Reserve price l g (x :: todo))
+theorem Reserve.task_bound (before : Reserve price l g (x :: todo))
     (rate : Rate price) (cost : ScanRate price) (ranges : ChildrenOf l g r item)
     (call : Fetch l g n r item units todo k h out ids tasks) :
-    Reserve price k h tasks := by
-  refine ⟨call.funds rate before.graph,?_⟩
-  have space := before.stack
-  rw [List.length_cons] at space
+    tasks.length + spare price k ≤ (x :: todo).length + spare price l := by
+  rw [List.length_cons]
   cases call with
   | request depth count nest log answer =>
     have low := next_tasks answer rate cost (by rw [sent_cost count log];exact before.graph)
       (fun text resp => ranges depth count _ nest text resp _ log)
     rw [sent_cost count log] at low
-    exact low.trans space
+    exact low
   | _ => change todo.length + spare price l ≤ _; omega
+
+theorem Reserve.after_fetch (before : Reserve price l g (x :: todo))
+    (rate : Rate price) (cost : ScanRate price) (ranges : ChildrenOf l g r item)
+    (call : Fetch l g n r item units todo k h out ids tasks) :
+    Reserve price k h tasks := by
+  exact ⟨call.funds rate before.graph,
+    (before.task_bound rate cost ranges call).trans before.stack⟩
 
 end RustM4.SourceImage.Discovery

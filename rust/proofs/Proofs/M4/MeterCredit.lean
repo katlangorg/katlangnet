@@ -42,7 +42,7 @@ theorem Credit.zero (h : Credit r (x :: xs) i) (live : r.stopped = false)
   | stop no => rw [live] at no;contradiction
 
 def Funded (r : reader.Reader) (a : raw.Tree) (xs : List Action) :=
-  Valid a (keys xs) ∧ ∃ i, Credit r xs i ∧ total a xs ≤ 700 * clock r + 8 + i
+  Valid a (keys xs) ∧ ∃ i, Credit r xs i ∧ total a xs ≤ 380 * clock r + 8 + i
 
 def Issued (p : Parser) (x : Action) (q : Parser) :=
   ∀ xs, Machine.Pending p.stack xs → Funded p.input p.tree (x :: xs) →
@@ -56,23 +56,39 @@ structure Start (w : Driver.SourceFile) (p q : Parser) : Prop where
 theorem Start.mono (h : Start w p q) : clock p.input ≤ clock q.input := monotone h.track
 
 theorem Start.closed (h : Start w p q) (empty : key x = []) (none : ¬Due p.input x)
-    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ fee x) : Issued p x q := by
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x) : Issued p x q := by
   rintro xs stack ⟨ok,k,owed,bound⟩
   obtain ⟨ys,after,work⟩ := step xs stack
   rw [cons _ _ _ empty,owed.zero h.live none] at bound
   simp only [keys,List.flatMap_cons,empty,List.nil_append] at ok
+  have debit := (due_bounds x xs).1
   obtain ⟨final,used⟩ := work ok
   have := h.mono
   exact ⟨ys,after,final,0,.clear,by omega⟩
 
 theorem paid (advance : clock p.input < clock q.input) (empty : key x = [])
-    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ fee x + 412) : Issued p x q := by
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x + 92) : Issued p x q := by
   rintro xs stack ⟨ok,k,owed,bound⟩
   obtain ⟨ys,after,work⟩ := step xs stack
   rw [cons _ _ _ empty] at bound
   simp only [keys,List.flatMap_cons,empty,List.nil_append] at ok
+  have debit := (due_bounds x xs).1
   obtain ⟨final,used⟩ := work ok
   have := owed.high
+  exact ⟨ys,after,final,0,.clear,by omega⟩
+
+/-- A non-producer cannot have an outstanding loan on a live
+reader. It may therefore use the entire charge for this advance. -/
+theorem Start.advanced (h : Start w p q) (advance : clock p.input < clock q.input)
+    (empty : key x = []) (none : ¬Due p.input x)
+    (step : Flow p.tree p.stack q.tree q.stack i) (price : i ≤ minimumFee x + 380) :
+    Issued p x q := by
+  rintro xs stack ⟨ok,k,owed,bound⟩
+  obtain ⟨ys,after,work⟩ := step xs stack
+  rw [cons _ _ _ empty,owed.zero h.live none] at bound
+  simp only [keys,List.flatMap_cons,empty,List.nil_append] at ok
+  have debit := (due_bounds x xs).1
+  obtain ⟨final,used⟩ := work ok
   exact ⟨ys,after,final,0,.clear,by omega⟩
 
 end RustM4.ParserRoom.Meter

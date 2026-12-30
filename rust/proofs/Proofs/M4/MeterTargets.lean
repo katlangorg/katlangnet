@@ -19,7 +19,7 @@ open declarations
 theorem Start.settle (h : Start w p q) (none : ¬Due p.input x)
     (work : ∀ xs, Machine.Pending p.stack xs →
       ∃ ys, Machine.Pending q.stack ys ∧ Balance p.tree (x :: xs) q.tree ys i)
-    (price : 700 * clock p.input + i ≤ 700 * clock q.input) :
+    (price : 380 * clock p.input + i ≤ 380 * clock q.input) :
     Issued p x q := by
   rintro xs stack ⟨ok,k,owed,bound⟩
   obtain ⟨ys,after,step⟩ := work _ stack
@@ -57,7 +57,7 @@ theorem target {l} (h : Start w p q) (run : opens.Parser.open_target p l = .ok q
   refine ⟨next,?_⟩
   change total q.tree ys ≤ total p.tree (.Body (.More l) :: xs) + 32 at bill
   rw [billing _ _ _ l.items.val rfl] at bill ⊢
-  simp only [fee] at bill ⊢
+  simp only [dueFee,fee] at bill ⊢
   omega
 
 theorem continued {l : opens.OpenList} (h : Start w p q)
@@ -68,12 +68,12 @@ theorem continued {l : opens.OpenList} (h : Start w p q)
   rw [Parser.body] at call
   obtain ⟨_,push,call⟩ := returned call
   cases Result.ok_injective call
-  refine h.settle (i := 288) id ?_ (show 700 * clock p.input + 288 ≤ 700 * clock r by omega)
+  refine h.settle (i := 288) id ?_ (show 380 * clock p.input + 288 ≤ 380 * clock r by omega)
   intro xs stack
   refine ⟨_,Targets.pushed stack push,?_⟩
   change Balance p.tree (.Body (.More l) :: xs) a (.Body (.Target l) :: xs) 288
   refine pay (xs := .Body (.More l) :: xs) (ys := .Body (.Target l) :: xs) (put write _) ?_
-  simp only [List.map_cons,List.sum_cons,fee]
+  simp only [reserved,dueFee,fee]
   omega
 
 end RustM4.ParserRoom.Meter

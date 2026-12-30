@@ -1,7 +1,7 @@
 import Proofs.M4.MeterLevel
 import Proofs.M4.JournalOpening
 
-/-! A list schedules its producer and a fixed reserve for a put.
+/-! A list transfers its exact put reserve to the continuation.
 Passing through a precedence level moves the producer to the front. -/
 
 namespace RustM4.ParserRoom.Meter
@@ -18,7 +18,21 @@ theorem list {out lines} (h : Start w p q)
     Issued p (.Expr (.List out lines)) q := by
   rw [expression.Parser.parse_expression] at step
   obtain ⟨m,first,last⟩ := returned step
-  exact h.pass (expression first) last rfl (by price_step) id id
+  rw [Parser.expression] at first last
+  obtain ⟨_,push,first⟩ := returned first
+  cases Result.ok_injective first
+  obtain ⟨_,top,last⟩ := returned last
+  cases Result.ok_injective last
+  rintro xs stack ⟨valid,i,owed,bound⟩
+  refine ⟨_,Targets.pushed (Targets.pushed stack push) top,valid,i,?_,?_⟩
+  · cases owed with
+    | clear => exact .clear
+    | due ordinary => exact .due ordinary
+    | stop endOfInput => exact .stop endOfInput
+  rw [cons _ _ _ rfl] at bound
+  rw [cons _ _ _ rfl,cons _ _ _ rfl]
+  simp only [dueFee,fee] at bound ⊢
+  omega
 
 theorem prefix_not (p : Parser) :
     Work p.tree p.stack 33 (expression.Parser.prefix_not p) := by

@@ -59,6 +59,10 @@ import Proofs.M4.SourceTargetCoverage
 import Proofs.M4.SourceChargedCoverage
 import Proofs.M4.SourceWaitingCoverage
 import Proofs.M4.SourceBranchCoverage
+import Proofs.M4.SourceLoadPublication
+import Proofs.M4.SourceLoadPlan
+import Proofs.M4.SourceLoadSites
+import Proofs.M4.SourceNarrowRates
 import Proofs.M4.SourceBranchRounds
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
@@ -1019,6 +1023,76 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostRules.heads_check_of_children
 #print axioms RustM4.HostRules.spine_of_children
 #print axioms RustM4.HostRules.algorithm_at
+#print axioms RustM4.ParserRoom.Meter.due_bounds
+#print axioms RustM4.ParserRoom.Meter.Start.advanced
+#print axioms RustM4.ParserRoom.Meter.reached_narrow
+#print axioms RustM4.ParserRoom.Meter.narrow_cells
+#print axioms RustM4.ParserRoom.Meter.fresh_brackets
+#print axioms RustM4.SourceImage.Discovery.Reserve.task_bound
+#print axioms RustM4.SourceImage.Imported.spare_after_charge
+#print axioms RustM4.SourceAdmission.SourceBranches.Guarded.fetch
+#print axioms RustM4.SourceAdmission.source_fetch_history
+#print axioms RustM4.SourceAdmission.SourceBranches.Linked.finish
+#print axioms RustM4.SourceAdmission.SourceBranches.Linked.reuse
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.start
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.free
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.use
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.move
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.append
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.receipt
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.direct
+#print axioms RustM4.SourceAdmission.source_fetch_catalogue
+#print axioms RustM4.SourceAdmission.source_pending_catalogue
+#print axioms RustM4.SourceAdmission.source_splice_catalogue
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.fetched
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.postponed
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.start
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.limits
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.room
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.parent
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.fetch
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.spend
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.close
+#print axioms RustM4.SourceAdmission.SourceBranches.Booked.reuse
+#print axioms RustM4.SourceAdmission.SourceBranches.Linked.postponed
+#print axioms RustM4.SourceAdmission.SourceBranches.dispatch
+#print axioms RustM4.SourceAdmission.SourceBranches.Linked.start
+#print axioms RustM4.SourceAdmission.SourceBranches.execute_from_root
+#print axioms RustM4.SourceAdmission.SourceBranches.Journal.empty
+#print axioms RustM4.SourceAdmission.SourceBranches.Journal.complete
+#print axioms RustM4.SourceAdmission.SourceBranches.Journal.move
+#print axioms RustM4.SourceAdmission.SourceBranches.fetch_fields
+#print axioms RustM4.SourceAdmission.SourceBranches.fetch_words
+#print axioms RustM4.SourceAdmission.SourceBranches.Journal.fetch
+#print axioms RustM4.SourceAdmission.SourceBranches.Linked.fresh
+#print axioms RustM4.SourceAdmission.source_load_holder
+#print axioms RustM4.SourceAdmission.SourceBranches.Registry.start
+#print axioms RustM4.SourceAdmission.SourceBranches.Registry.move
+#print axioms RustM4.SourceAdmission.SourceBranches.Registry.fetch
+#print axioms RustM4.SourceAdmission.SourceBranches.Selected.canonical
+#print axioms RustM4.SourceAdmission.source_static_call
+#print axioms RustM4.SourceAdmission.SourceBranches.supplied_of_plan
+#print axioms RustM4.SourceAdmission.SourceBranches.acquire_of_plan
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.closed
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.reused
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.finish
+#print axioms RustM4.SourceAdmission.SourceBranches.Cached.reuse
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.result
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.start
+#print axioms RustM4.SourceAdmission.SourceBranches.LoadedSoFar.work
+#print axioms RustM4.SourceAdmission.SourceBranches.SiteReads.scan
+#print axioms RustM4.SourceAdmission.SourceBranches.SiteReads.origin
+#print axioms RustM4.SourceAdmission.SourceBranches.SiteReads.cached
+#print axioms RustM4.SourceAdmission.source_initial_slots
+#print axioms RustM4.SourceAdmission.source_fetch_slots
+#print axioms RustM4.SourceAdmission.source_reuse_slots
+#print axioms RustM4.SourceAdmission.source_close_slots
+#print axioms RustM4.SourceAdmission.source_finish_splices
+#print axioms RustM4.SourceAdmission.source_reuse_splices
+#print axioms RustM4.SourceAdmission.source_target_canonical
+#print axioms RustM4.SourceImage.Discovery.allocation_rate
+#print axioms RustM4.SourceImage.Discovery.region_rate
+#print axioms RustM4.SourceImage.Discovery.clean_acquisition
 #print axioms RustM4.SourceAdmission.source_append_pending
 #print axioms RustM4.SourceAdmission.source_prelude_branches
 #print axioms RustM4.SourceAdmission.source_assignment_branches

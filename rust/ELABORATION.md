@@ -184,8 +184,8 @@ count and overflow marker when the internal report capacity is zero.
    counts significant tokens and charges recovery only against
    [skipped tokens](proofs/Proofs/M4/MeterGaps.lean). These disjoint
    counts fit in the source length. [Every reached state](proofs/Proofs/M4/MeterRoute.lean)
-   costs at most 700 times that clock plus 296. The
-   [resulting bound](proofs/Proofs/M4/MeterDocument.lean) is 1,468,006,696
+   costs at most 380 times that clock plus 296. The
+   [resulting bound](proofs/Proofs/M4/MeterDocument.lean) is 796,918,056
    even with errors or a stop. Oversize input takes the tokenless
    refusal before allocating a root and contributes zero.
 2. [Acquisition](katlang-kernel/src/modules.rs) considers the root syntax
@@ -1778,11 +1778,11 @@ pop.
 unused aggregate length and request slots after charging the
 submitted source once. [Fetch.funds](proofs/Proofs/M4/ImportFunds.lean)
 preserves space for every fresh request and a final recovery body.
-The current proof charges 700 slots per UTF-16 unit plus 296 per
-document. [ImportCeiling](proofs/Proofs/M4/ImportCeiling.lean) makes
-this sufficient on 64-bit targets and up to an aggregate limit of
-4,600,000 units on either width. For the full 32-bit range it shows
-that 380 would suffice. The tighter per-document estimate is unproved.
+[The parser and scan estimates](proofs/Proofs/M4/SourceNarrowRates.lean)
+charge 380 slots per UTF-16 unit plus 296 per document. Together with
+[Imported.narrow](proofs/Proofs/M4/ImportCeiling.lean) these rates
+cover the full aggregate and request allowances on both target widths.
+Using that reserve still requires the root graph and loader invariants.
 [Imported.clean_start](proofs/Proofs/M4/ImportBoot.lean) composes
 acquisition and recovery given that space, discovery and a
 preserving, terminating walk. [Imported.without_sites](proofs/Proofs/M4/ImportWithout.lean)
@@ -2266,10 +2266,20 @@ reduces the rewrite premise to the branch kind of pending bodies in the
 acquired graph. [coverage_from_loads](proofs/Proofs/M4/SourceBranchCoverage.lean)
 uses eligibility to exclude syntax errors and prior aggregate refusal.
 [The recovery allocation](proofs/Proofs/M4/SourceBranchLoad.lean) preserves
-the branch invariant. Only loading with a supplied table still needs to
-establish it for the graph returned by the complete walk. Totality,
-address and storage bounds and the strict name bound for pending
-graphs are still required. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+the branch invariant. [The supplied-table proof](proofs/Proofs/M4/SourceLoadPlan.lean)
+uses the same loader plan for acquisition and for preservation of
+branch handles. [The return invariant](proofs/Proofs/M4/SourceLoadResult.lean)
+covers an interrupted walk as well as an empty queue. A fresh request
+[records its history](proofs/Proofs/M4/SourceLoadFresh.lean) and
+reserves room to close it. [Completion and reuse](proofs/Proofs/M4/SourceLoadPublication.lean)
+preserve earlier splices. [The discovery facts](proofs/Proofs/M4/SourceLoadSites.lean)
+link a directive to its holder and literal and a cache hit to its
+completed source, even when the request uses an alternate spelling.
+
+The root separation proof and the construction of the plan through
+every loader step are still required. Configured totality, address
+and storage bounds and the strict name bound for pending graphs
+remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2350,7 +2360,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4854 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4924 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

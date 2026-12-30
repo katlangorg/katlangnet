@@ -23,16 +23,21 @@ theorem tokenless_cost (read : parser.parse t cap profile = .ok d)
   subst d
   simp [cells,TablesUsed]
 
-theorem source_cells (read : parser.parse t cap profile = .ok d) :
-    cells d.tree ≤ 700 * min t.val.length 2097152 + 296 := by
+theorem narrow_cells (read : parser.parse t cap profile = .ok d) :
+    cells d.tree ≤ 380 * min t.val.length 2097152 + 296 := by
   by_cases le : t.val.length ≤ 2097152
   · obtain ⟨w,eq,_,_,_,q,seen,_,tree⟩ := actual le read
     rw [←tree,min_eq_left le,←eq]
-    exact reached_length actions seen
+    exact reached_narrow actions seen
   obtain ⟨_,again,_,blank,_⟩ := source_limit t cap profile (by omega)
   cases Result.ok_injective (again.symm.trans read)
   rw [tokenless_cost again blank]
   exact Nat.zero_le _
+
+theorem source_cells (read : parser.parse t cap profile = .ok d) :
+    cells d.tree ≤ 700 * min t.val.length 2097152 + 296 := by
+  have := narrow_cells read
+  omega
 
 theorem document_cells (read : parser.parse t cap profile = .ok d) :
     cells d.tree ≤ 1468006696 := by

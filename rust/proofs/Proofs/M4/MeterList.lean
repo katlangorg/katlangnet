@@ -21,7 +21,7 @@ private theorem terminal {l : opens.OpenList}
     (used : load b (keys xs) ≤ load a (keys xs) + 256 * (width a l.items.val - (0#usize).val)) :
     total b xs ≤ total a (.Body (.More l) :: xs) - 256 := by
   rw [billing _ _ _ l.items.val rfl]
-  simp only [total,fee]
+  simp only [total,dueFee,fee]
   change load b (keys xs) ≤ load a (keys xs) + 256 * (width a l.items.val - 0) at used
   omega
 

@@ -45,6 +45,45 @@ theorem brackets (p : Parser) (lhs) :
   unfold expression.Parser.brackets
   repeat' charge_step storage_step
 
+/-- The list just allocated by a bracket cannot be one of the
+outer open lists. No part of its next put can pay for dot copies. -/
+theorem fresh_brackets (p : Parser) (lhs) :
+    Work p.tree p.stack 34 (expression.Parser.brackets p lhs) := by
+  intro q call
+  rw [expression.Parser.brackets.eq_def] at call
+  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
+  obtain ⟨⟨go,_⟩,_,call⟩ := returned call
+  cases go
+  · cases Result.ok_injective call
+    exact (Flow.refl _ _).raise (Nat.zero_le _)
+  obtain ⟨⟨items,b⟩,make,call⟩ := returned call
+  obtain ⟨m,frame,call⟩ := returned call
+  rw [Parser.expression] at frame
+  obtain ⟨_,push,frame⟩ := returned frame
+  cases Result.ok_injective frame
+  obtain ⟨empty,_,call⟩ := returned call
+  cases empty
+  · rw [Parser.expression] at call
+    obtain ⟨_,top,call⟩ := returned call
+    cases Result.ok_injective call
+    intro xs stack
+    refine ⟨_,Targets.pushed (Targets.pushed stack push) top,?_⟩
+    intro valid
+    have free : items.val ∉ keys xs := fun mem =>
+      Nat.not_lt_of_ge (Blocks.bundle make).2.1.ge (valid.guarded.2.1 _ mem)
+    obtain ⟨next,bill⟩ := bundle make _ valid
+    refine ⟨next,?_⟩
+    rw [cons _ _ _ rfl,cons _ _ _ rfl]
+    have levy : putFee items (.Expr (.Brackets lhs items p.input.at) :: xs) = 0 := by
+      change (if items.val ∈ keys xs then 256 else 0) = 0
+      exact ite_eq_right free
+    simp only [dueFee,fee,levy]
+    change (total b xs + 1 + (32 + 0) : Nat) ≤ total p.tree xs + 34
+    unfold total
+    omega
+  cases Result.ok_injective call
+  exact (((bundle make).flow p.stack).trans (Flow.plan _ push rfl)).raise (by price_step)
+
 open Journal
 
 theorem brackets_progress {t lhs} (ok : Journal.OnTape w (stamp p.input))

@@ -25,7 +25,7 @@ theorem new_list {list : opens.OpenList} (make : raw.Tree.bundle a = .ok (list.i
   intro xs stack
   refine ⟨_,Targets.pushed stack push,?_⟩
   refine pay (xs := xs) (ys := .Body (.Target list) :: xs) (pending make) ?_
-  simp only [List.map_cons,List.sum_cons,fee]
+  simp only [reserved,dueFee,fee]
   omega
 
 theorem begin_open (p : Parser) (scope : ScopeState) :

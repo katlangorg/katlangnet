@@ -40,7 +40,7 @@ theorem Flow.plan (a : raw.Tree) (call : parser.Stack.push s x = .ok u)
   intro valid
   rw [cons _ _ _ none]
   simp only [keys,List.flatMap_cons,none,List.nil_append] at valid ⊢
-  exact ⟨valid,le_rfl⟩
+  exact ⟨valid,Nat.add_le_add_left (due_bounds x xs).2 _⟩
 
 theorem expression {e} (call : Parser.expression p e = .ok q) :
     Flow p.tree p.stack q.tree q.stack (fee (.Expr e)) := by
