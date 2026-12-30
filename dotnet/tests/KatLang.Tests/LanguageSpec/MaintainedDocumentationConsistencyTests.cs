@@ -55,6 +55,13 @@ public class MaintainedDocumentationConsistencyTests
         @"\bon a miss or possible fallback,\s+count the receiver and fallback expressions\b|"
         + @"\beach intermediate edge whose structural lookup may miss charges its own lexical fallback\b";
 
+    // MOD-10 (second owner decision of 2026-12-29). Why a Grace marker on an opened name is refused names no provider.
+    private const string ProviderChangeDelaysGraceReason =
+        @"\bat the provider's level or nearer keeps the marker waiting\b|\balso waits if a module's `open` can stand at that level or nearer\b"
+        + @"|\ba Grace marker on an opened name if a module `open` can intervene\b|\bthe marker waits if a module may change the provider\b"
+        + @"|\bfor a Grace marker the same two conditions settle\b|\bbefore selection under the same two conditions, one provider being enough\b"
+        + @"|\bone provider settles why a Grace marker\b";
+
     // Prepared cells and completed values do not justify substituting arbitrary source calls.
     private const string OneRoundRewrite =
         @"\bone (?:`?repeat`? )?iteration equals the direct call\b|one iteration over any callable equals\b|"
@@ -110,6 +117,7 @@ public class MaintainedDocumentationConsistencyTests
             @"\bonly a written binding is evidence for a collision before selection\b",
             "completed inferred enclosing parameters excluded from fixed collisions (RES-05)"
         },
+        { ProviderChangeDelaysGraceReason, "a possible change of provider delaying a fixed Grace reason (MOD-10, PAR-06)" },
         {
             @"\blocal-only carrier(?:'s row| row) (?:keeps|inherits|uses) (?:the using context|(?:its|the) (?:first )?reader's (?:binding )?context)\b",
             "a local-only carrier row inheriting the reader's context (FWD-04, Option A, 2026-12-19)"
@@ -1119,6 +1127,30 @@ public class MaintainedDocumentationConsistencyTests
         Assert.DoesNotMatch(new Regex(UnconditionalDotFallback, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
             Regex.Replace(text, @"\s+", " "));
     }
+
+    [Theory]
+    [InlineData("docs/constitution/constitution.md")]
+    [InlineData("docs/constitution/constitution-summary.md")]
+    public void Constitution_LetsNoChangeOfProviderDelayAGraceReason(string relativePath)
+        => Assert.DoesNotMatch(new Regex(ProviderChangeDelaysGraceReason, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+            Regex.Replace(File.ReadAllText(Path.Combine(RepoRoot.Find(), relativePath)), @"\s+", " "));
+
+    /// <summary>
+    /// The shape matches the sentences the maintained documents held until that decision, and none of those that replaced them.
+    /// </summary>
+    [Theory]
+    [InlineData("For a Grace marker the same two conditions settle that the name is an opened property, even with a single provider.", true)]
+    [InlineData("So does a Grace marker on an opened name if a module `open` can intervene up to and including the provider's level.", true)]
+    [InlineData("On an opened name the marker waits if a module may change the provider or make an enclosing algorithm infer the name.", true)]
+    [InlineData("One provider settles why a Grace marker on the name is refused under the same conditions.", true)]
+    [InlineData("A module's `open` at the provider's level or nearer keeps the marker waiting.", true)]
+    [InlineData("It also waits if a module's `open` can stand at that level or nearer, because the provider can then change.", true)]
+    [InlineData("Report it before selection under the same two conditions, one provider being enough, because its message says why.", true)]
+    [InlineData("On an opened name the marker waits if a module may take away its last provider or make an enclosing algorithm infer the name.", false)]
+    [InlineData("A Grace marker on an opened name waits if every `open` that supplies the name follows a reference a module can undo.", false)]
+    [InlineData("A module's own `open` does neither by itself, wherever it stands.", false)]
+    public void ProviderChangeDelaysGraceReason_MatchesTheSentencesItWasWrittenFor(string sentence, bool stale)
+        => Assert.Equal(stale, Regex.IsMatch(sentence, ProviderChangeDelaysGraceReason, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 
     [Theory]
     [MemberData(nameof(StaleShapes))]

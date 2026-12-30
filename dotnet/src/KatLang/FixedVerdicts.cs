@@ -2,10 +2,10 @@ namespace KatLang;
 
 /// <summary>
 /// THE FIXED VERDICT (MOD-10; owner decisions of 2026-12-11, question 2 (c), of 2026-12-12, option (b), of 2026-12-14,
-/// option (c), of 2026-12-28, option A, and of 2026-12-29, option 1): the one question every pass asks on the provisional
-/// text of a clause that loads a module, before it withholds a diagnostic of that text — whether the verdict reads only
-/// written text no module of the clause can change. One condition decides it for every pass and every diagnostic, whatever
-/// its code: no list of kinds is kept, and a new error code joins without a decision. A fixed verdict is reported before
+/// option (c), of 2026-12-28, option A, and of 2026-12-29, option 1 and its follow-up): the one question every pass asks on
+/// the provisional text of a clause that loads a module, before it withholds a diagnostic of that text — whether the verdict
+/// reads only written text no module of the clause can change. One condition decides it for every pass and every diagnostic,
+/// whatever its code: no list of kinds is kept, and a new error code joins without a decision. A fixed verdict is reported before
 /// the clause is selected, as the very diagnostic the pass gives the same text when the clause is selected (the same code,
 /// message, fields and position), and in the order the passes give it for the same clause without its load. Every other
 /// verdict waits for the clause's selection (<see cref="DeferredModuleRegion"/>), only for a reason MOD-10 names. Nothing is
@@ -23,11 +23,15 @@ namespace KatLang;
 /// <list type="bullet">
 /// <item>a name the owner walk finds, which consults no <c>open</c> (a prelude name included: an opened member never shadows
 /// it), or the reserved <c>load</c>, which nothing declares;</item>
-/// <item>a name the opens of one level decide, one provider being enough (the reason a Grace marker on it is refused,
-/// PAR-06) and several an ambiguity, when no level up to and including the deciding one holds an <c>open</c> that may be a
-/// module's (<see cref="ConsultsModule"/>): an <c>open</c> supplies names to its own body and the bodies inside it only. No
-/// list inferred farther out than that level may be able to gain the name either (<see cref="FartherListMayGain"/>): the
-/// owner walk finds a parameter before it reads any <c>open</c> (RES-02), those providers' included;</item>
+/// <item>which providers of one level decide a name, several being an ambiguity, when no level up to and including the
+/// deciding one holds an <c>open</c> that may be a module's (<see cref="ConsultsModule"/>): an <c>open</c> supplies names to
+/// its own body and the bodies inside it only. No list inferred farther out than that level may be able to gain the name either
+/// (<see cref="FartherListMayGain"/>): the owner walk finds a parameter before it reads any <c>open</c> (RES-02), those
+/// providers' included;</item>
+/// <item>that some <c>open</c> supplies a name, whichever one, which is the whole reason a Grace marker on it is refused
+/// (PAR-06), when one of its supplies lasts whatever the modules hold (<see cref="SupplyLasts"/>) and no list inferred farther
+/// out can gain the name. A module can put another provider before or beside that one, so this says nothing about which
+/// provider decides the name, or how many;</item>
 /// <item>a free name when no level its lookup consults holds such an <c>open</c> and no list inferred around it can gain the
 /// name (<see cref="FixesAbsentName"/>): a module in any block of the clause can make a dot edge of an enclosing level fall
 /// back to a name it does not use now (DOT-05), and the level then infers that name (PAR-03);</item>
@@ -261,12 +265,13 @@ internal sealed class FixedVerdicts
     // The answer of FixesList for each level asked (a level answers for its whole chain).
     private readonly Dictionary<ElaboratedPropertyScope, bool> _fixedLists = new(ReferenceEqualityComparer.Instance);
 
-    // Each question concerns either a name's dot edges in one list, or the reference row of one body (Name is null).
-    private readonly record struct Dependency(StaticScopeKey Scope, string? Name, bool Parameter = false);
+    // Each question concerns a name's dot edges in one list, the reference row of one body (Name is null), or whether the
+    // opens from one level outward keep supplying a name (Supplied).
+    private readonly record struct Dependency(StaticScopeKey Scope, string? Name, bool Parameter = false, bool Supplied = false);
     private readonly Dictionary<Dependency, bool> _fixedRoutes = [];
 
-    // The same questions asked for a name an open decides nearer the site (FartherListMayGain). They read an open farther
-    // out more exactly, so the two walks keep their answers apart.
+    // The same questions asked for a name an open supplies nearer the site (FartherListMayGain, SupplyLasts). They read an open
+    // farther out more exactly, so the two walks keep their answers apart.
     private readonly Dictionary<Dependency, bool> _fixedRoutesBehindOpens = [];
 
     // Only a level where several written targets can name the same provider needs their individual paths.
@@ -307,10 +312,16 @@ internal sealed class FixedVerdicts
         Unbound,
 
         /// <summary>
-        /// A name the opens of one level decide: the opens of every level up to that one are read, and every list inferred
-        /// farther out, whose parameter the owner walk would find first.
+        /// Which providers of one level decide a name: the opens of every level up to that one are read, and every list
+        /// inferred farther out, whose parameter the owner walk would find first.
         /// </summary>
         Opened,
+
+        /// <summary>
+        /// Only that some <c>open</c> supplies a name, not which one: one supply must last (<see cref="SupplyLasts"/>), and the
+        /// same lists are read. No provider, unique lookup, callable or exposure follows from this answer.
+        /// </summary>
+        Supplied,
     }
 
     // Whether the owner walk found a written declaration at the head of an open target (openTarget) or bare callee, or the
@@ -397,13 +408,15 @@ internal sealed class FixedVerdicts
         };
 
     /// <summary>
-    /// Whether a module can make the list <paramref name="level"/> infers gain <paramref name="name"/>, or else change where
-    /// the receiver <paramref name="receiver"/> of a dot edge at the level leads, and with it the edge's route.
+    /// Whether a module can make the list <paramref name="level"/> infers gain <paramref name="name"/>, or end every supply of
+    /// the name from the selected providers outward (<paramref name="initialSupply"/>), or else change where the receiver
+    /// <paramref name="receiver"/> of a dot edge at the level leads, and with it the edge's route.
     /// The route can depend on another inferred name or on a reference's formation. Prove these dependencies first, once
     /// per scope, without recursion. A question in progress answers false: a cycle is no evidence of a fixed route, unless
     /// it is a chain of references that leads back to itself.
     /// </summary>
-    private bool MayChange(ElaboratedPropertyScope level, string? name, Expr? receiver, bool behindOpen = false)
+    private bool MayChange(ElaboratedPropertyScope level, string? name, Expr? receiver, bool behindOpen = false,
+        OpenNameSelection initialSupply = default)
     {
         if (_clause.UnusedHoldersOnly) return false; // no name of the unit leads to a module
         if (level.StaticContext is not { } context) return true;
@@ -419,7 +432,7 @@ internal sealed class FixedVerdicts
         }
         else
         {
-            var first = new Dependency(context.Key, name);
+            var first = new Dependency(context.Key, name, Supplied: initialSupply.Level is not null);
             if (routes.TryGetValue(first, out var known)) return !known;
             pending.Push((first, false));
         }
@@ -463,6 +476,9 @@ internal sealed class FixedVerdicts
         bool Schedule(Dependency check)
         {
             pending.Push((check, true));
+            // Only the initial question can ask about supply itself. Keep the detector's selection, including its
+            // actual level, instead of selecting the same providers again from a reconstructed level.
+            if (check.Supplied) return check.Name is not null && KeepsSupplying(initialSupply, check.Name);
             var site = operation.LookupLevel(check.Scope);
             if (check.Name is null)
                 return operation.Queries.ReferenceRowOf(check.Scope) is not { } row || FixesRoute(site, row, chase: true);
@@ -637,12 +653,22 @@ internal sealed class FixedVerdicts
     }
 
     /// <summary>
+    /// Whether some <c>open</c> keeps supplying <paramref name="name"/> whatever the modules hold. Start at the nearest
+    /// supplying level (<paramref name="supply"/>). A module takes no member from a written provider, so one fixed path to
+    /// a provider at this level or farther out suffices. A module's own <c>open</c> can only put another provider before
+    /// or beside it. A module can take away a supply that follows a reference it can undo (OD-D).
+    /// </summary>
+    private bool SupplyLasts(OpenNameSelection supply, string name)
+        => !MayChange(supply.Level!, name, receiver: null, behindOpen: true, initialSupply: supply);
+
+    /// <summary>
     /// Whether a list inferred farther out than <paramref name="opening"/>, the level whose opens decide
     /// <paramref name="name"/>, can gain the name. The owner walk finds a parameter on any level before it reads an
     /// <c>open</c> (RES-02), so the site then reads that parameter, however near its providers are. From the site to
     /// <paramref name="opening"/> no list is asked: the opens bind the name for those levels too, and a bound name joins no
     /// list (PAR-03). A farther <c>open</c>, a module's included, cannot displace the nearer providers by itself. It counts
-    /// only through what a list can gain (<see cref="MayGain"/>).
+    /// only through what a list can gain (<see cref="MayGain"/>). When only a farther supply lasts (<see cref="SupplyLasts"/>),
+    /// it binds the name for every level inside it alike, so the lists asked from <paramref name="opening"/> are still enough.
     /// </summary>
     private bool FartherListMayGain(ElaboratedPropertyScope opening, string name)
     {
@@ -666,7 +692,7 @@ internal sealed class FixedVerdicts
     /// written text. A diagnostic involving forwarding also reads the parameter bindings up to the family.
     /// </summary>
     internal bool Fixes(ElaboratedPropertyScope site, string name, NameRead read,
-        ElaboratedPropertyScope? deciding = null, Expr? path = null, OwnedDeclaration? owned = null,
+        in OpenNameSelection deciding = default, Expr? path = null, OwnedDeclaration? owned = null,
         bool readsBindings = false, bool readsSignature = true)
     {
         switch (read)
@@ -685,8 +711,11 @@ internal sealed class FixedVerdicts
             case NameRead.Unbound:
                 if (ConsultsModule(site, upTo: null) || !FixesAbsentName(site, name)) return false;
                 break;
-            case NameRead.Opened when deciding is not null:
-                if (ConsultsModule(site, deciding) || FartherListMayGain(deciding, name)) return false;
+            case NameRead.Opened when deciding.Level is { } opening:
+                if (ConsultsModule(site, opening) || FartherListMayGain(opening, name)) return false;
+                break;
+            case NameRead.Supplied when deciding.Level is { } first:
+                if (!SupplyLasts(deciding, name) || FartherListMayGain(first, name)) return false;
                 break;
             case NameRead.Reserved:
                 break;

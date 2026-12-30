@@ -34,10 +34,13 @@ namespace KatLang.Tests;
 /// comes first although it can bind none of them. The report then stands at the first use that is certain now, and a use that waits
 /// takes no place (<see cref="ANameIsReported_AtItsFirstCertainUse"/>). The loaded text may give the name an earlier use, so position,
 /// wording and order can differ from the eager twin's. The name and the refusal cannot.</para>
-/// <para>WHY A MARKER IS REFUSED (2026-12-29). A Grace marker on an opened name is refused under every module that leaves its
-/// provider in place, but the reason can change: a parameter that a list farther out gains precedes every <c>open</c>. Such a marker
-/// waits (<see cref="AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused"/>). A module opened farther out than the
-/// provider changes nothing by itself (<see cref="AFartherModuleOpen_CannotChangeWhyAMarkerIsRefused"/>).</para>
+/// <para>WHY A MARKER IS REFUSED (2026-12-29). The reason a Grace marker on an opened name is refused is that some <c>open</c> supplies
+/// the name. Which one, and how many, is a question of its own: the ambiguity's. So the marker is refused before selection when one
+/// supply lasts whatever the module holds, even if the module may supply the name first or beside it
+/// (<see cref="AModuleThatCanOnlyChangeTheProvider_CannotChangeWhyAMarkerIsRefused"/>,
+/// <see cref="TheAmbiguityOfAMarkedName_FollowsItsOwnRule"/>). It waits when the module may take the last supply away, or give the name
+/// to a list farther out, whose parameter precedes every <c>open</c>
+/// (<see cref="AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused"/>).</para>
 /// </summary>
 public sealed class FixedVerdictTests
 {
@@ -292,7 +295,7 @@ public sealed class FixedVerdictTests
         // An inline open block is a region at the prelude: the owner walk of its rows never reaches `Outer`.
         ["6: two written providers in an inline open block"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = {\n            open {\n                open { public foo = 2 }, { public foo = 3 }\n                public Z = foo\n                0\n            }\n            Z\n        }\n        G() + Y.X.foo\n    }\n    n\n}\nH(0)",
             DiagnosticCode.AmbiguousOpen, new SourceSpan(20, 28, 20, 31)),
-        // The reason a marker on an opened name is refused (2026-12-29): the same condition as for two providers.
+        // The reason a marker is refused (2026-12-29) is fixed: the provider stays, and no list farther out can gain the name.
         ["(c): a Grace marker on an opened name, in a body with its own input under a module's open farther out"] = new("H(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        $OPEN\n        G = {\n            open U\n            ~foo + z\n        }\n        G(1)\n    }\n    n\n}\nH(0)",
             DiagnosticCode.InvalidGraceMarker, new SourceSpan(8, 13, 8, 17)),
         ["(c): a Grace marker on an opened name, beside a list that may gain another name"] = new("open P\nP = { public k = { public other = 1 } }\nH(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n        }\n        G() = {\n            open U\n            foo~\n        }\n        G() + Y.X.other\n    }\n    n\n}\nH(0)",
@@ -349,6 +352,9 @@ public sealed class FixedVerdictTests
         // Under a module that supplies `X`, `Ref` is no reference (OD-D) and supplies nothing, so `K` infers `Q` and the marker is valid.
         ["(c): a Grace marker on an opened name whose provider the module may take away"] = new("H(0) = 42\nH(n) = {\n    open $MODULE, Back\n    Back = { public N = G.R }\n    G = {\n        public R = C\n        C = {\n            public X = Ref\n            N\n        }\n        0\n    }\n    F = {\n        open G.R\n        X\n    }\n    P = {\n        public Q = 42\n        F\n    }\n    Ref = P\n    K = {\n        open Ref\n        ~Q + 0\n    }\n    K(7)\n}\n$CALL",
             DiagnosticCode.InvalidGraceMarker, new SourceSpan(24, 9, 24, 11), "public X = 1", "7"),
+        // The same, but no row of `K` itself reads `Q`. The marker waits for the supply, not for the list of `K`.
+        ["(c): a Grace marker below the level whose provider the module may take away"] = new("H(0) = 42\nH(n) = {\n    open $MODULE, Back\n    Back = { public N = G.R }\n    G = {\n        public R = C\n        C = {\n            public X = Ref\n            N\n        }\n        0\n    }\n    F = {\n        open G.R\n        X\n    }\n    P = {\n        public Q = 42\n        F\n    }\n    Ref = P\n    K = {\n        open Ref\n        T = { ~Q + 0 }\n        T(7)\n    }\n    K\n}\n$CALL",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(24, 15, 24, 17), "public X = 1", "7"),
         ["(c): an inferred parameter list without an output, which the module may empty"] = new("H(0) = 42\nH(n) = {\n    $OPEN\n    G = { a, b = x, 1 }\n    n\n}\n$CALL",
             DiagnosticCode.ExplicitParametersRequireOutput, new SourceSpan(4, 18, 4, 19), "public x = 1", "1"),
         ["(c): a self-dependent inference the module may settle"] = new("H(0) = 42\nH(k) = {\n    $OPEN\n    L = { public m = P.R }\n    L2 = { public n = { public m = 1 } }\n    P = {\n        public R = C\n        C = {\n            open L\n            public n = 1\n            m\n        }\n        N = {\n            open L2\n            public S = n\n            0\n        }\n        R.n + N.S.m\n    }\n    k\n}\n$CALL",
@@ -390,6 +396,13 @@ public sealed class FixedVerdictTests
             DiagnosticCode.UndeclaredIdentifier, new SourceSpan(5, 15, 5, 18), NeutralModule, "1", "public foo = 7"),
         ["2: a name an enclosing list may gain, through a marked fallback"] = new("open P\nP = {\n    public k = {\n        public foo = 1\n        0\n    }\n    0\n}\nH(0) = 42\nH(n) = {\n    Outer = {\n        Y = {\n            $OPEN\n            public X = k\n            0\n        }\n        G() = foo\n        G() + Y.X.~foo\n    }\n    n\n}\n$CALL",
             DiagnosticCode.UndeclaredIdentifier, new SourceSpan(17, 15, 17, 18), "public k = 5", "1"),
+        // The module itself may supply `Q`, but it cannot be asked: without it `Ref` is the one supply, and a module that supplies `X`
+        // takes it away.
+        ["(c): a Grace marker on an opened name whose one lasting supply could be the module's"] = new("H(0) = 42\nH(n) = {\n    open $MODULE, Back\n    Back = { public N = G.R }\n    G = {\n        public R = C\n        C = {\n            public X = Ref\n            N\n        }\n        0\n    }\n    F = {\n        open G.R\n        X\n    }\n    P = {\n        public Q = 42\n        F\n    }\n    Ref = P\n    K = {\n        open Ref, $MODULE\n        ~Q + 0\n    }\n    K(7)\n}\n$CALL",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(24, 9, 24, 11), "public X = 1", "7"),
+        // An inline `open` block starts at the prelude, so the `foo` of `U` is not in reach there and `~foo` is the block's own input.
+        ["(c): a Grace marker in an inline open block, on a name only the enclosing text supplies"] = new("H(0) = 42\nH(n) = {\n    U = { public foo = 2 }\n    W = {\n        open U\n        In = {\n            open { open $MODULE\n                public A = ~foo + 1 }\n            A(4)\n        }\n        In\n    }\n    W\n}\n$CALL",
+            DiagnosticCode.InvalidGraceMarker, new SourceSpan(8, 28, 8, 32), NeutralModule, "5", "public foo = 5"),
         // OD-D's chase goes on through the row `F` of `P`: under a module that supplies `X` it does not return, and `Ref` is
         // no reference, so `W.Ref.Q` falls back to `Q`.
         ["2: a name an enclosing list may gain, once the module undoes a reference"] = new("H(0) = 42\nH(n) = {\n    W = {\n        open $MODULE, Back\n        Back = { public N = G.R }\n        G = {\n            public R = C\n            C = {\n                public X = Ref\n                N\n            }\n            0\n        }\n        F = {\n            open G.R\n            X\n        }\n        P = {\n            public Q = 42\n            F\n        }\n        public Ref = P\n        0\n    }\n    K = {\n        C2() = Q\n        C2() + W.Ref.Q\n    }\n    n\n}\n$CALL",
@@ -610,7 +623,8 @@ public sealed class FixedVerdictTests
     /// THE SAME MODULE DECIDES WHY A MARKER IS REFUSED (owner decision of 2026-12-29). <c>U</c> supplies <c>foo</c> to the closed
     /// <c>G</c>, so no module can make the marker valid. But once <c>Outer</c> infers <c>foo</c>, the owner walk finds that parameter
     /// before any <c>open</c>, and the parameter is why the marker is refused. So the diagnostic waits, in both spellings and as the
-    /// fallback of a clause binder's edge, and selection gives the reason its module makes true.
+    /// fallback of a clause binder's edge, and selection gives the reason its module makes true. It waits alike when <c>G</c> opens the
+    /// module too: <c>U</c> then supplies the name whatever the module holds, and that is still no reason once <c>Outer</c> has it.
     /// </summary>
     [Theory]
     [InlineData("~foo", 1, "public k = 5", AnEnclosingParameter)]
@@ -619,7 +633,13 @@ public sealed class FixedVerdictTests
     [InlineData("foo~", 1, "public Other = 5", AnOpenedProperty)]
     [InlineData("n.~foo", 3, "public k = 5", AnEnclosingParameter)]
     [InlineData("n.~foo", 3, "public Other = 5", AnOpenedProperty)]
-    public Task AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused(string row, int column, string module, string reason)
+    [InlineData("~foo", 1, "public k = 5", AnEnclosingParameter, "U, $MODULE")]
+    [InlineData("~foo", 1, "public Other = 5", AnOpenedProperty, "U, $MODULE")]
+    [InlineData("foo~", 1, "public k = 5", AnEnclosingParameter, "$MODULE, U")]
+    [InlineData("foo~", 1, "public Other = 5", AnOpenedProperty, "$MODULE, U")]
+    [InlineData("n.~foo", 3, "public k = 5", AnEnclosingParameter, "U, $MODULE")]
+    [InlineData("n.~foo", 3, "public Other = 5", AnOpenedProperty, "U, $MODULE")]
+    public Task AModuleThatMovesAnEnclosingInference_DecidesWhyAMarkerIsRefused(string row, int column, string module, string reason, string targets = "U")
         => SelectionDecides($$"""
             open P
             P = { public k = { public foo = 1 }
@@ -631,7 +651,7 @@ public sealed class FixedVerdictTests
             Y = { open $MODULE
             public X = k
             0 }
-            G() = { open U
+            G() = { open {{targets}}
             {{row}}
             }
             G() + Y.X.foo
@@ -679,15 +699,197 @@ public sealed class FixedVerdictTests
     }
 
     /// <summary>
-    /// A RECEIVER THE MODULE DECIDES KEEPS THE MARKER WAITING, although no module can change which <c>open</c> supplies <c>foo</c>. With
+    /// The programs of <see cref="AModuleThatCanOnlyChangeTheProvider_CannotChangeWhyAMarkerIsRefused"/>: <c>$MARK</c> is the marked
+    /// <c>foo</c>, which stands at the given position.
+    /// </summary>
+    private static readonly Dictionary<string, (string Program, int Line, int Column)> LastingSupplies = new()
+    {
+        ["the module nearer than the provider"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nOuter = {\nopen U\nG() = { open $MODULE\n$MARK\n}\nG()\n}\nOuter\n}\n", 7, 1),
+        ["the module after the provider"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nG() = { open U, $MODULE\n$MARK\n}\nG()\n}\n", 5, 1),
+        ["the module before the provider"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nG() = { open $MODULE, U\n$MARK\n}\nG()\n}\n", 5, 1),
+        ["a provider the program opens around the clause"] = ("open U\nU = { public foo = 2 }\nH(0) = 42\nH(n) = { open $MODULE\nG() = $MARK\nG()\n}\n", 5, 7),
+        // `G` infers `z`, so a marker on `foo` could be valid there if nothing supplied it.
+        ["an algorithm that infers its own list"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nG = { open U, $MODULE\n$MARK - ~z\n}\nG(1)\n}\n", 5, 1),
+        ["a written list"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nG(y) = { open U, $MODULE\n$MARK + y\n}\nG(1)\n}\n", 5, 1),
+        ["a clause of a family"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nOuter = { open U, $MODULE\nF(0) = $MARK\nF(m) = m\nF(0) }\nOuter\n}\n", 5, 8),
+        ["the receiver of an edge"] = ("H(0) = 42\nH(n) = {\nU = { public foo = { public bar = 2 } }\nG() = { open U, $MODULE\n$MARK.bar\n}\nG()\n}\n", 5, 1),
+        ["a callee"] = ("H(0) = 42\nH(n) = {\nU = { public foo(v) = v }\nG() = { open U, $MODULE\n$MARK(7)\n}\nG()\n}\n", 5, 1),
+        ["an inline block as the provider"] = ("H(0) = 42\nH(n) = {\nG() = { open { public foo = 2 }, $MODULE\n$MARK\n}\nG()\n}\n", 4, 1),
+        ["inside an inline open block"] = ("H(0) = 42\nH(n) = {\nW = { open { open L, $MODULE\nL = { public foo = 2 }\npublic A = $MARK }\nA + 1 }\nW\n}\n", 5, 12),
+        ["a member path to the provider"] = ("H(0) = 42\nH(n) = {\nLib = { public Sub = { public foo = 2 } }\nG() = { open Lib.Sub, $MODULE\n$MARK\n}\nG()\n}\n", 5, 1),
+        ["a reference to the provider"] = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nR = U\nG() = { open R, $MODULE\n$MARK\n}\nG()\n}\n", 6, 1),
+        // A module that supplies `y` empties the list of `U`. A provider that needs a call supplies the name all the same.
+        ["a provider whose own list the module decides"] = ("H(0) = 42\nH(n) = {\nopen $MODULE\nU = { public foo = 2\ny }\nG() = { open U, $MODULE\n$MARK\n}\nG()\n}\n", 7, 1),
+        // A module that supplies `X` undoes the reference `Ref` (OD-D). `P` supplies `foo` by its own path all the same, and a
+        // farther provider supplies it once the nearer one is gone.
+        ["two paths to one provider, of which the module may undo one"] = (UndoableReference + "K = { open Ref, P\n$MARK + 0 }\nK\n}\n", 15, 1),
+        ["the same two paths in the other order"] = (UndoableReference + "K = { open P, Ref\n$MARK + 0 }\nK\n}\n", 15, 1),
+        ["a provider farther out than one the module may take away"] = (UndoableReference + "Known = { public foo = 3 }\nOuter = { open Known\nK = { open Ref\n$MARK + 0 }\nK }\nOuter\n}\n", 17, 1),
+        ["a provider beside one the module may take away"] = (UndoableReference + "Known = { public foo = 3 }\nK = { open Ref, Known\n$MARK + 0 }\nK\n}\n", 16, 1),
+        ["a clause nested in the clause"] = ("H(0) = 42\nH(n) = {\nT = $LOAD\nI(0) = 7\nI(m) = {\nG() = { open { public foo = 2 }, $MODULE\n$MARK\n}\nG()\n}\nI(n - 1)\n}\n", 7, 1),
+    };
+
+    // `Ref` is a reference to `P`, which has `foo`, unless the module supplies `X`. The rows of the clause go on at line 14.
+    private const string UndoableReference = "H(0) = 42\nH(n) = {\nopen $MODULE, Back\nBack = { public N = G.R }\nG = { public R = C\nC = { public X = Ref\nN }\n0 }\nF = { open G.R\nX }\nP = { public foo = 42\nF }\nRef = P\n";
+
+    public static TheoryData<string, string> LastingSupplyMarkers
+    {
+        get
+        {
+            var cases = new TheoryData<string, string>();
+            foreach (var form in LastingSupplies.Keys)
+                foreach (var marked in new[] { "~foo", "foo~" })
+                    cases.Add(form, marked);
+            return cases;
+        }
+    }
+
+    /// <summary>
+    /// A MODULE THAT CAN ONLY CHANGE THE PROVIDER LEAVES THE REASON ALONE (the second owner decision of 2026-12-29). In each program some
+    /// <c>open</c> supplies <c>foo</c> whatever the module holds, and no list around the marker can gain the name. The module may
+    /// supply it first, supply it beside the provider, or undo the reference one of several supplies follows. The marker is refused
+    /// before selection all the same, whichever clause is called, with nothing fetched or charged. Under each module the eager twin
+    /// gives that refusal first. What it adds follows from the provider that module leaves: an ambiguity, or the parameters it has.
+    /// The pending program claims none of it.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(LastingSupplyMarkers))]
+    public async Task AModuleThatCanOnlyChangeTheProvider_CannotChangeWhyAMarkerIsRefused(string form, string marked)
+    {
+        var (program, line, column) = LastingSupplies[form];
+        var source = program.Replace("$MARK", marked, StringComparison.Ordinal);
+        foreach (var module in new[] { "public unrelated = 1", "public foo = 5", "public foo(v) = v", "public U = { public foo = 5 }", "public X = 1", "public y = 1" })
+        {
+            await RefusedBeforeSelection(source, module, (errors, eager) =>
+            {
+                Assert.Empty(Parser.ParseSyntax(eager).Diagnostics);
+                var refusal = RefusedMarker(errors, AnOpenedProperty, line, column);
+                var twin = Parser.Parse(eager).Diagnostics;
+                Assert.Equal(refusal, twin[0]);
+                Assert.All(twin.Skip(1), static d => Assert.Contains(d.Code,
+                    new[] { DiagnosticCode.AmbiguousOpen, DiagnosticCode.UnforwardableParameter, DiagnosticCode.IllegalInOpen }));
+            }, url: ModuleUrl);
+        }
+    }
+
+    /// <summary>
+    /// EACH MARKER IS JUDGED FROM ITS OWN PLACE. <c>A</c> opens a provider that lasts, so its marker is refused before selection.
+    /// <c>B</c> reads what <c>L</c> supplies through <c>Ref</c>, which a module with <c>X</c> undoes, so its marker waits and is then
+    /// valid. No row of <c>L</c> reads <c>foo</c>: that no module gives its list the name says nothing about its supply.
+    /// </summary>
+    [Theory]
+    [InlineData("A = { open Known\n~foo + 0 }\nB = { ~foo + 0 }", 17, 18)]
+    [InlineData("B = { ~foo + 0 }\nA = { open Known\n~foo + 0 }", 18, 16)]
+    public async Task TwoMarkersOnOneName_AreJudgedApart(string bodies, int line, int waitingLine)
+    {
+        var source = UndoableReference + "Known = { public foo = 3 }\nL = { open Ref\n" + bodies + "\nA + B(7) }\nL\n}\n";
+        foreach (var module in new[] { "public X = 1", "public unrelated = 1" })
+            await RefusedBeforeSelection(source, module, (errors, eager) =>
+            {
+                var refusal = RefusedMarker(errors, AnOpenedProperty, line, 1);
+                var twin = Parser.Parse(eager).Diagnostics;
+                Assert.Contains(refusal, twin);
+                var others = twin.Where(d => d != refusal).ToList();
+                if (module == "public X = 1") Assert.Empty(others);
+                else RefusedMarker(others, AnOpenedProperty, waitingLine, 7);
+            }, url: ModuleUrl);
+    }
+
+    /// <summary>
+    /// THE AMBIGUITY OF A MARKED NAME IS A QUESTION OF ITS OWN. It reads which providers the deciding level has. With no module among
+    /// the opens up to that level both errors are given before selection, the marker's first and the providers in the order of their
+    /// targets. A module beside them could add a provider, so there the ambiguity waits and the marker does not. Two paths to one
+    /// provider are no ambiguity.
+    /// </summary>
+    [Theory]
+    [InlineData("U, V", "U, V", true)]
+    [InlineData("V, U", "V, U", true)]
+    [InlineData("U, V, $MODULE", "U, V", false)]
+    [InlineData("$MODULE, V, U", "V, U", false)]
+    [InlineData("U, R", null, true)]
+    [InlineData("R, U", null, true)]
+    [InlineData("U, $MODULE, R", null, false)]
+    [InlineData("R, $MODULE, U", null, false)]
+    public async Task TheAmbiguityOfAMarkedName_FollowsItsOwnRule(string targets, string? providers, bool decided)
+    {
+        foreach (var (marked, name) in new[] { ("~foo", 2), ("foo~", 1) })
+        foreach (var module in new[] { "public unrelated = 1", "public foo = 5" })
+        {
+            var source = "H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nV = { public foo = 3 }\nR = U\nY = { open $MODULE\npublic X = 1\n0 }\nG() = { open "
+                + targets + "\n" + marked + "\n}\nG() + Y.X\n}\n";
+            await RefusedBeforeSelection(source, module, (errors, eager) =>
+            {
+                var refusal = RefusedMarker(errors.Take(1).ToList(), AnOpenedProperty, 10, 1);
+                if (decided && providers is not null) Ambiguous(errors.Skip(1).ToList(), "foo", providers, 10, name);
+                else Assert.Single(errors);
+
+                var twin = Parser.Parse(eager).Diagnostics;
+                Assert.Equal(refusal, twin[0]);
+                if (decided) Assert.Equal(twin, errors);
+                else if (module == "public foo = 5")
+                    Assert.Equal((DiagnosticCode.AmbiguousOpen, new SourceSpan(10, name, 10, name + 3)), (Assert.Single(twin.Skip(1)).Code, twin[1].Span));
+                else if (providers is not null) Ambiguous(twin.Skip(1).ToList(), "foo", providers, 10, name);
+                else Assert.Single(twin);
+            });
+        }
+    }
+
+    /// <summary>
+    /// WHAT WAITS TAKES NO PLACE BESIDE A FIXED REASON. <c>bar</c> has two providers and <c>missing</c> none, and the module opened beside
+    /// the providers could change either verdict. The markers and the reference to <c>load</c> are refused before selection, in the
+    /// eager twin's order and at their own positions, and a diagnostic limit keeps the first of them.
+    /// </summary>
+    [Theory]
+    [InlineData("bar + missing + ~foo + load", "InvalidGraceMarker foo 8:17", "UnboundLoadReference load 8:24")]
+    [InlineData("load + missing + foo~ + bar", "UnboundLoadReference load 8:1", "InvalidGraceMarker foo 8:18")]
+    [InlineData("bar~ + ~foo + missing", "InvalidGraceMarker bar 8:1", "InvalidGraceMarker foo 8:8")]
+    [InlineData("n.~foo + bar + foo~ + ~foo", "InvalidGraceMarker foo 8:3", "InvalidGraceMarker foo 8:16", "InvalidGraceMarker foo 8:23")]
+    public async Task AFixedReason_IsReportedWithoutTheErrorsThatWait(string row, params string[] fixedErrors)
+    {
+        static string Name(Diagnostic d) => $"{d.Code} {d.Message.Split('\'')[1]} {d.Span!.Value.Start.Line}:{d.Span.Value.Start.Column}";
+        foreach (var module in new[] { "public unrelated = 1", "public foo = 5", "public bar = 5", "public missing = 5" })
+        {
+            await RefusedBeforeSelection("H(0) = 42\nH(n) = {\nU = { public foo = 2\npublic bar = 2 }\nV = { public bar = 3 }\nG() = {\nopen U, V, $MODULE\n" + row + "\n}\nG()\n}\n",
+                module, (errors, eager) =>
+                {
+                    Assert.Equal(fixedErrors, errors.Select(Name));
+                    var twin = Parser.Parse(eager).Diagnostics;
+                    Assert.Equal(errors, twin.Where(d => fixedErrors.Contains(Name(d))));
+                    Assert.NotEqual(errors.Count, twin.Count);
+                });
+        }
+    }
+
+    /// <summary>
+    /// A RECEIVER THE MODULE DECIDES KEEPS THE MARKER WAITING, although <c>U</c> supplies <c>foo</c> whatever the module holds. With
     /// a <c>k</c> that has the member, the edge never reads the opened name, and that is the reason to report.
     /// </summary>
     [Theory]
     [InlineData("public k = { public foo = 1 }", "the member 'foo' always resolves structurally on its receiver, so this occurrence never joins the implicit parameters")]
     [InlineData("public Other = 5", AnOpenedProperty)]
-    public Task AReceiverAModuleDecides_KeepsAMarkerOnAnOpenedNameWaiting(string module, string reason)
-        => SelectionDecides("open P\nP = { public k = 5 }\nH(0) = 42\nH(n) = {\n    U = { public foo(v) = v }\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    G() = {\n        open U\n        Y.X.~foo\n    }\n    G()\n}\n",
+    [InlineData("public k = { public foo = 1 }", "the member 'foo' always resolves structurally on its receiver, so this occurrence never joins the implicit parameters", "U, $MODULE")]
+    [InlineData("public Other = 5", AnOpenedProperty, "U, $MODULE")]
+    public Task AReceiverAModuleDecides_KeepsAMarkerOnAnOpenedNameWaiting(string module, string reason, string targets = "U")
+        => SelectionDecides("open P\nP = { public k = 5 }\nH(0) = 42\nH(n) = {\n    U = { public foo(v) = v }\n    Y = {\n        open $MODULE\n        public X = k\n    }\n    G() = {\n        open " + targets + "\n        Y.X.~foo\n    }\n    G()\n}\n",
             module, twin => RefusedMarker(twin, reason, 12, 13), fallback: null);
+
+    /// <summary>
+    /// A FIXED RECEIVER LEAVES THE PROVIDER'S CHANGE WITHOUT EFFECT TOO. <c>n</c> is a binder, whatever the module holds, so its edge
+    /// may read <c>foo</c>, which <c>U</c> supplies in any case.
+    /// </summary>
+    [Theory]
+    [InlineData("U, $MODULE")]
+    [InlineData("$MODULE, U")]
+    public async Task AFixedReceiver_RefusesItsMarkedFallbackBeforeSelection(string targets)
+    {
+        var source = "H(0) = 42\nH(n) = {\nU = { public foo(v) = v }\nG() = { open " + targets + "\nn.~foo\n}\nG()\n}\n";
+        foreach (var module in new[] { "public unrelated = 1", "public foo(v) = 5", "public n = { public foo = 1 }" })
+            await RefusedBeforeSelection(source, module, (errors, eager) =>
+            {
+                RefusedMarker(errors, AnOpenedProperty, 5, 3);
+                Assert.Equal(Parser.Parse(eager).Diagnostics, errors);
+            });
+    }
 
     /// <summary>
     /// A MARKER THAT WAITS HOLDS NOTHING BACK. <c>U</c> and <c>V</c> both supply <c>foo</c>, whose marker and ambiguity wait together
@@ -1977,6 +2179,7 @@ public sealed class FixedVerdictTests
     [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            foo\n        }", DiagnosticCode.AmbiguousOpen)]
     [InlineData("{\n            open { public foo = 2 }, { public foo = 3 }\n            A.foo\n        }", DiagnosticCode.AmbiguousOpen)]
     [InlineData("{\n            open { public foo = 2 }\n            ~foo\n        }", DiagnosticCode.InvalidGraceMarker)]
+    [InlineData("{\n            open { public foo = 2 }, '" + InferenceUrl + "'\n            ~foo\n        }", DiagnosticCode.InvalidGraceMarker)]
     public async Task ANameOfALoadingClauseInALoadedModule_WaitsOnlyForAnInferenceItsModuleCanMove(string row, DiagnosticCode code)
     {
         const string outer = "https://mods.test/outer.kat";
@@ -2012,7 +2215,8 @@ public sealed class FixedVerdictTests
     /// <summary>
     /// THE WORK OF THE DECISION IS LINEAR. Many edges share one chain of references, and many closed bodies miss one name
     /// under one list: each reference is followed once and each list is asked about a name once, so the program twice as large
-    /// reads at most twice as many facts. Nothing is fetched. The bodies miss the name, read it from two providers, or mark it.
+    /// reads at most twice as many facts. Nothing is fetched. The bodies miss the name, read it from two providers, or mark it,
+    /// also beside a module, where the supply that lasts is <c>U</c> or stands at the end of the whole chain.
     /// </summary>
     [Theory]
     [InlineData(false, DiagnosticCode.UndeclaredIdentifier, "foo")]
@@ -2021,6 +2225,10 @@ public sealed class FixedVerdictTests
     [InlineData(true, DiagnosticCode.AmbiguousOpen, "{ open U, V\nfoo }")]
     [InlineData(false, DiagnosticCode.InvalidGraceMarker, "{ open U\n~foo }")]
     [InlineData(true, DiagnosticCode.InvalidGraceMarker, "{ open U\n~foo }")]
+    [InlineData(false, DiagnosticCode.InvalidGraceMarker, "{ open U, '" + ModuleUrl + "'\n~foo }")]
+    [InlineData(true, DiagnosticCode.InvalidGraceMarker, "{ open U, '" + ModuleUrl + "'\n~foo }")]
+    [InlineData(false, DiagnosticCode.InvalidGraceMarker, "{ open R1, '" + ModuleUrl + "'\n~foo }")]
+    [InlineData(true, DiagnosticCode.InvalidGraceMarker, "{ open R1, '" + ModuleUrl + "'\n~foo }")]
     public async Task ManyEdgesOverOneChainOfReferences_TakeLinearWork(bool manyBodies, DiagnosticCode code, string body)
     {
         async Task<long> Reads(int n)

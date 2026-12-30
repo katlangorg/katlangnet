@@ -142,7 +142,9 @@ The original seven-family key catalog is too coarse to name distinct equations t
   keyed at the prelude. Admission records the blocks inside loading clauses (`BlocksInDeferredText`) so an unrelated
   clause cannot change recovery in an eager block. A shared body with several sites or a deferred unit without that
   index keeps the provisional treatment. `GraceEffectivenessTests.IneffectiveMarkerWhereAModuleTakesPart_LeavesTheTreeOfItsUnmarkedTwin`
-  and `WaitingMarkerOfAnUnselectedClause_ChangesNothingBeforeTheSelection` cover both placements.
+  covers eager source. `MarkerWhoseProviderAModuleMayChange_IsRefusedBeforeTheSelection` covers a loading clause, with the
+  marker in an ordinary body and in such a block. The refused row stays a calculation there, while its unmarked twin is a
+  reference (`UnmarkedTwinOfARefusedMarker_ReadsItsRowAsAReference`).
 - The first-expansion recipe is incomplete on its own (S-10 N1, November 2026). It stops at the first transparent body
   with members pending and asks that body's own expansion question, which omits the continuation below it. In
   `A = B; B = { public M = C ⏎ 0 }; C = A.M.abs`, A's own expansion finishes at the carrier B (recipe cycle No) while
