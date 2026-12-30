@@ -15,7 +15,8 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
 open Journal (Read Keeps)
 variable {α β : Type}
 
-def happened (a b : Journal.Stamp) := a.index + a.used < b.index + b.used
+def happened (a b : Journal.Stamp) :=
+  a.index + recovered a < b.index + recovered b
 
 abbrev Brisk (r : reader.Reader) {α : Type} [Read α] (m : Result α) :=
   Returns (fun u => happened (stamp r) (Read.get u)) m
@@ -26,7 +27,7 @@ theorem after [Read α] [Read β] {m : Result α} {k : α → Result β}
   intro v get
   obtain ⟨u,call,step⟩ := returned get
   have move := tail u v step
-  exact Nat.lt_of_lt_of_le (first u call) (Nat.add_le_add move.index move.used)
+  exact Nat.lt_of_lt_of_le (first u call) (Nat.add_le_add move.index (recovered_le move))
 
 theorem strict {token} (ok : Journal.OnTape w (stamp r))
     (read : reader.Reader.current r = .ok token) (live : token.kind ≠ .EndOfFile) :

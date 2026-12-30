@@ -5,16 +5,18 @@ namespace RustM4.Ownership.Settlement
 open Aeneas.Std katlang_kernel Access.Root RustM2
 open katlang_kernel.«structure»
 
-namespace Trace
+namespace UpdateTrace
+
+open Trace (thread)
 
 variable (origin : scope.Scopes) (g : graph.Graph)
 
 theorem ordered (f : Facts) :
-    ∀ s i, Tracks s origin → Returns (fun p => Tracks (Deferred.after p) origin)
+    ∀ s i, Updates s origin → Returns (fun p => Updates (Deferred.after p) origin)
       («structure».order.Facts.order_inputs_loop2 f g s i) := by
   apply «structure».order.Facts.order_inputs_loop2.fixpoint_induct f g
-    (motive := fun loop => ∀ s i, Tracks s origin →
-      Returns (fun p => Tracks (Deferred.after p) origin) (loop s i))
+    (motive := fun loop => ∀ s i, Updates s origin →
+      Returns (fun p => Updates (Deferred.after p) origin) (loop s i))
   · frame_admissible
   · intro loop ih s i h
     dsimp only
@@ -24,7 +26,7 @@ theorem ordered (f : Facts) :
       | root_step
 
 theorem order_inputs (f : Facts) (s : scope.Scopes) :
-    Tracks s origin → Returns (fun p => Tracks p.2 origin)
+    Updates s origin → Returns (fun p => Updates p.2 origin)
       («structure».order.Facts.order_inputs f g s) := by
   intro h
   unfold «structure».order.Facts.order_inputs
@@ -34,11 +36,11 @@ theorem order_inputs (f : Facts) (s : scope.Scopes) :
     | root_step
 
 theorem uncertainty (f : Facts) :
-    ∀ s i, Tracks s origin → Returns (fun p => Tracks (Deferred.after p) origin)
+    ∀ s i, Updates s origin → Returns (fun p => Updates (Deferred.after p) origin)
       («structure».deferred.Facts.opened_verdicts_loop f g s i) := by
   apply «structure».deferred.Facts.opened_verdicts_loop.fixpoint_induct f g
-    (motive := fun loop => ∀ s i, Tracks s origin →
-      Returns (fun p => Tracks (Deferred.after p) origin) (loop s i))
+    (motive := fun loop => ∀ s i, Updates s origin →
+      Returns (fun p => Updates (Deferred.after p) origin) (loop s i))
   · frame_admissible
   · intro loop ih s i h out run
     dsimp only at run
@@ -66,7 +68,7 @@ theorem uncertainty (f : Facts) :
       · cases Result.ok_injective flags; exact h
 
 theorem opened (f : Facts) (s : scope.Scopes) :
-    Tracks s origin → Returns (fun t => Tracks t origin)
+    Updates s origin → Returns (fun t => Updates t origin)
       («structure».deferred.Facts.opened_verdicts f g s) := by
   intro h
   unfold «structure».deferred.Facts.opened_verdicts
@@ -75,6 +77,36 @@ theorem opened (f : Facts) (s : scope.Scopes) :
   rintro ⟨_,_,_,_,_,_,_,_,_,_,_,_,_⟩ ok
   refine Deferred.final ?_
   exact ok
+
+end UpdateTrace
+
+namespace Trace
+
+variable (origin : scope.Scopes) (g : graph.Graph)
+
+theorem ordered (f : Facts) :
+    ∀ s i, Tracks s origin → Returns (fun p => Tracks (Deferred.after p) origin)
+      («structure».order.Facts.order_inputs_loop2 f g s i) := by
+  intro s i h out call
+  exact (UpdateTrace.ordered s g f s i (.refl s) out call).tracks h
+
+theorem order_inputs (f : Facts) (s : scope.Scopes) :
+    Tracks s origin → Returns (fun p => Tracks p.2 origin)
+      («structure».order.Facts.order_inputs f g s) := by
+  intro h out call
+  exact (UpdateTrace.order_inputs s g f s (.refl s) out call).tracks h
+
+theorem uncertainty (f : Facts) :
+    ∀ s i, Tracks s origin → Returns (fun p => Tracks (Deferred.after p) origin)
+      («structure».deferred.Facts.opened_verdicts_loop f g s i) := by
+  intro s i h out call
+  exact (UpdateTrace.uncertainty s g f s i (.refl s) out call).tracks h
+
+theorem opened (f : Facts) (s : scope.Scopes) :
+    Tracks s origin → Returns (fun t => Tracks t origin)
+      («structure».deferred.Facts.opened_verdicts f g s) := by
+  intro h out call
+  exact (UpdateTrace.opened s g f s (.refl s) out call).tracks h
 
 end Trace
 
@@ -110,13 +142,13 @@ namespace RustM4.Ownership
 
 open Aeneas.Std katlang_kernel Access.Root Settlement
 
-theorem Settlement.tracks {g s f l m t u k v}
-    (ok : «structure».settle g s f l m = .ok (t,u,k,v)) : Tracks t s := by
-  have h := Tracks.refl s
+theorem Settlement.updates {g s f l m t u k v}
+    (ok : «structure».settle g s f l m = .ok (t,u,k,v)) : Updates t s := by
+  have h := Updates.refl s
   unfold «structure».settle at ok
   obtain ⟨f',_,ok⟩ := returned ok
   obtain ⟨⟨a,b,c,clock⟩,run,ok⟩ := returned ok
-  have ha : Tracks a s := Trace.solved s g s f' l m h _ run
+  have ha : Updates a s := UpdateTrace.solved s g s f' l m h _ run
   change (if core.option.Option.is_none clock.failure then (do
     let (fresh,next) ← «structure».order.Facts.order_inputs b g a
     let empty ← alloc.vec.Vec.is_empty next.regions
@@ -127,14 +159,18 @@ theorem Settlement.tracks {g s f l m t u k v}
     else .ok (a,b,c,clock)) = Result.ok (t,u,k,v) at ok
   split at ok
   · obtain ⟨⟨facts,y⟩,inputs,ok⟩ := returned ok
-    have hy : Tracks y s := Trace.order_inputs s g b a ha _ inputs
+    have hy : Updates y s := UpdateTrace.order_inputs s g b a ha _ inputs
     obtain ⟨_,_,ok⟩ := returned ok
     split at ok
     · cases Result.ok_injective ok; exact hy
     · obtain ⟨z,done,ok⟩ := returned ok
       cases Result.ok_injective ok
-      exact Trace.opened s g _ y hy _ done
+      exact UpdateTrace.opened s g _ y hy _ done
   · cases Result.ok_injective ok; exact ha
+
+theorem Settlement.tracks {g s f l m t u k v}
+    (ok : «structure».settle g s f l m = .ok (t,u,k,v)) : Tracks t s :=
+  (Settlement.updates ok).tracks (.refl s)
 
 theorem RootIndex.settled {g s f l m t u k v root}
     (h : RootIndex s root)

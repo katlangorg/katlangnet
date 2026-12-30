@@ -12,7 +12,7 @@ open Aeneas.Std katlang_kernel
 
 variable {g : graph.Graph} {s t : scope.Scopes} {p : prelude.Prelude}
 
-private theorem traversal {xs ys} (path : Prefix g p s xs t ys) {h}
+theorem Prefix.traversal {xs ys} (path : Prefix g p s xs t ys) {h}
     (ordered : Forest s.levels.val h) :
     t.levels.val.length = s.levels.val.length ∧ ∃ k, Forest t.levels.val k := by
   induction path with
@@ -66,7 +66,7 @@ theorem built_table {entry} (bounds : Traversable g p entry)
       traverse (safe first init.initial) .refl init.tables init.directory pending
     rw [run,done,bind_ok] at call
     have same := inspection_keeps_sites (s := t) (p := p) (g := g) call
-    obtain ⟨size,k,rank⟩ := traversal events (init.forest data)
+    obtain ⟨size,k,rank⟩ := events.traversal (init.forest data)
     have length : s.levels.val.length = t.levels.val.length := by
       simpa only [List.length_map] using congrArg List.length same.levels
     refine ⟨same.directory dir,⟨base,math,first,t,data,init.initial,init.names,init.inferred,

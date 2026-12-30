@@ -9,22 +9,24 @@ variable {g : graph.Graph} {s t : scope.Scopes} {owner root : graph.Instance}
   {parent : Option graph.Instance} {how : scope.Ingress} {id : graph.Patterns}
 
 private theorem properties (g : graph.Graph) (owner : graph.Instance) :
-    ∀ it s, Returns (SameLevels s) (scope.Scopes.register_loop it s g owner) := by
+    ∀ it (s : scope.Scopes), Returns (fun t => SameLevels s t ∧ t.excluded = s.excluded)
+      (scope.Scopes.register_loop it s g owner) := by
   apply scope.Scopes.register_loop.fixpoint_induct g owner
-    (motive := fun loop => ∀ it s, Returns (SameLevels s) (loop it s))
+    (motive := fun loop => ∀ it (s : scope.Scopes), Returns (fun t => SameLevels s t ∧ t.excluded = s.excluded)
+      (loop it s))
   · frame_admissible
   · intro loop ih it s t run
     dsimp only at run
     obtain ⟨⟨o,j⟩,_,run⟩ := returned run
     cases o with
-    | none => cases Result.ok_injective run; exact ⟨rfl,rfl,fun h => h⟩
+    | none => cases Result.ok_injective run; exact ⟨⟨rfl,rfl,fun h => h⟩,rfl⟩
     | some m =>
       obtain ⟨_,_,run⟩ := returned run
       obtain ⟨⟨_,index⟩,_,run⟩ := returned run
       exact ih j {s with properties := index} t run
 
-theorem registration (call : scope.Scopes.register s g owner parent how id = .ok t) :
-    (Aligned s.captures → Aligned t.captures) ∧
+theorem registration_fields (call : scope.Scopes.register s g owner parent how id = .ok t) :
+    t.excluded = s.excluded ∧ (Aligned s.captures → Aligned t.captures) ∧
     t.order = s.order ∧ ∃ x, ∃ l : scope.Level, s.levels.val[owner.val]? = some x ∧ l.ingress = some how ∧
       t.levels = (locate s owner l).levels := by
   cases atId : s.levels.val[owner.val]? with
@@ -40,19 +42,27 @@ theorem registration (call : scope.Scopes.register s g owner parent how id = .ok
     obtain ⟨_,_,call⟩ := returned call
     obtain ⟨it,_,call⟩ := returned call
     obtain ⟨u,put,call⟩ := returned call
-    have keep := properties g owner it _ u put
+    obtain ⟨keep,no⟩ := properties g owner it _ u put
     obtain ⟨⟨_,_⟩,_,call⟩ := returned call
     obtain ⟨⟨o,_⟩,_,call⟩ := returned call
-    have rest : SameLevels u t := by
+    have rest : SameLevels u t ∧ t.excluded = u.excluded := by
       rcases o with _|(_|_)
-      · cases Result.ok_injective call; exact ⟨rfl,rfl,fun h => h⟩
+      · cases Result.ok_injective call; exact ⟨⟨rfl,rfl,fun h => h⟩,rfl⟩
       · unfold scope.Scopes.register_signature at call
         obtain ⟨w,_,call⟩ := returned call
         have h := signature_kept g _ _ w t call
-        exact h
-      · cases Result.ok_injective call; exact ⟨rfl,rfl,fun h => h⟩
-    exact ⟨fun h => rest.2.2 (keep.2.2 h),rest.1.trans keep.1,x,l,rfl,entry,
+        have same := signature_excluded g _ _ w t call
+        exact ⟨h,same⟩
+      · cases Result.ok_injective call; exact ⟨⟨rfl,rfl,fun h => h⟩,rfl⟩
+    obtain ⟨rest,untouched⟩ := rest
+    exact ⟨untouched.trans no,fun h => rest.2.2 (keep.2.2 h),rest.1.trans keep.1,x,l,rfl,entry,
       rest.2.1.trans keep.2.1⟩
+
+theorem registration (call : scope.Scopes.register s g owner parent how id = .ok t) :
+    (Aligned s.captures → Aligned t.captures) ∧
+    t.order = s.order ∧ ∃ x, ∃ l : scope.Level, s.levels.val[owner.val]? = some x ∧ l.ingress = some how ∧
+      t.levels = (locate s owner l).levels :=
+  (registration_fields call).2
 
 theorem other_level (call : scope.Scopes.register s g owner parent how id = .ok t)
     (other : owner ≠ root) :

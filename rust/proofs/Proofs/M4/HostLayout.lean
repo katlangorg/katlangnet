@@ -7,19 +7,19 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem Addressed.describe (t : Addressed g n) :
-    ∃ (d : Diagram) (r : ParentGraph.Network), Layout g .Evaluation d ∧
+theorem Traversable.profile (q : Profile) (t : Traversable g n) :
+    ∃ (d : Diagram) (r : ParentGraph.Network), Layout g q d ∧
       ParentGraph.Describes g r ∧ d.nodes = vertices g ∧ r.nodes = d.nodes ∧ r.children = d.edges := by
   have families (x : Part) : ∃ (xs : List Arc) (w : Nat), InRange g x →
       Children g false x xs ∧ Linked g xs ∧
-      ∀ site, ∃ s, Charge g .Evaluation site x w s := by
+      ∀ site, ∃ s, Charge g q site x w s := by
     by_cases ok : InRange g x
     · obtain ⟨xs,read,valid⟩ := t.edges ok
-      obtain ⟨w,assign⟩ := weight ok
+      obtain ⟨w,assign⟩ := profile_weight q ok
       exact ⟨xs,w,fun _ => ⟨read,valid,assign⟩⟩
     exact ⟨[],0,fun h => (ok h).elim⟩
   choose arcs cost atPart using families
-  let d : Diagram := ⟨vertices g,arcs,cost,fun x y => bridge g .Evaluation x y (arcs y)⟩
+  let d : Diagram := ⟨vertices g,arcs,cost,fun x y => bridge g q x y (arcs y)⟩
   let net : ParentGraph.Network := ⟨vertices g,arcs⟩
   have localPart (x) (mem : x ∈ vertices g) := atPart x ((within g x).mp mem)
   have visited : ParentGraph.Describes g net := by
@@ -33,6 +33,16 @@ theorem Addressed.describe (t : Addressed g n) :
     fun x mem => (localPart x mem).2.2,fun _ _ _ _ => rfl⟩,visited,rfl,rfl,rfl⟩
   intro x mem
   exact visited.read _ mem
+
+theorem Addressed.profile (q : Profile) (t : Addressed g n) :
+    ∃ (d : Diagram) (r : ParentGraph.Network), Layout g q d ∧
+      ParentGraph.Describes g r ∧ d.nodes = vertices g ∧ r.nodes = d.nodes ∧ r.children = d.edges :=
+  t.traversable.profile q
+
+theorem Addressed.describe (t : Addressed g n) :
+    ∃ (d : Diagram) (r : ParentGraph.Network), Layout g .Evaluation d ∧
+      ParentGraph.Describes g r ∧ d.nodes = vertices g ∧ r.nodes = d.nodes ∧ r.children = d.edges :=
+  t.profile .Evaluation
 
 theorem describe (t : Tables g n) :
     ∃ (d : Diagram) (r : ParentGraph.Network), Layout g .Evaluation d ∧

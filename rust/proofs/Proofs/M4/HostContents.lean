@@ -6,7 +6,7 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem Addressed.declarations (t : Addressed g n) (ids : List graph.Member)
+theorem Traversable.declarations (t : Traversable g n) (ids : List graph.Member)
     (bound : ∀ i ∈ ids, i.val < g.members.val.length) :
     ∃ ms, List.Forall₂ (memberEdge g) ids ms ∧ ∀ e ∈ ms, InRange g e.part := by
   induction ids with
@@ -21,6 +21,11 @@ theorem Addressed.declarations (t : Addressed g n) (ids : List graph.Member)
     rcases List.mem_cons.mp mem with rfl|prior
     · exact inside
     exact safe _ prior
+
+theorem Addressed.declarations (t : Addressed g n) (ids : List graph.Member)
+    (bound : ∀ i ∈ ids, i.val < g.members.val.length) :
+    ∃ ms, List.Forall₂ (memberEdge g) ids ms ∧ ∀ e ∈ ms, InRange g e.part :=
+  t.traversable.declarations ids bound
 
 theorem declarations (t : Tables g n) (ids : List graph.Member)
     (bound : ∀ i ∈ ids, i.val < g.members.val.length) :
@@ -38,7 +43,7 @@ theorem arm_length (xs : List graph.Arm) : (arms xs).length = 2 * xs.length := b
 theorem small_payload (a : graph.Algorithm) : (payload a).length ≤ 2 * a.arms.val.length + 2 := by
   cases kind : a.kind <;> simp [payload,kind,arm_length]
 
-theorem Addressed.arm_inside (t : Addressed g n) {xs : List graph.Arm}
+theorem Traversable.arm_inside (t : Traversable g n) {xs : List graph.Arm}
     (ok : ∀ a ∈ xs, a.body.val < n ∧ a.patterns.val < g.patterns.val.length) :
     ∀ e ∈ arms xs, InRange g e.part := by
   intro e mem
@@ -49,12 +54,17 @@ theorem Addressed.arm_inside (t : Addressed g n) {xs : List graph.Arm}
   · exact ps
   exact body.trans_le t.bodies
 
+theorem Addressed.arm_inside (t : Addressed g n) {xs : List graph.Arm}
+    (ok : ∀ a ∈ xs, a.body.val < n ∧ a.patterns.val < g.patterns.val.length) :
+    ∀ e ∈ arms xs, InRange g e.part :=
+  t.traversable.arm_inside ok
+
 theorem arm_inside (t : Tables g n) {xs : List graph.Arm}
     (ok : ∀ a ∈ xs, a.body.val < n ∧ a.patterns.val < g.patterns.val.length) :
     ∀ e ∈ arms xs, InRange g e.part :=
   t.addressed.arm_inside ok
 
-theorem Addressed.payload_inside (t : Addressed g n) {a : graph.Algorithm}
+theorem Traversable.payload_inside (t : Traversable g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) : ∀ e ∈ payload a, InRange g e.part := by
   obtain ⟨_,output,parameters,_,target,all⟩ := t.entries a mem
   cases kind : a.kind
@@ -64,16 +74,25 @@ theorem Addressed.payload_inside (t : Addressed g n) {a : graph.Algorithm}
     simp [kind,payload,rowEdge,bare,InRange,target]
   all_goals simp [payload,kind,bare,InRange,output,parameters]
 
+theorem Addressed.payload_inside (t : Addressed g n) {a : graph.Algorithm}
+    (mem : a ∈ g.bodies.val) : ∀ e ∈ payload a, InRange g e.part :=
+  t.traversable.payload_inside mem
+
 theorem payload_inside (t : Tables g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) : ∀ e ∈ payload a, InRange g e.part :=
   t.addressed.payload_inside mem
 
-theorem Addressed.parent_inside (t : Addressed g n) {a : graph.Algorithm}
+theorem Traversable.parent_inside (t : Traversable g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) :
     (parents a).length ≤ 1 ∧ ∀ e ∈ parents a, InRange g e.part := by
   have ok := (t.entries a mem).2.2.2.1
   cases h : a.parent <;> simp [h,parents,bare,InRange] at ok ⊢
   exact ok
+
+theorem Addressed.parent_inside (t : Addressed g n) {a : graph.Algorithm}
+    (mem : a ∈ g.bodies.val) :
+    (parents a).length ≤ 1 ∧ ∀ e ∈ parents a, InRange g e.part :=
+  t.traversable.parent_inside mem
 
 theorem parent_inside (t : Tables g n) {a : graph.Algorithm}
     (mem : a ∈ g.bodies.val) :

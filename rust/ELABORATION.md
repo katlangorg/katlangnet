@@ -180,13 +180,14 @@ count and overflow marker when the internal report capacity is zero.
    [stack proof](proofs/Proofs/M4/MeterCredit.lean) counts only active
    frames. An item without a separator can borrow 288 units only at
    the front of the stack, where its producer must consume input,
-   transfer that credit or stop. The significant token index and
-   the last consumed trivia position give a
-   [clock](proofs/Proofs/M4/MeterClock.lean) bounded by 4,194,305.
-   [Every reached state](proofs/Proofs/M4/MeterRoute.lean) uses at most
-   700 times that clock plus 296. This gives 2,936,013,796 allocations
+   transfer that credit or stop. The [clock](proofs/Proofs/M4/MeterClock.lean)
+   counts significant tokens and charges recovery only against
+   [skipped tokens](proofs/Proofs/M4/MeterGaps.lean). These disjoint
+   counts fit in the source length. [Every reached state](proofs/Proofs/M4/MeterRoute.lean)
+   costs at most 700 times that clock plus 296. The
+   [resulting bound](proofs/Proofs/M4/MeterDocument.lean) is 1,468,006,696
    even with errors or a stop. Oversize input takes the tokenless
-   refusal before allocating a root.
+   refusal before allocating a root and contributes zero.
 2. [Acquisition](katlang-kernel/src/modules.rs) considers the root syntax
    decision before any host request. A [structural check](katlang-kernel/src/preflight.rs)
    measures the combined graph. [Scopes](katlang-kernel/src/scope.rs)
@@ -607,9 +608,11 @@ the main counter.
 [Evidence.py](scripts/syntax/Evidence.py) takes the original M4
 manifest with `--m4-start`. It checks the merge `90b7a0c9` and its mainline
 parent `4438a02e`. For the committed checkpoint, also supply
-`--m4-checkpoint` with its full commit ID. That commit must have the
-merge as its sole parent and change only files under `rust/` and the proof
-ledger. The new manifest records the live commit. Every old hash
+`--m4-checkpoint` with its full commit ID. The first checkpoint
+`cf5b4de8` has the merge as its sole parent. The next checkpoint must
+have that exact first commit as its sole parent. Each step may change
+only files under `rust/` and the proof ledger. The new manifest records
+the live commit. Every old hash
 still comes from the original M4 manifest.
 
 Run from the checkout root with an unused output path. The differential
@@ -1508,8 +1511,219 @@ Both bounds survive a stop with unfinished frames.
 [Extent.parse_acquire](proofs/Proofs/M4/ExtentComplete.lean) combines
 the parser and acquisition proofs for any input, diagnostic cap, reader
 profile, policy and fitting operations when there is no module table.
-The later elaboration stages and the module-table route still need
-their own progress and reporting proofs.
+
+[Absent.submission_space](proofs/Proofs/M4/AbsentCoverage.lean) also
+proves structural storage capacity for the resulting graph. Each row
+and pattern list has two traversal positions. [The declaration bound](proofs/Proofs/M4/AbsentCharges.lean)
+charges every published arm and every assignment target. [Construction](proofs/Proofs/M4/AbsentSpace.lean)
+accounts for the empty sentinels, the prelude, supplied operations and
+the recovery body. [All comparison vectors](proofs/Proofs/M4/AbsentChains.lean)
+fit, including unused ones. [The depth check](proofs/Proofs/M4/SourceWalk.lean)
+derives the exact refusal or success for an addressed graph with an
+in-range root.
+
+[Operands.parsed](proofs/Proofs/M4/OperandReached.lean) proves that
+every stored expression operand, row entry and comparison link refers
+to an allocated expression. The proof follows [suspended operands](proofs/Proofs/M4/OperandStack.lean)
+and the value register, including the receiver after spread stripping.
+[Open normalization](proofs/Proofs/M4/OperandPath.lean) checks both the
+rebuilt receiver and the stored fallback. The conclusion includes
+partially recovered documents. [Source sections](proofs/Proofs/M4/SourceOrigins.lean)
+place the original nodes, rows, links and bodies at the translated
+offsets. [Acquisition without a module table](proofs/Proofs/M4/AbsentAvailable.lean)
+preserves every original row and node at its index. It supplies the
+root bound, a nonempty pattern table, the space bound, row and
+link operands and the edges of projection helpers. For a new name read
+it identifies the term and leaves the name index to be checked.
+
+[The parser](proofs/Proofs/M4/PatternSlotReached.lean) bounds every
+nested list and each clause signature, including unfinished groups.
+[The declaration proof](proofs/Proofs/M4/WiringConnected.lean) carries
+those bounds through registration, including unpack lists, native
+parameters and host operations. It covers body signatures, parent and
+alias fields, arms and member targets on the acquired graph.
+
+[Absent.submission_walk](proofs/Proofs/M4/WiringWalk.lean) now proves
+the first structural check for every submitted source without a module
+table under the caller operation bound. It supplies the parse and
+acquisition and relates the actual preflight to the ordered checks
+at 640 and 300. No graph hypothesis or syntax success is required.
+[The traversal proof](proofs/Proofs/M4/HostReach.lean) uses the fact
+that a name read has no child and a pattern follows only its subgroup.
+The full address relation still requires `Wiring.Contents` for read
+names and stored patterns. Host admission retains every field check.
+Progress with a module table and the later passes remain open.
+
+[The initial meter](proofs/Proofs/M4/AbsentPolicy.lean) reads the submitted
+policy. If no root is presented to the scope builder because of an
+empty root, a structural rejection or a stopped meter, [the entry
+proof](proofs/Proofs/M4/AbsentEmpty.lean) constructs both prelude levels
+and proves their lookup results. This includes cancellation at zero,
+with either diagnostic sink. It stops before resolution.
+
+For a nonempty root, [the queue invariant](proofs/Proofs/M4/ScopeQueue.lean)
+keeps the lexical owner and container available for every pending task,
+including an inline open or clause arm. [The visit counts](proofs/Proofs/M4/ScopeTally.lean)
+pay for one occurrence per fresh expression and one child per fresh
+level. [Ownership.safe_iff](proofs/Proofs/M4/ScopeLimits.lean) reduces
+`SafeGraph` to the remaining space and pattern expansion requirements
+under the structural and prelude facts. It proves both directions.
+[The no-table construction](proofs/Proofs/M4/AbsentScopes.lean)
+also proves that every acquired body has no module owner and no
+pending flag. The unavailable-module scan can still make the analysis
+provisional. A completed traversal requires no deferred inspection.
+
+[Property counts](proofs/Proofs/M4/WiringCount.lean) show that the
+sum of all property vector lengths equals the member table length.
+[The traversal](proofs/Proofs/M4/ScopeWidth.lean) charges each owner
+once, including the two prelude namespaces. [Written rows](proofs/Proofs/M4/ScopeRowsCost.lean)
+contribute each ordinary output once and each holder's complete right
+side. [The work stack](proofs/Proofs/M4/ScopeStack.lean) reserves one
+extra slot for a child cursor. Only a fresh occurrence can introduce
+a cursor. [Absent.required_space](proofs/Proofs/M4/AbsentRoom.lean)
+reduces the no-table traversal bound to the total graph cost and
+space for expanded signatures. [The actual registration](proofs/Proofs/M4/InstalledLevel.lean)
+keeps the binder index unchanged when several deconstruction helpers
+share one unpack signature. [The new bound](proofs/Proofs/M4/ScopeCredits.lean)
+charges an expanded head on first insertion and reserves another copy
+for the permission check. [The generated loop](proofs/Proofs/M4/ScopeRun.lean)
+retains the original event and prefix at every step. This distinction
+matters because the general event relation only bounds the growth
+of the binder index on reuse.
+
+[Absent.submission_scopes](proofs/Proofs/M4/AbsentStatic.lean) reaches
+scope construction and lookup under two static graph bounds when a
+root is scheduled. Neither bound mentions an intermediate scope.
+[The entry meter and graph shape](proofs/Proofs/M4/ScopeLayout.lean)
+suffice for both. [The work stack](proofs/Proofs/M4/ScopeRowSpace.lean)
+counts each nonempty row once for its owner and at most once more at
+an assignment. Each clause arm uses a separate body.
+[Signature expansion](proofs/Proofs/M4/ScopeForestBudget.lean)
+charges a shared head once. Nested pattern lists must occupy distinct
+slots and be separate from the heads. Under these conditions, removing
+one level leaves enough slots for every child, so the total expansion
+of the heads fits in the number of stored patterns.
+[Pending clauses](proofs/Proofs/M4/UnloadedSupport.lean) preserve
+the body count, references and total number of properties when no
+requested module has a root. [The 64-bit bound](proofs/Proofs/M4/UnloadedArms.lean)
+uses the meter and parser allocation counts to cover repeated rows
+and arms. On 32-bit platforms the separate row and arm charges still
+apply. Both require the pattern forest. [Initial lookup](proofs/Proofs/M4/UnloadedLookup.lean)
+then covers a successful inspection even with pending clauses.
+Proving the required shape from source and covering successful
+imports remain open. The stronger bound for every abstract prefix
+remains a separate conditional result.
+
+With no module table, [initial metering](proofs/Proofs/M4/SourceEnvelope.lean)
+checks cancellation at zero before the source size. The byte envelope
+is capped at 1,073,741,824. A node count above the effective bytes
+divided by 32, or an edge count above the effective bytes divided by
+8, triggers the source limit. [Cancellation](proofs/Proofs/M4/CancelledSource.lean)
+and [excess size](proofs/Proofs/M4/SourceStops.lean) both reach a
+returned analysis from the submitted units. The preflight result
+survives. [The structure tables](proofs/Proofs/M4/IdleFacts.lean) cover
+all bodies and expressions. Only the two prelude namespaces publish
+names. [Selection](proofs/Proofs/M4/ReopenSelection.lean) initializes
+native signatures with the external head and other bodies with absent
+signatures when it reopens the system. [Stopped passes](proofs/Proofs/M4/StoppedPasses.lean)
+restore the original sink before the final reports. Cancellation adds
+no static-limit report. A source-size refusal adds one before any
+structural report. Neither route admits, publishes or executes.
+
+[Configured.outstanding](proofs/Proofs/M4/ActiveProgress.lean) proves
+the remaining progress requirements equivalent to the original one.
+They include active no-table inputs, regular inputs with a caller
+table, selected bodies and the required support cases.
+
+[Structural refusal](proofs/Proofs/M4/StructuralSource.lean) with no
+caller table and a running meter now reaches the returned analysis
+as well. The available prelude is settled, detection has no root to
+visit, and the structural report is written to the restored sink.
+The result has a recovery root and cannot execute.
+
+[Requested clauses](proofs/Proofs/M4/RequestedClause.lean) require
+successful admission and the exact first pending record of an entered
+arm. This equivalence includes the family, ordinal and import site.
+[No syntax root](proofs/Proofs/M4/RootlessResult.lean) rules out
+requests with either loader configuration. Resource names can still
+be interned. An initial meter failure reaches the returned analysis.
+With a clear meter [resolution](proofs/Proofs/M4/RootlessResolve.lean)
+visits the empty order, constructs and selects one empty unit, and
+preserves the graph, meter, original notices and native signatures.
+[The scope completion and validation checks](proofs/Proofs/M4/IdleValidation.lean)
+also preserve their inputs on this path. [Exposure](proofs/Proofs/M4/IdleExposure.lean)
+constructs empty requirements for every member. With no syntax root
+[the integrated return](proofs/Proofs/M4/RootlessSource.lean) preserves
+the syntax document, issues no requests and prevents execution.
+[The exact history](proofs/Proofs/M4/RootlessReport.lean) needs one
+spare parser count only for an additional static-limit notice. Every
+oversized source has that room. [The public entry](proofs/Proofs/M4/RootlessRun.lean)
+returns the diagnosed case without executing, including every slice
+over 2,097,152 units.
+
+[The progress decomposition](proofs/Proofs/M4/RootProgress.lean)
+keeps scheduled no-table sources, regular table submissions with
+roots, support witnesses and every eligible selection and host join.
+[After loading](proofs/Proofs/M4/LoadedMeter.lean), an acquired graph
+with valid edges completes on entry failure, including loader
+cancellation. [Every completed rewrite](proofs/Proofs/M4/PassedEntry.lean)
+passed both entry checks. [The shared progress and lookup proof](proofs/Proofs/M4/EntryProof.lean)
+still requires acquisition with a caller table, the history for clean
+syntax and edge bounds after imports. [Scheduled roots](proofs/Proofs/M4/ScheduledRoots.lean)
+retain every completion obligation after these checks.
+[Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
+from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
+actual published root, operands, callee and binding. [Production
+coverage](proofs/Proofs/M4/ProductionEntry.lean) still requires scheduled
+progress, the admission address bounds, source places for ready roots
+through 4,096 units and agreement on the historical fragment.
+[Fragment entrance](proofs/Proofs/M4/FragmentEntrance.lean) derives
+the original graph, leaving admission and preservation of the
+worksheet on that graph to establish. Under fragment agreement,
+[the padded identity](proofs/Proofs/M4/IdentityBoundary.lean) delivers
+true at 4,095 and 4,096 units. Its one body event and one demand
+are [proved for the prepared call](proofs/Proofs/M4/IdentityBelow.lean).
+At 4,097 units the exact admission and ready gate are still required.
+A binding refusal cannot meet the length observation.
+
+For every normal submission without a parsed root,
+[lookup](proofs/Proofs/M4/RootlessLookup.lean) and
+[signature construction](proofs/Proofs/M4/RootlessSignature.lean) now
+include both module configurations and both initial meter outcomes.
+Retained expressions still have to satisfy the role queries. [Grace
+operands](proofs/Proofs/M4/GraceOrder.lean) point strictly backward.
+[Lookup on an active root](proofs/Proofs/M4/RootedLookup.lean) still
+requires acquisition for loaded inputs and the actual scope and
+lookup records. [The scan bound](proofs/Proofs/M4/SettledTables.lean)
+suffices under the table and lexical rank invariants.
+[Rooted signatures](proofs/Proofs/M4/RootedSignatures.lean), progress
+and the concrete witness programs remain open.
+
+[Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
+scope construction. [The settlement trace](proofs/Proofs/M4/SettlementActions.lean)
+distinguishes exclusions from promotions. [Publication](proofs/Proofs/M4/RankedScope.lean)
+retains the parent chain and the declaration index even when
+preflight refuses the rewritten graph. [Active lookup](proofs/Proofs/M4/ActiveIndexes.lean)
+uses the [structural census](proofs/Proofs/M4/ExtentKeys.lean).
+[Settlement](proofs/Proofs/M4/SolverKeys.lean) preserves the summary
+count and the physical indexes through cycle detection, agreement,
+meter stops and recovery. [The resulting lookup proof](proofs/Proofs/M4/ActiveKeys.lean)
+still requires traversal space. [A provider scan](proofs/Proofs/M4/PostedResult.lean)
+adds precisely the pairs on its new list to the existing index.
+[Actual submissions](proofs/Proofs/M4/PostedSource.lean) have distinct
+keys in each list and a posting for every listed key. The solver
+preserves the declaration vectors built by the first census.
+[Source acquisition](proofs/Proofs/M4/MemberSource.lean) preserves
+distinct member slots in each body, even through module splices.
+[The census](proofs/Proofs/M4/DeclaredTable.lean) includes every body
+with a visible declaration once per spelling. This includes a public
+member preceded by a private member of the same name.
+[Remaining provider work](proofs/Proofs/M4/DeclaredLookup.lean)
+includes the converse for earlier postings and the validity of
+retained answers.
+Given source lookup, [physical placement](proofs/Proofs/M4/AccessByLookup.lean)
+still needs the two witnesses and the deconstruction records on
+eligible roots that contain a holder.
 
 [Aggregate rejection](proofs/Proofs/M4/AggregateProgress.lean) proves
 that every configured root over its aggregate allowance within the
@@ -1640,7 +1854,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 2646 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 3733 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

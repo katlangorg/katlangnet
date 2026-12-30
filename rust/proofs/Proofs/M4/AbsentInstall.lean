@@ -16,8 +16,8 @@ open SourceImage
 variable {h v : graph.Graph} {ops : Slice prelude.Operation} {p : prelude.Prelude}
   {t : RustM3.Units} {d : raw.Document}
 
-theorem install (call : prelude.install h ops = .ok (p,v)) :
-    Frame h v (138 + 3 * ops.val.length) := by
+theorem Growth.install (call : prelude.install h ops = .ok (p,v)) :
+    Routed h v (138 + 3 * ops.val.length) (200 + 4 * ops.val.length) := by
   simp only [prelude.install,lift,bind_ok,
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter] at call
   obtain ⟨⟨owner,base⟩,first,call⟩ := returned call
@@ -33,11 +33,15 @@ theorem install (call : prelude.install h ops = .ok (p,v)) :
   obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   obtain ⟨⟨_,last⟩,_,call⟩ := returned call
   obtain ⟨_,rfl⟩ := Prod.mk.inj (Result.ok_injective call)
-  have built := ((fresh first).trans (builtins base owner _ std)).trans (register load)
-  have prefixRows := ((built.trans (fresh ns)).trans (.names space names)).trans (member key)
-  have all := (prefixRows.trans (functions top owner math _ pairs)).trans
-    (operations (ops := ops.val) (rest_start _) extensions)
+  have built := ((Growth.fresh first).trans (Growth.builtins base owner _ std)).trans (Growth.register load)
+  have prefixRows := ((built.trans (Growth.fresh ns)).trans (.names space names)).trans (Growth.member key)
+  have all := (prefixRows.trans (Growth.functions top owner math _ pairs)).trans
+    (Growth.operations (ops := ops.val) (rest_start _) extensions)
   exact all.trans (.names extra last)
+
+theorem install (call : prelude.install h ops = .ok (p,v)) :
+    Frame h v (138 + 3 * ops.val.length) :=
+  (Growth.install call).toFrame
 
 theorem installed (stage : Initial t d ops g h p v) (fit : CallerTables.Fits ops none)
     (safe : Safe h) (small : size h ≤ 2936013796) : Readable v ∧ Fits v := by

@@ -58,20 +58,6 @@ theorem tables {a count entry} (valid : Bounds.Valid g a count entry) (stored : 
   | Algorithm i => exact lt_of_lt_of_le (show i.val < count from root) bodies
   | Expression i => exact root
 
-theorem Addressed.row (t : Addressed g n) {i : graph.Rows} (b : Bool)
-    (inside : i.val < g.rows.val.length) :
-    ∃ xs, Children g false (.Rows i b) xs ∧ Linked g xs := by
-  have get := List.getElem?_eq_getElem inside
-  refine ⟨_,.rows get,by simp,?_⟩
-  intro x mem
-  obtain ⟨k,whereAt,rfl⟩ := List.mem_map.mp mem
-  exact t.rows _ (List.mem_of_getElem? get) _ whereAt
-
-theorem row (t : Tables g n) {i : graph.Rows} (b : Bool)
-    (inside : i.val < g.rows.val.length) :
-    ∃ xs, Children g false (.Rows i b) xs ∧ Linked g xs :=
-  t.addressed.row b inside
-
 theorem Addressed.subgroup_ok (t : Addressed g n) {x : graph.Pattern} (ok : Bounds.Pattern g x) :
     InRange g (subgroup x).part := by
   obtain ⟨data,_⟩ := ok
@@ -83,14 +69,59 @@ theorem subgroup_ok (t : Tables g n) {x : graph.Pattern} (ok : Bounds.Pattern g 
     InRange g (subgroup x).part :=
   t.addressed.subgroup_ok ok
 
-theorem Addressed.patterns (t : Addressed g n) {i : graph.Patterns}
+/-- The depth walk uses a read as a leaf. On patterns, it needs
+exactly the destination of the structural edge. Name and location
+validity remain part of the full address and admission relations. -/
+structure Traversable (g : graph.Graph) (n : Nat) : Prop where
+  groups : 0 < g.patterns.val.length
+  properties : ∀ a ∈ g.bodies.val, ∀ i ∈ a.properties.val, i.val < g.members.val.length
+  levels : ∀ l ∈ g.levels.val, l.view.val < g.bodies.val.length
+  room : Space g []
+  bodies : n ≤ g.bodies.val.length
+  entries : ∀ a ∈ g.bodies.val, Bounds.Body g n a
+  members : ∀ m ∈ g.members.val, m.body.val < n
+  termsAt : ∀ e ∈ g.nodes.val, TermAddress g n e.term ∨ ∃ k, e.term = .Read k
+  rows : ∀ r ∈ g.rows.val, ∀ i ∈ r.val, i.val < g.nodes.val.length
+  chains : ∀ v ∈ g.links.val, ∀ l ∈ v.val, l.operand.val < g.nodes.val.length
+  patternsAt : ∀ ps ∈ g.patterns.val, ∀ p ∈ ps.val, InRange g (subgroup p).part
+
+theorem Addressed.traversable (t : Addressed g n) : Traversable g n :=
+  ⟨t.groups,t.properties,t.levels,t.room,t.bodies,t.entries,t.members,
+    fun e mem => .inl (t.termsAt e mem),t.rows,t.chains,
+    fun ps mem p hit => t.subgroup_ok (t.patternsAt ps mem p hit)⟩
+
+theorem Traversable.row (t : Traversable g n) {i : graph.Rows} (b : Bool)
+    (inside : i.val < g.rows.val.length) :
+    ∃ xs, Children g false (.Rows i b) xs ∧ Linked g xs := by
+  have get := List.getElem?_eq_getElem inside
+  refine ⟨_,.rows get,by simp,?_⟩
+  intro x mem
+  obtain ⟨k,whereAt,rfl⟩ := List.mem_map.mp mem
+  exact t.rows _ (List.mem_of_getElem? get) _ whereAt
+
+theorem Addressed.row (t : Addressed g n) {i : graph.Rows} (b : Bool)
+    (inside : i.val < g.rows.val.length) :
+    ∃ xs, Children g false (.Rows i b) xs ∧ Linked g xs :=
+  t.traversable.row b inside
+
+theorem row (t : Tables g n) {i : graph.Rows} (b : Bool)
+    (inside : i.val < g.rows.val.length) :
+    ∃ xs, Children g false (.Rows i b) xs ∧ Linked g xs :=
+  t.addressed.row b inside
+
+theorem Traversable.patterns (t : Traversable g n) {i : graph.Patterns}
     (inside : i.val < g.patterns.val.length) :
     ∃ xs, Children g false (.Patterns i) xs ∧ Linked g xs := by
   have get := List.getElem?_eq_getElem inside
   refine ⟨_,.patterns get,by simp,?_⟩
   intro x mem
   obtain ⟨k,whereAt,rfl⟩ := List.mem_map.mp mem
-  exact t.subgroup_ok (t.patternsAt _ (List.mem_of_getElem? get) _ whereAt)
+  exact t.patternsAt _ (List.mem_of_getElem? get) _ whereAt
+
+theorem Addressed.patterns (t : Addressed g n) {i : graph.Patterns}
+    (inside : i.val < g.patterns.val.length) :
+    ∃ xs, Children g false (.Patterns i) xs ∧ Linked g xs :=
+  t.traversable.patterns inside
 
 theorem patterns (t : Tables g n) {i : graph.Patterns}
     (inside : i.val < g.patterns.val.length) :

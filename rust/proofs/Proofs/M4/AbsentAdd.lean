@@ -12,6 +12,7 @@ variable {g : graph.Graph} {s u : Walk} {xs ys : List Visit} {x : Visit}
   {i : Usize} {n : graph.Node} {b : graph.Instance} {o : Option graph.Node}
 
 open Lowering
+open Host.Storage (cells)
 variable {h : graph.Graph} {e : graph.Expression} {r : graph.Rows}
 
 private theorem map_at {α β : Type} {vs ws : List α} {i : Nat} {f : α → β} {v}
@@ -34,14 +35,15 @@ theorem Term.grow (prior : Term g e) (nodes : g.nodes.val.length ≤ h.nodes.val
     | some => exact map_at bundles get
   | _ => exact get
 
-theorem inserted {t site} (call : graph.Graph.expression g t site = .ok (n,h))
+theorem Growth.inserted {t site} (call : graph.Graph.expression g t site = .ok (n,h))
     (ok : Term g ⟨t,site,site⟩) :
-    Frame g h 1 ∧ n.val < h.nodes.val.length ∧ g.nodes.val.length ≤ h.nodes.val.length := by
+    Growth g h 1 1 ∧ n.val < h.nodes.val.length ∧ g.nodes.val.length ≤ h.nodes.val.length := by
   unfold graph.Graph.expression at call
   obtain ⟨v,push,call⟩ := returned call
   obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective call)
   have length : v.val.length = g.nodes.val.length + 1 := by simp [Host.pushedAny push]
-  refine ⟨⟨?_,fun safe => ⟨safe.blank,fun _ m => safe.rows _ m,?_⟩⟩,?_,?_⟩
+  refine ⟨⟨⟨?_,fun safe => ⟨safe.blank,fun _ m => safe.rows _ m,?_⟩⟩,?_,
+    fun valid a m => Nat.le_succ_of_le (valid a m),rfl,rfl⟩,?_,?_⟩
   · simp [size,length,Nat.add_assoc]
   · intro x hit
     change x ∈ v.val at hit
@@ -51,11 +53,19 @@ theorem inserted {t site} (call : graph.Graph.expression g t site = .ok (n,h))
       · exact safe.terms x seen
       exact ok
     exact old.grow (show g.nodes.val.length ≤ v.val.length by omega) (.refl _) (.refl _)
+  · simp [cells,length]
+    omega
   · simp [length]
   · simp [length]
 
-theorem single (call : graph.Graph.single g n = .ok (r,h)) :
-    Frame g h 0 ∧ r.val < h.rows.val.length ∧
+theorem inserted {t site} (call : graph.Graph.expression g t site = .ok (n,h))
+    (ok : Term g ⟨t,site,site⟩) :
+    Frame g h 1 ∧ n.val < h.nodes.val.length ∧ g.nodes.val.length ≤ h.nodes.val.length := by
+  obtain ⟨growth,rest⟩ := Growth.inserted call ok
+  exact ⟨growth.toFrame,rest⟩
+
+theorem Growth.single (call : graph.Graph.single g n = .ok (r,h)) :
+    Growth g h 0 2 ∧ r.val < h.rows.val.length ∧
       (∃ v, h.rows.val[r.val]? = some v ∧ v.val = [n]) ∧ h.nodes = g.nodes := by
   unfold graph.Graph.single at call
   obtain ⟨xs,one,call⟩ := returned call
@@ -64,13 +74,22 @@ theorem single (call : graph.Graph.single g n = .ok (r,h)) :
   obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective call)
   have order := Host.pushedAny push
   have longer : g.rows.val.length ≤ v.val.length := by simp [order]
-  refine ⟨⟨le_rfl,fun safe => ⟨safe.blank.trans_le longer,?_,?_⟩⟩,?_,⟨xs,?_,?_⟩,rfl⟩
+  refine ⟨⟨⟨le_rfl,fun safe => ⟨safe.blank.trans_le longer,?_,?_⟩⟩,?_,
+    fun valid a m => (valid a m).trans (Nat.le_add_right _ _),rfl,rfl⟩,?_,⟨xs,?_,?_⟩,rfl⟩
   · intro a hit
     have row := safe.rows a hit
     exact ⟨row.1.trans_le longer,row.2.trans_le longer⟩
   · exact fun x hit => (safe.terms x hit).grow le_rfl (Keeps.append _ order) (.refl _)
+  · simp [cells,order]
+    omega
   · simp [order]
   · simp [order]
   · simp [Host.pushedAny one]
+
+theorem single (call : graph.Graph.single g n = .ok (r,h)) :
+    Frame g h 0 ∧ r.val < h.rows.val.length ∧
+      (∃ v, h.rows.val[r.val]? = some v ∧ v.val = [n]) ∧ h.nodes = g.nodes := by
+  obtain ⟨growth,rest⟩ := Growth.single call
+  exact ⟨growth.toFrame,rest⟩
 
 end RustM4.Configured.Absent

@@ -7,7 +7,7 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem Addressed.algorithm (t : Addressed g n) {a : graph.Algorithm} (mem : a ∈ g.bodies.val) :
+theorem Traversable.algorithm (t : Traversable g n) {a : graph.Algorithm} (mem : a ∈ g.bodies.val) :
     ∃ ms, List.Forall₂ (memberEdge g) a.properties.val ms ∧
       (contents a ms).length ≤ Usize.max ∧ Linked g (bodyEdges a ms false) := by
   obtain ⟨ms,rel,valid⟩ := t.declarations _ (t.properties a mem)
@@ -30,6 +30,11 @@ theorem Addressed.algorithm (t : Addressed g n) {a : graph.Algorithm} (mem : a �
   · exact valid _ property
   exact t.payload_inside mem _ rest
 
+theorem Addressed.algorithm (t : Addressed g n) {a : graph.Algorithm} (mem : a ∈ g.bodies.val) :
+    ∃ ms, List.Forall₂ (memberEdge g) a.properties.val ms ∧
+      (contents a ms).length ≤ Usize.max ∧ Linked g (bodyEdges a ms false) :=
+  t.traversable.algorithm mem
+
 theorem algorithm (t : Tables g n) {a : graph.Algorithm} (mem : a ∈ g.bodies.val) :
     ∃ ms, List.Forall₂ (memberEdge g) a.properties.val ms ∧
       (contents a ms).length ≤ Usize.max ∧ Linked g (bodyEdges a ms false) :=
@@ -42,7 +47,7 @@ theorem level_subset {a : graph.Algorithm} {ms : List Arc} :
     levelContents,contents,List.mem_cons] at mem ⊢
   exact mem.imp_right (fun h => h.imp_right Or.inl)
 
-theorem Addressed.edges (t : Addressed g n) (h : InRange g p) :
+theorem Traversable.edges (t : Traversable g n) (h : InRange g p) :
     ∃ xs, Children g false p xs ∧ Linked g xs := by
   cases p with
   | Body i =>
@@ -65,6 +70,10 @@ theorem Addressed.edges (t : Addressed g n) (h : InRange g p) :
     have := RustM2.room
     exact ⟨_,.head,by simp;omega,by simpa [bare,InRange] using h⟩
   | Patterns i => exact t.patterns h
+
+theorem Addressed.edges (t : Addressed g n) (h : InRange g p) :
+    ∃ xs, Children g false p xs ∧ Linked g xs :=
+  t.traversable.edges h
 
 theorem edges (t : Tables g n) (h : InRange g p) :
     ∃ xs, Children g false p xs ∧ Linked g xs :=

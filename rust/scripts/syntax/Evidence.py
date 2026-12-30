@@ -49,6 +49,7 @@ def observer_inputs(baseline):
 
 M4_START = "3f9fd170f36e4817e6321ce6b5bb58374e7bd2a40b6d1a7608c977ac97d77818"
 M4_MERGE = "90b7a0c9938c45c8f52eb633f2060b0963b41516"
+M4_FIRST = "cf5b4de8b0419210354d3d8f4a7b3aee7e76c824"
 MERGED = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
 PREVIOUS_MERGE = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
@@ -203,13 +204,18 @@ def m4_inputs(start, *, checkpoint=None):
     if header() != ["branch aeneas_rust", "commit " + expected]:
         raise ValueError("unexpected M4 revision or branch")
     if checkpoint is not None:
-        if (not re.fullmatch(r"[a-f0-9]{40}", checkpoint)
-                or git("rev-list", "--parents", "-n", "1", checkpoint).split() != [checkpoint, M4_MERGE]):
-            raise ValueError("expected a direct M4 checkpoint after the merge")
-        paths = git("diff", "--no-renames", "--name-only", "-z", M4_MERGE, checkpoint).split("\0")
-        if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
-               for p in paths):
-            raise ValueError("unexpected path in M4 checkpoint")
+        if not re.fullmatch(r"[a-f0-9]{40}", checkpoint):
+            raise ValueError("expected a full M4 checkpoint ID")
+        # Check each edge separately so a later revert cannot mask an out-of-scope edit.
+        parent = M4_MERGE
+        for child in ([M4_FIRST] if checkpoint == M4_FIRST else [M4_FIRST, checkpoint]):
+            if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
+                raise ValueError("unexpected M4 checkpoint parent")
+            paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
+            if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
+                   for p in paths):
+                raise ValueError("unexpected path in M4 checkpoint")
+            parent = child
     if git("rev-parse", M4_MERGE + "^2").strip() != MERGED:
         raise ValueError("unexpected mainline parent")
     return {p: h for p, h in rows(data, False) if h != "-"}
@@ -273,7 +279,7 @@ if __name__ == "__main__":
     options.add_argument("--m2", type=Path, help="write relative to the reviewed M2 input manifest")
     options.add_argument("--check", action="store_true", help="verify an existing manifest")
     cli.add_argument("--m4-start", type=Path, help="write or verify the full delta from the original M4 input set")
-    cli.add_argument("--m4-checkpoint", help="pin the full commit ID of the M4 checkpoint on the merge")
+    cli.add_argument("--m4-checkpoint", help="pin the full commit ID of the current M4 checkpoint")
     args = cli.parse_args()
     if args.m4_checkpoint is not None and not args.m4_start:
         cli.error("--m4-checkpoint requires --m4-start")

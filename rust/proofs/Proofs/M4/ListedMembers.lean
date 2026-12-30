@@ -31,7 +31,7 @@ theorem empty : Built graph.Graph.empty := by
   change ([] : List graph.Algorithm)[i.val]? = some a at hit
   simp at hit
 
-private theorem slotOf (edit : graph.Graph.edit g i = .ok (a,back)) :
+theorem slotOf (edit : graph.Graph.edit g i = .ok (a,back)) :
     g.bodies.val[i.val]? = some a ∧ back = Lowering.put g i := by
   cases get : g.bodies.val[i.val]? with
   | none =>
@@ -43,7 +43,7 @@ private theorem slotOf (edit : graph.Graph.edit g i = .ok (a,back)) :
     obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective (edit.symm.trans (Lowering.edit get)))
     exact ⟨rfl,rfl⟩
 
-private theorem updated (edit : graph.Graph.edit g i = .ok (a,back)) (prior : Listed g)
+theorem updated (edit : graph.Graph.edit g i = .ok (a,back)) (prior : Listed g)
     (b : graph.Algorithm) (preserves : b.properties = a.properties) : Listed (back b) := by
   obtain ⟨hit,rfl⟩ := slotOf edit
   refine ⟨prior.1,?_⟩
@@ -141,23 +141,5 @@ theorem finish [Output α] (a : α) (ok : Listed (Output.arena a)) :
 
 theorem failed [Output α] (e : Error) : Built (Result.fail e : Result α) := by
   simp [Built,Returns]
-
-private theorem restore {x y : graph.Algorithm}
-    (saved : ∀ a : graph.Algorithm, a.properties = y.properties → Listed (back a))
-    (same : x.properties = y.properties) : Listed (back x) :=
-  saved x same
-
-scoped macro "owner_fact" : tactic => `(tactic|
-  first | assumption | (eapply restore; assumption; rfl))
-
-scoped macro "owner_step" : tactic => `(tactic|
-  first
-  | apply PropertyOwners.failed
-  | (apply PropertyOwners.finish; owner_fact)
-  | (apply PropertyOwners.modify; owner_fact; intro; intro; intro)
-  | (apply PropertyOwners.carry; rotate_left; port_arg; intro)
-  | (apply PropertyOwners.skip; port_arg)
-  | split
-  | simp only [Access.Placement.Pass.uncurryPair,Function.uncurry])
 
 end RustM4.SourceImage.PropertyOwners

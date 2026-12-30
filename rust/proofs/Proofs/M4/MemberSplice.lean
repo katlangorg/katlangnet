@@ -1,4 +1,4 @@
-import Proofs.M4.ListedMembers
+import Proofs.M4.MemberSlots
 import Proofs.Frames
 
 /-! A module splice targets either the expression vector or a member.
@@ -23,8 +23,12 @@ private theorem redirected {g : graph.Graph} (prior : Listed g) (m : graph.Membe
       owner⟩
   exact ⟨q,by simp only [RustM3.write_val,List.getElem?_set_ne same,get],owner⟩
 
-theorem splice {l arena request unit cached} (prior : Listed arena) :
-    Built (modules.acquire.cache.Loader.splice l arena request unit cached) := by
+namespace Tracking
+
+variable {base : graph.Graph}
+
+theorem splice {l arena request unit cached} (prior : State base arena) :
+    Builds base (modules.acquire.cache.Loader.splice l arena request unit cached) := by
   rintro ⟨b,h⟩ run
   rw [modules.acquire.cache.Loader.splice] at run
   obtain ⟨o,_,run⟩ := returned run
@@ -58,6 +62,12 @@ theorem splice {l arena request unit cached} (prior : Listed arena) :
         | some p =>
           simp [dest,lift,alloc.vec.Vec.deref_mut,changeAt,seen] at replace
           obtain ⟨rfl,rfl,rfl⟩ := replace
-          exact redirected prior m seen id
+          exact ⟨redirected prior.1 m seen id,prior.2⟩
+
+end Tracking
+
+theorem splice {l arena request unit cached} (prior : Listed arena) :
+    Built (modules.acquire.cache.Loader.splice l arena request unit cached) :=
+  Tracking.projected (Tracking.splice (base := arena) ⟨prior,id⟩)
 
 end RustM4.SourceImage.PropertyOwners

@@ -6,7 +6,7 @@ open Aeneas.Std katlang_kernel Structural RustM2
 
 variable {g : graph.Graph} {p : Part} {n : Nat}
 
-theorem Addressed.atom_edges (t : Addressed g n) (term : graph.Term) (h : Bounds.Term g n term) :
+theorem Traversable.atom_edges (t : Traversable g n) (term : graph.Term) (h : Bounds.Term g n term) :
     ∃ atoms, Ownership.children g term = some atoms ∧ Linked g (termEdges term atoms) := by
   have capacity := RustM2.room
   cases term
@@ -50,11 +50,15 @@ theorem Addressed.atom_edges (t : Addressed g n) (term : graph.Term) (h : Bounds
   all_goals simp [Bounds.Term,termEdges,Ownership.tagged,rowEdge,bare,InRange] at h ⊢
   all_goals first | exact h | omega
 
+theorem Addressed.atom_edges (t : Addressed g n) (term : graph.Term) (h : Bounds.Term g n term) :
+    ∃ atoms, Ownership.children g term = some atoms ∧ Linked g (termEdges term atoms) :=
+  t.traversable.atom_edges term h
+
 theorem atom_edges (t : Tables g n) (term : graph.Term) (h : Bounds.Term g n term) :
     ∃ atoms, Ownership.children g term = some atoms ∧ Linked g (termEdges term atoms) :=
   t.addressed.atom_edges term h
 
-theorem Addressed.source_edges (t : Addressed g n) {e} (valid : TermAddress g n e) :
+theorem Traversable.source_edges (t : Traversable g n) {e} (valid : TermAddress g n e) :
     ∃ atoms, Ownership.children g e = some atoms ∧ Linked g (termEdges e atoms) := by
   have capacity := RustM2.room
   cases valid with
@@ -64,11 +68,24 @@ theorem Addressed.source_edges (t : Addressed g n) {e} (valid : TermAddress g n 
       by simp [termEdges,Ownership.tagged,rowEdge,bare,InRange,bound]⟩
   | hole => exact ⟨_,rfl,by simp [termEdges],by simp [termEdges]⟩
 
-theorem Addressed.terms (t : Addressed g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
+theorem Addressed.source_edges (t : Addressed g n) {e} (valid : TermAddress g n e) :
+    ∃ atoms, Ownership.children g e = some atoms ∧ Linked g (termEdges e atoms) :=
+  t.traversable.source_edges valid
+
+theorem Traversable.terms (t : Traversable g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
     ∃ xs, Children g false (.Expr i) xs ∧ Linked g xs := by
   have read := List.getElem?_eq_getElem inside
-  obtain ⟨atoms,get,ok⟩ := t.source_edges (t.termsAt _ (List.mem_of_getElem? read))
-  exact ⟨_,.expr read get,ok⟩
+  rcases t.termsAt _ (List.mem_of_getElem? read) with valid|⟨_,leaf⟩
+  · obtain ⟨atoms,get,ok⟩ := t.source_edges valid
+    exact ⟨_,.expr read get,ok⟩
+  refine ⟨_,.expr read (xs := []) ?_,?_⟩
+  · rw [leaf];rfl
+  rw [leaf]
+  exact ⟨by simp [termEdges],by simp [termEdges]⟩
+
+theorem Addressed.terms (t : Addressed g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
+    ∃ xs, Children g false (.Expr i) xs ∧ Linked g xs :=
+  t.traversable.terms inside
 
 theorem terms (t : Tables g n) {i : graph.Node} (inside : i.val < g.nodes.val.length) :
     ∃ xs, Children g false (.Expr i) xs ∧ Linked g xs :=

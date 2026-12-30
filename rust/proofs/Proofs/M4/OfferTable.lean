@@ -1,4 +1,4 @@
-import Proofs.M4.StoredMembers
+import Proofs.M4.OfferEntries
 
 /-! The census of the initial facts writes the table of first public
 declarations. Each entry is read from the graph before it is stored. The
@@ -11,51 +11,11 @@ open Aeneas.Std katlang_kernel Ownership «structure» RustM2
 variable {g : graph.Graph} {s : scope.Scopes} {self out : Facts}
 variable {id : graph.Instance} {ms : List graph.Member}
 
-private theorem capacity {α : Type} {v w : Vec α} {x : α}
-    (h : alloc.vec.Vec.push v x = .ok w) : v.val.length < Usize.max := by
-  have eq : w.val = v.val ++ [x] := by
-    rw [alloc.vec.Vec.push] at h
-    split at h
-    · cases Result.ok_injective h
-      simp
-    simp at h
-  have bound := w.property
-  rw [eq] at bound
-  simp at bound
-  omega
-
 theorem grown {α : Type} {t u : scope.Index α} {a b : Usize} {x : α} {fresh : Bool}
     (h : Aligned t) (run : scope.Index.insert t a b x = .ok (fresh,u)) :
     Aligned u ∧ ∀ i j y, Entry u i j y → Entry t i j y ∨ y = x := by
-  have space : t.entries.val.length < Usize.max ∨ u = t := by
-    obtain ⟨k,pack,_,_⟩ := pair a b
-    obtain ⟨answer,look,_⟩ := RustM3.Names.find h.keys k
-    rw [scope.Index.insert,pack,bind_ok,catalog.Catalog.intern,look,bind_ok] at run
-    cases answer with
-    | some id =>
-      simp only [bind_ok] at run
-      cases Result.ok_injective run
-      exact .inr rfl
-    | none =>
-      obtain ⟨_,step,_⟩ := returned run
-      obtain ⟨_,push,_⟩ := returned step
-      exact .inl (h.size ▸ capacity push)
-  rcases space with room|same
-  · obtain ⟨b',w,call,ok,_,rest⟩ := insert h a b x room
-    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective (run.symm.trans call))
-    refine ⟨ok,fun i j y mem => ?_⟩
-    cases fresh with
-    | false =>
-      have eq : u = t := by simpa using rest
-      rw [eq] at mem
-      exact .inl mem
-    | true =>
-      simp only [↓reduceIte] at rest
-      rcases (rest.2 i j y).mp mem with old|⟨_,_,eq⟩
-      · exact .inl old
-      · exact .inr eq
-  · rw [same]
-    exact ⟨h,fun _ _ _ mem => .inl mem⟩
+  obtain ⟨valid,frame⟩ := entry_frame h run
+  exact ⟨valid,fun i j y mem => ((frame i j y).2 mem).imp_right fun a => a.2.2⟩
 
 theorem Published.keep {f u : Facts} (ok : Published g f) (same : u.offered = f.offered) :
     Published g u := ⟨by rw [same];exact ok.table,by rw [same];exact ok.stored⟩
@@ -63,14 +23,14 @@ theorem Published.keep {f u : Facts} (ok : Published g f) (same : u.offered = f.
 private theorem repeats {ps : Vec graph.Member} {r' : Bool} {id' : graph.Instance} (n : Nat) :
     ∀ {i : Usize} {self : Facts} {r : Bool}, i.val = n →
       Facts.duplicates_loop0 self g s id ps r i = .ok (out,id',r') →
-      out.offered = self.offered := by
+      out.offered = self.offered ∧ id' = id := by
   induction n with
   | zero =>
     intro i self r eq run
     have no : ¬ i > 0#usize := by simp [UScalar.lt_equiv,eq]
     rw [Facts.duplicates_loop0,ite_eq_right no] at run
     cases Result.ok_injective run
-    rfl
+    exact ⟨rfl,rfl⟩
   | succ n ih =>
     intro i self r eq run
     have small : (core.num.Usize.saturating_sub i 1#usize).val = n := by
@@ -96,8 +56,11 @@ private theorem repeats {ps : Vec graph.Member} {r' : Bool} {id' : graph.Instanc
           exact eq
         · exact ih small run
 
-private theorem publics {it : Iter graph.Member} (tail : Rest it ms) (ok : Published g self)
-    (run : Facts.duplicates_loop1 it self g id = .ok out) : Published g out := by
+private theorem publics {it : Iter graph.Member} {x : Facts} {a}
+    (tail : Rest it ms) (body : g.bodies.val[id.val]? = some a)
+    (part : ∀ m ∈ ms, m ∈ a.properties.val) (ok : Census.Additions g id x self)
+    (run : Facts.duplicates_loop1 it self g id = .ok out) :
+    Census.Additions g id x out := by
   induction ms generalizing it self with
   | nil =>
     rw [Facts.duplicates_loop1,exhausted tail,bind_ok] at run
@@ -107,27 +70,29 @@ private theorem publics {it : Iter graph.Member} (tail : Rest it ms) (ok : Publi
     obtain ⟨j,step,rest⟩ := more tail
     rw [Facts.duplicates_loop1,step,bind_ok] at run
     obtain ⟨p,read,run⟩ := returned run
+    have later := fun m' h => part m' (List.mem_cons_of_mem _ h)
     split at run
     · obtain ⟨⟨_,w⟩,put,run⟩ := returned run
-      obtain ⟨aligned,known⟩ := grown ok.table put
-      refine ih rest ⟨aligned,fun i n k entry => ?_⟩ run
-      rcases known _ _ _ entry with old|rfl
-      · exact ok.stored _ _ _ old
-      · exact ⟨p,(Admit.property_iff g _ _).mp read⟩
-    · exact ih rest ok run
+      have slot : LocatedMember g id p.name m :=
+        ⟨⟨p,(Admit.property_iff g _ _).mp read,rfl⟩,a,body,part _ List.mem_cons_self⟩
+      exact ih rest later (ok.step (t := {self with offered := w}) slot put) run
+    exact ih rest later ok run
 
-private theorem repeated (ok : Published g self)
-    (run : Facts.duplicates self g s id = .ok out) : Published g out := by
+private theorem repeated (ok : Aligned self.offered)
+    (run : Facts.duplicates self g s id = .ok out) : Census.Additions g id self out := by
   rw [Facts.duplicates] at run
-  obtain ⟨a,_,run⟩ := returned run
+  obtain ⟨a,body,run⟩ := returned run
   obtain ⟨⟨t,id',r⟩,first,run⟩ := returned run
-  have ok := ok.keep (repeats _ rfl first)
+  obtain ⟨same,eq⟩ := repeats _ rfl first
+  subst id'
+  have before : Census.Additions g id self t := .still ok same
   change (if r = true then _ else _) = _ at run
   split at run
   · simp only [core.slice.Slice.iter,bind_ok] at run
-    exact publics (ms := a.properties.val) (by simp [Rest]) ok run
+    exact publics (ms := a.properties.val) (by simp [Rest])
+      ((Admit.body_iff g _ _).mp body) (fun _ x => x) before run
   · cases Result.ok_injective run
-    exact ok
+    exact before
 
 private theorem branches {it : Iter graph.Member} (tail : Rest it ms)
     (run : Facts.census_loop it self g id = .ok out) : out.offered = self.offered := by
@@ -180,8 +145,8 @@ private theorem gathered (run : Aeneas.Std.bind (Facts.summary self id)
   · cases Result.ok_injective run
     rfl
 
-private theorem counted (ok : Published g self)
-    (run : Facts.census self g s id = .ok out) : Published g out := by
+theorem Census.additions (ok : Aligned self.offered)
+    (run : Facts.census self g s id = .ok out) : Census.Additions g id self out := by
   rw [Facts.census] at run
   obtain ⟨t,first,run⟩ := returned run
   have ok := repeated ok first
@@ -223,7 +188,7 @@ private theorem declared {it : Iter graph.Member} (tail : Rest it ms)
         exact same
       exact ih rest run
 
-private theorem fixed (run : Facts.publish self g s id = .ok out) :
+theorem Census.fixed_offers (run : Facts.publish self g s id = .ok out) :
     out.offered = self.offered := by
   rw [Facts.publish] at run
   obtain ⟨a,_,run⟩ := returned run
@@ -248,7 +213,7 @@ private theorem scanned {ids : List graph.Instance} {it : Iter graph.Instance}
     simp only [uncurry_apply_pair,old,↓reduceIte,bind_ok] at run
     obtain ⟨w,one,run⟩ := returned run
     obtain ⟨t,two,run⟩ := returned run
-    exact ih rest ((counted ok one).keep (fixed two)) run
+    exact ih rest (((Census.additions ok.table one).published ok).keep (Census.fixed_offers two)) run
 
 /-- Extending the summary vector returns the input arena field for field. -/
 private theorem arena {v : Vec Summary} {z}
@@ -261,7 +226,7 @@ private theorem arena {v : Vec Summary} {z}
     obtain ⟨_,_,run⟩ := returned run
     obtain ⟨w,add,run⟩ := returned run
     have size : w.val.length = v.val.length + 1 := by
-      simp [pushed (capacity add) add]
+      simp [pushed (insert_capacity add) add]
     have lt : v.val.length < g.bodies.val.length := by simpa [UScalar.lt_equiv] using smaller
     exact arena run
   cases Result.ok_injective run
@@ -290,7 +255,7 @@ theorem published {p : prelude.Prelude} (init : Facts.empty p = .ok self)
   have ok : Published g t := by
     split at decls
     · obtain ⟨_,pre,decls⟩ := returned decls
-      have same := (fixed decls).trans (fixed pre)
+      have same := (Census.fixed_offers decls).trans (Census.fixed_offers pre)
       refine ⟨by rw [same];exact aligned,fun i n m entry => ?_⟩
       rw [same] at entry
       cases (free i n m).mpr entry

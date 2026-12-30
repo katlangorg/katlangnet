@@ -38,8 +38,8 @@ theorem within (g : graph.Graph) (p : Part) : p ∈ vertices g ↔ InRange g p :
   case Rows r b => cases b <;> simp [vertices,InRange,covered]
   all_goals simp [vertices,InRange,covered]
 
-theorem weight (h : InRange g p) :
-    ∃ n, ∀ site, ∃ s, Charge g .Evaluation site p n s := by
+theorem profile_weight (q : Profile) (h : InRange g p) :
+    ∃ n, ∀ site, ∃ s, Charge g q site p n s := by
   cases p with
   | Body => exact ⟨1,fun _ => ⟨_,.body⟩⟩
   | Level => exact ⟨1,fun _ => ⟨_,.level⟩⟩
@@ -53,5 +53,9 @@ theorem weight (h : InRange g p) :
   | Patterns i =>
     have inside : i.val < g.patterns.val.length := h
     exact ⟨_,fun _ => ⟨_,.patterns (List.getElem?_eq_getElem inside)⟩⟩
+
+theorem weight (h : InRange g p) :
+    ∃ n, ∀ site, ∃ s, Charge g .Evaluation site p n s :=
+  profile_weight .Evaluation h
 
 end RustM4.Host.Storage

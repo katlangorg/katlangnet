@@ -23,9 +23,12 @@ def Acquires (t : RustM3.Units) (d : raw.Document) (ops : Slice prelude.Operatio
     Acquired t d profile ops none l ∧ reports.Reports.new d.diagnostics = .ok r ∧
     notified r false (l.modules.missing,l.initial)
 
-theorem load (stage : Initial t d ops g h p v) (safe : Readable v) (limit : Fits v)
+theorem loaded (stage : Initial t d ops g h p v) (safe : Readable v) (limit : Fits v)
     (profile : reader.Profile) (policy : budget.Policy) :
-    Acquires t d ops profile policy := by
+    ∃ l r, katlang_kernel.acquire t d profile ops policy none = .ok l ∧
+      Acquired t d profile ops none l ∧ reports.Reports.new d.diagnostics = .ok r ∧
+      notified r false (l.modules.missing,l.initial) ∧
+      ∃ i, graph.Graph.slot v .Inferred = .ok (i,l.program) := by
   obtain ⟨prior,before,_⟩ := HostRules.Cost.measure h
   obtain ⟨size,after,_⟩ := HostRules.Cost.measure v
   obtain ⟨base,around⟩ : ∃ b, budget.Size.without size prior = .ok b := by
@@ -40,13 +43,20 @@ theorem load (stage : Initial t d ops g h p v) (safe : Readable v) (limit : Fits
   obtain ⟨_,done,_⟩ := deferred_address ⟨Slice.len t,prop.name,d.diagnostics.errors != 0#usize,
     d.diagnostics.capacity,profile⟩ policy i p base
   have reached : ∃ l, katlang_kernel.acquire t d profile ops policy none = .ok l ∧
-      l.modules.missing = flag ∧ l.initial = r := by
+      l.modules.missing = flag ∧ l.initial = r ∧ l.program = u := by
     simp only [katlang_kernel.acquire,stage.first,stage.appended,stage.root,before,
       stage.install,after,around,created,found,diagnostics.Notices.blocked,modules.acquire.load,
       modules.source.Modules.new,walk,slot,done,bind_ok,uncurry_apply_pair]
-    exact ⟨_,rfl,rfl,rfl⟩
-  obtain ⟨l,call,bit,reports⟩ := reached
-  exact ⟨l,initial,call,stage.no_table call,created,by rw [bit,reports];exact trace⟩
+    exact ⟨_,rfl,rfl,rfl,rfl⟩
+  obtain ⟨l,call,bit,reports,program⟩ := reached
+  exact ⟨l,initial,call,stage.no_table call,created,by rw [bit,reports];exact trace,
+    i,by rwa [program]⟩
+
+theorem load (stage : Initial t d ops g h p v) (safe : Readable v) (limit : Fits v)
+    (profile : reader.Profile) (policy : budget.Policy) :
+    Acquires t d ops profile policy := by
+  obtain ⟨l,r,call,data,created,trace,_⟩ := loaded stage safe limit profile policy
+  exact ⟨l,r,call,data,created,trace⟩
 
 theorem submission {cap : Usize} (fit : CallerTables.Fits ops none)
     (closed : ∀ g h p v, Initial t d ops g h p v → Readable v ∧ Fits v)

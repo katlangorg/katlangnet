@@ -8,9 +8,9 @@ namespace RustM4.SourceImage.PropertyOwners
 
 open Aeneas.Std katlang_kernel
 
-theorem acquired {text d profile ops policy inputs l}
+theorem acquisition_positions {text d profile ops policy inputs l}
     (run : katlang_kernel.acquire text d profile ops policy inputs = .ok l) :
-    Listed l.program := by
+    Listed l.program ∧ Distinct l.program := by
   unfold katlang_kernel.acquire at run
   obtain ⟨g,fresh,run⟩ := returned run
   obtain ⟨⟨_,u⟩,appendAll,run⟩ := returned run
@@ -26,9 +26,20 @@ theorem acquired {text d profile ops policy inputs l}
   obtain ⟨⟨_,h⟩,recovery,run⟩ := returned run
   obtain ⟨_,_,run⟩ := returned run
   cases Result.ok_injective run
-  have lowered : Listed u := append _ _ _ _ (empty g fresh) _ appendAll
-  have installed : Listed v := install _ _ lowered _ catalogue
-  have joined : Listed z := load _ _ _ _ _ _ installed _ modules
-  exact slot joined _ recovery
+  have lowered : Tracking.State g u := Tracking.append _ _ _ _ ⟨empty g fresh,id⟩ _ appendAll
+  have installed : Tracking.State g v := Tracking.install _ _ lowered _ catalogue
+  have joined : Tracking.State g z := Tracking.load _ _ _ _ _ _ installed _ modules
+  have done := Tracking.slot joined _ recovery
+  exact ⟨done.1,done.2 (Tracking.initial fresh)⟩
+
+theorem acquired {text d profile ops policy inputs l}
+    (run : katlang_kernel.acquire text d profile ops policy inputs = .ok l) :
+    Listed l.program :=
+  (acquisition_positions run).1
+
+theorem distinct_slots {text d profile ops policy inputs l}
+    (run : katlang_kernel.acquire text d profile ops policy inputs = .ok l) :
+    Distinct l.program :=
+  (acquisition_positions run).2
 
 end RustM4.SourceImage.PropertyOwners

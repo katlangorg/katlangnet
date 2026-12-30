@@ -6,15 +6,17 @@ namespace RustM4.Ownership.Settlement
 open Aeneas.Std katlang_kernel Access.Root
 open katlang_kernel.«structure» katlang_kernel.«structure».solve
 
-namespace Trace
+namespace UpdateTrace
+
+open Trace (thread)
 
 variable (origin : scope.Scopes) (g : graph.Graph)
 
 theorem names (id : graph.Instance) :
-    ∀ it s, Tracks s origin → Returns (fun t => Tracks t origin)
+    ∀ it s, Updates s origin → Returns (fun t => Updates t origin)
       (finish_loop0_loop0 it s id) := by
   apply finish_loop0_loop0.fixpoint_induct id
-    (motive := fun loop => ∀ it s, Tracks s origin → Returns (fun t => Tracks t origin) (loop it s))
+    (motive := fun loop => ∀ it s, Updates s origin → Returns (fun t => Updates t origin) (loop it s))
   · frame_admissible
   · intro loop ih it s h
     dsimp only
@@ -24,7 +26,7 @@ theorem names (id : graph.Instance) :
       | root_step
 
 theorem more_names (id : graph.Instance) :
-    ∀ it s, Tracks s origin → Returns (fun t => Tracks t origin)
+    ∀ it s, Updates s origin → Returns (fun t => Updates t origin)
       (finish_loop0_loop1 it s id) := by
   intro it s
   have same : finish_loop0_loop1 it s id = finish_loop0_loop0 it s id := by rfl'
@@ -32,11 +34,11 @@ theorem more_names (id : graph.Instance) :
   exact names origin id it s
 
 theorem heads (f : Facts) :
-    ∀ s b i, Tracks s origin → Returns (fun p => Tracks (Deferred.before p) origin)
+    ∀ s b i, Updates s origin → Returns (fun p => Updates (Deferred.before p) origin)
       (finish_loop0 g s f b i) := by
   apply finish_loop0.fixpoint_induct g f
-    (motive := fun loop => ∀ s b i, Tracks s origin →
-      Returns (fun p => Tracks (Deferred.before p) origin) (loop s b i))
+    (motive := fun loop => ∀ s b i, Updates s origin →
+      Returns (fun p => Updates (Deferred.before p) origin) (loop s b i))
   · frame_admissible
   · intro loop ih s b i h
     dsimp only
@@ -48,7 +50,7 @@ theorem heads (f : Facts) :
       | root_step
 
 theorem finished (s : scope.Scopes) (f : Facts) (m : budget.Meter) :
-    Tracks s origin → Returns (fun p => Tracks p.1 origin)
+    Updates s origin → Returns (fun p => Updates p.1 origin)
       («structure».solve.finish g s f m) := by
   intro h
   unfold «structure».solve.finish
@@ -58,7 +60,7 @@ theorem finished (s : scope.Scopes) (f : Facts) (m : budget.Meter) :
   repeat' first | (refine Deferred.final ?_; exact ok) | root_step
 
 theorem solved (s : scope.Scopes) (f : Facts) (l : Layers) (m : budget.Meter) :
-    Tracks s origin → Returns (fun p => Tracks p.1 origin)
+    Updates s origin → Returns (fun p => Updates p.1 origin)
       («structure».solve.run g s f l m) := by
   intro h
   unfold «structure».solve.run
@@ -66,6 +68,42 @@ theorem solved (s : scope.Scopes) (f : Facts) (l : Layers) (m : budget.Meter) :
     | (refine thread (rounds origin g _ _ _ _ _ _) ?_ ?_; assumption; rintro ⟨_,_,_,_⟩ ok)
     | (refine thread (finished origin g _ _ _) ?_ ?_; assumption; rintro ⟨_,_,_⟩ ok)
     | root_step
+
+end UpdateTrace
+
+namespace Trace
+
+variable (origin : scope.Scopes) (g : graph.Graph)
+
+theorem names (id : graph.Instance) :
+    ∀ it s, Tracks s origin → Returns (fun t => Tracks t origin)
+      (finish_loop0_loop0 it s id) := by
+  intro it s h out call
+  exact (UpdateTrace.names s id it s (.refl s) out call).tracks h
+
+theorem more_names (id : graph.Instance) :
+    ∀ it s, Tracks s origin → Returns (fun t => Tracks t origin)
+      (finish_loop0_loop1 it s id) := by
+  intro it s h out call
+  exact (UpdateTrace.more_names s id it s (.refl s) out call).tracks h
+
+theorem heads (f : Facts) :
+    ∀ s b i, Tracks s origin → Returns (fun p => Tracks (Deferred.before p) origin)
+      (finish_loop0 g s f b i) := by
+  intro s b i h out call
+  exact (UpdateTrace.heads s g f s b i (.refl s) out call).tracks h
+
+theorem finished (s : scope.Scopes) (f : Facts) (m : budget.Meter) :
+    Tracks s origin → Returns (fun p => Tracks p.1 origin)
+      («structure».solve.finish g s f m) := by
+  intro h out call
+  exact (UpdateTrace.finished s g s f m (.refl s) out call).tracks h
+
+theorem solved (s : scope.Scopes) (f : Facts) (l : Layers) (m : budget.Meter) :
+    Tracks s origin → Returns (fun p => Tracks p.1 origin)
+      («structure».solve.run g s f l m) := by
+  intro h out call
+  exact (UpdateTrace.solved s g s f l m (.refl s) out call).tracks h
 
 end Trace
 

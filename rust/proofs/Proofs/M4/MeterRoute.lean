@@ -53,11 +53,17 @@ theorem ledger (actions : Actions) (path : Reached w p) :
       have tape := (Journal.history seen).bound (start_tape w)
       exact actions (p := { m with stack := s }) ⟨tape,live,Journal.travel step⟩ step ys next ok
 
-theorem reached (actions : Actions) (path : Reached w p) : cells p.tree ≤ 2936013796 := by
+theorem reached_length (actions : Actions) (path : Reached w p) :
+    cells p.tree ≤ 700 * w.text.val.length + 296 := by
   obtain ⟨xs,_,_,i,credit,spent⟩ := ledger actions path
-  have cap := limit ((Journal.history path).bound (start_tape w))
+  have cap := length_bound ((Journal.history path).bound (start_tape w))
   have high := credit.high
   unfold total load at spent
+  omega
+
+theorem reached (actions : Actions) (path : Reached w p) : cells p.tree ≤ 2936013796 := by
+  have cap := reached_length actions path
+  have bound := w.start.bound
   omega
 
 theorem allocated (actions : Actions) {t : Units} {cap profile d}
