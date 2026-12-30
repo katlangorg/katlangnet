@@ -236,7 +236,11 @@ The M4 regeneration on the merged tree produced the same development
 and release kernel bytes with SHA-256
 `10eada1dc4cc95e85f5a9f8060b0600e6f21070113d6619baecf04e19cfac306`.
 The proof dependency stays at `c7bf4f8a`. The [focused comparison](../../rust/scripts/semantic/Current.py)
-uses C# `4438a02e` with the historical tapes retained separately.
+uses C# `b9e8299c` and keeps `4438a02e` separately. The merged compiler
+agrees on all 12 previously differing provider-only Grace cases. Two
+[marked-receiver controls](../../rust/ELABORATION.md#when-grace-names-an-opened-property)
+still differ in diagnostic timing. These observations leave the
+source-level `ReportHistory` obligation open.
 No general evaluator correspondence beyond the fragment is claimed.
 
 ## Evaluator and heap

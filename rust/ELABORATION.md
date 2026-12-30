@@ -607,18 +607,20 @@ the main counter.
 
 [Evidence.py](scripts/syntax/Evidence.py) takes the original M4
 manifest with `--m4-start`. It checks the merge `90b7a0c9` and its mainline
-parent `4438a02e`. For the committed checkpoint, also supply
-`--m4-checkpoint` with its full commit ID. The first checkpoint
-`cf5b4de8` has the merge as its sole parent. The next checkpoint must
-have that exact first commit as its sole parent. Each step may change
-only files under `rust/` and the proof ledger. The new manifest records
-the live commit. Every old hash
-still comes from the original M4 manifest.
+parent `4438a02e`. For a later checkpoint or merge, also supply
+`--m4-checkpoint` with its full commit ID. The seven checkpoints from
+`cf5b4de8` through `33bfe1ec` each require the preceding commit as
+their sole parent. Each step may change only files under `rust/` and
+the proof ledger. The merge `1ff70e4b` must have parents `33bfe1ec`
+and `b9e8299c`. Its complete change from the first parent must match
+the mainline change from `4438a02e` to `b9e8299c`, including paths,
+modes and blob IDs. Every old hash still comes from the original M4
+manifest.
 
 Run from the checkout root with an unused output path. The differential
 driver materializes the repaired C# revision `3db93d45` in that directory.
 It runs each Rust observer separately, including the ignored host test.
-The second command compares the merged C# revision `4438a02e` on the same
+The second command compares the merged C# revision `b9e8299c` on the same
 80,272 source and 177 review inputs. It also measures the 14 new cases
 and nine probes separately. It checks the merged compiler and corpus
 before and after observation and allows none of the historical Grace or
@@ -628,8 +630,10 @@ separately at `288a6dd1`. Its fresh archive includes that revision's
 Constitution and compiler. The fourth command measures additional C#
 suite programs and replays the same 32 owner cases across four revisions.
 It reads the older dictionary from the Git object at `c7bf4f8a` and builds
-that compiler in its own archive. The fifth command checks the three
-MOD-10 changes together on the merged compiler. Keep every output
+that compiler in its own archive. The fifth command runs the focused
+MOD-10 comparison on the merged compiler. To reproduce the earlier
+comparison, run `Current.py --historical` with a separate unused output
+path. It builds `4438a02e` in an isolated archive. Keep every output
 directory. The commands need the named Git objects.
 
 ```powershell
@@ -1264,12 +1268,10 @@ the reason, span, timing, requests and admission.
 [`288a6dd1`](https://github.com/katlangorg/katlangnet/blob/288a6dd1ee8d147fc8dfc33257e1440a02011380/dotnet/src/KatLang/ParameterDetector.cs#L2835-L2875)
 `DescribeFixedGraceBinding` uses `FixesOpened`. It reports immediately
 in the example where the owner can acquire `foo`. It waits in the
-farther-open example where the reason cannot change. C# needs the same
-test of continued supply and enclosing owners for both marker positions.
-This discrepancy is distinct from the aligned two-provider ambiguity
-cases above. The original C# observations remain pinned.
+farther-open example where the reason cannot change. The original
+C# observations remain pinned.
 
-**Current provider-only difference.** At
+**Historical provider-only difference.** At
 [4438a02e](https://github.com/katlangorg/katlangnet/blob/4438a02e87dc08854a60e46625575358340fd5aa/dotnet/src/KatLang/ParameterDetector.cs#L2859-L2871)
 the C# check uses the deciding open level and considers enclosing
 inference. It still waits for a nearer or same-level pending provider
@@ -1277,10 +1279,20 @@ when the reason must remain “opened property”. The Rust owner decision
 fixes that reason for both `~foo` and `foo~`. A possible enclosing
 parameter changes the reason and requires deferral. A farther open
 that cannot displace the deciding level leaves the error immediate.
-[Current.py](scripts/semantic/Current.py) separates those cases.
-Changes to C# and the Constitution belong to a separate decision.
+[Current.py](scripts/semantic/Current.py) preserves the 184 historical
+inputs. At that revision, 12 provider-only reports and the two
+marked-receiver reports below waited in C#.
 
-There is also a separate receiver difference on that revision.
+**Merged Grace rule.** At
+[b9e8299c](https://github.com/katlangorg/katlangnet/blob/b9e8299ce8cbf03cd42fd5675aa52f54a3f169ae/dotnet/src/KatLang/FixedVerdicts.cs#L655-L719)
+C# checks whether any supply lasts and whether a farther owner can
+gain the name. Like Rust, it reports the marker immediately if only
+the provider can change. Losing the last supply can make the marker
+valid, so that decision waits. Ambiguity still depends on which
+providers participate. An extra provider can change that verdict
+without changing the marker's reason.
+
+**Remaining receiver difference on both revisions.**
 With `A = z` in `Far`, a certain `A.x` in its output can keep
 `x` bound even beside a provisional `T.other`. In a nested body
 containing `G() = foo` and `x.foo`, Rust reports the fixed absence
@@ -1288,19 +1300,16 @@ of `foo` before selection for `z`, `~z` and `z~`. C# delays the
 two marked rows. With `T.x` in the same position, the possible
 change concerns the input itself and both engines wait for all three
 spellings. Moving `A` outside `Far` gives immediate reports in all six
-controls. These compiler differences remain separate alignment work.
+controls. Rust retains the owner's fixed-absence rule.
 
 The [focused mainline comparison](scripts/semantic/Current.py) covers
-184 inputs. Of the first 168, the engines agree on the 32 owner and
-ambiguity cases, 108 mixed first-use cases, eight receiver controls
-and 12 of 20 Grace cases. In the remaining eight, a nearer or
-same-level provider can change while the Grace reason stays fixed.
-Sixteen additional controls include four more provider differences
-and the two marked `T.other` cases above. In all 14 timing differences
-Rust reports before selection and C# waits. A second same-level
-provider can add `AmbiguousOpen` on the name at selection. Check that
-separately from `InvalidGraceMarker` on the whole marked occurrence.
-These results concern the focused inputs only.
+242 inputs. The engines agree on 32 owner cases, 108 mixed first-use
+cases, eight receiver controls and 20 Grace cases. They also agree on
+38 lasting-supply cases, 12 cases where a module can remove the last
+supply, and eight checks of ambiguity and repeated providers. Of 16
+additional controls, 14 agree. The two marked `T.other` cases above
+retain their original timing difference. All 12 earlier provider-only
+differences are resolved on these inputs.
 
 [GraceReason](proofs/Proofs/M4/GraceReason.lean) connects a stored
 bare occurrence of either weight to the extracted reporting path.

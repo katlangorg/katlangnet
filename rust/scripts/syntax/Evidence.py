@@ -54,7 +54,11 @@ M4_SECOND = "6bca5dfed893d33eafdf59a7cdbdaa0a879eefee"
 M4_THIRD = "20731c391ffbcf6cee432e57842765cf8c940021"
 M4_FOURTH = "20e239807bc48c9ae5b765f054a68d57c25689f7"
 M4_FIFTH = "dea160a7e1b63c369b6fd4220e1e50ac70ffee90"
-MERGED = "4438a02e87dc08854a60e46625575358340fd5aa"
+M4_SIXTH = "e99ed896eb0ac29b2c5bb7bbe7da430cfffaecd8"
+M4_SEVENTH = "33bfe1eced5f37d6d57981e56106f4fbe12e8dd6"
+M4_SUPPLY_MERGE = "1ff70e4b7f44f1a137316bf3becd19531a2d0580"
+MERGED = "b9e8299ce8cbf03cd42fd5675aa52f54a3f169ae"
+BEFORE_SUPPLY = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
 PREVIOUS_MERGE = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
 SOURCES = ["README.md", "LICENSE", "NOTICE", "PATENTS", "dotnet/", "conformance/", "global.json",
@@ -78,7 +82,7 @@ def reference_inputs(root, revision):
 
     baseline = objects(revision)
     expected = observer_inputs(baseline)
-    counts = {REPAIRED: 1873, PREVIOUS_MERGE: 1877, FIRST_CERTAIN: 1877, MERGED: 1877}
+    counts = {REPAIRED: 1873, PREVIOUS_MERGE: 1877, FIRST_CERTAIN: 1877, BEFORE_SUPPLY: 1877, MERGED: 1877}
     require(len(baseline) == counts[revision], "reference inventory changed")
     if root == ROOT:
         require(objects("HEAD") in (baseline, expected), "reference revision changed")
@@ -103,7 +107,7 @@ def archived_inputs(root, revision, *, create=False):
     Verify the original blob before adding only the four observer registrations.
     Only the semantic generator needs build products under artifacts/validation.
     """
-    if revision not in (REPAIRED, PREVIOUS_MERGE, FIRST_CERTAIN):
+    if revision not in (REPAIRED, PREVIOUS_MERGE, FIRST_CERTAIN, BEFORE_SUPPLY):
         raise ValueError("unexpected historical revision")
     if root.resolve().is_relative_to(ROOT):
         raise ValueError("use an isolated reference outside the checkout")
@@ -195,6 +199,19 @@ def rows(data, live):
         raise ValueError("empty manifest")
 
 
+def supply_merge():
+    """Only the pinned mainline change may cross the M4 path boundary."""
+    if git("rev-list", "--parents", "-n", "1", MERGED).split() != [MERGED, BEFORE_SUPPLY]:
+        raise ValueError("unexpected Grace revision parent")
+    parents = git("rev-list", "--parents", "-n", "1", M4_SUPPLY_MERGE).split()
+    if parents != [M4_SUPPLY_MERGE, M4_SEVENTH, MERGED]:
+        raise ValueError("unexpected M4 merge parents")
+    # Compare both modes and blob IDs for every change, including deletions.
+    diff = ("diff", "--raw", "--no-abbrev", "--no-renames", "-z")
+    if git(*diff, M4_SEVENTH, M4_SUPPLY_MERGE) != git(*diff, BEFORE_SUPPLY, MERGED):
+        raise ValueError("unexpected M4 merge content")
+
+
 def m4_inputs(start, *, checkpoint=None):
     """Use the precise original M4 bytes, including pending work at task start.
 
@@ -212,7 +229,7 @@ def m4_inputs(start, *, checkpoint=None):
             raise ValueError("expected a full M4 checkpoint ID")
         # Check each edge separately so a later revert cannot mask an out-of-scope edit.
         parent = M4_MERGE
-        for child in (M4_FIRST, M4_SECOND, M4_THIRD, M4_FOURTH, M4_FIFTH, checkpoint):
+        for child in (M4_FIRST, M4_SECOND, M4_THIRD, M4_FOURTH, M4_FIFTH, M4_SIXTH, M4_SEVENTH):
             if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
                 raise ValueError("unexpected M4 checkpoint parent")
             paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
@@ -222,7 +239,11 @@ def m4_inputs(start, *, checkpoint=None):
             if child == checkpoint:
                 break
             parent = child
-    if git("rev-parse", M4_MERGE + "^2").strip() != MERGED:
+        else:
+            if checkpoint != M4_SUPPLY_MERGE:
+                raise ValueError("unexpected M4 checkpoint")
+            supply_merge()
+    if git("rev-parse", M4_MERGE + "^2").strip() != BEFORE_SUPPLY:
         raise ValueError("unexpected mainline parent")
     return {p: h for p, h in rows(data, False) if h != "-"}
 

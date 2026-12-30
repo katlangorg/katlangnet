@@ -234,11 +234,12 @@ uses a separate source archive at `288a6dd1` for ambiguity timing.
 [SuiteDelta.py](scripts/semantic/SuiteDelta.py) compares the same
 owner-sensitive lookups across four revisions, keeping the previous
 merge at `c7bf4f8a` separate. [Current.py](scripts/semantic/Current.py)
-checks the three MOD-10 changes on `4438a02e`, including the first
-certain use and both Grace spellings. The
+checks MOD-10 on `b9e8299c`, including the first certain use and both
+Grace spellings. Rust and C# now agree on the
 [Grace timing decision](ELABORATION.md#when-grace-names-an-opened-property)
-records the timing difference when only the provider can change.
-It leaves the Lean package at `c7bf4f8a` and keeps the earlier C# tapes.
+when only the provider can change. Two marked-receiver controls still
+differ. The `--historical` option checks `4438a02e` in a separate archive.
+The Lean package stays at `c7bf4f8a`.
 
 The [historical Q-56 comparison](SYNTAX.md#original-q-56-comparison)
 retains the original `572356de` and the repaired C# `3db93d45`.

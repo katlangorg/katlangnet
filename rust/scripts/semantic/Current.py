@@ -1,22 +1,25 @@
 """Focused MOD-10 observations on the live mainline, separate from historical tapes.
 
 Each input tape records the expected timing before its observers run.
-Pin the provider-only differences and the two marked receiver cases.
-Check the selected reports and both attempts when the reference waits.
+Only the archived 4438a02e compiler may delay a provider-only refusal.
+Both revisions retain the separate controls for two marked receivers.
 """
+import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 import hashlib
 import json
-import sys
+import re
 
 from Corpus import HERE, ROOT, read, require, sha
 from Compare import SHARED, validate
 from Decisions import same
-from Evidence import FIRST_CERTAIN, MERGED, PREVIOUS_MERGE, git, merged_inputs
+from Evidence import (BEFORE_SUPPLY, FIRST_CERTAIN, MERGED, PREVIOUS_MERGE, archived_inputs,
+                      git, merged_inputs)
 from Measure import RUST, build, run
 from Mod10 import NEUTRAL, REV, TEST, URL, check, owners, record, sample
-from SuiteDelta import OPENED as MARKER_CONTROLS, early_report, opened_reason
+from SuiteDelta import (DICTIONARY, GRACE, LITERAL, MODULE, OPENED as MARKER_CONTROLS,
+                        early_report, opened_reason, test)
 
 INVALID = "InvalidGraceMarker"
 MISSING = "UndeclaredIdentifier"
@@ -24,8 +27,8 @@ OPENED = "already resolves to an opened property"
 ENCLOSING = "already resolves to a parameter of an enclosing algorithm"
 
 
-# Pin the complete C# observations, including the selected systems, reports
-# and retry which are unreachable after Rust's immediate refusal.
+# At 4438a02e, pin the complete C# observations, including the selected
+# systems, reports and retry which are unreachable after early refusal.
 PROVIDERS = {
     "nearer/prefix/0": "7638768ef8ac6badb52fefa2bb27a1f08da3dd6cb736d272934dcbc3b2969491",
     "nearer/prefix/1": "4e7d30750d39ebb41980d574d29cf8372cc641f97e5b246c7c106e8e7c731fd7",
@@ -38,17 +41,23 @@ PROVIDERS = {
 }
 
 
-def revision():
-    versions = [PREVIOUS_MERGE, REV, FIRST_CERTAIN, MERGED]
-    for parent, commit in zip(versions, versions[1:]):
-        same("MOD-10 revision", parent, git("rev-parse", commit + "^").strip())
-    same("mainline compiler", "ff907233ac28efe774fc96f5e2f8219d2635e33a",
-         git("rev-parse", MERGED + ":dotnet").strip())
+def revision(archive=None):
+    versions = [PREVIOUS_MERGE, REV, FIRST_CERTAIN, BEFORE_SUPPLY]
     paths = [TEST.replace("FixedVerdict", name)
              for name in ("FixedVerdict", "GraceEffectiveness", "LoadingClauseSharedBody")]
-    same("changed suites", paths, git("diff", "--name-only", PREVIOUS_MERGE, MERGED,
+    same("previous compiler", "ff907233ac28efe774fc96f5e2f8219d2635e33a",
+         git("rev-parse", BEFORE_SUPPLY + ":dotnet").strip())
+    if archive is None:
+        versions.append(MERGED)
+        same("mainline compiler", "9cc4b9e3d1e7ea9fdf31cb6057977fd0c7353601",
+             git("rev-parse", MERGED + ":dotnet").strip())
+        paths.insert(2, TEST.replace("FixedVerdict", "LanguageSpec/MaintainedDocumentationConsistency"))
+    for parent, commit in zip(versions, versions[1:]):
+        same("MOD-10 revision", [commit, parent], git("rev-list", "--parents", "-n", "1", commit).split())
+    same("changed suites", paths, git("diff", "--name-only", PREVIOUS_MERGE, versions[-1],
                                     "--", "dotnet/tests/KatLang.Tests").splitlines())
-    return dict(reference=MERGED, history=versions, files=merged_inputs())
+    files = merged_inputs() if archive is None else archived_inputs(archive, BEFORE_SUPPLY)
+    return dict(reference=versions[-1], history=versions, files=files)
 
 
 def adjacent():
@@ -67,16 +76,16 @@ def adjacent():
                              [] if waiting else [MISSING], [MISSING] if waiting else None)
 
 
-def old_markers():
-    # The line numbers refer to the unchanged marked literals at 288a6dd1.
-    from SuiteDelta import GRACE, MODULE, LITERAL, test
-    import re
+def old_markers(archive=None):
+    # The InlineData literals at 288a6dd1 became named constants at b9e8299c.
     before = git("show", REV + ":" + GRACE).splitlines()
-    current = (ROOT / GRACE).read_text(encoding="utf-8-sig").splitlines()
-    for line in (619, 620):
+    current = ((archive or ROOT) / GRACE).read_text(encoding="utf-8-sig").splitlines()
+    for line, name in [(619, "ModuleNearerThanTheProvider"), (620, "ModuleBesideTheProvider")]:
         entry = before[line - 1]
-        same("Grace control source", 1, current.count(entry))
-        program = json.loads(re.findall(LITERAL, entry)[-1])
+        literal = re.findall(LITERAL, entry)[-1]
+        expected = entry if archive else f"    private const string {name} = {literal};"
+        same("Grace control source", 1, current.count(expected))
+        program = json.loads(literal)
         for form, call in [("marked", "0"), ("call", "1")]:
             yield test(f"grace/{line}/{form}", program.replace("F.G(0)", f"F.G({call})"),
                        {MODULE: "public Q = 1"})
@@ -148,6 +157,43 @@ def markers():
                            reason=ENCLOSING if pending and hit else OPENED, site=[line, 1, line, 5])
 
 
+def supplies():
+    """Keep the original C# program text, including the two paths to one provider."""
+    suite = (ROOT / TEST).read_text(encoding="utf-8-sig")
+    prefix, = re.findall(r'private const string UndoableReference = ' + LITERAL + ';', suite)
+    table = suite.split(" LastingSupplies = new()", 1)[1].split("    };", 1)[0]
+    forms = re.findall(r'\] = \((UndoableReference \+ )?' + LITERAL + r', (\d+), (\d+)\),', table)
+    same("lasting supply programs", 19, len(forms))
+    for i, (undoable, literal, line, col) in enumerate(forms):
+        body = (json.loads(prefix) if undoable else "") + json.loads(literal)
+        site = [int(line), int(col), int(line), int(col) + 4]
+        for role, mark in [("prefix", "~foo"), ("postfix", "foo~")]:
+            content = "public X = 1" if undoable else "public foo = 5"
+            program = body.replace("$MARK", mark) + "H(0)"
+            yield dict(sample(f"lasting/{i}/{role}", program, content, [INVALID]), site=site, reason=OPENED)
+
+    # Under X, OD-D undoes the only path through Ref. A module which
+    # does not undo it leaves the marker invalid, but only on selection.
+    lost = [json.loads(literal) for label, literal, code, _ in DICTIONARY.findall(suite)
+            if code == INVALID and "marker" in label and "~Q" in literal and "open Ref" in literal]
+    same("last supply programs", 3, len(lost))
+    for i, body in enumerate(lost):
+        for role, mark in [("prefix", "~Q"), ("postfix", "Q~")]:
+            for result, content, selected in [("gone", "public X = 1", []), ("kept", NEUTRAL, [INVALID])]:
+                yield sample(f"last/{i}/{role}/{result}", body.replace("~Q", mark), content, [], selected)
+
+    # A name may have a fixed marker reason while its ambiguity waits.
+    # Two spellings of U never create a second provider.
+    for i, targets in enumerate(["U, V", "U, V, $MODULE", "U, R", "R, $MODULE, U"]):
+        for role, mark, col in [("prefix", "~foo", 2), ("postfix", "foo~", 1)]:
+            program = ("H(0) = 42\nH(n) = {\nU = { public foo = 2 }\nV = { public foo = 3 }\n"
+                       "R = U\nY = { $OPEN\npublic X = 1\n0 }\nG() = { open " + targets +
+                       "\n" + mark + "\n}\nG() + Y.X\n}\nH(0)")
+            codes = [INVALID, "AmbiguousOpen"] if i == 0 else [INVALID]
+            sites = [[10, 1, 10, 5]] + ([[10, col, 10, col + 3]] if i == 0 else [])
+            yield dict(sample(f"ambiguity/{i}/{role}", program, "public foo = 5", codes), sites=sites)
+
+
 def marker(case, reply):
     key = case["id"]
     reports = reply["reports"]["list"]
@@ -171,8 +217,8 @@ def marker(case, reply):
     return notice
 
 
-# Same inputs as the earlier receiver investigation, with fresh 4438a02e
-# observations. A provisional use of x itself is a separate control.
+# These full C# observations are unchanged from 4438a02e to b9e8299c.
+# A provisional use of x itself is a separate control.
 MARKED_ROWS = {
     "prefix": "5db10da24c87f29d989e12ee7d789a92e261182f9cc6e2e35e5e3193c2f319b2",
     "postfix": "3a2c4153292aebd15e351e76267480edd4303d5a534c1d1eb1c7f794820a8988",
@@ -201,12 +247,13 @@ def receiver(case, ref, out, coverage):
     return dict(site=notice[2], code=MISSING, mainline="selection", rust="detection")
 
 
-def controls(folder, target=None):
+def controls(folder, target=None, *, archive=None):
     if target is None:
         target = folder
-    same("control observations", revision(), json.loads((folder / "compiler.json").read_bytes()))
+    compiler = revision(archive)
+    same("control observations", compiler, json.loads((folder / "compiler.json").read_bytes()))
     files = [folder / name for name in ("inputs.jsonl", "reference.jsonl", "native.jsonl")]
-    cases = [*adjacent(), *old_markers()]
+    cases = [*adjacent(), *old_markers(archive)]
     same("control program count", 16, len(cases))
     same("control sources", cases, list(read(files[0])))
     coverage = defaultdict(Counter)
@@ -214,24 +261,44 @@ def controls(folder, target=None):
     for case, ref, out in zip(cases, read(files[1]), read(files[2]), strict=True):
         key = case["id"]
         if key in MARKER_CONTROLS:
-            changes[key] = opened_reason(case, ref, out, coverage)
+            if archive is not None:
+                changes[key] = opened_reason(case, ref, out, coverage)
+                continue
+            line, = [i for i, row in enumerate(case["source"].splitlines(), 1) if "~Z" in row]
+            col = case["source"].splitlines()[line - 1].index("~Z") + 1
+            expected = dict(case, expected=[INVALID], selected=None, reason=OPENED,
+                            site=[line, col, line, col + 2])
+            for answer in (ref, out):
+                check(expected, answer)
+                marker(expected, answer)
+            validate(case, ref, out, {}, [], coverage)
         else:
             change = receiver(case, ref, out, coverage)
             if change:
                 changes[key] = change
-    same("receiver and marker differences",
-         sorted([*MARKER_CONTROLS, *(f"mod10/adjacent/{role}/other/inside" for role in MARKED_ROWS)]),
-         sorted(changes))
-    record(target / "summary.json", dict(reference=MERGED, checked=len(cases), differences=changes,
+    expected = [f"mod10/adjacent/{role}/other/inside" for role in MARKED_ROWS]
+    if archive is not None:
+        expected.extend(MARKER_CONTROLS)
+    same("receiver and marker differences", sorted(expected), sorted(changes))
+    record(target / "summary.json", dict(reference=compiler["reference"], checked=len(cases), differences=changes,
                                          coverage=coverage, files={f.name: sha(f) for f in files}))
     print("MOD-10 receiver and Grace controls", len(cases), "timing differences", len(changes))
 
 
-def compare(folder, target=None):
+def programs(archive):
+    yield from owners()
+    yield from certain()
+    yield from markers()
+    if archive is None:
+        yield from supplies()
+
+
+def compare(folder, target=None, *, archive=None):
     if target is None:
         target = folder
-    same("pinned observations", revision(), json.loads((folder / "compiler.json").read_bytes()))
-    same("MOD-10 sources", [*owners(), *certain(), *markers()], list(read(folder / "inputs.jsonl")))
+    compiler = revision(archive)
+    same("pinned observations", compiler, json.loads((folder / "compiler.json").read_bytes()))
+    same("MOD-10 sources", list(programs(archive)), list(read(folder / "inputs.jsonl")))
     files = [folder / name for name in ("inputs.jsonl", "reference.jsonl", "native.jsonl")]
     failures = []
     differences = {}
@@ -249,7 +316,7 @@ def compare(folder, target=None):
                 same(key, case["sites"], [d[2] for d in out["reports"]["list"]])
             if "reason" in case:
                 same(key, marker(case, ref), marker(case, out))
-            if case.get("providerOnly"):
+            if archive is not None and case.get("providerOnly"):
                 name = key.removeprefix("mod10/marker/")
                 raw = json.dumps(ref, sort_keys=True, separators=(",", ":")).encode()
                 same(key, PROVIDERS[name], hashlib.sha256(raw).hexdigest())
@@ -266,26 +333,33 @@ def compare(folder, target=None):
                 validate(case, ref, out, {}, [], coverage)
         except (ValueError, KeyError, TypeError, IndexError, AssertionError) as error:
             failures.append([key, str(error)[:250]])
-    same("MOD-10 groups", dict(owner=32, certain=108, edge=8, marker=20), dict(counts))
-    record(target / "summary.json", dict(reference=MERGED, groups=counts, failures=failures, coverage=coverage,
+    groups = dict(owner=32, certain=108, edge=8, marker=20)
+    if archive is None:
+        groups.update(lasting=38, last=12, ambiguity=8)
+    same("MOD-10 groups", groups, dict(counts))
+    record(target / "summary.json", dict(reference=compiler["reference"], groups=counts, failures=failures, coverage=coverage,
                                          providerOnly=differences, files={f.name: sha(f) for f in files}))
-    print("MOD-10", MERGED, dict(counts), "provider only", len(differences), "other differences", len(failures))
+    print("MOD-10", compiler["reference"], dict(counts), "provider only", len(differences), "other differences", len(failures))
     for key, error in failures[:10]:
         print(key, error)
     require(not failures, "unexpected mainline differences")
-    same("provider-only cases", sorted("mod10/marker/" + name for name in PROVIDERS),
-         sorted(differences))
+    expected = sorted("mod10/marker/" + name for name in PROVIDERS) if archive is not None else []
+    same("provider-only cases", expected, sorted(differences))
 
 
-def measure(folder):
+def measure(folder, *, historical=False):
     require(not folder.is_relative_to(ROOT), "use a fresh directory outside the checkout")
     folder.mkdir()
-    baseline = revision()
+    archive = folder / "source" if historical else None
+    if archive is not None:
+        archived_inputs(archive, BEFORE_SUPPLY, create=True)
+    baseline = revision(archive)
     record(folder / "compiler.json", baseline)
     observer = folder / "build"
-    build(HERE / "Reference/Passes.csproj", observer)
-    for path, cases, observe in [(folder, [*owners(), *certain(), *markers()], compare),
-                                 (folder / "controls", [*adjacent(), *old_markers()], controls)]:
+    project = (archive or ROOT) / HERE.relative_to(ROOT) / "Reference/Passes.csproj"
+    build(project, observer)
+    for path, cases, observe in [(folder, list(programs(archive)), compare),
+                                 (folder / "controls", [*adjacent(), *old_markers(archive)], controls)]:
         if path != folder:
             path.mkdir()
             record(path / "compiler.json", baseline)
@@ -294,12 +368,16 @@ def measure(folder):
             for case in cases:
                 tape.write((json.dumps(case, separators=(",", ":")) + "\n").encode())
         run("dotnet", observer / "bin/Passes/debug/KatLang.Tests.dll", inputs, path / "reference.jsonl")
-        same("MOD-10 reference after observation", baseline, revision())
+        same("MOD-10 reference after observation", baseline, revision(archive))
         run("cargo", "+stable", "test", "--locked", "-p", "katlang", "--lib", "--", "--ignored", "--exact",
             "semantic::semantic_tests::observe_front_end", at=RUST,
             settings={"KATLANG_SEMANTIC_INPUT": str(inputs), "KATLANG_SEMANTIC_OUTPUT": str(path / "native.jsonl")})
-        observe(path)
+        observe(path, archive=archive)
 
 
 if __name__ == "__main__":
-    measure(Path(sys.argv[1]).resolve())
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("folder", type=Path)
+    cli.add_argument("--historical", action="store_true", help="use a separate archive of 4438a02e")
+    args = cli.parse_args()
+    measure(args.folder.resolve(), historical=args.historical)
