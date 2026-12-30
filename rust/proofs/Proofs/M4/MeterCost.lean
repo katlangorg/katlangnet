@@ -29,7 +29,13 @@ def width (a : raw.Tree) (i : Nat) :=
 
 def reserve (a : raw.Tree) (keys : List Nat) := (keys.map (width a)).sum
 
-def load (a : raw.Tree) (keys : List Nat) := cells a + 256 * reserve a keys
+/-- Include the second structural position of each row and pattern
+list and the extra space for declarations and arms. The root and
+its two bundles account for the first five units separately. -/
+def footprint (a : raw.Tree) :=
+  cells a + (3 * a.bodies.val.length + a.bundles.val.length + a.patterns.val.length - 5)
+
+def load (a : raw.Tree) (keys : List Nat) := footprint a + 256 * reserve a keys
 
 /-- A direct receiver is one level down. Removing a Grace wrapper
 during open normalization must also preserve the depth bound. -/

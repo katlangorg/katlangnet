@@ -85,7 +85,7 @@ theorem postfix_step (h : Start w p q) (run : expression.Parser.postfix p = .ok 
     rw [queued push];exact current
   case Colon | Dot =>
     obtain ⟨u,push,run⟩ := returned run
-    refine resumed (i := 34) push run ?_ ?_ (by decide)
+    refine resumed (i := 35) push run ?_ ?_ (by decide)
     · apply tick (w := w) (token := t)
       · rw [queued push];exact h.prior
       · rw [queued push];exact current

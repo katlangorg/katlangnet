@@ -24,15 +24,16 @@ def fee : Action → Nat
     | .List .. => 288
     | .More .. => 256
     | .Expression _ | .Unary | .Primary => 32
-    | .Body .. => 4
+    | .Body .. => 6
     | .Binary .. | .Brackets .. | .Negate _ => 1
-    | .Retired .. | .Compare .. => 2
+    | .Retired .. => 3
+    | .Compare .. => 2
     | .Operators _ | .Power | .Postfix => 0
   | .Body step =>
     match step with
     | .Scope _ => 0
-    | .Head _ => 296
-    | .Property .. | .Clause _ | .Assignment _ => 6
+    | .Head _ => 302
+    | .Property .. | .Clause _ | .Assignment _ => 10
     | .Target _ => 288
     | .More _ => 256
   | .Exit => 0

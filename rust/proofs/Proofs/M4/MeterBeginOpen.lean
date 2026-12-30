@@ -18,7 +18,7 @@ open declarations
 
 theorem new_list {list : opens.OpenList} (make : raw.Tree.bundle a = .ok (list.items,p.tree))
     (run : Parser.body p (.Target list) = .ok q) :
-    Flow a p.stack q.tree q.stack 289 := by
+    Flow a p.stack q.tree q.stack 290 := by
   rw [Parser.body] at run
   obtain ⟨_,push,run⟩ := returned run
   cases Result.ok_injective run
@@ -29,7 +29,7 @@ theorem new_list {list : opens.OpenList} (make : raw.Tree.bundle a = .ok (list.i
   omega
 
 theorem begin_open (p : Parser) (scope : ScopeState) :
-    Work p.tree p.stack 289 (opens.Parser.begin_open p scope) := by
+    Work p.tree p.stack 290 (opens.Parser.begin_open p scope) := by
   intro q get
   rw [opens.Parser.begin_open.eq_def] at get
   obtain ⟨m,dupe,get⟩ := returned get

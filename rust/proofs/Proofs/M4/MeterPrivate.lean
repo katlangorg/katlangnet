@@ -46,13 +46,13 @@ theorem unused (call : raw.Tree.bundle a = .ok (out,b)) (ok : Valid a keys) : ou
   fun mem => Nat.not_lt_of_ge (Blocks.bundle call).2.1.ge (ok.guarded.2.1 _ mem)
 
 theorem single (call : raw.Tree.bundle a = .ok (out,b)) (add : raw.Tree.put b out n = .ok c) :
-    Spent a c 1 := by
+    Spent a c 2 := by
   intro keys ok
   exact ((bundle call keys).trans (private_put add (unused call ok))) ok
 
 theorem extra {src t} (call : raw.Tree.bundle a = .ok (out,b))
     (add : raw.Tree.put b out n = .ok c) (copy : raw.Tree.extend c out src = .ok t) :
-    Spent a t 1 := by
+    Spent a t 2 := by
   intro keys ok
   exact ((single call add keys).trans (extend copy (unused call ok))) ok
 

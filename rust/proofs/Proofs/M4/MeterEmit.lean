@@ -34,7 +34,7 @@ theorem push {e} (call : raw.Tree.push_expr a e = .ok (n,b))
   rw [raw.Tree.push_expr] at call
   obtain ⟨v,add,call⟩ := returned call
   cases Result.ok_injective call
-  simp [cells,TablesUsed,Host.pushedAny add]
+  simp [footprint,cells,TablesUsed,Host.pushedAny add]
   omega
 
 theorem emit {f pos depth} (call : raw.Tree.emit a f pos depth = .ok (n,b))

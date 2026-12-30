@@ -69,7 +69,7 @@ theorem add_targets (p : Parser) (text table id) :
   repeat' charge_step (apply add_bindings)
 
 theorem finish_assignment (p : Parser) (text) (a : assignments.Assignment) :
-    Work p.tree p.stack 6 (assignments.Parser.finish_assignment p text a) := by
+    Work p.tree p.stack 10 (assignments.Parser.finish_assignment p text a) := by
   unfold assignments.Parser.finish_assignment
   repeat' charge_step (first
     | apply recover_targets | apply add_targets | apply new_body | apply put_declaration)

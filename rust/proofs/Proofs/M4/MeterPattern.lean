@@ -33,12 +33,12 @@ private theorem access_cell {α : Type} (v : Vec α) (i : Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice α) v.slice i =
       .ok (v.val[i.val]?,v.slice.set_opt i) := RustM3.update _ _
 
-theorem parameters {id} (call : raw.Tree.parameters a = .ok (id,b)) : Spent a b 1 := by
+theorem parameters {id} (call : raw.Tree.parameters a = .ok (id,b)) : Spent a b 2 := by
   rw [raw.Tree.parameters] at call
   obtain ⟨v,push,call⟩ := returned call
   cases Result.ok_injective call
   refine fixed rfl rfl rfl ?_
-  simp [cells,TablesUsed,Host.pushedAny push,alloc.vec.Vec.new]
+  simp [footprint,cells,TablesUsed,Host.pushedAny push,alloc.vec.Vec.new]
   omega
 
 private theorem edit {id : Usize} {z z' : Vec raw.Pattern}
@@ -46,7 +46,7 @@ private theorem edit {id : Usize} {z z' : Vec raw.Pattern}
     Spent a {a with patterns := write a.patterns id z'} (13*i) := by
   refine fixed rfl rfl rfl ?_
   have count := update_sum (fun v : alloc.vec.Vec raw.Pattern => v.val.length) (y := z') (j := i) hit size
-  simp only [cells,TablesUsed,write_val,List.length_set]
+  simp only [footprint,cells,TablesUsed,write_val,List.length_set]
   rw [count,Nat.mul_add]
   exact le_of_eq (by ac_rfl)
 

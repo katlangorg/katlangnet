@@ -19,7 +19,7 @@ theorem scope (p : Parser) (body place) :
   unfold declarations.Parser.scope
   repeat' charge_step storage_step
 
-theorem new_body {flag} : Work a s 6 (raw.Tree.body a out flag) := by
+theorem new_body {flag} : Work a s 10 (raw.Tree.body a out flag) := by
   rintro ⟨_,_⟩ call
   exact (body call).flow _
 
@@ -30,25 +30,25 @@ theorem parentheses (p : Parser) (body) :
     Work p.tree p.stack 0 (declarations.Parser.start_parentheses p body) := scope _ _ _
 
 theorem delimited (p : Parser) (what) :
-    Work p.tree p.stack 11 (expression.Parser.delimited p what) := by
+    Work p.tree p.stack 18 (expression.Parser.delimited p what) := by
   unfold expression.Parser.delimited
   repeat' charge_step (first
     | apply new_body | apply block | apply parentheses | storage_step)
 
 theorem arguments (p : Parser) (supply) :
-    Work p.tree p.stack 11 (expression.Parser.arguments p supply) := by
+    Work p.tree p.stack 18 (expression.Parser.arguments p supply) := by
   unfold expression.Parser.arguments
   repeat' charge_step (apply delimited)
 
 theorem brackets (p : Parser) (lhs) :
-    Work p.tree p.stack 290 (expression.Parser.brackets p lhs) := by
+    Work p.tree p.stack 291 (expression.Parser.brackets p lhs) := by
   unfold expression.Parser.brackets
   repeat' charge_step storage_step
 
 /-- The list just allocated by a bracket cannot be one of the
 outer open lists. No part of its next put can pay for dot copies. -/
 theorem fresh_brackets (p : Parser) (lhs) :
-    Work p.tree p.stack 34 (expression.Parser.brackets p lhs) := by
+    Work p.tree p.stack 35 (expression.Parser.brackets p lhs) := by
   intro q call
   rw [expression.Parser.brackets.eq_def] at call
   obtain ⟨⟨_,_⟩,_,call⟩ := returned call
@@ -78,7 +78,7 @@ theorem fresh_brackets (p : Parser) (lhs) :
       change (if items.val ∈ keys xs then 256 else 0) = 0
       exact ite_eq_right free
     simp only [dueFee,fee,levy]
-    change (total b xs + 1 + (32 + 0) : Nat) ≤ total p.tree xs + 34
+    change (total b xs + 1 + (32 + 0) : Nat) ≤ total p.tree xs + 35
     unfold total
     omega
   cases Result.ok_injective call

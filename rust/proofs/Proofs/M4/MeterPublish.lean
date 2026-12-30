@@ -16,7 +16,7 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
 open declarations
 
 theorem output_body (p : Parser) (rows) :
-    Work p.tree p.stack 6 (declarations.Parser.output_body p rows) := by
+    Work p.tree p.stack 10 (declarations.Parser.output_body p rows) := by
   unfold declarations.Parser.output_body
   repeat' charge_step (apply new_body)
 
@@ -24,12 +24,12 @@ theorem put_declaration {id d} : Work a s 0 (raw.Tree.declare a id d) :=
   fun _ get => (declare get).flow _
 
 theorem property (p : Parser) (text owner spelling pub marker rows) :
-    Work p.tree p.stack 6 (declarations.Parser.property p text owner spelling pub marker rows) := by
+    Work p.tree p.stack 10 (declarations.Parser.property p text owner spelling pub marker rows) := by
   rw [declarations.Parser.property.eq_def]
   repeat' charge_step (first | apply output_body | apply put_declaration)
 
 theorem finish_clause (p : Parser) (pending) :
-    Work p.tree p.stack 6 (groups.Parser.finish_clause p pending) := by
+    Work p.tree p.stack 10 (groups.Parser.finish_clause p pending) := by
   intro q run
   rw [groups.Parser.finish_clause] at run
   obtain ⟨_,_,run⟩ := returned run

@@ -15,7 +15,7 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
   {x : Action} {i j k : Nat} {n : raw.Node} {out : raw.Bundle}
 
 theorem dot (p : Parser) (n t) :
-    Work p.tree p.stack 13 (expression.Parser.dot p n t) := by
+    Work p.tree p.stack 20 (expression.Parser.dot p n t) := by
   unfold expression.Parser.dot
   repeat' charge_step (first | apply dot_name | apply arguments | apply finish_call)
 

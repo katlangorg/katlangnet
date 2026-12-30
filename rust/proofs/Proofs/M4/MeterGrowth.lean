@@ -49,7 +49,7 @@ theorem widths (same : ∀ i ∈ keys, b.bundles.val[i]? = a.bundles.val[i]?) :
   simp [width,same i h]
 
 theorem settled (valid : Valid b keys)
-    (bound : cells b ≤ cells a + i) (same : reserve b keys = reserve a keys) :
+    (bound : footprint b ≤ footprint a + i) (same : reserve b keys = reserve a keys) :
     Valid b keys ∧ load b keys ≤ load a keys + i := by
   refine ⟨valid,?_⟩
   rw [load,load,same]
@@ -63,7 +63,7 @@ theorem Ranked.same (h : Ranked a) (nodes : b.nodes = a.nodes) : Ranked b := by
   all_goals simp only [Edge,nodes];exact edge
 
 theorem fixed (nodes : b.nodes = a.nodes) (bodies : b.bodies = a.bodies)
-    (bundles : b.bundles = a.bundles) (bound : cells b ≤ cells a + i) : Spent a b i := by
+    (bundles : b.bundles = a.bundles) (bound : footprint b ≤ footprint a + i) : Spent a b i := by
   intro keys valid
   refine settled ?_ bound (widths (fun _ _ => by rw [bundles]))
   constructor
@@ -71,7 +71,7 @@ theorem fixed (nodes : b.nodes = a.nodes) (bodies : b.bodies = a.bodies)
   simpa only [Protected,bodies,bundles] using valid.guarded
 
 theorem extension (move : Extension a b) (nodes : b.nodes = a.nodes)
-    (bound : cells b ≤ cells a + i) : Spent a b i := by
+    (bound : footprint b ≤ footprint a + i) : Spent a b i := by
   intro keys valid
   refine settled ?_ bound (widths (fun k h => move.previous k (valid.guarded.2.1 k h)))
   exact ⟨valid.ranked.same nodes,valid.guarded.grow move.toGrowth⟩

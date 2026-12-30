@@ -19,7 +19,7 @@ open Journal
 
 set_option maxHeartbeats 960000 in
 theorem atom_cost (p : Parser) (text id) :
-    Work p.tree p.stack 27 (patterns.Parser.atom p text id) := by
+    Work p.tree p.stack 28 (patterns.Parser.atom p text id) := by
   unfold patterns.Parser.atom
   repeat' charge_step (first
     | apply Meter.missing | apply identifier_binder | apply negative

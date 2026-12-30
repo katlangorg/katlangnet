@@ -17,7 +17,8 @@ open RustM2
 
 variable {keys : List Nat}
 
-theorem put_cells (call : raw.Tree.put a out n = .ok b) : cells b = cells a := by
+private theorem put_sizes (call : raw.Tree.put a out n = .ok b) :
+    cells b = cells a ∧ footprint b = footprint a := by
   have access : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
       (alloc.vec.Vec raw.Node)) a.bundles.slice out =
       .ok (a.bundles.val[out.val]?,a.bundles.slice.set_opt out) := RustM3.update _ _
@@ -28,8 +29,12 @@ theorem put_cells (call : raw.Tree.put a out n = .ok b) : cells b = cells a := b
     rw [hit] at call
     obtain ⟨u,_,call⟩ := returned call
     cases Result.ok_injective call
-    change cells {a with bundles := write a.bundles out u} = _
-    simp [cells,TablesUsed,write_val]
+    change cells {a with bundles := write a.bundles out u} = cells a ∧
+      footprint {a with bundles := write a.bundles out u} = footprint a
+    simp [footprint,cells,TablesUsed,write_val]
+
+theorem put_cells (call : raw.Tree.put a out n = .ok b) : cells b = cells a :=
+  (put_sizes call).1
 
 theorem put_valid (step : Put a b i n) (ok : Valid a keys) : Valid b keys :=
   ⟨ok.ranked.same step.nodes_eq,ok.guarded.grow step.toGrowth⟩
@@ -63,13 +68,13 @@ theorem put (call : raw.Tree.put a out n = .ok b) : Spent a b 256 := by
   refine ⟨put_valid step valid,?_⟩
   have bound := limited step valid.guarded.1
   unfold load
-  rw [put_cells call]
+  rw [(put_sizes call).2]
   omega
 
 theorem private_put (call : raw.Tree.put a out n = .ok b) (miss : out.val ∉ keys) :
     Pays a keys b keys 0 := by
   intro valid
   have step := Blocks.put call
-  exact settled (put_valid step valid) (put_cells call).le (unchanged step miss)
+  exact settled (put_valid step valid) (put_sizes call).2.le (unchanged step miss)
 
 end RustM4.ParserRoom.Meter

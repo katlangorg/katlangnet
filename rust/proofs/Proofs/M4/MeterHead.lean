@@ -48,18 +48,18 @@ theorem signature (p : Parser) (text root pos) :
 
 set_option maxHeartbeats 960000 in
 theorem finish_head (p : Parser) (text start) :
-    Work p.tree p.stack 296 (groups.Parser.finish_head p text start) := by
+    Work p.tree p.stack 302 (groups.Parser.finish_head p text start) := by
   unfold groups.Parser.finish_head
   repeat' charge_step (first
     | apply signature | apply output_marker | apply find_family | storage_step)
 
 theorem begin_head (p : Parser) (table pos first close pub) :
-    Work p.tree p.stack 310 (groups.Parser.begin_head p table pos first close pub) := by
+    Work p.tree p.stack 317 (groups.Parser.begin_head p table pos first close pub) := by
   unfold groups.Parser.begin_head
   repeat' charge_step (first | apply pattern_item | storage_step)
 
 theorem named (p : Parser) (text scope pub close) :
-    Work p.tree p.stack 310 (declarations.Parser.named p text scope pub close) := by
+    Work p.tree p.stack 317 (declarations.Parser.named p text scope pub close) := by
   rw [declarations.Parser.named.eq_def]
   repeat' charge_step (first | apply begin_head | apply output_marker | storage_step)
 

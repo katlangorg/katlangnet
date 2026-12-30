@@ -15,7 +15,7 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
   {x : Action} {i j k : Nat} {n : raw.Node} {out : raw.Bundle}
 
 theorem finish_call (p : Parser) (supply args start) :
-    Work p.tree p.stack 2 (expression.Parser.complete_call p supply args start) := by
+    Work p.tree p.stack 3 (expression.Parser.complete_call p supply args start) := by
   intro q get
   rw [expression.Parser.complete_call.eq_def] at get
   cases supply with
@@ -33,7 +33,7 @@ theorem finish_call (p : Parser) (supply args start) :
     obtain ⟨⟨rows,a⟩,make,get⟩ := returned get
     obtain ⟨b,put,get⟩ := returned get
     obtain ⟨c,copy,get⟩ := returned get
-    have bill : Spent p.tree c 1 := by
+    have bill : Spent p.tree c 2 := by
       cases args
       · cases Result.ok_injective copy;exact single make put
       exact extra make put copy
@@ -42,7 +42,7 @@ theorem finish_call (p : Parser) (supply args start) :
       (chained (p := { p with tree := c }) (by intros; trivial) _ get)
 
 theorem retired (p : Parser) (lhs op) :
-    Work p.tree p.stack 2 (expression.Parser.retired p lhs op) := by
+    Work p.tree p.stack 3 (expression.Parser.retired p lhs op) := by
   intro q get
   rw [expression.Parser.retired.eq_def] at get
   obtain ⟨_,_,get⟩ := returned get

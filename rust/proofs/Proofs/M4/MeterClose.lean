@@ -13,7 +13,7 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
   {x : Action} {i j k : Nat} {n : raw.Node} {out : raw.Bundle}
 
 theorem close_body (p : Parser) (what body start) :
-    Work p.tree p.stack 4 (expression.Parser.close_body p what body start) := by
+    Work p.tree p.stack 6 (expression.Parser.close_body p what body start) := by
   intro q get
   rw [expression.Parser.close_body.eq_def] at get
   obtain ⟨⟨_,_⟩,_,get⟩ := returned get
@@ -30,7 +30,7 @@ theorem close_body (p : Parser) (what body start) :
   | Arguments supply =>
     obtain ⟨has,_,get⟩ := returned get
     obtain ⟨⟨t,rows⟩,init,get⟩ := returned get
-    have cost : Spent p.tree t 2 := by
+    have cost : Spent p.tree t 3 := by
       cases has
       · obtain ⟨_,_,init⟩ := returned init
         cases Result.ok_injective init

@@ -53,13 +53,17 @@ theorem ledger (actions : Actions) (path : Reached w p) :
       have tape := (Journal.history seen).bound (start_tape w)
       exact actions (p := { m with stack := s }) ⟨tape,live,Journal.travel step⟩ step ys next ok
 
-theorem reached_narrow (actions : Actions) (path : Reached w p) :
-    cells p.tree ≤ 380 * w.text.val.length + 296 := by
+theorem reached_footprint (actions : Actions) (path : Reached w p) :
+    footprint p.tree ≤ 380 * w.text.val.length + 296 := by
   obtain ⟨xs,_,_,i,credit,spent⟩ := ledger actions path
   have cap := length_bound ((Journal.history path).bound (start_tape w))
   have high := credit.high
   unfold total load at spent
   omega
+
+theorem reached_narrow (actions : Actions) (path : Reached w p) :
+    cells p.tree ≤ 380 * w.text.val.length + 296 :=
+  (Nat.le_add_right _ _).trans (reached_footprint actions path)
 
 theorem reached_length (actions : Actions) (path : Reached w p) :
     cells p.tree ≤ 700 * w.text.val.length + 296 := by

@@ -55,11 +55,11 @@ theorem impossible [View α] (e) : Work a s i ((Result.fail e : Result α)) := b
   intro y get
   simp at get
 
-theorem reserve_patterns : Work a s 1 (raw.Tree.parameters a) := by
+theorem reserve_patterns : Work a s 2 (raw.Tree.parameters a) := by
   rintro ⟨_,_⟩ run
   exact (parameters run).flow _
 
-theorem reserve_rows : Work a s 1 (raw.Tree.bundle a) := by
+theorem reserve_rows : Work a s 2 (raw.Tree.bundle a) := by
   rintro ⟨_,_⟩ run
   exact (bundle run).flow _
 

@@ -14,17 +14,17 @@ variable {r v y : reader.Reader} {p q : Parser} {w : Driver.SourceFile}
 
 variable {keys : List Nat}
 
-theorem bundle (call : raw.Tree.bundle a = .ok (out,b)) : Spent a b 1 := by
+theorem bundle (call : raw.Tree.bundle a = .ok (out,b)) : Spent a b 2 := by
   have move := (Blocks.bundle call).1
   rw [raw.Tree.bundle] at call
   obtain ⟨_,put,call⟩ := returned call
   cases Result.ok_injective call
   apply extension move rfl
-  simp [cells,TablesUsed,Host.pushedAny put]
+  simp [footprint,cells,TablesUsed,Host.pushedAny put]
   omega
 
 theorem pending (call : raw.Tree.bundle a = .ok (out,b)) :
-    Pays a keys b (out.val :: keys) 1 := by
+    Pays a keys b (out.val :: keys) 2 := by
   intro valid
   obtain ⟨next,bill⟩ := bundle call keys valid
   obtain ⟨_,fresh,len,v,hit,blank⟩ := Blocks.bundle call
@@ -51,7 +51,7 @@ theorem pending (call : raw.Tree.bundle a = .ok (out,b)) :
   rw [charge,size]
   simpa only [Nat.mul_zero,Nat.add_zero] using bill
 
-theorem body {flag id} (call : raw.Tree.body a out flag = .ok (id,b)) : Spent a b 6 := by
+theorem body {flag id} (call : raw.Tree.body a out flag = .ok (id,b)) : Spent a b 10 := by
   have move := (Blocks.body call).1
   rw [raw.Tree.body] at call
   obtain ⟨⟨_,_⟩,make,call⟩ := returned call
@@ -61,7 +61,7 @@ theorem body {flag id} (call : raw.Tree.body a out flag = .ok (id,b)) : Spent a 
   obtain ⟨_,put,call⟩ := returned call
   cases Result.ok_injective call
   apply extension move rfl
-  simp [cells,TablesUsed,Host.pushedAny rows,Host.pushedAny put]
+  simp [footprint,cells,TablesUsed,Host.pushedAny rows,Host.pushedAny put]
   omega
 
 end RustM4.ParserRoom.Meter

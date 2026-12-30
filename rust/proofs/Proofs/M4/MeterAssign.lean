@@ -59,9 +59,9 @@ theorem assignment {text t owner scope} {m : Parser} (h : Start w p q)
   have cost := (((prior.trans ((parameters make).flow m.stack)).trans firstCost).trans
     ((pattern save).flow z.stack)).trans more
   have output := ((bundle rows).flow s).trans (plan push rfl)
-  have spent : Flow p.tree p.stack q.tree q.stack (14+i+7+288) :=
+  have spent : Flow p.tree p.stack q.tree q.stack (15+i+12+288) :=
     (cost.trans output).trans (expression last)
-  refine h.settle (i := 14+i+7+288) id ?_ (by omega)
+  refine h.settle (i := 15+i+12+288) id ?_ (by omega)
   intro xs stack
   obtain ⟨ys,after,work⟩ := spent _ stack
   refine ⟨ys,after,?_⟩

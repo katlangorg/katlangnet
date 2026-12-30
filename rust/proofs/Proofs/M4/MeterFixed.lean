@@ -20,7 +20,7 @@ theorem chain {id} (call : raw.Tree.chain a = .ok (id,b)) : Spent a b 1 := by
   obtain ⟨_,push,call⟩ := returned call
   cases Result.ok_injective call
   refine fixed rfl rfl rfl ?_
-  simp [cells,TablesUsed,Host.pushedAny push]
+  simp [footprint,cells,TablesUsed,Host.pushedAny push]
   omega
 
 theorem link {id op} (call : raw.Tree.link a id op n = .ok b) : Spent a b 0 := by
@@ -36,11 +36,11 @@ theorem link {id op} (call : raw.Tree.link a id op n = .ok b) : Spent a b 0 := b
     cases Result.ok_injective call
     change Spent a {a with links := write a.links id u} 0
     refine fixed rfl rfl rfl ?_
-    simp [cells,TablesUsed,write_val]
+    simp [footprint,cells,TablesUsed,write_val]
 
 theorem declare {id d} (call : raw.Tree.declare a id d = .ok b) : Spent a b 0 := by
   have move := Blocks.declare call
-  have bounds : b.nodes = a.nodes ∧ cells b = cells a := by
+  have bounds : b.nodes = a.nodes ∧ footprint b = footprint a := by
     have access : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice raw.Scope)
         a.bodies.slice id = .ok (a.bodies.val[id.val]?,a.bodies.slice.set_opt id) := RustM3.update _ _
     simp only [raw.Tree.declare,lift,alloc.vec.Vec.deref_mut,access,bind_ok,uncurry_apply_pair] at call
@@ -51,8 +51,8 @@ theorem declare {id d} (call : raw.Tree.declare a id d = .ok b) : Spent a b 0 :=
       obtain ⟨v,_,call⟩ := returned call
       cases Result.ok_injective call
       refine ⟨rfl,?_⟩
-      change cells {a with bodies := write a.bodies id {scope with declarations := v}} = _
-      simp [cells,TablesUsed,write_val]
+      change footprint {a with bodies := write a.bodies id {scope with declarations := v}} = _
+      simp [footprint,cells,TablesUsed,write_val]
   intro keys valid
   refine settled ⟨valid.ranked.same bounds.1,valid.guarded.grow move.toGrowth⟩ bounds.2.le ?_
   exact widths (fun _ _ => by rw [move.bundles_eq])
@@ -60,7 +60,7 @@ theorem declare {id d} (call : raw.Tree.declare a id d = .ok b) : Spent a b 0 :=
 theorem edit_groups {gs : alloc.vec.Vec raw.Clauses}
     (size : gs.val.length ≤ a.groups.val.length + i) : Spent a {a with groups := gs} i := by
   refine fixed rfl rfl rfl ?_
-  simp only [cells,TablesUsed]
+  simp only [footprint,cells,TablesUsed]
   omega
 
 end RustM4.ParserRoom.Meter

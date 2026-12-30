@@ -10,21 +10,22 @@ open Aeneas.Std katlang_kernel Host.Storage Structural SourceImage
 
 variable {l : Loaded} {ops : Slice prelude.Operation}
 
-theorem Wiring.route (stage : Available l) (links : Wiring.Sound l.program)
-    (lists : Wiring.Nested l.program) :
-    Host.Storage.Traversable l.program l.program.bodies.val.length := by
-  refine ⟨stage.patterns,stage.readable.properties,?_,stage.room,le_rfl,?_,links.members,?_,
-    stage.data.items,stage.data.links,?_⟩
-  · simp [stage.levels]
+theorem Wiring.traverse {g : graph.Graph} (data : Data g) (readable : Readable g)
+    (room : Host.Storage.Space g []) (patterns : 0 < g.patterns.val.length)
+    (levels : g.levels.val = []) (links : Wiring.Sound g) (lists : Wiring.Nested g) :
+    Host.Storage.Traversable g g.bodies.val.length := by
+  refine ⟨patterns,readable.properties,?_,room,le_rfl,?_,links.members,?_,
+    data.items,data.links,?_⟩
+  · simp [levels]
   · intro a hit
     have body := links.bodies a hit
-    refine ⟨stage.readable.opens a hit,stage.readable.outputs a hit,body.signature,
+    refine ⟨readable.opens a hit,readable.outputs a hit,body.signature,
       by simp [body.parent],?_,body.arms⟩
     cases kind : a.kind
     case Alias => exact (body.head _ _ _ kind).elim
     all_goals exact trivial
   · intro e mem
-    rcases stage.data.terms e mem with source|fresh
+    rcases data.terms e mem with source|fresh
     · exact .inl source
     generalize e.term = term at fresh ⊢
     cases fresh with
@@ -33,9 +34,13 @@ theorem Wiring.route (stage : Available l) (links : Wiring.Sound l.program)
     | call funId row => exact .inl (.ordinary ⟨funId,row⟩)
   intro ps seen p mem
   have edge := lists ps seen p mem
-  have := stage.patterns
   cases shape : p.kind <;>
     simp [Wiring.EdgeAt,shape,subgroup,bare,InRange] at edge ⊢ <;> assumption
+
+theorem Wiring.route (stage : Available l) (links : Wiring.Sound l.program)
+    (lists : Wiring.Nested l.program) :
+    Host.Storage.Traversable l.program l.program.bodies.val.length :=
+  Wiring.traverse stage.data stage.readable stage.room stage.patterns stage.levels links lists
 
 theorem source_walk {t cap profile policy doc}
     (read : parser.parse t cap profile = .ok doc) (fit : CallerTables.Fits ops none)
