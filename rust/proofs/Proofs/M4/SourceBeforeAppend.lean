@@ -72,7 +72,7 @@ theorem mark {id unit} (prior : Registered g) (edit : Marked g h id unit) :
   · cases UScalar.eq_of_val_eq same
     rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp get).choose] at hit
     cases Option.some.inj hit
-    cases unit <;> exact prior.members.2 _ _ get
+    cases unit <;> exact prior.members.2 id a get
   rw [List.getElem?_set_ne same] at hit
   exact prior.members.2 _ _ hit
 

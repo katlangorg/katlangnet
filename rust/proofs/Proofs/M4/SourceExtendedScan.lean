@@ -120,4 +120,32 @@ theorem source_extended_scan {g h : graph.Graph} {root : graph.Instance}
     cases eq
     exact (List.getElem?_eq_some_iff.mp read).choose
 
+/-- Production may retain obsolete rows after normalizing an open.
+It suffices to account for a closed list of actual records, containing
+the initial body. No order or exact visit count is required of that list. -/
+theorem source_single_of_requests {g : graph.Graph} {root : graph.Instance}
+    {records : List Record} (valid : ∀ r ∈ records, Written g r)
+    (closed : requests records root ⊆ records.map Record.head)
+    (once : (requests records root).Nodup) : Single g root := by
+  have reached {j} (path : Needed g root j) : j ∈ records.map Record.head := by
+    induction path with
+    | start => exact closed List.mem_cons_self
+    | @next item _ stored _ edge ih =>
+      obtain ⟨x,hit,eq⟩ := List.mem_map.mp ih
+      cases unique (valid x hit) stored eq
+      exact closed (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨_,hit,edge⟩))
+  intro rs part live
+  have included : rs ⊆ records := by
+    intro item hit
+    obtain ⟨x,mem,eq⟩ := List.mem_map.mp (reached (live _ hit))
+    cases unique (valid _ mem) (written (part.subset hit)) eq
+    exact mem
+  obtain ⟨ys,perm,sub⟩ := (part.nodup (table_once g)).subperm included
+  obtain ⟨rest,order⟩ := sub.exists_perm_append
+  have move := (order.flatMap_right Record.below).cons (Job.body root)
+  have both := once.perm move
+  rw [List.flatMap_append,←List.cons_append] at both
+  have first := (List.nodup_append.mp both).1
+  exact first.perm ((perm.flatMap_right Record.below).cons _)
+
 end RustM4.SourceAdmission

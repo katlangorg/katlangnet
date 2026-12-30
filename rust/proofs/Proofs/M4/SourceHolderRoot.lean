@@ -16,7 +16,7 @@ def NativeExcluded :=
       ∀ (m : graph.Member) (n : graph.Node), g.members.val.length ≤ m.val →
         SourceImage.Holds h n m → False
 
-theorem root_holders (one : SeparatedRoot) (owners : DocumentOwners)
+theorem root_linked (one : SeparatedRoot) (owners : LinkedOwners)
     (native : NativeExcluded) (collect : CollectHolders) : RootScanSites := by
   intro t cap profile ops table fit d read clean g h p v stage root hit names embed
     region key xs scan x mem url fixed m fresh held
@@ -31,11 +31,16 @@ theorem root_holders (one : SeparatedRoot) (owners : DocumentOwners)
     obtain ⟨f,item,args,a,b,c,e,_,_,_,call,callee,_⟩ := source_static_call scan x mem url fixed
     have addr := source_written_call (v := {v with names}) (n := x.node) index budget
       stage.appended stay.1 (region.fresh _ visit) upper call callee
-    have seen := owners _ _ _ _ read clean _ _ _ index budget stage.appended root
+    have seen := owners _ _ _ _ read clean _ _ _ index budget stage.appended
+      stage.linked root
       (stage.root.trans (congrArg Result.ok hit)) x.node m fresh addr prior original
     exact collect _ _ _ _ region.edges region.readable region.single scan x mem url fixed
       m held (seen.later stay safe)
   exact (native _ _ _ _ stage.install m x.node new held).elim
+
+theorem root_holders (one : SeparatedRoot) (owners : DocumentOwners)
+    (native : NativeExcluded) (collect : CollectHolders) : RootScanSites :=
+  root_linked one owners.linked native collect
 
 theorem walk_from_owners (one : SeparatedRoot) (owners : DocumentOwners)
     (native : NativeExcluded) (collect : CollectHolders) (children : ChildScans 380) :

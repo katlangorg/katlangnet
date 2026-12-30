@@ -317,16 +317,10 @@ private theorem Tracks.owners {it : Cursor raw.Scope} {ss} (ok : Tracks r tree c
 
 end SourceMemberOwner
 
-theorem source_member_owner {unit : graph.Unit} {t : Slice U16} {d : raw.Document} {g h : graph.Graph}
+private theorem tracked_scopes {unit : graph.Unit} {t : Slice U16} {d : raw.Document} {g h : graph.Graph}
     (index : Words.Indexed g.names) (fit : Lowering.Budget unit g t d)
     (call : lower.append unit t d g = .ok (Lowering.baseOf unit g,h)) :
-    ∀ (m : graph.Member) p, g.members.val.length ≤ m.val →
-      h.members.val[m.val]? = some p →
-        ∃ (i : raw.Body) (s : raw.Scope) (a : graph.Algorithm),
-          d.tree.bodies.val[i.val]? = some s ∧
-          Lowering.Edge (Lowering.baseOf unit g).bodies i p.owner ∧
-          h.bodies.val[p.owner.val]? = some a ∧
-          a.kind ≠ .Family ∧ m ∈ a.properties.val := by
+    SourceMemberOwner.Tracks (baseOf unit g) d.tree g.members.val.length h := by
   obtain ⟨u,_,_,_,_,_,_,_,same,_,empty,_,_,run⟩ := initial_keep index fit.tables fit.slots
   rw [run] at call
   obtain ⟨_,loop,done⟩ := returned call
@@ -342,7 +336,30 @@ theorem source_member_owner {unit : graph.Unit} {t : Slice U16} {d : raw.Documen
     rw [same,List.getElem?_eq_none fresh] at get
     contradiction
   have rest : Rest (enumerated d.tree.bodies).iter d.tree.bodies.val := iterates _
-  have final := init.owners fit.slots.addresses rest (by simp [enumerated]) loop
+  exact init.owners fit.slots.addresses rest (by simp [enumerated]) loop
+
+/-- Only new family shells can have family kind. A raw body retains
+its own opens, properties and outputs as discovery successors. -/
+theorem source_scope_kind {unit : graph.Unit} {t : Slice U16} {d : raw.Document} {g h : graph.Graph}
+    (index : Words.Indexed g.names) (fit : Lowering.Budget unit g t d)
+    (call : lower.append unit t d g = .ok (Lowering.baseOf unit g,h)) :
+    ∀ (i : raw.Body) s, d.tree.bodies.val[i.val]? = some s →
+      ∀ j, Edge (baseOf unit g).bodies i j →
+        ∃ a, h.bodies.val[j.val]? = some a ∧ a.kind ≠ .Family := by
+  intro i s read j edge
+  exact (tracked_scopes index fit call).1 _ ⟨i,s,read,edge⟩
+
+theorem source_member_owner {unit : graph.Unit} {t : Slice U16} {d : raw.Document} {g h : graph.Graph}
+    (index : Words.Indexed g.names) (fit : Lowering.Budget unit g t d)
+    (call : lower.append unit t d g = .ok (Lowering.baseOf unit g,h)) :
+    ∀ (m : graph.Member) p, g.members.val.length ≤ m.val →
+      h.members.val[m.val]? = some p →
+        ∃ (i : raw.Body) (s : raw.Scope) (a : graph.Algorithm),
+          d.tree.bodies.val[i.val]? = some s ∧
+          Lowering.Edge (Lowering.baseOf unit g).bodies i p.owner ∧
+          h.bodies.val[p.owner.val]? = some a ∧
+          a.kind ≠ .Family ∧ m ∈ a.properties.val := by
+  have final := tracked_scopes index fit call
   intro m p fresh get
   obtain ⟨src,a,hit,listed⟩ := final.2 m p fresh get
   obtain ⟨_,read,kind⟩ := final.1 p.owner src
