@@ -2,13 +2,13 @@ import Proofs.M4.PatternSlotTokens
 
 /-! Recovery placeholders preserve all registered lists. -/
 
-namespace RustM4.ParserRoom.PatternSlots.Pass
+namespace RustM4.ParserRoom.PatternSlots.Claims.Pass
 
 open Aeneas.Std katlang_kernel RustM3 parser Access.Root
 
 set_option maxHeartbeats 960000 in
 theorem recover_operand (p : Parser) :
-    Stays p.tree p.stack (grammar.Parser.recover_operand p) := by
+    Balanced p.tree p.stack (grammar.Parser.recover_operand p) := by
   intro out run
   rw [grammar.Parser.recover_operand] at run
   obtain ⟨_,_,run⟩ := returned run
@@ -48,7 +48,7 @@ theorem recover_operand (p : Parser) :
          exact h)
       | (obtain ⟨decl,_,run⟩ := returned run
          cases decl
-         · cases Result.ok_injective run;exact Flow.refl _ _
+         · cases Result.ok_injective run;exact Stage.refl _ _
          obtain ⟨⟨o,_⟩,_,run⟩ := returned run
          cases o
          · obtain ⟨_,_,run⟩ := returned run
@@ -62,5 +62,15 @@ theorem recover_operand (p : Parser) :
          cases Result.ok_injective run
          have h := placeholder _ _ _ hole
          exact h)
+
+end RustM4.ParserRoom.PatternSlots.Claims.Pass
+
+namespace RustM4.ParserRoom.PatternSlots.Pass
+
+open Aeneas.Std katlang_kernel RustM3 parser Access.Root
+
+theorem recover_operand (p : Parser) :
+    Stays p.tree p.stack (grammar.Parser.recover_operand p) :=
+  fun q get => (Claims.Pass.recover_operand p q get).toFlow
 
 end RustM4.ParserRoom.PatternSlots.Pass

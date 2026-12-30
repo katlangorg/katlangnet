@@ -1,4 +1,6 @@
 import Proofs.M4.HostVisited
+import Proofs.M4.HostRegionRows
+import Proofs.M4.HostRegionScan
 
 /-! On a repeated visit the catalog identifies a suffix of the incoming path.
 The suffix preserves each reachable name, even if the full paths differ. -/
@@ -56,7 +58,21 @@ structure Lookup (g : graph.Graph) (d : Network) (root : Part) (v : Validation) 
     (Multiple d root q → ∃ suffix, Coded v.chains.slots.val r suffix ∧
       Regions.Cut g (fun n => Regions.External g d n q) p suffix)
 
-theorem first (sv : Surveyed g d root s)
+/-- The scan is charged even on a hit. Only a new key can require
+retained space. Keep the actual suffix for all memoized lookups,
+including a single edge that is reachable in several contexts. -/
+structure ProbeCost (g : graph.Graph) (d : Network) (root : Part) (v : Validation)
+    (q : Part) (p : Path) (b : Bool) (t : catalog.Catalog) (w : Meter) (n : Nat) : Prop where
+  paid : Allowance.Pays v.clock w (n * p.length) 3
+  hit : b = false → w.failure = none → Allowance.Pays v.clock w (n * p.length) 0
+  entry : Multiple d root q ∨ 1 < v.regions.lists.val.length →
+    ∃ r suffix, Coded v.chains.slots.val r suffix ∧
+      Regions.Cut g (fun a => Regions.External g d a q) p suffix ∧
+      (Visited v.visited q r → b = false ∧ Allowance.Pays v.clock w (n * p.length) 0) ∧
+      (b = true → Visited t q r)
+
+theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
+    (sv : Surveyed g d root s)
     (reg : Regions.Storage g d root v.regions s.after.val)
     (memo : Memo v.visited v.clock) (live : v.clock.failure = none)
     (seen : Reached d root q)
@@ -64,7 +80,8 @@ theorem first (sv : Surveyed g d root s)
     (known : ∀ i ∈ p, Declares g s.members i)
     (code : Coded v.chains.slots.val k p) :
     ∃ b t w, admission.validation.Validation.first v s q k =
-      .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w := by
+      .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w ∧
+      ProbeCost g d root v q p b t w n := by
   obtain ⟨_,shared⟩ := sv.shared
   obtain ⟨o,look,hit⟩ := indexed shared.valid (address q).1 (address q).2
   rw [admission.validation.Validation.first,key,bind_ok,uncurry_apply_pair,look,bind_ok]
@@ -82,8 +99,9 @@ theorem first (sv : Surveyed g d root s)
             let (j,w) ← admission.aliases.Chains.region v.chains s names k v.clock
             Result.ok (w,j)) = .ok (a,r) ∧ Advances v.clock a ∧
         Placed g v.regions v.chains.slots.val q r p ∧
-        (Multiple d root q → ∃ suffix, Coded v.chains.slots.val r suffix ∧
-          Regions.Cut g (fun n => Regions.External g d n q) p suffix) := by
+        Allowance.Pays v.clock a (n * p.length) 0 ∧
+        ∃ suffix, Coded v.chains.slots.val r suffix ∧
+          Regions.Cut g (fun a => Regions.External g d a q) p suffix := by
       obtain ⟨idx,ns,read,_⟩ := reg.source _ ((sv.reached q).mpr seen)
       obtain ⟨names,pick,eq⟩ := read.names reg.ok
       have check : admission.regions.Regions.independent v.regions q =
@@ -104,7 +122,8 @@ theorem first (sv : Surveyed g d root s)
           | nil => exact .empty
           | cons i _ ih => exact .drop (fun n hit => miss n hit i) ih
         refine ⟨0#usize,v.clock,true,by simp [check,skip],rfl,.refl _,
-          ⟨[],.nil,fun _ use => dropped.keeps use.2⟩,fun _ => ⟨[],.nil,dropped.change needs⟩⟩
+          ⟨[],.nil,fun _ use => dropped.keeps use.2⟩,
+          (Allowance.Pays.zero _).increase (Nat.zero_le _) le_rfl,[],.nil,dropped.change needs⟩
       have use : v.regions.absent.val[idx.val]?.getD false = false := by
         cases h : v.regions.absent.val[idx.val]? with
         | none => rfl
@@ -112,15 +131,17 @@ theorem first (sv : Surveyed g d root s)
           | false => rfl
           | true => exact (skip h).elim
       obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
+      have count : names.val.length ≤ n := by rw [eq]; exact width.read read.2
       refine ⟨r,a,false,by simp [check,use],by simp [pick,find],adv,
-        ⟨path,held,?_⟩,fun _ => ⟨path,held,?_⟩⟩
+        ⟨path,held,?_⟩,(Allowance.region code find).increase (Nat.mul_le_mul_right _ count) le_rfl,
+        path,held,?_⟩
       · intro n use
         exact same.keeps (by rw [eq]; exact (read.free reg.ok).mp use.2)
       apply same.change
       intro n
       rw [eq]
       exact (read.free reg.ok).symm.trans (needs n)
-    obtain ⟨r,a,ignored,independent,firstRegion,adv,keep,cut⟩ := key_result
+    obtain ⟨r,a,ignored,independent,firstRegion,adv,keep,scan,tail,encoded,cut⟩ := key_result
     obtain ⟨x,y,out,pair,pushed,probeAt,law⟩ := probe memo q r
     have go (empty : o = none) : 1 < v.regions.lists.val.length := by simpa [empty] using active
     simp only [admission.regions.Regions.has_dependencies,independent,bind_ok,firstRegion,
@@ -128,15 +149,23 @@ theorem first (sv : Surveyed g d root s)
       uncurry_apply_pair]
     cases out with
     | some j =>
-      exact ⟨false,v.visited,a,by simp [core.option.Option.is_some]; exact go,adv,memo.grow adv,by simp,
-        fun _ => ⟨r,keep,.reuse present (law.mp rfl),cut⟩⟩
+      exact ⟨false,v.visited,a,by simp [core.option.Option.is_some]; exact go,
+        ⟨adv,memo.grow adv,by simp,fun _ =>
+          ⟨r,keep,.reuse present (law.mp rfl),fun _ => ⟨tail,encoded,cut⟩⟩⟩,
+        scan.increase le_rfl (Nat.zero_le _),fun _ _ => scan,fun _ =>
+          ⟨r,tail,encoded,cut,fun _ => ⟨rfl,scan⟩,by simp⟩⟩
     | none =>
       obtain ⟨b,w,alloc,paid,clean,size⟩ := allocated a budget.ENTRY
       have moves := adv.trans paid
+      have bill : Allowance.Pays v.clock w (n * p.length) 3 := by
+        simpa [budget.ENTRY] using scan.trans (Allowance.allocate alloc)
+      have absent : ¬Visited v.visited q r := fun hit => Bool.false_ne_true (law.mpr hit)
       cases b with
       | false =>
-        exact ⟨false,v.visited,w,by simp [core.option.Option.is_some,alloc]; exact go,moves,
-          memo.grow moves,by simp,fun ok => (Bool.false_ne_true (clean.mpr ok)).elim⟩
+        exact ⟨false,v.visited,w,by simp [core.option.Option.is_some,alloc]; exact go,
+          ⟨moves,memo.grow moves,by simp,fun ok => (Bool.false_ne_true (clean.mpr ok)).elim⟩,
+          bill,fun _ ok => (Bool.false_ne_true (clean.mpr ok)).elim,
+          fun _ => ⟨r,tail,encoded,cut,fun h => (absent h).elim,by simp⟩⟩
       | true =>
         obtain ⟨key',v',i,b,t,pack,push,add,ok,noted⟩ :=
           note (memo.grow adv) (entry_room (size rfl)) q r
@@ -146,15 +175,32 @@ theorem first (sv : Surveyed g d root s)
           simp [core.option.Option.is_some,alloc,add]
           intro empty short
           exact (Nat.not_lt.mpr short (go empty)).elim,
-          moves,ok,fun _ => clean.mp rfl,
-          fun _ => ⟨r,keep,.active present noted,cut⟩⟩
+           ⟨moves,ok,fun _ => clean.mp rfl,
+             fun _ => ⟨r,keep,.active present noted,fun _ => ⟨tail,encoded,cut⟩⟩⟩,
+           bill,fun no _ => (absent (noted.hit.mp no).2).elim,
+           fun _ => ⟨r,tail,encoded,cut,fun h => (absent h).elim,
+             fun _ => (noted.saved q r).mpr (.inr ⟨trivial,rfl,rfl⟩)⟩⟩
   have absent := not_or.mp present
   have off : o = none := by
     cases o with
     | none => rfl
     | some _ => exact (absent.1 (flag.mp rfl)).elim
-  refine ⟨true,v.visited,v.clock,?_,.refl _,memo,fun _ => live,
-    fun _ => ⟨_,⟨p,code,fun _ _ => rfl⟩,.skip present ..,fun h => (absent.1 h).elim⟩⟩
+  refine ⟨true,v.visited,v.clock,?_,⟨.refl _,memo,fun _ => live,
+    fun _ => ⟨_,⟨p,code,fun _ _ => rfl⟩,.skip present ..,fun h => (absent.1 h).elim⟩⟩,
+    (Allowance.Pays.zero _).increase (Nat.zero_le _) (Nat.zero_le _),by simp,fun h => (present h).elim⟩
   simp [off,admission.regions.Regions.has_dependencies,core.option.Option.is_some,UScalar.lt_equiv,absent.2]
+
+theorem first (sv : Surveyed g d root s)
+    (reg : Regions.Storage g d root v.regions s.after.val)
+    (memo : Memo v.visited v.clock) (live : v.clock.failure = none)
+    (seen : Reached d root q)
+    (needs : ∀ n, Regions.Free v.regions q n ↔ Regions.External g d n q)
+    (known : ∀ i ∈ p, Declares g s.members i)
+    (code : Coded v.chains.slots.val k p) :
+    ∃ b t w, admission.validation.Validation.first v s q k =
+      .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w := by
+  obtain ⟨b,t,w,run,ok,_⟩ :=
+    priced_first (n := Usize.max) (by intro row _; simp) sv reg memo live seen needs known code
+  exact ⟨b,t,w,run,ok⟩
 
 end RustM4.HostRules

@@ -1,0 +1,98 @@
+import Proofs.M4.PatternSlotFlow
+
+/-! Read through each return type with the same tree and stack
+projection used for the pattern bounds. A header or a closing
+pattern must supply a slot before pushing its continuation. -/
+
+namespace RustM4.ParserRoom.PatternSlots.Claims.Pass
+
+open Aeneas.Std katlang_kernel RustM3 parser Access.Root
+open Targets.Pass (View)
+
+variable {a : raw.Tree} {s : Stack} {α β : Type}
+
+abbrev Spending (a : raw.Tree) (s : Stack) (key : Key) {α : Type} [View α] (m : Result α) :=
+  Returns (fun p => Stage a s (View.tree a p) (View.stack s p) key) m
+
+abbrev Balanced (a : raw.Tree) (s : Stack) {α : Type} [View α] (m : Result α) :=
+  Returns (fun p => Funded a s (View.tree a p) (View.stack s p)) m
+
+theorem sequence [View α] [View β] {m : Result α} {k : α → Result β}
+    (first : Balanced a s m) (tail : ∀ u, Balanced (View.tree a u) (View.stack s u) (k u))
+    (endTree : ∀ (u : α) v, View.tree (View.tree a u) v = View.tree a (v : β))
+    (endStack : ∀ (u : α) v, View.stack (View.stack s u) v = View.stack s (v : β)) :
+    Balanced a s (Aeneas.Std.bind m k) := by
+  intro v get
+  obtain ⟨u,call,step⟩ := returned get
+  have next := tail u v step
+  dsimp only at next
+  rw [endTree,endStack] at next
+  exact (first u call).trans next
+
+theorem discard [View β] {m : Result α} {k : α → Result β}
+    (tail : ∀ u, Balanced a s (k u)) : Balanced a s (Aeneas.Std.bind m k) := by
+  intro v get
+  obtain ⟨u,_,step⟩ := returned get
+  exact tail u v step
+
+theorem finish [View α] (p : α) (h : Funded a s (View.tree a p) (View.stack s p)) :
+    Balanced a s (.ok p) := by
+  intro y get
+  cases Result.ok_injective get
+  exact h
+
+theorem impossible [View α] (e) : Balanced a s ((Result.fail e : Result α)) := by
+  intro y get
+  simp at get
+
+theorem onTree {m : Result raw.Tree} (h : ∀ {b}, m = .ok b → Fixed a b) :
+    Balanced a s m := fun _ get => (h get).flow _
+
+theorem newSlot {m : Result (α × raw.Tree)} (h : ∀ {i b}, m = .ok (i,b) → Fixed a b) :
+    Balanced a s m := fun ⟨_,_⟩ get => (h get).flow _
+
+theorem expr (p : Parser) (x) : Balanced p.tree p.stack (Parser.expression p x) := by
+  intro q get
+  rw [Parser.expression] at get
+  obtain ⟨_,step,get⟩ := returned get
+  cases Result.ok_injective get
+  exact Stage.push step trivial
+
+theorem plan (p : Parser) (x) (none : Saved p.tree.patterns.val.length (.Body x))
+    (empty : held (.Body x) = .none) :
+    Balanced p.tree p.stack (Parser.body p x) := by
+  intro q get
+  rw [Parser.body] at get
+  obtain ⟨_,step,get⟩ := returned get
+  cases Result.ok_injective get
+  have h := Stage.push (a := p.tree) step none
+  rw [empty] at h
+  exact h
+
+scoped macro "budget_step" : tactic => `(tactic|
+  first
+  | (apply Pass.finish; exact Stage.refl _ _)
+  | apply Pass.impossible
+  | apply Pass.expr
+  | (apply Pass.plan <;> first | exact trivial | rfl)
+  | (apply Pass.onTree; intro; intro hit; first | exact put hit | exact link hit | exact extend hit)
+  | (apply Pass.newSlot; intro; intro; intro hit
+     first | exact bundle hit | exact chain hit | exact body hit
+           | exact emit hit | exact group hit | exact push_expr hit)
+  | (apply Pass.sequence <;> [skip; port_arg; (intros; rfl); (intros; rfl)])
+  | (apply Pass.discard; port_arg)
+  | split
+  | simp only [Access.Placement.Pass.uncurryPair, Function.uncurry])
+
+theorem scope (p : Parser) (id place) :
+    Balanced p.tree p.stack (declarations.Parser.scope p id place) := by
+  unfold declarations.Parser.scope
+  repeat' budget_step
+
+theorem begin_block (p : Parser) (id) :
+    Balanced p.tree p.stack (declarations.Parser.start_block p id) := scope _ _ _
+
+theorem begin_group (p : Parser) (id) :
+    Balanced p.tree p.stack (declarations.Parser.start_parentheses p id) := scope _ _ _
+
+end RustM4.ParserRoom.PatternSlots.Claims.Pass

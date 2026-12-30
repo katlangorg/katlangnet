@@ -342,6 +342,10 @@ include hypotheses inside the named propositions so their absence from
 the proof inventory is visible. The eleventh requirement, `RustM4.HostTree.StructuralAgreement`,
 has a [proof from the three canonical equivalences](proofs/Proofs/M4/TreeCompared.lean).
 `HostTree.Plain` remains a separate condition on stored numbers.
+The [host decision proof](proofs/Proofs/M4/HostDecisionProof.lean)
+combines admission of both dotted families with the resource bounds
+for submitted graphs. The minimum size bound is eight. A decision
+under the resource bound can be a semantic refusal.
 The success output limits the claim to the named proofs. Independent
 review must still check the scope and premises, including the actual
 charges behind each resource stop and the admission of joined and selected
@@ -351,7 +355,7 @@ bound](proofs/Relations/M4/CallerTables.lean) for configured inputs.
 
 [GoalSurface](scripts/GoalSurface.py) compares the 45 compiled M4
 propositions and their local dependencies with the [M4 table](proofs/M4-surfaces.tsv).
-It also compares the 3733 required theorem types and their dependencies
+It also compares the 4455 required theorem types and their dependencies
 with the [theorem table](proofs/M4-theorems.tsv). The historical table
 still pins 376 entries. The expanded inventory requires a new proposal
 and independent review before this gate can pass. The fresh run must

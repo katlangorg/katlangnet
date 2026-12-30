@@ -1608,11 +1608,124 @@ the body count, references and total number of properties when no
 requested module has a root. [The 64-bit bound](proofs/Proofs/M4/UnloadedArms.lean)
 uses the meter and parser allocation counts to cover repeated rows
 and arms. On 32-bit platforms the separate row and arm charges still
-apply. Both require the pattern forest. [Initial lookup](proofs/Proofs/M4/UnloadedLookup.lean)
-then covers a successful inspection even with pending clauses.
-Proving the required shape from source and covering successful
-imports remain open. The stronger bound for every abstract prefix
-remains a separate conditional result.
+apply.
+
+[Each raw scope](proofs/Proofs/M4/BundleReached.lean) has distinct
+open and output bundles. The parser reserves addresses for pending
+callbacks and accounts for them when the callback publishes a scope.
+This covers error recovery and a property that adopts an existing
+block. [In declaration order](proofs/Proofs/M4/BundleBodies.lean),
+a raw body can occur at most once as a property destination, an
+assignment holder or a clause arm.
+
+[Lowering](proofs/Proofs/M4/BillSource.lean) translates the bundle
+addresses past the sentinel at zero. It counts arm and member uses
+separately because an ordinary clause uses one body in both roles.
+[Deconstruction](proofs/Proofs/M4/BillProjection.lean) allocates new
+rows for helpers and wrappers. [The two names of a Math function](proofs/Proofs/M4/BillNative.lean)
+can share a body. Its sentinel output contributes no assignment row.
+[Each nonempty splice](proofs/Proofs/M4/BillSeparate.lean) determines
+a unique body, member and owner. [Marking pending bodies and adding
+the recovery slot](proofs/Proofs/M4/BillHistory.lean) preserve those
+bounds when no requested module has a root.
+
+[The parser](proofs/Proofs/M4/PatternClaimReached.lean) tracks an
+address held by a closing pattern or a clause callback until the
+callback passes it on or publishes it.
+[Counting these uses](proofs/Proofs/M4/PatternClaimLists.lean) proves
+that nested lists are distinct and never double as clause heads,
+including in a parse that stops with callbacks pending.
+[Lowering](proofs/Proofs/M4/ForestSource.lean) shifts the addresses
+past the initial empty list. [Registration](proofs/Proofs/M4/ForestSigns.lean)
+preserves child addresses when it updates a binding record.
+A deconstruction adds one edge between two fresh lists. Ordinary
+and conditional declarations can share a head without using it as
+a child. [The acquired graph](proofs/Proofs/M4/ForestLoaded.lean)
+retains these facts through prelude registration and recovery.
+
+[The pattern forest](proofs/Proofs/M4/ForestLookup.lean) and
+[the row and arm bounds](proofs/Proofs/M4/BillLookup.lean) give
+initial lookup evidence after a successful entry check on either
+pointer width when no module root is imported. This includes pending
+clauses. [Without a module table](proofs/Proofs/M4/BillStart.lean)
+the production entry constructs the scope table and initial queries
+from the submitted source and bounded operations alone. This includes
+syntax recovery and stopped entries. A successful entry also constructs
+the scopes with a caller table when the loader recorded no source or
+pending clause.
+
+[Enrollment order](proofs/Proofs/M4/FlagTraversal.lean) places each
+lexical parent outside the unprocessed suffix of the fixed-list scan.
+[Inspection](proofs/Proofs/M4/FlagInspection.lean) retains this order
+through the flag changes. Given the seed and work scans and preservation
+of scope data at the seed boundary, the final scan returns and its
+classification uses the parent flags on that returned table.
+The [seed scan](proofs/Proofs/M4/FlagReserve.lean) returns with the
+same owners and sites. It charges one occurrence at most once to
+the initial work stack or a reader list. Distinct region and name
+pairs use distinct lists. Holder splices fit the traversal budget.
+[Routes](proofs/Proofs/M4/FlagRoutes.lean) derives valid owner, arm
+and member addresses from enrollment and the source property lists.
+[Propagation](proofs/Proofs/M4/FlagWork.lean) reserves each reader
+list until its first forward. A new mark can replace the popped job
+with one parent. This uses one previously unmarked body or site.
+The sum of these remaining first visits and the outstanding work
+bound decreases on every pop. Inspection now returns with the actual
+seed and propagation results and a classified final order.
+
+[Initial scope construction](proofs/Proofs/M4/FlagLocal.lean)
+therefore covers pending clauses even with a caller table when
+no imported source contributed a root. Given the acquisition image
+and a clear initial meter, the builder returns the declarations,
+lexical lookup answers and empty promotion index. An entered program
+also reaches the production entry result. The stronger bound for every
+abstract prefix remains a separate conditional result.
+
+[Imported.place](proofs/Proofs/M4/ImportBudget.lean) lowers a
+parsed document with a root after a populated prefix. The prefix
+needs indexed names, bounded property counts, room for the allocation
+count and a separate bound for comparison vectors. All five arena
+offsets can be nonzero. The proof obtains the new root and its body
+from the actual append and preserves the earlier records, including
+assignment tags. [Placed.install](proofs/Proofs/M4/ImportInstall.lean)
+extends the acquisition history at a previously unrooted unit and
+carries the remaining capacity through the module mark.
+
+[ImportLimit](proofs/Proofs/M4/ImportLimit.lean) and
+[ImportOrigin](proofs/Proofs/M4/ImportOrigin.lean) cover the length
+and aggregate refusals before a file is saved. After both checks,
+[ImportAccept](proofs/Proofs/M4/ImportAccept.lean) relates the actual
+UTF-16 copy and parse to the next unit, including an invalid document.
+[Files.received](proofs/Proofs/M4/ImportReceived.lean) preserves the
+source history and the order of requested URLs. The loader relays
+diagnostics before checking the height of a valid document. Given a
+successful site scan, space on the stack and a fitting placement,
+[Placed.schedule](proofs/Proofs/M4/ImportScheduled.lean) puts the
+child's visits before its completion and the caller's pending work.
+[Imported.fetch](proofs/Proofs/M4/ImportFetch.lean) covers a fresh
+registered target, including cancellation and fetch failure. It needs
+a valid holder, indexed names and space for the actual response.
+A failed fetch may intern a name. An accepted child may add tasks,
+but doing so consumes a request slot. [Imported.execute](proofs/Proofs/M4/ImportLoop.lean)
+proves termination of the actual loop given preservation and a
+decreasing rank for each live step. Cancellation returns after the
+pop.
+
+[Imported.launch](proofs/Proofs/M4/ImportLaunch.lean) reserves
+unused aggregate length and request slots after charging the
+submitted source once. [Fetch.funds](proofs/Proofs/M4/ImportFunds.lean)
+preserves space for every fresh request and a final recovery body.
+The current proof charges 700 slots per UTF-16 unit plus 296 per
+document. [ImportCeiling](proofs/Proofs/M4/ImportCeiling.lean) makes
+this sufficient on 64-bit targets and up to an aggregate limit of
+4,600,000 units on either width. For the full 32-bit range it shows
+that 380 would suffice. The tighter per-document estimate is unproved.
+[Imported.clean_start](proofs/Proofs/M4/ImportBoot.lean) composes
+acquisition and recovery given that space, discovery and a
+preserving, terminating walk. [Imported.without_sites](proofs/Proofs/M4/ImportWithout.lean)
+needs no such aggregate reserve when the submitted root's scan
+returns no sites. Discovery, the general walk invariant, import
+closure and traversal of loaded programs still require proofs.
 
 With no module table, [initial metering](proofs/Proofs/M4/SourceEnvelope.lean)
 checks cancellation at zero before the source size. The byte envelope
@@ -1833,9 +1946,10 @@ requires the first input at the second row on the decoded program.
 The report goal requires both errors on `open "here"\n2` at every
 capacity, even when truncation hides one or both. These witnesses do
 not establish completeness of all reads, classifications or reports.
-[Parser storage](proofs/Proofs/M4/MeterStorage.lean) and
-[structural agreement](proofs/Relations/M4/HostImage.lean) have
-proofs. Nine production obligations remain open. The parser storage requirement is also proved.
+[Parser storage](proofs/Proofs/M4/MeterStorage.lean),
+[structural agreement](proofs/Proofs/M4/TreeCompared.lean) and
+[the host decision bound](proofs/Proofs/M4/HostDecisionProof.lean)
+have proofs. Eight production obligations remain open.
 The default verification command checks for
 a compiled witness to each proposition. The [development option](README.md#read-only-verification)
 permits inspection of a partial build. Passing an individual stage
@@ -1854,7 +1968,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 3733 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4455 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
@@ -1873,8 +1987,10 @@ storage proofs remain open.
 `ProductionCoverage` requires the padded identity program to reach
 admission at all three boundary lengths. It must return one true value
 at 4,095 and 4,096 units and the execution length refusal at 4,097.
-This remains an obligation. In addition to a minimum size guarantee,
-`HostDecisionBound` requires a decision for every graph satisfying
+This remains an obligation.
+
+In addition to a minimum size guarantee, `HostDecisionBound`
+requires a decision for every graph satisfying
 the [context and alias path bounds](proofs/Relations/M4/ContextCost.lean).
 The bounds count visits by part and relevant context, plus alias paths,
 member steps and parent chains. [Data-only entries](proofs/Proofs/M4/DataContexts.lean)
@@ -1886,11 +2002,43 @@ so that proof counts the expression edges that enter the row.
 [Submission](proofs/Proofs/M4/HostDecisions.lean) produces a recorded
 answer for every request list in the domain, including invalid handles.
 [Both dotted families](proofs/Proofs/M4/DottedSubmission.lean) have
-unique inputs and actual submissions for every required size. The
-remaining proof must show those answers are admissions and exclude work
-and storage stops for well-formed non-data entries under either bound.
-The reduction is an equivalence with the original obligation.
-Admission on joining and selecting bodies also remains open.
+unique inputs and actual submissions for every required size.
+[Their verdict](proofs/Proofs/M4/DottedAdmission.lean) is `Admitted` at
+either the algorithm or expression-block entry. This covers 1 to 120
+heads at depths 1 to 290 with one use, and 1 to 7,000 heads at depth zero
+with as many uses as heads. The proof follows every matching request
+list and call trace into the submitted record. The absent-name screen
+makes one key per part sufficient. The [region and stack bounds](proofs/Proofs/M4/DottedAdmissionBounds.lean)
+pay for the actual shared graph, including every incoming edge.
+In the equivalence `HostRules.decisions`, this establishes `FamilyAnswers`.
+[The second conjunct](proofs/Proofs/M4/HostDecisionProof.lean),
+`MeteredAnswers`, excludes a limit under either size condition.
+Together they prove `Completion.HostDecisionBound` on the submitted
+requests with the minimum bound set to eight.
+
+On entries satisfying the context bound, a reported limit must reach
+[the validation stack](proofs/Proofs/M4/HostAllowanceSubmit.lean) with
+the complete stack allowance still available after initialization and
+the region pass. [A lookup](proofs/Proofs/M4/HostProbeCost.lean) can
+spend one fresh key or reuse the earlier visit after scanning its path.
+[The alias check](proofs/Proofs/M4/HostChaseCost.lean) carries a separate
+reserve for unseen places and a possible closing edge. [The loop](proofs/Proofs/M4/HostLoopCost.lean)
+decreases the remaining work at each stack inspection. This includes
+memo hits, local refusals, child scans and the last empty inspection.
+[The resulting bound](proofs/Proofs/M4/HostCovered.lean) excludes a
+limit on a fitting well-formed submission under the request and key
+bounds. It allows semantic refusals.
+
+For the minimum bound, [the reachable tour](proofs/Proofs/M4/HostSmallSlots.lean)
+has at most 24 parts, even when the arena holds extra empty rows.
+[A retained owner](proofs/Proofs/M4/HostSmallLevels.lean) needs a declared
+member and a read at an alias head. There can be only one such owner
+in this size range. [A path cannot revisit it](proofs/Proofs/M4/HostSmallFrames.lean)
+below itself after the structural survey succeeds. This gives
+[at most two contexts per part](proofs/Proofs/M4/HostSmallCover.lean)
+and at most 16 alias places. [Their charges](proofs/Proofs/M4/HostSmallFits.lean)
+fit the general bound. The proof leaves the selection and joining
+of deferred source bodies to the source obligations.
 
 [SourceLookup](proofs/Relations/M4/Completion.lean) requires each imported
 document to correspond to its text and the installed graph, including

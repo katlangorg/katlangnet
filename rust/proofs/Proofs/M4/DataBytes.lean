@@ -19,7 +19,7 @@ private theorem one_size {α : Type} {v : alloc.vec.Vec α}
   simp only [List.map_append,List.map_cons,List.sum_append,List.sum_cons]
   omega
 
-private theorem fanout {term xs} (read : Ownership.children g term = some xs)
+theorem fanout {term xs} (read : Ownership.children g term = some xs)
     (small : linkUnits g ≤ 8) : (termEdges term xs).length ≤ 10 := by
   cases term
   case Comparison i k =>

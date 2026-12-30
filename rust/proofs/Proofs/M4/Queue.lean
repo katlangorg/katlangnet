@@ -39,6 +39,18 @@ private theorem scheduled {work : walk.Pending Step} {prior : List Step} (h : St
     · rw [List.take_succ_eq_append_getElem valid]
       simpa only [visits,List.map_append,List.map_singleton,List.append_assoc,List.singleton_append] using final
 
+/-- A loaded child has to finish before its importer resumes. Preserve
+the entire waiting stack when scheduling a non-root document. -/
+theorem schedule {l : Loader} {g root xs prior} (stack : Stack l.work prior)
+    (c : Context) (found : modules.discover.sites g l.directive root = .ok xs)
+    (room : prior.length + xs.val.length ≤ Usize.max) :
+    ∃ work, modules.acquire.Loader.discover l g root c = .ok {l with work} ∧
+      Stack work (visits c xs.val ++ prior) := by
+  obtain ⟨work,run,after⟩ := scheduled stack c xs (alloc.vec.Vec.len xs) (by simp)
+    (by simpa using room)
+  exact ⟨work,by simp only [modules.acquire.Loader.discover,found,bind_ok,run],
+    by simpa using after⟩
+
 theorem discovered {l : Loader} {g root c v} (none : Stack l.work [])
     (h : modules.acquire.Loader.discover l g root c = .ok v) :
     ∃ xs, modules.discover.sites g l.directive root = .ok xs ∧

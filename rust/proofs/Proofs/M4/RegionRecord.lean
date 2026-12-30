@@ -65,7 +65,7 @@ private def scan_order (g : graph.Graph) (s : Order) (links : Aliases) (it : Ite
   admission.regions.Regions.new_loop it g s.before s.after s.duplicate s.members s.repeated
     s.heads s.active s.shared s.identities m r links
 
-private theorem next_part {ys : List Part} (h : Admit.Walk.Finishes d (xs ++ p::ys)) :
+theorem next_part {ys : List Part} (h : Admit.Walk.Finishes d (xs ++ p::ys)) :
     ∀ e ∈ d.children p, e.part ∈ xs := by
   induction ys using List.reverseRecOn with
   | nil => exact h.last

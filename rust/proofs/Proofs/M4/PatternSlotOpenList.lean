@@ -2,7 +2,7 @@ import Proofs.M4.PatternSlotOpenLoops
 
 /-! All exits from the open list retain the same list addresses. -/
 
-namespace RustM4.ParserRoom.PatternSlots.Pass
+namespace RustM4.ParserRoom.PatternSlots.Claims.Pass
 
 open Aeneas.Std katlang_kernel RustM3 parser Access.Root
 
@@ -10,14 +10,14 @@ open declarations
 
 set_option maxHeartbeats 960000 in
 theorem more_targets (p : Parser) (text) (xs : opens.OpenList) :
-    Stays p.tree p.stack (opens.Parser.more_targets p text xs) := by
+    Balanced p.tree p.stack (opens.Parser.more_targets p text xs) := by
   intro q run
   obtain ⟨c0,c2,c4,c6,c9,c11⟩ := copied_targets
   obtain ⟨v1,v3,v5,v7,v10,v12⟩ := checked_targets
   rw [opens.Parser.more_targets] at run
   obtain ⟨_,_,run⟩ := returned run
   obtain ⟨t,write,run⟩ := returned run
-  have mid : Flow p.tree p.stack t p.stack := (put write).flow _
+  have mid : Funded p.tree p.stack t p.stack := (put write).flow _
   obtain ⟨_,_,run⟩ := returned run
   obtain ⟨comma,_,run⟩ := returned run
   cases comma
@@ -26,7 +26,7 @@ theorem more_targets (p : Parser) (text) (xs : opens.OpenList) :
     obtain ⟨more,_,run⟩ := returned run
     cases more
     case true =>
-      have next := plan _ _ (by exact trivial) _ run
+      have next := plan _ _ (by exact trivial) rfl _ run
       exact mid.trans next
     obtain ⟨⟨_,_⟩,_,run⟩ := returned run
     obtain ⟨_,_,run⟩ := returned run
@@ -74,7 +74,7 @@ theorem more_targets (p : Parser) (text) (xs : opens.OpenList) :
     have normalized := copy xs.items scope.opens 0#usize _ _ _ _ _ _ _ transfer
     obtain ⟨⟨_,_,_,_,_,_⟩,inspect,run⟩ := returned run
     have checked := check text scope.opens start _ _ inspect
-    have last := mid.trans (Flow.trans normalized checked)
+    have last := mid.trans (Stage.trans normalized checked)
     obtain ⟨group,_,run⟩ := returned run
     cases group
     · cases Result.ok_injective run;exact last
@@ -82,5 +82,16 @@ theorem more_targets (p : Parser) (text) (xs : opens.OpenList) :
     obtain ⟨_,_,run⟩ := returned run
     cases Result.ok_injective run
     exact last
+
+end RustM4.ParserRoom.PatternSlots.Claims.Pass
+
+namespace RustM4.ParserRoom.PatternSlots.Pass
+
+open Aeneas.Std katlang_kernel RustM3 parser Access.Root
+open declarations
+
+theorem more_targets (p : Parser) (text) (xs : opens.OpenList) :
+    Stays p.tree p.stack (opens.Parser.more_targets p text xs) :=
+  fun q get => (Claims.Pass.more_targets p text xs q get).toFlow
 
 end RustM4.ParserRoom.PatternSlots.Pass

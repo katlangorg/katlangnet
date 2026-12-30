@@ -3,14 +3,14 @@ import Proofs.M4.PatternSlotTargets
 /-! A property and a hidden holder may add a new body and a
 declaration. Neither operation creates a clause or a pattern. -/
 
-namespace RustM4.ParserRoom.PatternSlots.Pass
+namespace RustM4.ParserRoom.PatternSlots.Claims.Pass
 
 open Aeneas.Std katlang_kernel RustM3 parser Access.Root
 open Targets.Pass (View)
 
 open declarations
 
-theorem declare {a b i x} (call : raw.Tree.declare a i x = .ok b) : Keeps a b := by
+theorem declare {a b i x} (call : raw.Tree.declare a i x = .ok b) : Fixed a b := by
   rw [raw.Tree.declare] at call
   obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   obtain ⟨⟨o,_⟩,_,call⟩ := returned call
@@ -18,10 +18,10 @@ theorem declare {a b i x} (call : raw.Tree.declare a i x = .ok b) : Keeps a b :=
   · simp at call
   obtain ⟨_,_,call⟩ := returned call
   cases Result.ok_injective call
-  exact Keeps.same rfl rfl
+  exact Update.same rfl rfl
 
 theorem output_body (p : Parser) (rows) :
-    Stays p.tree p.stack (declarations.Parser.output_body p rows) := by
+    Balanced p.tree p.stack (declarations.Parser.output_body p rows) := by
   intro out run
   rw [declarations.Parser.output_body] at run
   obtain ⟨single,_,run⟩ := returned run
@@ -29,26 +29,26 @@ theorem output_body (p : Parser) (rows) :
   case' some =>
     obtain ⟨e,_,run⟩ := returned run
     cases k : e.form <;> rw [k] at run
-    case Block => cases Result.ok_injective run;exact Flow.refl _ _
+    case Block => cases Result.ok_injective run;exact Stage.refl _ _
   all_goals
     obtain ⟨⟨_,_⟩,make,run⟩ := returned run
     cases Result.ok_injective run
     exact (body make).flow _
 
 theorem property (p : Parser) (text scope spelling pub marker rows) :
-    Stays p.tree p.stack (declarations.Parser.property p text scope spelling pub marker rows) := by
+    Balanced p.tree p.stack (declarations.Parser.property p text scope spelling pub marker rows) := by
   rw [declarations.Parser.property.eq_def]
-  repeat' first | apply output_body | (apply onTree; intro _ hit; exact declare hit) | slots_step
+  repeat' first | apply output_body | (apply onTree; intro _ hit; exact declare hit) | budget_step
 
-theorem finish_assignment (p : Parser) (text) (a : assignments.Assignment) :
-    Stays p.tree p.stack (assignments.Parser.finish_assignment p text a) := by
+theorem finish_assign (p : Parser) (text) (a : assignments.Assignment) :
+    Balanced p.tree p.stack (assignments.Parser.finish_assignment p text a) := by
   intro q run
   rw [assignments.Parser.finish_assignment] at run
   obtain ⟨⟨collects,p1⟩,recover,run⟩ := returned run
   obtain ⟨written,_,run⟩ := returned run
   obtain ⟨⟨distinct,p2⟩,add,run⟩ := returned run
-  have mid : Flow p.tree p.stack p2.tree p2.stack :=
-    Flow.trans (recover_targets p _ _ recover) (add_targets p1 _ _ _ _ add)
+  have mid : Funded p.tree p.stack p2.tree p2.stack :=
+    Stage.trans (recover_targets p _ _ recover) (add_targets p1 _ _ _ _ add)
   obtain ⟨_,_,run⟩ := returned run
   obtain ⟨_,_,run⟩ := returned run
   obtain ⟨_,_,run⟩ := returned run
@@ -76,5 +76,27 @@ theorem finish_assignment (p : Parser) (text) (a : assignments.Assignment) :
     obtain ⟨_,_,run⟩ := returned run
     cases Result.ok_injective run
     exact ready
+
+end RustM4.ParserRoom.PatternSlots.Claims.Pass
+
+namespace RustM4.ParserRoom.PatternSlots.Pass
+
+open Aeneas.Std katlang_kernel RustM3 parser Access.Root
+open declarations
+
+theorem declare {a b i x} (call : raw.Tree.declare a i x = .ok b) : Keeps a b :=
+  (Claims.Pass.declare call).toKeeps
+
+theorem output_body (p : Parser) (rows) :
+    Stays p.tree p.stack (declarations.Parser.output_body p rows) :=
+  fun q get => (Claims.Pass.output_body p rows q get).toFlow
+
+theorem property (p : Parser) (text scope spelling pub marker rows) :
+    Stays p.tree p.stack (declarations.Parser.property p text scope spelling pub marker rows) :=
+  fun q get => (Claims.Pass.property p text scope spelling pub marker rows q get).toFlow
+
+theorem finish_assignment (p : Parser) (text) (a : assignments.Assignment) :
+    Stays p.tree p.stack (assignments.Parser.finish_assignment p text a) :=
+  fun q get => (Claims.Pass.finish_assign p text a q get).toFlow
 
 end RustM4.ParserRoom.PatternSlots.Pass

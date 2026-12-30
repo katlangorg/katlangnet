@@ -2,7 +2,9 @@ import Proofs.M4.AbsentMembers
 
 /-! Bound every comparison vector, including a vector that is
 never referenced by an expression. A forward correspondence on
-references alone would leave unreferenced vectors unconstrained. -/
+references alone would leave unreferenced vectors unconstrained.
+Keep earlier expression cells and the complete host level table when
+proving this fact for a module appended to a populated graph. -/
 
 namespace RustM4.Configured.Absent
 
@@ -10,13 +12,14 @@ open Aeneas.Std katlang_kernel RustM2 Lowering
 
 variable {g h : graph.Graph} {r : lower.Region} {t : Slice U16} {d : raw.Document}
 
-private theorem scopes_links {it : Iter raw.Scope} {xs} (tail : Rest it xs)
-    (run : bodiesAt r it g = .ok h) : h.links = g.links := by
+private theorem scopes_arrays {it : Iter raw.Scope} {xs} (tail : Rest it xs)
+    (run : bodiesAt r it g = .ok h) : h.links = g.links ∧ h.nodes = g.nodes ∧
+      h.levels = g.levels := by
   induction xs generalizing it g with
   | nil =>
     rw [bodiesAt,lower.append_loop4,exhausted tail,bind_ok] at run
     cases Result.ok_injective run
-    rfl
+    exact ⟨rfl,rfl,rfl⟩
   | cons s xs ih =>
     obtain ⟨j,get,rest⟩ := RustM2.more tail
     rw [bodiesAt,lower.append_loop4,get,bind_ok] at run
@@ -32,14 +35,15 @@ private theorem scopes_links {it : Iter raw.Scope} {xs} (tail : Rest it xs)
     have kept := ih rest run
     exact kept
 
-theorem appended_links {unitId reg} (index : Words.Indexed g.names)
+theorem appended_arrays {unitId reg} (index : Words.Indexed g.names)
     (fits : FitsTables unitId g t d) (run : lower.append unitId t d g = .ok (reg,h)) :
+    Keeps g.nodes.val h.nodes.val ∧ h.levels = g.levels ∧
     ∃ ys, h.links.val = g.links.val ++ ys ∧
       List.Forall₂ (fun xs (vs : Vec graph.Link) =>
         List.Forall₂ (Link (baseOf unitId g)) xs.val vs.val) d.tree.links.val ys := by
   let r := baseOf unitId g
   have room := fits.names
-  obtain ⟨x,v,_,get,ok,_,count,_⟩ :=
+  obtain ⟨x,v,es,get,ok,_,count,original,_⟩ :=
     nodes (iterates d.tree.nodes) g.names g.nodes index (by omega) fits.nodes fits.forms
   let a := {g with names := x, nodes := v}
   obtain ⟨rows,_,step,_⟩ := rows_all (iterates d.tree.bundles) a fits.rows fits.items
@@ -64,11 +68,21 @@ theorem appended_links {unitId reg} (index : Words.Indexed g.names)
   obtain ⟨u,put,run⟩ := returned run
   obtain ⟨_,set,run⟩ := returned run
   obtain ⟨_,rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-  have first := scopes_links (r := r) (g := z) (h := u) (iterates d.tree.bodies) put
+  have first := scopes_arrays (r := r) (g := z) (h := u) (iterates d.tree.bodies) put
   have later := Growth.owners (r := r) (text := t) (tree := d.tree) (g := u)
     (it := enumerated d.tree.bodies) (iterates d.tree.bodies) (by simp [enumerated]) set
-  refine ⟨ls,?_,pairs⟩
-  rw [later.links,first,frame]
+  refine ⟨Keeps.trans ?_ later.adds.preserved,?_,ls,?_,pairs⟩
+  · rw [first.2.1,frame]
+    exact Keeps.append es original
+  · rw [later.levels,first.2.2,frame]
+  rw [later.links,first.1,frame]
   exact last'
+
+theorem appended_links {unitId reg} (index : Words.Indexed g.names)
+    (fits : FitsTables unitId g t d) (run : lower.append unitId t d g = .ok (reg,h)) :
+    ∃ ys, h.links.val = g.links.val ++ ys ∧
+      List.Forall₂ (fun xs (vs : Vec graph.Link) =>
+        List.Forall₂ (Link (baseOf unitId g)) xs.val vs.val) d.tree.links.val ys :=
+  (appended_arrays index fits run).2.2
 
 end RustM4.Configured.Absent
