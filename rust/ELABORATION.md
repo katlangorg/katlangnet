@@ -2276,10 +2276,66 @@ preserve earlier splices. [The discovery facts](proofs/Proofs/M4/SourceLoadSites
 link a directive to its holder and literal and a cache hit to its
 completed source, even when the request uses an alternate spelling.
 
-The root separation proof and the construction of the plan through
-every loader step are still required. Configured totality, address
-and storage bounds and the strict name bound for pending graphs
-remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+Each [pending node](proofs/Proofs/M4/SourceScanRows.lean) belongs to its
+scan and occurs once on the stack. A [child scan](proofs/Proofs/M4/SourceScanChild.lean)
+starts after the module tag is written. The caller stays below those
+visits as a completion at the same address. [Waiting reads](proofs/Proofs/M4/SourceSiteRecords.lean)
+quantify over later name tables, so extending the table cannot make a
+previously untested spelling silently satisfy the invariant.
+[Entry](proofs/Proofs/M4/SourceSiteEntry.lean) covers the original visits,
+child visits and the extra name interned on a failed fetch.
+
+[Walking.take](proofs/Proofs/M4/SourceLoadStep.lean) proves a returned step,
+its effect, a valid stack and a strict decrease given the current task's
+site facts. [Following.plan](proofs/Proofs/M4/SourceLoadRun.lean) uses
+only histories of completed steps. It also covers cancellation between
+the pop and dispatch. [root_scan](proofs/Proofs/M4/SourceRootScan.lean)
+extends separation through the prelude and the resource names.
+A [written call](proofs/Proofs/M4/SourceWrittenCall.lean) with a read
+as its callee cannot be a generated projection. This places a static
+load inside the [caller’s document](proofs/Proofs/M4/SourceChildAddress.lean),
+even for an import nested under another request.
+
+[Waiting frames](proofs/Proofs/M4/SourceWaitingFrames.lean) identify
+the open owner and the child awaiting its first splice. The
+[file records](proofs/Proofs/M4/SourceChildRecord.lean) retain the
+literal and canonical target. [physical_sites](proofs/Proofs/M4/SourcePhysicalSites.lean)
+proves that every waiting call remains readable. A cache hit retains the
+source record and the precise root written by the splice.
+[Journey.access](proofs/Proofs/M4/SourceGraphAccess.lean) uses that
+root and the records for waiting completions to bound both kinds
+of redirect.
+
+A redirected member can acquire a different singleton output. If
+that output is a waiting directive, [Journey.outputs](proofs/Proofs/M4/SourceRootOwners.lean)
+makes its owner the imported unit. [The cache and completion cases](proofs/Proofs/M4/SourceHolderEvents.lean)
+exclude that possibility. A cached unit has already been spliced.
+The unit now closing is newer than the owners below it on the stack.
+[Earlier members](proofs/Proofs/M4/SourceEarlierHolder.lean) can
+only hold nodes in the earlier graph.
+
+[holders_from_scans](proofs/Proofs/M4/SourceHolderRun.lean) reduces
+the reverse holder test to discovery in the original document and
+fresh children, plus a bound on output addresses of new holders.
+[walk_at_sites](proofs/Proofs/M4/SourceWalkSites.lean) supplies the
+site reads and source records to the plan at rate 380.
+
+The [document walk](proofs/Proofs/M4/SourceDocumentWalk.lean)
+now uses the [new holder bound](proofs/Proofs/M4/SourceNewHolder.lean),
+[discovery at a reached owner](proofs/Proofs/M4/SourceDiscoveredHolder.lean)
+and [exclusion of native members](proofs/Proofs/M4/SourcePreludeHolder.lean).
+[Journey.slots](proofs/Proofs/M4/SourceSlotSteps.lean) carries a
+reserve for structural storage through preceding loader operations.
+A [fresh append](proofs/Proofs/M4/SourceChildFootprint.lean) pays
+for both positions per row and pattern list. A cache hit needs no
+new syntax. [Acquisition with a table](proofs/Proofs/M4/SourceDocumentLoad.lean)
+still requires four facts about a parsed document. These are the
+combined slot bound, readable and valid addresses after appending,
+separation of reachable visits within the new document, and a
+reachable owner for each relevant holder.
+
+Configured totality, address and storage bounds and the strict name
+bound for pending graphs remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2360,7 +2416,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4924 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5072 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
