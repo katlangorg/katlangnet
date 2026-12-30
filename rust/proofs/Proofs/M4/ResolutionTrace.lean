@@ -76,9 +76,18 @@ theorem Resolution.settled {a b} (chain : Resolution a b) : b.facts.settled = tr
   exact (active finish chain.finished).1
 
 set_option maxHeartbeats 2200000 in
-theorem starting {a root b} (call : resolve a root = .ok b)
+theorem rewrite_route {a root b} (call : resolve a root = .ok b)
     (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
-    Resolution a b ∧ a.structural = none := by
+    (Resolution a b ∧ a.structural = none) ∧
+    ∃ layers budget overlay detected picked charged empty,
+      «structure».settle a.program a.scopes a.facts a.deferred.layers a.meter =
+        .ok (b.scopes,b.facts,layers,budget) ∧
+      katlang_kernel.overlay.Map.extend a.map a.program = .ok empty ∧
+      katlang_kernel.overlay.Map.detect empty a.program b.facts b.scopes = .ok (overlay,detected) ∧
+      signature.complete detected b.scopes b.facts overlay a.selection budget =
+        .ok (picked,b.selection,charged) ∧
+      rewrite.apply picked overlay b.scopes b.facts b.selection charged =
+        .ok (b.rewrites,b.program,b.map,b.meter) := by
   rw [resolve] at call
   obtain ⟨⟨s,f,l,m⟩,settle,call⟩ := returned call
   obtain ⟨d,retain,call⟩ := returned call
@@ -133,18 +142,23 @@ theorem starting {a root b} (call : resolve a root = .ok b)
   · rename_i permitted
     have admitted : a.structural = none := by
       cases h : a.structural <;> simp [h,core.option.Option.is_none] at permitted ⊢
-    refine ⟨?_,admitted⟩
     obtain ⟨⟨_,_,_⟩,finish,choice⟩ := returned choice
     cases Result.ok_injective choice
     have clear := (active finish done).2
     simp only [clear,core.option.Option.is_none] at det
     obtain ⟨⟨_,_⟩,detect,det⟩ := returned det
     cases Result.ok_injective det
+    refine ⟨⟨?_,admitted⟩,l,m,_,_,_,_,empty,settle,extend,detect,finish,applyStep⟩
     refine ⟨input_clean settle clear,clean,rfl,rfl,done,accepted,
       l,m,_,_,_,_,empty,r₀,last,settle,retain,extend,detect,finish,beginAt,?_,formed⟩
     exact steps
   cases Result.ok_injective choice
   cases start.symm.trans done
+
+theorem starting {a root b} (call : resolve a root = .ok b)
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
+    Resolution a b ∧ a.structural = none :=
+  (rewrite_route call start complete).1
 
 theorem resolution {a root b} (call : resolve a root = .ok b)
     (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :

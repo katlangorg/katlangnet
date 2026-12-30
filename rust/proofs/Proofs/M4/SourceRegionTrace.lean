@@ -2,8 +2,8 @@ import Proofs.M4.SourceRegionStart
 import Proofs.M4.SourceScanBound
 
 /-! Inspect the actual source validation meter after building regions.
-A limit here has an exact charge trace but the source stop specification
-also requires a table containing the root. -/
+A limit here has an exact charge trace. The direct host stop additionally
+requires a table containing the root. -/
 
 namespace RustM4.SourceAdmission
 

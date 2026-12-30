@@ -53,6 +53,9 @@ import Proofs.M4.SourceVisitReuse
 import Proofs.M4.SourceVisitEntry
 import Proofs.M4.SourceWalkLocal
 import Proofs.M4.SourceGatheredWalk
+import Proofs.M4.SourceBranchOrder
+import Proofs.M4.SourceBranchVisit
+import Proofs.M4.SourceTargetCoverage
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -961,6 +964,57 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.walk_with_collectors
 #print axioms RustM4.SourceAdmission.walk_with_body
 #print axioms RustM4.SourceAdmission.walk_with_algorithms
+#print axioms RustM4.Access.Placement.Stamped.refl
+#print axioms RustM4.Access.Placement.Stamped.trans
+#print axioms RustM4.Access.Placement.Stamped.edit
+#print axioms RustM4.Access.Placement.Stamped.stable
+#print axioms RustM4.Access.Placement.identity_stamp
+#print axioms RustM4.Applied.rewrite_route
+#print axioms RustM4.SourceAdmission.SourceAliasAvailability.body
+#print axioms RustM4.SourceAdmission.source_alias_prepared
+#print axioms RustM4.SourceAdmission.source_alias_applied
+#print axioms RustM4.SourceAdmission.targets_from_rewrite
+#print axioms RustM4.SourceAdmission.walk_after_rewrite
+#print axioms RustM4.SourceAdmission.outcomes
+#print axioms RustM4.SourceAdmission.source_member_rows
+#print axioms RustM4.SourceAdmission.physical_order
+#print axioms RustM4.SourceAdmission.chain_start
+#print axioms RustM4.SourceAdmission.algorithm_field
+#print axioms RustM4.SourceAdmission.algorithm_checks
+#print axioms RustM4.SourceAdmission.walk_with_targets
+#print axioms RustM4.SourceAdmission.source_branch_summary
+#print axioms RustM4.SourceAdmission.initial_branches
+#print axioms RustM4.SourceAdmission.BranchRows.same
+#print axioms RustM4.SourceAdmission.BranchRows.reference
+#print axioms RustM4.SourceAdmission.BranchRows.put
+#print axioms RustM4.SourceAdmission.BranchRows.other
+#print axioms RustM4.SourceAdmission.BranchRows.reorder
+#print axioms RustM4.SourceAdmission.BranchRows.order
+#print axioms RustM4.SourceAdmission.BranchRows.order_inputs
+#print axioms RustM4.SourceAdmission.source_discovery_arms
+#print axioms RustM4.SourceAdmission.SourceBranches.discovered
+#print axioms RustM4.SourceAdmission.SourceBranches.delayed
+#print axioms RustM4.SourceAdmission.unchanged_decision
+#print axioms RustM4.SourceAdmission.pending_meter
+#print axioms RustM4.SourceAdmission.Wrapper.pending_limit
+#print axioms RustM4.SourceAdmission.coverage_from_targets
+#print axioms RustM4.SourceAdmission.coverage_from_rewrite
+#print axioms RustM4.SourceAdmission.SourceMeter.spending
+#print axioms RustM4.SourceAdmission.SourceMeter.allocation
+#print axioms RustM4.SourceAdmission.SourceMeter.extend_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.host_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.region_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.enter_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.next_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.loop_charge
+#print axioms RustM4.SourceAdmission.SourceMeter.validator_outcome
+#print axioms RustM4.HostRules.groups_of_children
+#print axioms RustM4.HostRules.headed_of_children
+#print axioms RustM4.HostRules.counted_of_children
+#print axioms RustM4.HostRules.clauses_of_children
+#print axioms RustM4.HostRules.heads_check_of_children
+#print axioms RustM4.HostRules.spine_of_children
+#print axioms RustM4.HostRules.algorithm_at
 #print axioms RustM4.SourceAdmission.pending_requires_ready
 #print axioms RustM4.SourceAdmission.validation_start
 #print axioms RustM4.SourceAdmission.pending_child
@@ -5197,7 +5251,14 @@ run_cmd do
     (`RustM4.Completion.SavedRows, [`katlang_kernel.with_modules, `katlang_kernel.exposure.rows.Exposure.gate]),
     (`RustM4.Completion.AccessConstruction, [`katlang_kernel.run, `katlang_kernel.exposure.rows.Exposure.gate, `katlang_kernel.with_modules]),
     (`RustM4.Completion.ReportHistory, [`katlang_kernel.analyze, `katlang_kernel.with_modules, `katlang_kernel.materialization.select_clause]),
-    (`RustM4.Completion.SourceVerdict, [`katlang_kernel.with_modules, `katlang_kernel.deliver]),
+    (`RustM4.Completion.SourceOutcomes, [`katlang_kernel.with_modules, `katlang_kernel.deliver]),
+    (`RustM4.Completion.PendingValidation, [`katlang_kernel.admission.order.declarations,
+      `katlang_kernel.admission.declarations.conflict, `katlang_kernel.admission.validation.check]),
+    (`RustM4.Completion.ValidationFailure, [`katlang_kernel.budget.Policy.standard,
+      `katlang_kernel.budget.Meter.new, `katlang_kernel.catalog.Catalog.new,
+      `katlang_kernel.admission.regions.Regions.new, `katlang_kernel.admission.aliases.Chains.new,
+      `katlang_kernel.admission.invariants.Heads.new, `katlang_kernel.walk.Pending.new,
+      `katlang_kernel.walk.Pending.push, `katlang_kernel.admission.validation.check_loop]),
     (`RustM4.Completion.HostDecisionBound, [`katlang_kernel.host.submit]),
     (`RustM4.IntrinsicMiss, [`katlang_kernel.«structure».queries.Facts.miss_route, `katlang_kernel.exposure.collect.reads_fallback]),
     (`RustM4.SourceGuards, [`katlang_kernel.parser.parse, `katlang_kernel.with_modules, `katlang_kernel.deliver]),

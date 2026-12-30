@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import io
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -17,7 +18,7 @@ def digest(path):
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT).decode("utf-8")
+    return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT).decode("utf-8")
 
 
 REPAIRED = "3db93d45781636cf946cc66d0ab10f64eb14dc04"
@@ -57,6 +58,8 @@ M4_FIFTH = "dea160a7e1b63c369b6fd4220e1e50ac70ffee90"
 M4_SIXTH = "e99ed896eb0ac29b2c5bb7bbe7da430cfffaecd8"
 M4_SEVENTH = "33bfe1eced5f37d6d57981e56106f4fbe12e8dd6"
 M4_SUPPLY_MERGE = "1ff70e4b7f44f1a137316bf3becd19531a2d0580"
+M4_SUPPLY_TREE = "55914059de2e458c97ad181f1c79383ee943bf6e"
+M4_SUPPLY_CHECK = "fe76da4f6afc6eb87c31f7f7934636c3e50a2fdf"
 MERGED = "b9e8299ce8cbf03cd42fd5675aa52f54a3f169ae"
 BEFORE_SUPPLY = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
@@ -206,10 +209,78 @@ def supply_merge():
     parents = git("rev-list", "--parents", "-n", "1", M4_SUPPLY_MERGE).split()
     if parents != [M4_SUPPLY_MERGE, M4_SEVENTH, MERGED]:
         raise ValueError("unexpected M4 merge parents")
+    if git("rev-parse", M4_SUPPLY_MERGE + "^{tree}").strip() != M4_SUPPLY_TREE:
+        raise ValueError("unexpected M4 merge tree")
     # Compare both modes and blob IDs for every change, including deletions.
     diff = ("diff", "--raw", "--no-abbrev", "--no-renames", "-z")
     if git(*diff, M4_SEVENTH, M4_SUPPLY_MERGE) != git(*diff, BEFORE_SUPPLY, MERGED):
         raise ValueError("unexpected M4 merge content")
+
+
+def checkpoint_paths(parent, child):
+    if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
+        raise ValueError("unexpected M4 checkpoint parent")
+    paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
+    if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
+           for p in paths):
+        raise ValueError("unexpected path in M4 checkpoint")
+    return sorted(p for p in paths if p)
+
+
+def committed_inputs(commit, hashes):
+    """Reconstruct checkpoint bytes from Git even when the candidate has local edits."""
+    files = {}
+    for row in git("ls-tree", "-r", "-z", commit).split("\0"):
+        if not row:
+            continue
+        meta, name = row.split("\t", 1)
+        mode, kind, oid = meta.split()
+        if kind != "blob" or mode not in ("100644", "100755"):
+            raise ValueError("unexpected checkpoint entry: " + name)
+        files[name] = oid
+    missing = sorted(set(files.values()) - hashes.keys())
+    for offset in range(0, len(missing), 256):
+        batch = missing[offset:offset + 256]
+        data = io.BytesIO(subprocess.check_output(
+            ["git", "--no-replace-objects", "cat-file", "--batch"], cwd=ROOT,
+            input=("\n".join(batch) + "\n").encode()))
+        for oid in batch:
+            actual, kind, size = data.readline().decode().split()
+            blob = data.read(int(size))
+            if actual != oid or kind != "blob" or blob_id(blob) != oid or data.read(1) != b"\n":
+                raise ValueError("unexpected checkpoint blob: " + oid)
+            hashes[oid] = hashlib.sha256(blob).hexdigest()
+    return {name: hashes[oid] for name, oid in files.items()}
+
+
+def recorded_checkpoint(directory, checkpoint, prior):
+    """Replay the approved prefix from the external, append-only list of record digests."""
+    tips = directory / "tips.tsv"
+    if directory.resolve().is_relative_to(ROOT) or not tips.is_file():
+        raise ValueError("unexpected M4 checkpoint without external approvals")
+    parent, previous, hashes = M4_SUPPLY_MERGE, M4_START, {}
+    for index, line in enumerate(tips.read_bytes().splitlines(keepends=True)):
+        if not re.fullmatch(rb"[0-9a-f]{40}\t[0-9a-f]{64}\n", line):
+            raise ValueError("invalid M4 approval")
+        child, approved = line.decode().split()
+        if index == 0 and child != M4_SUPPLY_CHECK:
+            raise ValueError("unexpected first checkpoint after the supply merge")
+        paths = checkpoint_paths(parent, child)
+        tree = git("rev-parse", child + "^{tree}").strip()
+        manifest = directory / (child + ".tsv")
+        record = {"commit": child, "parent": parent, "tree": tree, "paths": paths,
+                  "previous": previous, "manifest": digest(manifest)}
+        data = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode()
+        if (not paths or (directory / (child + ".json")).read_bytes() != data
+                or hashlib.sha256(data).hexdigest() != approved):
+            raise ValueError("M4 checkpoint differs from its approval")
+        expected = manifest_lines(committed_inputs(child, hashes), prior, commit=child)
+        if manifest.read_bytes() != expected:
+            raise ValueError("M4 checkpoint manifest differs from Git")
+        if child == checkpoint:
+            return
+        parent, previous = child, approved
+    raise ValueError("unexpected M4 checkpoint")
 
 
 def m4_inputs(start, *, checkpoint=None):
@@ -224,32 +295,29 @@ def m4_inputs(start, *, checkpoint=None):
     expected = M4_MERGE if checkpoint is None else checkpoint
     if header() != ["branch aeneas_rust", "commit " + expected]:
         raise ValueError("unexpected M4 revision or branch")
+    prior = {p: h for p, h in rows(data, False) if h != "-"}
     if checkpoint is not None:
         if not re.fullmatch(r"[a-f0-9]{40}", checkpoint):
             raise ValueError("expected a full M4 checkpoint ID")
         # Check each edge separately so a later revert cannot mask an out-of-scope edit.
         parent = M4_MERGE
         for child in (M4_FIRST, M4_SECOND, M4_THIRD, M4_FOURTH, M4_FIFTH, M4_SIXTH, M4_SEVENTH):
-            if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
-                raise ValueError("unexpected M4 checkpoint parent")
-            paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
-            if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
-                   for p in paths):
-                raise ValueError("unexpected path in M4 checkpoint")
+            checkpoint_paths(parent, child)
             if child == checkpoint:
                 break
             parent = child
         else:
-            if checkpoint != M4_SUPPLY_MERGE:
-                raise ValueError("unexpected M4 checkpoint")
             supply_merge()
+            if checkpoint != M4_SUPPLY_MERGE:
+                directory = start.resolve().parents[1] / "merged" / "coordination" / "chain"
+                recorded_checkpoint(directory, checkpoint, prior)
     if git("rev-parse", M4_MERGE + "^2").strip() != BEFORE_SUPPLY:
         raise ValueError("unexpected mainline parent")
-    return {p: h for p, h in rows(data, False) if h != "-"}
+    return prior
 
 
-def manifest_lines(now, prior):
-    lines = header()
+def manifest_lines(now, prior, *, commit=None):
+    lines = header() if commit is None else ["branch aeneas_rust", "commit " + commit]
     for name in now.keys() | prior.keys():
         old, new = prior.get(name, "-"), now.get(name, "-")
         lines.append("\t".join((name, change(old, new), old, new)))

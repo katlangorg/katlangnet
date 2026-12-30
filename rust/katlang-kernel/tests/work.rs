@@ -491,3 +491,67 @@ fn a_rewrite_stop_keeps_committed_reports_and_suppresses_later_rows() {
     assert!(matches!(one.reports.prefix[0].reason, Reason::Forward(..)));
     assert!(one.reports.dropped.is_some());
 }
+
+/// Each declaring level looks for all the bottom alias heads. A waiting
+/// clause elsewhere must neither mask this work nor enter the validation.
+fn region_walk(layers: usize, pairs: usize, waiting: bool, repeat_x: bool) -> Analysis {
+    let mut source = String::new();
+    if waiting {
+        source.push_str("H(0)=0\nH(n)={L=load('m')\nn}\n");
+    }
+    source.push_str("T=X\nZ=1\n");
+    for i in 0..pairs {
+        writeln!(source, "N{i}=Z").unwrap();
+    }
+    for i in 0..layers {
+        source.push_str(if repeat_x || i == 0 { "X={\n" } else { "Y={\n" });
+    }
+    for i in 0..pairs {
+        writeln!(source, "A{i}=N{i}").unwrap();
+    }
+    for _ in 0..layers {
+        source.push_str("}\n");
+    }
+    source.push_str("0\n");
+    let inputs = Inputs {
+        resources: Vec::new(),
+        limits: Limits::standard(),
+    };
+    let a = with_modules(
+        &units(&source),
+        1000,
+        Profile::Native,
+        &[],
+        Policy::standard(),
+        Some(&inputs),
+    );
+    assert!(a.meter.failure.is_none() && a.structural.is_none());
+    assert_eq!(a.reports.errors, 0);
+    assert!(a.modules.published);
+    assert_eq!(
+        a.program.bodies.iter().filter(|b| b.pending).count(),
+        usize::from(waiting)
+    );
+    a
+}
+
+#[test]
+fn validation_work_can_run_out_with_a_pending_clause() {
+    use katlang_kernel::admission::Verdict;
+    use katlang_kernel::budget::Meter;
+
+    let a = region_walk(296, 67, true, true);
+    let work = Meter::new(&a.program, Policy::standard()).max_work;
+    assert_eq!(work, 3_008_512);
+    assert!(matches!(a.admission, Some(Verdict::Limit(Stop::Work(n))) if n == work));
+
+    for (depth, pairs, repeat_x) in [(295, 67, true), (296, 66, true), (296, 67, false)] {
+        let smaller = region_walk(depth, pairs, true, repeat_x);
+        assert!(matches!(smaller.admission, Some(Verdict::Admitted)));
+    }
+    let direct = region_walk(296, 67, false, true);
+    assert!(matches!(
+        direct.admission,
+        Some(Verdict::Limit(Stop::Work(2_966_528)))
+    ));
+}

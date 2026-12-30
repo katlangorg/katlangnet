@@ -81,4 +81,30 @@ theorem Stable.edit {i a back} (edit : graph.Graph.edit g i = .ok (a,back))
   obtain ⟨members,names,levels,fields⟩ := update retained edit x same
   exact ⟨members,names,levels,fields⟩
 
+/-- Identification changes only the declaration identity within a
+body. In particular it cannot turn a pending clause into an alias. -/
+def unstamped (b : graph.Algorithm) : graph.Algorithm := {b with identity := 0#usize}
+
+structure Stamped (g h : graph.Graph) : Prop where
+  members : h.members = g.members
+  names : h.names = g.names
+  levels : h.levels = g.levels
+  fields : h.bodies.val.map unstamped = g.bodies.val.map unstamped
+
+theorem Stamped.refl (g) : Stamped g g := ⟨rfl,rfl,rfl,rfl⟩
+
+theorem Stamped.trans (a : Stamped g h) (b : Stamped h k) : Stamped g k :=
+  ⟨b.members.trans a.members,b.names.trans a.names,b.levels.trans a.levels,b.fields.trans a.fields⟩
+
+theorem Stamped.edit {i a back} (edit : graph.Graph.edit g i = .ok (a,back))
+    (x : graph.Algorithm) (same : unstamped x = unstamped a) : Stamped g (back x) := by
+  obtain ⟨members,names,levels,fields⟩ := update unstamped edit x same
+  exact ⟨members,names,levels,fields⟩
+
+theorem Stamped.stable (s : Stamped g h) : Stable g h := by
+  refine ⟨s.members,s.names,s.levels,?_⟩
+  have eq := congrArg (List.map retained) s.fields
+  simp only [List.map_map] at eq
+  exact eq
+
 end RustM4.Access.Placement

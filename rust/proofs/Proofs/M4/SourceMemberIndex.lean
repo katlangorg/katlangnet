@@ -237,7 +237,8 @@ private theorem enter {p : Part} (parents : g.levels.val = [])
     exact ⟨empty,late,free.push (by simp [clearOf]) push⟩
 
 private def Complete (g : graph.Graph) (s : Admit.Walk.Order) : Prop :=
-  Aligned s.members ∧ ∀ j, .Body j ∈ s.after.val → HostRules.Declares g s.members j
+  Aligned s.members ∧ ∀ j, .Body j ∈ s.after.val ∨ available g (.Body j) = false →
+    HostRules.Declares g s.members j
 
 /-- A repeated visit only updates sharing. Resuming a parent retains
 its row, and finishing it transfers that obligation to the log. -/
@@ -254,7 +255,19 @@ private theorem traversal (parents : g.levels.val = [])
   cases o with
   | none =>
     cases Result.ok_injective run
-    exact ⟨h.1,fun j hit => (h.2 j).resolve_right (fun rest => rest.2.1 hit)⟩
+    refine ⟨h.1,?_⟩
+    intro j hit
+    rcases h.2 j with valid|⟨empty,late,_⟩
+    · exact valid
+    have off := hit.resolve_left late
+    intro n r spec
+    have miss : r = none := Option.ext fun v => (spec v).trans (empty n v).symm
+    refine .inl ⟨miss,?_⟩
+    cases get : g.bodies.val[j.val]? with
+    | none => simp [HostRules.declared,HostRules.body,get]
+    | some a =>
+      have pending : a.pending = true := by simpa [available,get] using off
+      simp [HostRules.declared,HostRules.body,get,pending]
   | some task =>
     cases task with
     | Enter p =>
@@ -294,6 +307,30 @@ private theorem traversal (parents : g.levels.val = [])
 end SourceMemberIndex
 
 open SourceMemberIndex in
+/-- The completed scan also determines lookups at skipped bodies.
+There is no row to read there, and a pending owner declares nothing. -/
+theorem source_member_rows {g : graph.Graph} {i : graph.Node} {s : admission.order.Order}
+    (parents : g.levels.val = []) (tables : Host.Storage.Addressed g g.bodies.val.length)
+    (call : admission.order.declarations g (.Expr i) = .ok s) :
+    Ownership.Aligned s.members ∧ ∀ j, .Body j ∈ s.after.val ∨ available g (.Body j) = false →
+      HostRules.Declares g s.members j := by
+  obtain ⟨o,make,tally,len,_⟩ := Admit.Walk.initial g ⟨[],fun _ => []⟩
+  simp only [admission.order.declarations,admission.order.traverse,make,walk.Pending.new,
+    bind_ok] at call
+  obtain ⟨marks,_,call⟩ := returned call
+  obtain ⟨w,push,call⟩ := returned call
+  obtain ⟨z,walk,call⟩ := returned call
+  obtain ⟨_,_,call⟩ := returned call
+  cases Result.ok_injective call
+  have ready : Ready g o w := by
+    refine ⟨tally.members.valid,fun j => .inr ⟨?_,by simp [List.length_eq_zero_iff.mp len],?_⟩⟩
+    · intro n v
+      refine ⟨by simp,fun hit => ?_⟩
+      obtain ⟨p,hp,_⟩ := tally.members.known _ _ _ hit
+      cases hp
+    · exact HoldsCells.push (x := .Enter (.Expr i)) (by simp [HoldsCells]) trivial push
+  exact traversal parents tables w o marks ready z walk
+
 /-- The actual source scan returns an aligned member index. At every
 submitted body it resolves precisely the first declaration of a name,
 including a miss when the body has no such declaration. -/
@@ -316,28 +353,13 @@ theorem source_member_index :
   obtain ⟨xs,tour,_⟩ := order.visit
   have reached (p : Part) : p ∈ s.after.val ↔ Reached (selected g r) (.Expr i) p :=
     (order.same xs tour).mem_iff.symm.trans (tour.exact p)
-  obtain ⟨o,make,tally,len,_⟩ := Admit.Walk.initial g r
-  simp only [admission.order.declarations,admission.order.traverse,make,walk.Pending.new,
-    bind_ok] at call
-  obtain ⟨marks,_,call⟩ := returned call
-  obtain ⟨w,push,call⟩ := returned call
-  obtain ⟨z,walk,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  have ready : Ready g o w := by
-    refine ⟨tally.members.valid,fun j => .inr ⟨?_,by simp [List.length_eq_zero_iff.mp len],?_⟩⟩
-    · intro n v
-      refine ⟨by simp,fun hit => ?_⟩
-      obtain ⟨p,hp,_⟩ := tally.members.known _ _ _ hit
-      cases hp
-    · exact HoldsCells.push (x := .Enter (.Expr i)) (by simp [HoldsCells]) trivial push
-  obtain ⟨aligned,names⟩ := traversal facts.parents (facts.tables bounds) w o marks ready z walk
+  obtain ⟨aligned,names⟩ := source_member_rows facts.parents (facts.tables bounds) call
   refine ⟨aligned,?_⟩
   rintro j ⟨p,hit,owner⟩
   have eq : p = .Body j := by
     cases p <;> simp [Admit.Walk.stored,facts.parents] at owner
     subst j
     rfl
-  exact names j ((reached _).mpr (eq ▸ hit))
+  exact names j (.inl ((reached _).mpr (eq ▸ hit)))
 
 end RustM4.SourceAdmission

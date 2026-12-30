@@ -2,8 +2,9 @@ import Proofs.M4.SourcePendingChecks
 
 /-! Locate the pending-body limit question at publication. After
 structural success the wrapper reports a limit exactly when the actual
-conflict-free validation call does. The global equivalence keeps the
-structural bounds, clean walk and totality requirements explicit. -/
+conflict-free validation call does. The equivalence below characterizes
+the former contract with an unfiltered host table. The current source
+contract requires a measured stop for a pending validation limit. -/
 
 namespace RustM4.SourceAdmission
 
@@ -15,7 +16,7 @@ def PendingSafe : Prop :=
       (∃ b ∈ a.program.bodies.val, b.pending = true) →
       ∀ reason, a.admission ≠ some (.Limit reason)
 
-theorem pending_safe (verdict : Completion.SourceVerdict) : PendingSafe := by
+theorem pending_safe (verdict : SourceOutcomes SourceDecision) : PendingSafe := by
   intro t cap profile ops policy inputs fit a call pending reason limit
   exact pending_limit_obstruction fit call limit pending verdict
 
@@ -59,15 +60,19 @@ theorem coverage_pending_iff (total : Configured.Total)
         Remaining a.program ∧
         ((∀ b ∈ a.program.bodies.val, b.pending = false) → DirectSpace a.program) ∧
         ((∃ b ∈ a.program.bodies.val, b.pending = true) → WalkChecks a.program i acc)) :
-    Completion.SourceVerdict ↔ PendingSafe := by
+    SourceOutcomes SourceDecision ↔ PendingSafe := by
   refine ⟨pending_safe,?_⟩
   intro safe
-  apply coverage_after_order total
+  apply outcomes total
   intro t cap profile ops policy inputs fit a call id v parsed root verdict i acc facts
   obtain ⟨bounds,space,walk⟩ :=
     rest t cap profile ops policy inputs fit a call id v parsed root verdict i acc facts
-  refine ⟨bounds,?_⟩
+  apply facts.decision bounds
   intro d r layout start depth active nodes edges
+  have stages : Checks a.program i acc r → Stages a.program i acc r := fun checks =>
+    ⟨checks.inventory,source_declaration_order _ _ _ _ _ facts bounds d r
+      layout start depth active nodes edges,checks.rules⟩
+  apply stages
   by_cases wait : ∃ b ∈ a.program.bodies.val, b.pending = true
   · have no : ∀ reason, v ≠ .Limit reason := fun reason eq =>
       safe t cap profile ops policy inputs fit a call wait reason (verdict.trans (congrArg some eq))

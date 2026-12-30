@@ -139,7 +139,8 @@ theorem climb_total (table : Table g d) {xs : List Part} (fin : Finishes d xs) (
           exact ⟨v.view::vs,.level get view (by rw [up];exact above),by
             simp only [List.length_append,List.length_cons]; omega⟩
 
-theorem spine_total (table : Table g d) {xs : List Part} (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
+theorem spine_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    {xs : List Part} (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
     ∀ n, preflight.Part.Expr n ∈ xs → ∃ h ns e, Spine g n h ns ∧ g.nodes.val[h.val]? = some e ∧
       ns.length < xs.length := by
   induction fin with
@@ -151,7 +152,7 @@ theorem spine_total (table : Table g d) {xs : List Part} (fin : Finishes d xs) (
       exact ⟨h,ns,e,path,get,by simp only [List.length_append,List.length_singleton]; omega⟩
     · have eq := List.mem_singleton.mp last
       subst eq
-      have read := table.read _ (inside mem)
+      have read := readers _ (inside mem)
       generalize d.children (.Expr n) = cs at read kids
       cases read with
       | @expr _ e atoms get _ =>
@@ -163,6 +164,11 @@ theorem spine_total (table : Table g d) {xs : List Part} (fin : Finishes d xs) (
           exact ⟨h,ns ++ [m],e',.dot get shape path,get',by
             simp only [List.length_append,List.length_singleton]; omega⟩
         · exact ⟨n,[],e,.head get fun r m s f eq => path ⟨r,m,s,f,eq⟩,get,by simp⟩
+
+theorem spine_total (table : Table g d) {xs : List Part} (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
+    ∀ n, preflight.Part.Expr n ∈ xs → ∃ h ns e, Spine g n h ns ∧ g.nodes.val[h.val]? = some e ∧
+      ns.length < xs.length :=
+  spine_of_children (d := d) table.read fin inside
 
 theorem inside_suffix (tail : (j::q) <:+ inside g keep i p) :
     (keep i = true ∧ j::q = i::outside g i p) ∨ (j::q) <:+ p := by

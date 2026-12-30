@@ -90,7 +90,11 @@ theorem World.field (wd : World g d root s keep R w) :
     Field g s keep (Occurs g keep root) :=
   HostRules.field wd.table wd.here wd.survey wd.marks
 
-theorem algorithm (wd : World g d root s keep R w) {x : Point} (at' : Occurs g keep root i p)
+theorem algorithm_at {here : graph.Instance → Path → Prop} {xs : List Part}
+    (readers : ∀ q ∈ d.nodes, Children g true q (d.children q))
+    (stock : Stocked g w) (fin : Finishes d xs) (inside : xs ⊆ d.nodes)
+    (mem : preflight.Part.Body i ∈ xs) (field : Field g s keep here)
+    {x : Point} (at' : here i p)
     (tag : Tagged g x.label n) (code : Coded v.chains.slots.val x.context (outside g i p))
     (live : Live g keep R v) :
     ∃ out c h t, admission.validation.Validation.algorithm v g s i x =
@@ -101,17 +105,14 @@ theorem algorithm (wd : World g d root s keep R w) {x : Point} (at' : Occurs g k
         Live g keep R {v with chains := c,heads := h,clock := t}) := by
   obtain ⟨rows,known,space⟩ := live.known
   obtain ⟨old,kept⟩ := live.heads
-  have mem : preflight.Part.Body i ∈ s.after.val := by
-    obtain ⟨m,seen⟩ := at'
-    exact wd.after seen
-  obtain ⟨o,h,new,run,kept',one,two⟩ := heads_check (n := n) (p := p) (keep := keep) wd.table
-    wd.stock wd.survey.finished wd.nodes mem kept
+  obtain ⟨o,h,new,run,kept',one,two⟩ :=
+    heads_check_of_children (d := d) (n := n) (p := p) (keep := keep) readers stock fin inside mem kept
   obtain ⟨part,context,label,index⟩ := x
   simp only at tag code
-  obtain ⟨a,stored⟩ := wd.field.stored at'
+  obtain ⟨a,stored⟩ := field.stored at'
   have read : graph.Graph.body g i = .ok a := (Admit.body_iff ..).mpr stored
   obtain ⟨_,m,bill,adv,_,_⟩ := charged v.clock (alloc.vec.Vec.len a.arms)
-  obtain ⟨out,c,t,rows',go,checked⟩ := check wd.field live.contexts known at' code
+  obtain ⟨out,c,t,rows',go,checked⟩ := check field live.contexts known at' code
     (live.capacity.trans adv.size) (space.trans adv.size)
   have eq : admission.validation.Validation.algorithm v g s i ⟨part,context,label,index⟩ =
       if o.isSome then .ok (o,{v with heads := h,clock := m})
@@ -145,6 +146,21 @@ theorem algorithm (wd : World g d root s keep R w) {x : Point} (at' : Occurs g k
     · rw [free tar]
       exact one tar
     · exact bound tar n
+
+theorem algorithm (wd : World g d root s keep R w) {x : Point} (at' : Occurs g keep root i p)
+    (tag : Tagged g x.label n) (code : Coded v.chains.slots.val x.context (outside g i p))
+    (live : Live g keep R v) :
+    ∃ out c h t, admission.validation.Validation.algorithm v g s i x =
+        .ok (out,{v with chains := c,heads := h,clock := t}) ∧
+      Contexts c ∧ (∃ more, c.slots.val = v.chains.slots.val ++ more) ∧
+      c.slots.val.length ≤ t.storage.val ∧ Account g t ∧
+      (t.failure = none → Breaks g keep i p n out ∧
+        Live g keep R {v with chains := c,heads := h,clock := t}) := by
+  have mem : preflight.Part.Body i ∈ s.after.val := by
+    obtain ⟨_,seen⟩ := at'
+    exact wd.after seen
+  exact algorithm_at (d := d) wd.table.read wd.stock wd.survey.finished wd.nodes mem
+    wd.field at' tag code live
 
 /-- The names of the properties of a part that declares some. -/
 def Owner (g : graph.Graph) (q : Part) (names : List graph.Name) : Prop :=

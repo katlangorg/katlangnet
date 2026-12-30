@@ -2,6 +2,7 @@ import Relations.M4.ContextCost
 import Relations.M4.Initial
 import Relations.M4.ClosedRows
 import Relations.M4.SourceAdmission
+import Relations.M4.PendingValidation
 import Relations.M4.SourceImage
 import Relations.M4.CallerTables
 import Relations.M4.ClauseRequest
@@ -363,13 +364,18 @@ def ReportHistory : Prop :=
         (a.document.diagnostics.errors.val > 0 →
           Loading.Skipped a.modules true ∧ a.admission = none))
 
-def SourceVerdict : Prop :=
+def SourceOutcomes (decision : graph.Graph → graph.Instance → admission.Verdict → Prop) : Prop :=
   ∀ t cap profile ops policy inputs, CallerTables.Fits ops inputs → ∃ a,
     with_modules t cap profile ops policy inputs = .ok a ∧
     (a.admission.isSome = true ↔ RustM3.Projection.Admissible a) ∧
     (∀ v, a.admission = some v →
-      ∃ id, a.root = some id ∧ SourceDecision a.program id v) ∧
+      ∃ id, a.root = some id ∧ decision a.program id v) ∧
     (a.admission ≠ some .Admitted → deliver t a = .ok ⟨a,none⟩)
+
+/-- The original decision covers all direct programs and every non-limit
+verdict. A pending validation limit needs its own ordered meter trace. -/
+def SourceVerdict : Prop :=
+  SourceOutcomes (fun g id v => SourceDecision g id v ∨ PendingValidation g id v)
 
 /-- A saved first-requiring row is on the program handed to the caller.
 There is no decoding, ordering, successful runtime or table-validity premise. -/

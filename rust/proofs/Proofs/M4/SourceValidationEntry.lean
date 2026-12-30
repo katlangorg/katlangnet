@@ -1,5 +1,6 @@
 import Proofs.M4.SourceRegionTrace
 import Proofs.M4.SourceSelection
+import Proofs.M4.SourceLoopCharges
 
 /-! Recover the actual validator entry and exit without a host table.
 A non-limit verdict excludes both a failed final meter and a failure
@@ -21,13 +22,13 @@ structure Entered (g : graph.Graph) (s : admission.order.Order) (root : Part)
 
 variable {g : graph.Graph} {s : admission.order.Order} {root : Part} {v : admission.Verdict}
 
-theorem validator_entry (keep : graph.Instance → Bool)
+theorem validator_outcome (keep : graph.Instance → Bool)
     (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧ es.length ≤ Usize.max)
-    (check : admission.validation.check g s root = .ok v)
-    (ok : ∀ reason, v ≠ .Limit reason) :
-    ∃ state t out, Entered g s root keep state ∧
+    (check : admission.validation.check g s root = .ok v) :
+    (∃ state t out, Entered g s root keep state ∧
       admission.validation.check_loop g s state = .ok (t,out) ∧
-      t.failure = none ∧ out.getD .Admitted = v := by
+      t.failure = none ∧ out.getD .Admitted = v) ∨
+    ∃ why, v = .Limit why ∧ (AliasCharges g s → Measured g s root v) := by
   obtain ⟨policy,clock,standard,init,initial⟩ := Cost.standard g
   rw [admission.validation.check,standard,bind_ok,init,bind_ok] at check
   obtain ⟨c,make,check⟩ := returned check
@@ -45,14 +46,18 @@ theorem validator_entry (keep : graph.Instance → Bool)
   obtain ⟨⟨t,out⟩,loop,check⟩ := returned check
   let z : Validation := ⟨c,R,ch,h,m,none,b⟩
   have run : admission.validation.check_loop g s z = .ok (t,out) := loop
+  cases flag : t.failure
+  case some reason =>
+    simp only [uncurry_apply_pair,flag] at check
+    cases Result.ok_injective check
+    refine .inr ⟨reason,rfl,?_⟩
+    intro bills
+    have final := (loop_charge bills z (t,out) run).charge paid
+    exact ⟨policy,clock,c,R,m,ch,h,a,b,t,out,standard,init,make,built,chains,heads,start,push,
+      run,initial,paid,final,by simp [answer,flag],fun _ => by simp [flag]⟩
   have last : t.failure = none ∧ out.getD .Admitted = v := by
-    cases flag : t.failure with
-    | some reason =>
-      simp only [uncurry_apply_pair,flag] at check
-      exact False.elim (ok reason (Result.ok_injective check).symm)
-    | none =>
-      refine ⟨rfl,?_⟩
-      cases out <;> simp only [uncurry_apply_pair,flag] at check <;> exact Result.ok_injective check
+    refine ⟨flag,?_⟩
+    cases out <;> simp only [uncurry_apply_pair,flag] at check <;> exact Result.ok_injective check
   have clear : m.failure = none := by
     by_contra stop
     obtain ⟨w,err,halt,_,impossible⟩ := exhausted_loop (P := fun _ => False)
@@ -70,6 +75,17 @@ theorem validator_entry (keep : graph.Instance → Bool)
     simp
   have live : Live g keep z.regions z :=
     ⟨contexts,by simp [z,slots],⟨[],known,by simp⟩,⟨[],kept⟩,memo,rfl,rfl,clear,paid⟩
-  exact ⟨z,t,out,⟨⟨policy,clock,standard,init,initial,built,adv⟩,live,unseen,tasks⟩,run,last⟩
+  exact .inl ⟨z,t,out,⟨⟨policy,clock,standard,init,initial,built,adv⟩,live,unseen,tasks⟩,run,last⟩
+
+theorem validator_entry (keep : graph.Instance → Bool)
+    (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧ es.length ≤ Usize.max)
+    (check : admission.validation.check g s root = .ok v)
+    (ok : ∀ reason, v ≠ .Limit reason) :
+    ∃ state t out, Entered g s root keep state ∧
+      admission.validation.check_loop g s state = .ok (t,out) ∧
+      t.failure = none ∧ out.getD .Admitted = v := by
+  rcases validator_outcome keep reads check with live|⟨why,stop,_⟩
+  · exact live
+  exact False.elim (ok why stop)
 
 end RustM4.SourceAdmission.SourceMeter

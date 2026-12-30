@@ -70,11 +70,14 @@ theorem limit_direct {reason : budget.Stop}
       exact table.direct
     exact False.elim (judged.no_limit _ rfl)
 
+/-- Obstruction to the former contract, which required the direct host
+stop even on a source graph containing a pending clause. -/
 theorem pending_limit_obstruction {t cap profile ops policy inputs a reason}
     (fit : CallerTables.Fits ops inputs)
     (call : with_modules t cap profile ops policy inputs = .ok a)
     (limit : a.admission = some (.Limit reason))
-    (pending : ∃ b ∈ a.program.bodies.val, b.pending = true) : ¬SourceVerdict := by
+    (pending : ∃ b ∈ a.program.bodies.val, b.pending = true) :
+    ¬SourceOutcomes SourceDecision := by
   intro verdict
   obtain ⟨b,run,_,proof,_⟩ := verdict t cap profile ops policy inputs fit
   cases Result.ok_injective (run.symm.trans call)

@@ -50,7 +50,8 @@ theorem forest {v : List graph.Pattern}
     · exact within x mem
     · exact all x mem
 
-theorem groups (table : Table g d) (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
+theorem groups_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
     ∀ q, preflight.Part.Patterns q ∈ xs → ∃ v, g.patterns.val[q.val]? = some v ∧ ∀ o, ∃ items,
       Unfold g o v.val items ∧ ∀ x ∈ items, ∃ ps ∈ g.patterns.val, x.pattern ∈ ps.val := by
   induction fin with
@@ -61,7 +62,7 @@ theorem groups (table : Table g d) (fin : Finishes d xs) (inside : xs ⊆ d.node
     · exact ih (fun _ h => inside (List.mem_append_left _ h)) q old
     · have eq := List.mem_singleton.mp last
       subst eq
-      have read := table.read _ (inside mem)
+      have read := readers _ (inside mem)
       generalize d.children (.Patterns q) = cs at read under
       cases read with
       | @patterns _ v get =>
@@ -81,9 +82,10 @@ theorem groups (table : Table g d) (fin : Finishes d xs) (inside : xs ⊆ d.node
         · intro p there
           exact ⟨v,List.mem_of_getElem? get,there⟩
 
-theorem headed (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+theorem headed_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    (stock : Stocked g w) (fin : Finishes d xs)
     (inside : xs ⊆ d.nodes) (mem : preflight.Part.Patterns q ∈ xs) : Headed g w q := by
-  obtain ⟨v,get,all⟩ := groups table fin inside q mem
+  obtain ⟨v,get,all⟩ := groups_of_children (d := d) readers fin inside q mem
   obtain ⟨items,unfold,within⟩ := all true
   refine ⟨v,items,get,unfold,?_⟩
   intro b hit
@@ -91,9 +93,10 @@ theorem headed (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
   obtain ⟨ps,row,here⟩ := within x there
   exact stock.names ps row _ here b eq
 
-theorem counted (table : Table g d) (stock : Stocked g w) (mem : preflight.Part.Body i ∈ d.nodes) :
+theorem counted_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    (stock : Stocked g w) (mem : preflight.Part.Body i ∈ d.nodes) :
     ∃ k, Rows g i k := by
-  have read := table.read _ mem
+  have read := readers _ mem
   generalize d.children (.Body i) = cs at read
   cases read with
   | @body _ a ms stored _ _ =>
@@ -103,7 +106,8 @@ theorem counted (table : Table g d) (stock : Stocked g w) (mem : preflight.Part.
         .written stored tar (List.getElem?_eq_getElem lt) (by simp)⟩
     · exact ⟨1#usize,.«alias» tar rfl⟩
 
-theorem clauses (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+theorem clauses_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    (stock : Stocked g w) (fin : Finishes d xs)
     (inside : xs ⊆ d.nodes) {arms : List graph.Arm}
     (parts : ∀ b ∈ arms, preflight.Part.Patterns b.patterns ∈ xs ∧ preflight.Part.Body b.body ∈ xs) :
     ∃ cs, List.Forall₂ (Read g) arms cs := by
@@ -112,19 +116,20 @@ theorem clauses (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
   | cons b arms ih =>
     obtain ⟨cs,all⟩ := ih fun x m => parts x (List.mem_cons_of_mem _ m)
     obtain ⟨head,under⟩ := parts b List.mem_cons_self
-    obtain ⟨v,get,unfold⟩ := groups table fin inside _ head
+    obtain ⟨v,get,unfold⟩ := groups_of_children (d := d) readers fin inside _ head
     obtain ⟨items,forest,_⟩ := unfold true
-    obtain ⟨k,out⟩ := counted table stock (inside under)
+    obtain ⟨k,out⟩ := counted_of_children (d := d) readers stock (inside under)
     exact ⟨⟨v.val,items,Slice.len (alloc.vec.Vec.deref v),k⟩::cs,
       .cons ⟨⟨v,get,rfl⟩,forest,by simp,out⟩ all⟩
 
 /-- The head rules of one algorithm of the submission. An alias has none. -/
-theorem heads_check (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+theorem heads_check_of_children (readers : ∀ p ∈ d.nodes, Children g true p (d.children p))
+    (stock : Stocked g w) (fin : Finishes d xs)
     (inside : xs ⊆ d.nodes) (mem : preflight.Part.Body i ∈ xs) (k : Kept g h rows) :
     ∃ v h' rows', admission.invariants.Heads.check h g i n = .ok (v,h') ∧ Kept g h' rows' ∧
       (target g i = none → Breaks g keep i p n v) ∧ (target g i ≠ none → v = none) := by
   have under := finished_below fin _ mem
-  have read := table.read _ (inside mem)
+  have read := readers _ (inside mem)
   generalize d.children (.Body i) = cs at read under
   cases read with
   | @body _ a ms stored props _ =>
@@ -138,7 +143,7 @@ theorem heads_check (table : Table g d) (stock : Stocked g w) (fin : Finishes d 
         cases shape : a.kind <;> simp [signed,shape] at kind <;>
           simp [bodyEdges,contents,payload,shape]
       obtain ⟨v,h',rows',run,kept,breaks⟩ :=
-        single_head stock.fits k stored kind (headed table stock fin inside (under _ edge)) row
+        single_head stock.fits k stored kind (headed_of_children (d := d) readers stock fin inside (under _ edge)) row
       refine ⟨v,h',rows',run,kept,fun _ => breaks,fun has => (has ?_).elim⟩
       cases shape : a.kind <;> simp [signed,shape] at kind <;> simp [target,body,stored,shape]
     cases kind : a.kind with
@@ -154,14 +159,14 @@ theorem heads_check (table : Table g d) (stock : Stocked g w) (fin : Finishes d 
             List.mem_flatMap.mpr ⟨b,there,by rcases one with rfl|rfl <;> simp⟩
           simp [bodyEdges,contents,payload,kind,this]
         have head : preflight.Part.Head b.patterns ∈ xs := under _ (arc _ (.inl rfl))
-        have read := table.read _ (inside head)
+        have read := readers _ (inside head)
         have down := finished_below fin _ head
         generalize d.children (.Head b.patterns) = es at read down
         cases read
         exact ⟨down (bare (.Patterns b.patterns)) (by simp),under _ (arc _ (.inr rfl))⟩
-      obtain ⟨cs,all⟩ := clauses table stock fin inside parts
+      obtain ⟨cs,all⟩ := clauses_of_children (d := d) readers stock fin inside parts
       obtain ⟨v,h',rows',run,kept,breaks⟩ := family stock.fits k stored kind
-        (fun b there => headed table stock fin inside (parts b there).1) all
+        (fun b there => headed_of_children (d := d) readers stock fin inside (parts b there).1) all
       exact ⟨v,h',rows',run,kept,fun _ => breaks,
         fun has => (has (by simp [target,body,stored,kind])).elim⟩
     | Alias t r f =>
@@ -173,5 +178,31 @@ theorem heads_check (table : Table g d) (stock : Stocked g w) (fin : Finishes d 
       refine ⟨none,h,rows,?_,k,fun _ => .native stored kind,fun _ => rfl⟩
       rw [admission.invariants.Heads.check,get,bind_ok]
       simp only [kind]
+
+/- Preserve the host interface. Host callers supply a full admission table. -/
+theorem groups (table : Table g d) (fin : Finishes d xs) (inside : xs ⊆ d.nodes) :
+    ∀ q, preflight.Part.Patterns q ∈ xs → ∃ v, g.patterns.val[q.val]? = some v ∧ ∀ o, ∃ items,
+      Unfold g o v.val items ∧ ∀ x ∈ items, ∃ ps ∈ g.patterns.val, x.pattern ∈ ps.val :=
+  groups_of_children (d := d) table.read fin inside
+
+theorem headed (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+    (inside : xs ⊆ d.nodes) (mem : preflight.Part.Patterns q ∈ xs) : Headed g w q :=
+  headed_of_children (d := d) table.read stock fin inside mem
+
+theorem counted (table : Table g d) (stock : Stocked g w) (mem : preflight.Part.Body i ∈ d.nodes) :
+    ∃ k, Rows g i k :=
+  counted_of_children (d := d) table.read stock mem
+
+theorem clauses (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+    (inside : xs ⊆ d.nodes) {arms : List graph.Arm}
+    (parts : ∀ b ∈ arms, preflight.Part.Patterns b.patterns ∈ xs ∧ preflight.Part.Body b.body ∈ xs) :
+    ∃ cs, List.Forall₂ (Read g) arms cs :=
+  clauses_of_children (d := d) table.read stock fin inside parts
+
+theorem heads_check (table : Table g d) (stock : Stocked g w) (fin : Finishes d xs)
+    (inside : xs ⊆ d.nodes) (mem : preflight.Part.Body i ∈ xs) (k : Kept g h rows) :
+    ∃ v h' rows', admission.invariants.Heads.check h g i n = .ok (v,h') ∧ Kept g h' rows' ∧
+      (target g i = none → Breaks g keep i p n v) ∧ (target g i ≠ none → v = none) :=
+  heads_check_of_children (d := d) table.read stock fin inside mem k
 
 end RustM4.HostRules

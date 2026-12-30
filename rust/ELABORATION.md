@@ -2092,21 +2092,35 @@ for [the host validation walk](proofs/Proofs/M4/SourceDirectDecision.lean)
 under the capacity bounds on parts, member occurrences and names.
 The resulting decision records the exact marks of the active index.
 
-[The stop condition](proofs/Proofs/M4/SourceStopTable.lean) for a block
+[The host stop condition](proofs/Proofs/M4/SourceStopTable.lean) for a block
 wrapper requires an exhausted meter and a table containing that root.
 Without such a table the universal `DataRoot` condition holds vacuously
 and `PlainResult` would have to supply one. Every table requires every
-body in the graph to be nonpending. Thus a source limit alongside even
-one pending body would refute `SourceVerdict`. Reachability of this
-combination remains unresolved.
+body in the graph to be nonpending.
+
+The [source regression](katlang-kernel/tests/work.rs) has a waiting clause,
+296 nested levels and 67 pairs of aliases. The front end completes with
+no errors and one pending body. Validation reaches the work cap of
+3,008,512. Removing one level or one alias pair admits the program.
+This is a native regression. The earlier unfiltered requirement would
+exclude this result. The [pending limit case](proofs/Relations/M4/PendingValidation.lean)
+requires a pending body, structural success on the full graph, the absence
+of a declaration conflict or duplicate on the selected graph, the actual
+returned scan and the failure of the production validation clock.
+[The unchanged cases](proofs/Proofs/M4/SourcePendingVerdict.lean) include
+every non-limit verdict and every graph without pending bodies. The
+host stop condition and both of its additional guarantees remain intact.
 
 [The validation meter](proofs/Proofs/M4/SourceRegionTrace.lean) starts
 from graph size and pays for the region scan over the actual postorder.
 The proof reads the unfiltered child lists. A stop before the first
 frame yields the exact limit and charge trace. Otherwise the graph
 fits the initial node and link limits and the region scan returns with
-a clean meter. A decision on a graph with a pending body requires this
-second outcome. This necessity leaves later charges to be justified.
+a clean meter. [The validator loop](proofs/Proofs/M4/SourceLoopCharges.lean)
+preserves the account through the first-visit probe, entry and child
+steps, given the meter advance for an alias check. The returned meter
+must record the same reason as the limit verdict. An outer successful
+return from the validator alone says nothing about that meter.
 
 [The actual entry](proofs/Proofs/M4/SourceValidationEntry.lean) of a
 non-limit validation has a clean meter after building regions, a fresh
@@ -2131,10 +2145,10 @@ up to 134,217,728 one-letter parameters. Its registered parameter
 list contributes one link per position, including repeated names.
 This proves an input bound and a catalogue count. It leaves open
 whether the remaining passes can publish a graph at the threshold.
-[PendingSafe](proofs/Proofs/M4/SourcePendingLimits.lean) asks whether
-any eligible caller can actually reach a limit with any pending body.
-The verdict theorem requires exclusion of all such cases. The converse
-still needs configured totality, source graph bounds, capacity for the
+[PendingSafe](proofs/Proofs/M4/SourcePendingLimits.lean) excludes a
+limit on a graph with any pending body. The equivalence there concerns
+the historical obligation `SourceOutcomes SourceDecision`. Its converse
+requires configured totality, source graph bounds, capacity for the
 unfiltered case and the clean walk judgment for pending graphs.
 
 [The first-visit probe](proofs/Proofs/M4/HostMemo.lean) needs the sharing
@@ -2190,22 +2204,40 @@ A child with a free name has a selected edge. Every local declaration
 that hides a needed head belongs to a retained level.
 [VisitNames.reuse](proofs/Proofs/M4/SourceVisitReuse.lean) transports a
 passing visit to a matching region across members and dotted paths.
-It requires that every alias definition be available. The source
-producer must still establish this fact for pending clauses.
+The [ordered rewrite](proofs/Proofs/M4/SourceAliasAvailability.lean)
+keeps alias definitions available given the pending branch and summary
+facts at its input. [Stamping and wrapping](proofs/Proofs/M4/SourceRewriteWalk.lean)
+preserve this property. The defining body can differ from its target.
+
+[The initial table](proofs/Proofs/M4/SourceBranchInitial.lean) has no
+row and a calculation link for each branch. The [last ordering
+pass](proofs/Proofs/M4/SourceBranchOrder.lean) preserves those two fields.
+Their preservation through the solver is separate from preservation
+of provider keys. [Discovery](proofs/Proofs/M4/SourceDiscoveryArms.lean)
+gives an actual arm for each waiting site, even when the clause handle
+is inherited. [A delayed visit](proofs/Proofs/M4/SourceBranchVisit.lean)
+preserves the branch facts for pending bodies and queued sites.
+The loader still needs the branch kind for each arm and preservation
+through the rest of acquisition, detection and signature completion.
 
 [visit_entry](proofs/Proofs/M4/SourceVisitEntry.lean) enters a selected
 part. Its [catalog lookup](proofs/Proofs/M4/SourceVisitLookup.lean)
 takes account of a module reset before reusing or recording a key.
 Expressions clear the label and output bundles retain it. On a fresh
 algorithm visit, [AlgorithmChecks](proofs/Proofs/M4/SourceVisitBody.lean)
-still requires the head and alias verdict, the extended chain and
-the corresponding meter and storage invariants. Pending bodies have
-a separate entry proof.
+requires the head and alias verdict, the extended chain and the
+corresponding meter and storage invariants. [The algorithm step](proofs/Proofs/M4/SourceAlgorithmChecks.lean)
+uses the [physical child order](proofs/Proofs/M4/SourcePhysicalOrder.lean)
+for head and pattern checks, including skipped clauses, and
+[the selected alias path](proofs/Proofs/M4/SourceAlgorithmField.lean)
+for member lookups. Pending bodies have a separate entry proof.
 
 [walk_with_algorithms](proofs/Proofs/M4/SourceGatheredWalk.lean)
 applies the [traversal proof](proofs/Proofs/M4/SourceWalkLocal.lean)
-to the proved collectors. The clean walk still requires availability
-of alias definitions and the local algorithm checks. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+to the proved collectors. [The source reduction](proofs/Proofs/M4/SourceTargetCoverage.lean)
+uses the algorithm step and the alias definition proof. Its premises
+include totality, address and storage bounds, a strict name bound in
+the pending case, the alias charge trace and the facts before rewrite. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2286,7 +2318,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4727 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4778 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
