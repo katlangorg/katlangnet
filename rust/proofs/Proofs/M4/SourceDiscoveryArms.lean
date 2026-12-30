@@ -14,7 +14,7 @@ open Loading.ScanProof (Maintains row_frame member_frame sibling nested)
 
 private def Origin (g : graph.Graph) (branch : Option Waiting) : Prop :=
   ∀ w, branch = some w →
-    ∃ a ∈ g.bodies.val, ∃ arm ∈ a.arms.val, arm.body = w.body
+    ∃ a ∈ g.bodies.val, a.kind = .Family ∧ ∃ arm ∈ a.arms.val, arm.body = w.body
 
 private def Enclosed (g : graph.Graph) : Task → Prop
   | .Body _ c | .Row _ c | .Children _ c _ => Origin g c.branch
@@ -34,7 +34,7 @@ private theorem enqueue {task work} (ok : Traced g s) (inside : Enclosed g task)
 /-- Only the fresh annotation needs the current arm. On the other path
 the old witness belongs to the enclosing context. -/
 private theorem clauses {a : graph.Algorithm} (owner : a ∈ g.bodies.val)
-    (outer : Origin g c.branch) :
+    (family : a.kind = .Family) (outer : Origin g c.branch) :
     ∀ x i, Maintains (Traced g) x (Scan.clauses_loop x c a.arms i) := by
   apply Scan.clauses_loop.fixpoint_induct c a.arms
     (motive := fun loop => ∀ x i, Maintains (Traced g) x (loop x i))
@@ -57,7 +57,7 @@ private theorem clauses {a : graph.Algorithm} (owner : a ∈ g.bodies.val)
         split at pick <;> obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective pick)
         · intro w hit
           cases Option.some.inj hit
-          exact ⟨a,owner,arm,List.mem_of_getElem? read,rfl⟩
+          exact ⟨a,owner,family,arm,List.mem_of_getElem? read,rfl⟩
         rwa [← sibling lower]
       exact ih _ j y run (enqueue (task := .Body next.body {d with branch := branch}) ok chosen push)
   cases Result.ok_injective run
@@ -75,7 +75,7 @@ private theorem body {i : graph.Instance} (ok : Traced g s) (outer : Origin g c.
     (run : Scan.body s g i c = .ok t) : Traced g t := by
   unfold Scan.body at run
   obtain ⟨a,get,run⟩ := returned run
-  obtain ⟨family,_,run⟩ := returned run
+  obtain ⟨family,decided,run⟩ := returned run
   obtain ⟨x,visit,run⟩ := returned run
   obtain ⟨d,lower,run⟩ := returned run
   have beforeOpens : Traced g x := by
@@ -95,7 +95,9 @@ private theorem body {i : graph.Instance} (ok : Traced g s) (outer : Origin g c.
       exact enqueue (task := .Body p.body ctx) prior known push
     rw [ite_eq_left rfl,Scan.clauses,get,bind_ok] at visit
     have owner := List.mem_of_getElem? ((Admit.body_iff ..).mp get)
-    exact clauses owner outer _ _ _ visit ok
+    have kind : a.kind = .Family := by
+      cases k : a.kind <;> simp [k] at decided ⊢
+    exact clauses owner kind outer _ _ _ visit ok
   exact rows beforeOpens (c := d) (by rwa [← sibling lower]) run
 
 set_option maxHeartbeats 1600000 in
@@ -176,13 +178,13 @@ end SourceDiscoveryArms
 
 open SourceDiscoveryArms
 
-/-- Every waiting handle attached to a returned load came from an arm
-stored in the graph passed to this scan, even under nested clauses. -/
-theorem source_discovery_arms {g : graph.Graph} {key : graph.Name} {start : modules.discover.Start}
+/-- An ordinary written function stores its own arm too. Only the arms
+of a family can supply a waiting handle to a load. -/
+theorem source_discovery_family {g : graph.Graph} {key : graph.Name} {start : modules.discover.Start}
     {xs : alloc.vec.Vec modules.discover.Load}
     (scan : modules.discover.sites g key start = .ok xs) :
     ∀ x ∈ xs.val, ∀ w, x.branch = some w →
-      ∃ a ∈ g.bodies.val, ∃ arm ∈ a.arms.val, arm.body = w.body := by
+      ∃ a ∈ g.bodies.val, a.kind = .Family ∧ ∃ arm ∈ a.arms.val, arm.body = w.body := by
   unfold sites at scan
   obtain ⟨p,empty,scan⟩ := returned scan
   obtain ⟨_,push,scan⟩ := returned scan
@@ -195,5 +197,16 @@ theorem source_discovery_arms {g : graph.Graph} {key : graph.Name} {start : modu
   refine fresh.push ?_ push
   intro w hit
   cases hit
+
+/-- Every waiting handle attached to a returned load came from an arm
+stored in the graph passed to this scan, even under nested clauses. -/
+theorem source_discovery_arms {g : graph.Graph} {key : graph.Name} {start : modules.discover.Start}
+    {xs : alloc.vec.Vec modules.discover.Load}
+    (scan : modules.discover.sites g key start = .ok xs) :
+    ∀ x ∈ xs.val, ∀ w, x.branch = some w →
+      ∃ a ∈ g.bodies.val, ∃ arm ∈ a.arms.val, arm.body = w.body := by
+  intro x mem w tag
+  obtain ⟨a,owner,_,arm⟩ := source_discovery_family scan x mem w tag
+  exact ⟨a,owner,arm⟩
 
 end RustM4.SourceAdmission

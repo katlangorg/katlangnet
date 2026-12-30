@@ -19,18 +19,26 @@ def Waiting (g : graph.Graph) : Prop :=
 def Arms (g : graph.Graph) : Prop :=
   ∀ a ∈ g.bodies.val, ∀ arm ∈ a.arms.val, Branch g arm.body
 
+def FamilyArms (g : graph.Graph) : Prop :=
+  ∀ a ∈ g.bodies.val, a.kind = .Family → ∀ arm ∈ a.arms.val, Branch g arm.body
+
 def Classified (g : graph.Graph) (x : modules.discover.Load) : Prop :=
   ∀ w, x.branch = some w → Branch g w.body
 
 variable {g h : graph.Graph} {x : modules.discover.Load}
 
-theorem discovered {key start xs} (arms : Arms g)
+theorem discovered_family {key start xs} (arms : FamilyArms g)
     (scan : modules.discover.sites g key start = .ok xs) :
     ∀ x ∈ xs.val, Classified g x := by
   intro site mem w tag
-  obtain ⟨a,found,arm,hit,eq⟩ := source_discovery_arms scan site mem w tag
+  obtain ⟨a,found,kind,arm,hit,eq⟩ := source_discovery_family scan site mem w tag
   rw [← eq]
-  exact arms a found arm hit
+  exact arms a found kind arm hit
+
+theorem discovered {key start xs} (arms : Arms g)
+    (scan : modules.discover.sites g key start = .ok xs) :
+    ∀ x ∈ xs.val, Classified g x :=
+  discovered_family (fun a mem _ => arms a mem) scan
 
 private theorem written {i} (edit : Marked g h i none) :
     (∀ j, Branch g j → Branch h j) ∧ (Waiting g → Branch g i → Waiting h) := by

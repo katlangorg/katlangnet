@@ -56,6 +56,8 @@ import Proofs.M4.SourceGatheredWalk
 import Proofs.M4.SourceBranchOrder
 import Proofs.M4.SourceBranchVisit
 import Proofs.M4.SourceTargetCoverage
+import Proofs.M4.SourceChargedCoverage
+import Proofs.M4.SourceBranchRounds
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -1015,6 +1017,52 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostRules.heads_check_of_children
 #print axioms RustM4.HostRules.spine_of_children
 #print axioms RustM4.HostRules.algorithm_at
+#print axioms RustM4.SourceAdmission.source_alias_charges
+#print axioms RustM4.SourceAdmission.alias_charges
+#print axioms RustM4.SourceAdmission.coverage_from_selection
+#print axioms RustM4.SourceAdmission.BranchFacts.reference_summaries
+#print axioms RustM4.SourceAdmission.BranchFacts.project
+#print axioms RustM4.SourceAdmission.BranchFacts.slot
+#print axioms RustM4.SourceAdmission.BranchFacts.BranchAt.put
+#print axioms RustM4.SourceAdmission.BranchFacts.BranchAt.endpoint
+#print axioms RustM4.SourceAdmission.source_final_branches
+#print axioms RustM4.SourceAdmission.source_layer_branches
+#print axioms RustM4.SourceAdmission.after_rounds
+#print axioms RustM4.SourceAdmission.BranchRows.visit
+#print axioms RustM4.SourceAdmission.BranchRows.cycled
+#print axioms RustM4.SourceAdmission.BranchRows.retained
+#print axioms RustM4.SourceAdmission.BranchRows.rule_out
+#print axioms RustM4.SourceAdmission.BranchRows.edge
+#print axioms RustM4.SourceAdmission.BranchRows.apply_cover
+#print axioms RustM4.SourceAdmission.BranchRows.observed
+#print axioms RustM4.SourceAdmission.settled_branches
+#print axioms RustM4.SourceAdmission.source_discovery_family
+#print axioms RustM4.SourceAdmission.SourceBranches.discovered_family
+#print axioms RustM4.Access.Placement.SelectionFrame.Same.stable
+#print axioms RustM4.Access.Placement.SelectionFrame.Same.branches
+#print axioms RustM4.Access.Placement.SelectionFrame.Same.trans
+#print axioms RustM4.Access.Placement.SelectionFrame.Same.edit
+#print axioms RustM4.Access.Placement.SelectionFrame.ignoreResult
+#print axioms RustM4.Access.Placement.SelectionFrame.sequence
+#print axioms RustM4.Access.Placement.SelectionFrame.editing
+#print axioms RustM4.Access.Placement.SelectionFrame.continuing
+#print axioms RustM4.Access.Placement.SelectionFrame.finish
+#print axioms RustM4.Access.Placement.SelectionFrame.patternVector
+#print axioms RustM4.Access.Placement.SelectionFrame.stable
+#print axioms RustM4.Access.Placement.SelectionFrame.initialShape
+#print axioms RustM4.Access.Placement.SelectionFrame.mergeShape
+#print axioms RustM4.Access.Placement.SelectionFrame.replacePattern
+#print axioms RustM4.Access.Placement.SelectionFrame.recoverShape
+#print axioms RustM4.Access.Placement.SelectionFrame.composeShape
+#print axioms RustM4.Access.Placement.SelectionFrame.lifts
+#print axioms RustM4.Access.Placement.SelectionFrame.completedList
+#print axioms RustM4.Access.Placement.SelectionFrame.analyze
+#print axioms RustM4.Access.Placement.SelectionFrame.component
+#print axioms RustM4.Access.Placement.SelectionFrame.classify
+#print axioms RustM4.Access.Placement.SelectionFrame.solve
+#print axioms RustM4.Access.Placement.SelectionFrame.selected
+#print axioms RustM4.Access.Placement.SelectionFrame.prepared
+#print axioms RustM4.Access.Placement.SelectionFrame.completed
 #print axioms RustM4.SourceAdmission.pending_requires_ready
 #print axioms RustM4.SourceAdmission.validation_start
 #print axioms RustM4.SourceAdmission.pending_child

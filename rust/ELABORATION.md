@@ -2212,13 +2212,21 @@ preserve this property. The defining body can differ from its target.
 [The initial table](proofs/Proofs/M4/SourceBranchInitial.lean) has no
 row and a calculation link for each branch. The [last ordering
 pass](proofs/Proofs/M4/SourceBranchOrder.lean) preserves those two fields.
-Their preservation through the solver is separate from preservation
-of provider keys. [Discovery](proofs/Proofs/M4/SourceDiscoveryArms.lean)
-gives an actual arm for each waiting site, even when the clause handle
-is inherited. [A delayed visit](proofs/Proofs/M4/SourceBranchVisit.lean)
+[The solver proof](proofs/Proofs/M4/SourceBranchRounds.lean) preserves
+them through [the primary layer](proofs/Proofs/M4/SourceLayerBranches.lean),
+cycles, agreement, marker retention and [final projection and
+recovery](proofs/Proofs/M4/SourceFinalBranches.lean). A link edit during
+transport needs a row. A recovery edit needs a pending link. Neither
+can replace the branch's calculation link. [Signature selection](proofs/Proofs/M4/SignaturePlacement.lean)
+preserves every body's kind and pending flag.
+[Discovery](proofs/Proofs/M4/SourceDiscoveryArms.lean)
+gives an arm of a conditional family for each waiting site, even when
+the clause handle is inherited. An ordinary written function stores
+its own arm, but its body scan never enters the clause loop. [A delayed visit](proofs/Proofs/M4/SourceBranchVisit.lean)
 preserves the branch facts for pending bodies and queued sites.
-The loader still needs the branch kind for each arm and preservation
-through the rest of acquisition, detection and signature completion.
+The loader still needs the branch kind for each conditional arm and
+preservation through the rest of acquisition. Detection remains a
+separate step before signature selection.
 
 [visit_entry](proofs/Proofs/M4/SourceVisitEntry.lean) enters a selected
 part. Its [catalog lookup](proofs/Proofs/M4/SourceVisitLookup.lean)
@@ -2237,7 +2245,12 @@ applies the [traversal proof](proofs/Proofs/M4/SourceWalkLocal.lean)
 to the proved collectors. [The source reduction](proofs/Proofs/M4/SourceTargetCoverage.lean)
 uses the algorithm step and the alias definition proof. Its premises
 include totality, address and storage bounds, a strict name bound in
-the pending case, the alias charge trace and the facts before rewrite. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+the pending case, the alias charge trace and the facts before rewrite.
+[The alias proof](proofs/Proofs/M4/SourceAliasCharges.lean) follows
+work and allocation in lookup, receiver traversal and alias chasing.
+[coverage_from_selection](proofs/Proofs/M4/SourceChargedCoverage.lean)
+discharges the charge premise on every returned check. Totality,
+storage and the pre-rewrite facts are still required. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2318,7 +2331,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4778 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4824 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
