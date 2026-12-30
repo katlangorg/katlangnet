@@ -30,6 +30,13 @@ import Proofs.M4.AdmissionCoverage
 import Proofs.M4.AdmissionSequence
 import Proofs.M4.SourceDistinct
 import Proofs.M4.SourceTracker
+import Proofs.M4.SourceChecks
+import Proofs.M4.SourceScanBound
+import Proofs.M4.SourceWaitingStep
+import Proofs.M4.SourceWaitingChild
+import Proofs.M4.SourceRegionTrace
+import Proofs.M4.SourceSelection
+import Proofs.M4.ImportReuse
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -778,6 +785,57 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceImage.Discovery.fresh_request
 #print axioms RustM4.SourceImage.Discovery.initial_reserve
 #print axioms RustM4.SourceImage.Discovery.stack_credit
+#print axioms RustM4.SourceAdmission.Waiting.enter
+#print axioms RustM4.SourceAdmission.Waiting.lookup
+#print axioms RustM4.SourceAdmission.Waiting.outside_scan
+#print axioms RustM4.SourceAdmission.Waiting.passes
+#print axioms RustM4.SourceAdmission.Post.entry_fields
+#print axioms RustM4.SourceAdmission.Post.walk_tables
+#print axioms RustM4.SourceAdmission.SourceMeter.collected
+#print axioms RustM4.SourceAdmission.SourceMeter.record
+#print axioms RustM4.SourceAdmission.SourceMeter.regions
+#print axioms RustM4.SourceAdmission.SourceMeter.start
+#print axioms RustM4.SourceImage.Imported.Capacity.splice
+#print axioms RustM4.SourceImage.Imported.Files.direct
+#print axioms RustM4.SourceImage.Imported.Files.splice
+#print axioms RustM4.SourceImage.Imported.append_direct
+#print axioms RustM4.SourceImage.Imported.reuse
+#print axioms RustM4.SourceImage.Imported.splice_site
+#print axioms RustM4.SourceAdmission.checks_by_index
+#print axioms RustM4.SourceAdmission.direct_checks
+#print axioms RustM4.SourceAdmission.source_alias_get
+#print axioms RustM4.SourceAdmission.source_alias_index
+#print axioms RustM4.SourceAdmission.source_listing
+#print axioms RustM4.SourceAdmission.source_selection
+#print axioms RustM4.SourceAdmission.validated_by_index
+#print axioms RustM4.SourceAdmission.validated_iff_judges
+#print axioms RustM4.SourceAdmission.pending_requires_ready
+#print axioms RustM4.SourceAdmission.validation_start
+#print axioms RustM4.SourceAdmission.pending_child
+#print axioms RustM4.SourceAdmission.selected_multiple
+#print axioms RustM4.SourceAdmission.source_sharing
+#print axioms RustM4.SourceAdmission.source_tables
+#print axioms RustM4.SourceAdmission.Waiting.step
+#print axioms RustM4.SourceAdmission.decide_direct
+#print axioms RustM4.SourceAdmission.direct_decision
+#print axioms RustM4.SourceAdmission.direct_table
+#print axioms RustM4.SourceAdmission.limit_direct
+#print axioms RustM4.SourceAdmission.pending_limit_obstruction
+#print axioms RustM4.SourceAdmission.scan_bound
+#print axioms RustM4.SourceAdmission.stopped_iff
+#print axioms RustM4.SourceAdmission.Tracker.declarations
+#print axioms RustM4.SourceAdmission.Tracker.entries
+#print axioms RustM4.SourceAdmission.Tracker.expression
+#print axioms RustM4.SourceAdmission.Tracker.family
+#print axioms RustM4.SourceAdmission.Tracker.fill
+#print axioms RustM4.SourceAdmission.Tracker.label
+#print axioms RustM4.SourceAdmission.Tracker.nested
+#print axioms RustM4.SourceAdmission.Tracker.occurrences
+#print axioms RustM4.SourceAdmission.Tracker.patterns
+#print axioms RustM4.SourceAdmission.Tracker.tag
+#print axioms RustM4.SourceAdmission.Tracker.visit
+#print axioms RustM4.SourceAdmission.checked
+#print axioms RustM4.SourceAdmission.source_first_conflict
 #print axioms RustM4.SourceAdmission.Labels.Coded.change
 #print axioms RustM4.SourceAdmission.Labels.Coded.extend
 #print axioms RustM4.SourceAdmission.Labels.Fixed.more

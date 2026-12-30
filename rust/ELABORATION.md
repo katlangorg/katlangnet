@@ -1706,7 +1706,18 @@ child's visits before its completion and the caller's pending work.
 registered target, including cancellation and fetch failure. It needs
 a valid holder, indexed names and space for the actual response.
 A failed fetch may intern a name. An accepted child may add tasks,
-but doing so consumes a request slot. [Imported.execute](proofs/Proofs/M4/ImportLoop.lean)
+but doing so consumes a request slot.
+
+[Imported.reuse](proofs/Proofs/M4/ImportReuse.lean) handles a hit on
+a completed unit with an earlier splice. It needs a valid literal and
+destination, room for the receipt and direct import, and an aggregate
+limit below the saturating maximum. Refusal reports the cached weight
+without changing the graph. Success charges that weight, installs the
+root and records a cached splice. Inside a module each occurrence also
+appends a direct import. Both paths preserve the file history and the
+graph and stack reserves, and decrease the rank without another request.
+
+[Imported.execute](proofs/Proofs/M4/ImportLoop.lean)
 proves termination of the actual loop given preservation and a
 decreasing rank for each live step. Cancellation returns after the
 pop.
@@ -1981,9 +1992,72 @@ the absence of a conflict without assuming that an unused allocation
 would have succeeded.
 
 [A returned table insertion](proofs/Proofs/M4/SourceTracker.lean) preserves
-earlier labels and their fields. The comparison of repeated identities,
-validation on this network, configured totality and the remaining
-address and size bounds are open.
+earlier labels and their fields. [The returned visit](proofs/Proofs/M4/SourceKeyVisit.lean)
+determines the exact words and numeric records of each class. A family
+includes the identity and wiring of a pending arm without requiring its
+body to have a class. [The fill loop](proofs/Proofs/M4/SourceKeyFill.lean)
+retains these classes for the [written occurrences](proofs/Proofs/M4/SourceOccurrences.lean)
+in encounter order. The proof uses successful reads and writes directly,
+without a separate bound on the size of the keys.
+
+[The comparison](proofs/Proofs/M4/SourceFirstConflict.lean) gives the
+first conflicting field for repeated identities and covers the skipped
+comparison when identities are distinct. [Composition](proofs/Proofs/M4/SourceChecks.lean)
+supplies `Checks.inventory` on the same scan.
+
+[The active alias index](proofs/Proofs/M4/SourceAliasIndex.lean) is
+aligned on every returned declaration scan under those graph premises.
+It contains exactly the submitted bodies that declare the first name
+of a submitted alias target. The two bodies can differ. The walk records
+heads on entry and tests declarations after all heads are known, so a
+later alias can select an earlier declaration. Only argumentless dot
+receivers continue the search for a leading read.
+
+[The validator](proofs/Proofs/M4/SourceSelection.lean) can use the actual
+index lookup on every handle. Its marks agree with `HostRules.Listed` in
+both directions. For those marks `Validated` is equivalent to the separate
+`Judges` result. This supplies selection in `Checks.rules`. Proving the
+walk's verdict for general source graphs remains open.
+
+[The shared index](proofs/Proofs/M4/SourceSharing.lean) counts the root
+and all incoming positions from reached parents. The unfiltered marks
+include any pending body reached twice. For every available part the
+count agrees with the selected graph. This preserves a shared child
+when a second path reaches it outside a pending body.
+
+[The scan length](proofs/Proofs/M4/SourceScanBound.lean) is bounded by the
+graph's part count, including with pending clauses. If no body is pending,
+[the postorder](proofs/Proofs/M4/SourceDirectTable.lean) gives a table
+for [the host validation walk](proofs/Proofs/M4/SourceDirectDecision.lean)
+under the capacity bounds on parts, member occurrences and names.
+The resulting decision records the exact marks of the active index.
+
+[The stop condition](proofs/Proofs/M4/SourceStopTable.lean) for a block
+wrapper requires an exhausted meter and a table containing that root.
+Without such a table the universal `DataRoot` condition holds vacuously
+and `PlainResult` would have to supply one. Every table requires every
+body in the graph to be nonpending. Thus a source limit alongside even
+one pending body would refute `SourceVerdict`. Reachability of this
+combination remains unresolved.
+
+[The validation meter](proofs/Proofs/M4/SourceRegionTrace.lean) starts
+from graph size and pays for the region scan over the actual postorder.
+The proof reads the unfiltered child lists. A stop before the first
+frame yields the exact limit and charge trace. Otherwise the graph
+fits the initial node and link limits and the region scan returns with
+a clean meter. A decision on a graph with a pending body requires this
+second outcome. This necessity leaves later charges to be justified.
+
+A [pending validation frame](proofs/Proofs/M4/SourceWaitingStep.lean)
+has no parent to visit in a source graph. The declaration scan skipped
+its body. Its [region lookup](proofs/Proofs/M4/SourceWaitingMemo.lean)
+uses the empty list but may still charge up to three storage units for
+a visit key. With aligned sharing marks and the region table for the
+scan, the loop either exhausts its meter or continues with the remaining
+stack and preserves the passing visits. [A clean final meter](proofs/Proofs/M4/SourceWaitingChild.lean)
+excludes the stop in this step and the remaining stack gives the same
+loop answer. Validation of the full walk,
+configured totality and the remaining address and size bounds are open.
 
 ### What survived the M3 change
 
@@ -2048,7 +2122,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4540 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4591 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
