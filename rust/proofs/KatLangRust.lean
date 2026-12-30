@@ -57,6 +57,7 @@ import Proofs.M4.SourceBranchOrder
 import Proofs.M4.SourceBranchVisit
 import Proofs.M4.SourceTargetCoverage
 import Proofs.M4.SourceChargedCoverage
+import Proofs.M4.SourceWaitingCoverage
 import Proofs.M4.SourceBranchRounds
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
@@ -1017,6 +1018,9 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.HostRules.heads_check_of_children
 #print axioms RustM4.HostRules.spine_of_children
 #print axioms RustM4.HostRules.algorithm_at
+#print axioms RustM4.SourceAdmission.source_detected_branches
+#print axioms RustM4.SourceAdmission.before_rewrite
+#print axioms RustM4.SourceAdmission.coverage_from_acquisition
 #print axioms RustM4.SourceAdmission.source_alias_charges
 #print axioms RustM4.SourceAdmission.alias_charges
 #print axioms RustM4.SourceAdmission.coverage_from_selection
