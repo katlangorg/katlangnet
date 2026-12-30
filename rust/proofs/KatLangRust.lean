@@ -37,6 +37,7 @@ import Proofs.M4.SourceWaitingChild
 import Proofs.M4.SourceRegionTrace
 import Proofs.M4.SourceSelection
 import Proofs.M4.SourceMeterThreshold
+import Proofs.M4.SourceHeadroom
 import Proofs.M4.SourcePathStep
 import Proofs.M4.SourceProbe
 import Proofs.M4.SourceRegionRows
@@ -44,7 +45,14 @@ import Proofs.M4.SourceRegionPut
 import Proofs.M4.ImportReuse
 import Proofs.M4.ImportFinish
 import Proofs.M4.ImportTransitive
+import Proofs.M4.ImportCompletion
+import Proofs.M4.ImportOrdering
 import Proofs.M4.SourceWalkContinuation
+import Proofs.M4.SourceBodyVisit
+import Proofs.M4.SourceVisitReuse
+import Proofs.M4.SourceVisitEntry
+import Proofs.M4.SourceWalkLocal
+import Proofs.M4.SourceGatheredWalk
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -825,6 +833,40 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceImage.Imported.Files.weight_bound
 #print axioms RustM4.SourceImage.Imported.Resolved.exact
 #print axioms RustM4.SourceImage.Imported.resolved_closure
+#print axioms RustM4.SourceImage.Imported.Closures.reached
+#print axioms RustM4.SourceImage.Imported.Closures.children
+#print axioms RustM4.SourceImage.Imported.Closures.retained
+#print axioms RustM4.SourceImage.Imported.Closures.empty
+#print axioms RustM4.SourceImage.Imported.Retains.finished
+#print axioms RustM4.SourceImage.Imported.Retains.update
+#print axioms RustM4.SourceImage.Imported.Closures.move
+#print axioms RustM4.SourceImage.Imported.Closures.fresh
+#print axioms RustM4.SourceImage.Imported.Closures.direct
+#print axioms RustM4.SourceImage.Imported.Closures.install
+#print axioms RustM4.SourceImage.Imported.Closures.reuse
+#print axioms RustM4.SourceImage.Imported.Closures.complete
+#print axioms RustM4.SourceImage.Imported.Closures.publication
+#print axioms RustM4.SourceImage.Imported.close_unit
+#print axioms RustM4.SourceImage.Imported.reuse_unit
+#print axioms RustM4.SourceImage.Imported.Files.events
+#print axioms RustM4.SourceImage.Imported.ExactImports.empty
+#print axioms RustM4.SourceImage.Imported.ExactImports.move
+#print axioms RustM4.SourceImage.Imported.direct_preserved
+#print axioms RustM4.SourceImage.Imported.Events.update
+#print axioms RustM4.SourceImage.Imported.direct_update
+#print axioms RustM4.SourceImage.Imported.ExactImports.update
+#print axioms RustM4.SourceImage.Imported.Events.splice
+#print axioms RustM4.SourceImage.Imported.ExactImports.splice
+#print axioms RustM4.SourceImage.Imported.ExactImports.paid
+#print axioms RustM4.SourceImage.Imported.ExactImports.unpaid
+#print axioms RustM4.SourceImage.Imported.Owed.record
+#print axioms RustM4.SourceImage.Imported.ExactImports.reuse
+#print axioms RustM4.SourceImage.Imported.ExactImports.publication
+#print axioms RustM4.SourceImage.Imported.ExactImports.imports
+#print axioms RustM4.SourceImage.Imported.SpliceOrder.empty
+#print axioms RustM4.SourceImage.Imported.SpliceOrder.splice
+#print axioms RustM4.SourceImage.Imported.SpliceSites.fresh
+#print axioms RustM4.SourceImage.Imported.SpliceSites.imports
 #print axioms RustM4.SourceImage.Imported.complete_unit
 #print axioms RustM4.SourceImage.Imported.resolve
 #print axioms RustM4.SourceAdmission.SourceMeter.validator_entry
@@ -837,6 +879,13 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.source_checks
 #print axioms RustM4.SourceAdmission.source_reads
 #print axioms RustM4.SourceAdmission.source_threshold
+#print axioms RustM4.SourceAdmission.Wrapper.after_preflight
+#print axioms RustM4.SourceAdmission.validation_threshold
+#print axioms RustM4.SourceAdmission.parameter_budget
+#print axioms RustM4.SourceAdmission.operation_links
+#print axioms RustM4.SourceAdmission.wrapper_units
+#print axioms RustM4.SourceAdmission.wrapper_boundary
+#print axioms RustM4.SourceAdmission.pending_headroom
 #print axioms RustM4.SourceAdmission.KeptPath.child
 #print axioms RustM4.SourceAdmission.KeptPath.cut
 #print axioms RustM4.SourceAdmission.KeptPath.denotes
@@ -863,6 +912,55 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.source_region
 #print axioms RustM4.SourceAdmission.walk_after_wrapper
 #print axioms RustM4.SourceAdmission.wrapper_turn
+#print axioms RustM4.SourceAdmission.Wrapper.child
+#print axioms RustM4.SourceAdmission.Wrapper.judge
+#print axioms RustM4.SourceAdmission.wrapper_body
+#print axioms RustM4.SourceAdmission.wrapper_catalog
+#print axioms RustM4.SourceAdmission.wrapper_done
+#print axioms RustM4.SourceAdmission.wrapper_height
+#print axioms RustM4.SourceAdmission.wrapper_next
+#print axioms RustM4.SourceAdmission.wrapper_walk
+#print axioms RustM4.SourceAdmission.walk_from_body
+#print axioms RustM4.SourceAdmission.active_child
+#print axioms RustM4.SourceAdmission.external_used
+#print axioms RustM4.SourceAdmission.source_protects
+#print axioms RustM4.SourceAdmission.external_up
+#print axioms RustM4.SourceAdmission.active_edge
+#print axioms RustM4.SourceAdmission.Examined.next
+#print axioms RustM4.SourceAdmission.Examined.live
+#print axioms RustM4.SourceAdmission.Examined.below
+#print axioms RustM4.SourceAdmission.Examined.child
+#print axioms RustM4.SourceAdmission.visit_names
+#print axioms RustM4.SourceAdmission.VisitNames.protect
+#print axioms RustM4.SourceAdmission.VisitNames.up
+#print axioms RustM4.SourceAdmission.VisitNames.member
+#print axioms RustM4.SourceAdmission.VisitNames.alias_target
+#print axioms RustM4.SourceAdmission.VisitNames.term
+#print axioms RustM4.SourceAdmission.VisitNames.spine
+#print axioms RustM4.SourceAdmission.VisitNames.reach
+#print axioms RustM4.SourceAdmission.VisitNames.reuse
+#print axioms RustM4.SourceAdmission.visit_lookup
+#print axioms RustM4.SourceAdmission.visit_part
+#print axioms RustM4.SourceAdmission.visit_body
+#print axioms RustM4.SourceAdmission.visit_location
+#print axioms RustM4.SourceAdmission.visit_entry
+#print axioms RustM4.SourceAdmission.visit_running
+#print axioms RustM4.SourceAdmission.visit_children
+#print axioms RustM4.SourceAdmission.visit_skipped
+#print axioms RustM4.SourceAdmission.visit_smaller
+#print axioms RustM4.SourceAdmission.visit_current
+#print axioms RustM4.SourceAdmission.visit_levels
+#print axioms RustM4.SourceAdmission.visit_root
+#print axioms RustM4.SourceAdmission.walk_from_algorithms
+#print axioms RustM4.SourceAdmission.SourceRegionGather.joined
+#print axioms RustM4.SourceAdmission.SourceRegionGather.seeded
+#print axioms RustM4.SourceAdmission.SourceRegionGather.Visit.publish
+#print axioms RustM4.SourceAdmission.SourceRegionGather.next_arc
+#print axioms RustM4.SourceAdmission.SourceRegionGather.union
+#print axioms RustM4.SourceAdmission.source_region_collectors
+#print axioms RustM4.SourceAdmission.walk_with_collectors
+#print axioms RustM4.SourceAdmission.walk_with_body
+#print axioms RustM4.SourceAdmission.walk_with_algorithms
 #print axioms RustM4.SourceAdmission.pending_requires_ready
 #print axioms RustM4.SourceAdmission.validation_start
 #print axioms RustM4.SourceAdmission.pending_child

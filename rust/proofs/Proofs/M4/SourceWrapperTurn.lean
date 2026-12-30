@@ -29,7 +29,7 @@ variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
 
 include facts bounds layout start depth active nodes edges
 
-theorem wrapper_turn {s : admission.order.Order} {keep : graph.Instance → Bool}
+theorem wrapper_catalog {s : admission.order.Order} {keep : graph.Instance → Bool}
     (scan : admission.order.declarations g (.Expr i) = .ok s) (marks : Listing s keep)
     {state : Validation} {t out} (entry : SourceMeter.Entered g s (.Expr i) keep state)
     (loop : admission.validation.check_loop g s state = .ok (t,out)) (ok : t.failure = none)
@@ -39,7 +39,8 @@ theorem wrapper_turn {s : admission.order.Order} {keep : graph.Instance → Bool
     ∃ z, admission.validation.check_loop g s z = .ok (t,out) ∧
       Live g keep state.regions z ∧ Stack z.todo [.More ⟨.Expr i,0#usize,none,0#usize⟩] ∧
       z.chains = state.chains ∧ z.heads = state.heads ∧
-      Saved g (selected g r) (.Expr i) (.Expr i) [] z.chains.slots.val z.visited := by
+      Saved g (selected g r) (.Expr i) (.Expr i) [] z.chains.slots.val z.visited ∧
+      (∀ q k, Visited z.visited q k → q = .Expr i) := by
   rcases advance_loop (s := s) (P := fun _ => False) entry.live with halt|⟨clock,bill,live⟩
   · exact False.elim (running loop ok halt)
   obtain ⟨jobs,pop,tail⟩ := Stack.pop entry.stack
@@ -72,7 +73,27 @@ theorem wrapper_turn {s : admission.order.Order} {keep : graph.Instance → Bool
       ite_true,push,next,visited]
   have same := step_enter entry.live.calm bill pop go
   have clear := lookup.more rfl
-  exact ⟨next,same.symm.trans loop,(ready.advance lookup.advances clear lookup.visited).todo more,
-    stack,rfl,rfl,lookup.saved clear⟩
+  refine ⟨next,same.symm.trans loop,(ready.advance lookup.advances clear lookup.visited).todo more,
+    stack,rfl,rfl,lookup.saved clear,?_⟩
+  obtain ⟨_,_,record,_⟩ := lookup.answer clear
+  intro q k hit
+  rcases record.noted.back q k hit with old|⟨eq,_⟩
+  · exact (entry.unseen q k old).elim
+  exact eq
+
+theorem wrapper_turn {s : admission.order.Order} {keep : graph.Instance → Bool}
+    (scan : admission.order.declarations g (.Expr i) = .ok s) (marks : Listing s keep)
+    {state : Validation} {t out} (entry : SourceMeter.Entered g s (.Expr i) keep state)
+    (loop : admission.validation.check_loop g s state = .ok (t,out)) (ok : t.failure = none)
+    (reg : Regions.Storage g (selected g r) (.Expr i) state.regions s.after.val)
+    (needs : ∀ a, Regions.Free state.regions (.Expr i) a ↔
+      Regions.External g (selected g r) a (.Expr i)) :
+    ∃ z, admission.validation.check_loop g s z = .ok (t,out) ∧
+      Live g keep state.regions z ∧ Stack z.todo [.More ⟨.Expr i,0#usize,none,0#usize⟩] ∧
+      z.chains = state.chains ∧ z.heads = state.heads ∧
+      Saved g (selected g r) (.Expr i) (.Expr i) [] z.chains.slots.val z.visited := by
+  obtain ⟨z,run,live,stack,chains,heads,saved,_⟩ :=
+    wrapper_catalog facts bounds layout start depth active nodes edges scan marks entry loop ok reg needs
+  exact ⟨z,run,live,stack,chains,heads,saved⟩
 
 end RustM4.SourceAdmission

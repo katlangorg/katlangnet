@@ -3,7 +3,7 @@ import Proofs.M4.SourceRegionPut
 
 /-! The member table needed by a region union is indexed by the
 level of the part itself. Every such level is submitted, independently
-of the alias marks. The two collectors still need their own proofs. -/
+of the alias marks. SourceRegionGather proves both collector cases. -/
 
 namespace RustM4.SourceAdmission
 

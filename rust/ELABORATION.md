@@ -1739,7 +1739,26 @@ a free URL, the file history and source capacity,
 the actual cache operation computes exactly the units reachable through
 direct imports. Its saturated weight equals their ordinary sum. The
 proof covers overlap, repeated imports and the initial unit itself.
-Preservation of the child invariant throughout acquisition remains open.
+[Closures](proofs/Proofs/M4/ImportClosed.lean) requires each direct
+import to be complete and each completed source to store precisely
+its reachable units and their total charge. Adding a fresh source,
+installing its root and attaching a completed child to an unfinished
+parent preserve these facts. Under the loader step hypotheses,
+[close_unit and reuse_unit](proofs/Proofs/M4/ImportCompletion.lean)
+carry them through the production completion and cache hit calls.
+The loader loop must still establish those hypotheses, including
+that each parent accepting a child is unfinished.
+
+[ExactImports](proofs/Proofs/M4/ImportOccurrences.lean) compares each
+source's direct imports with the splice log, retaining order and
+multiplicity. [Publication and reuse](proofs/Proofs/M4/ImportReceipt.lean)
+preserve this comparison. A failed completion still has a receipt.
+Only a completed child adds a direct import. When the parent differs
+from the child and has no earlier splice of its own,
+[SpliceOrder.splice](proofs/Proofs/M4/ImportOrdering.lean) extends the
+strict completion order, including for a cache hit. The order,
+physical source addresses, direct lists and completed closures imply
+`Imports`. Address and scheduling facts for the full loop remain open.
 
 [Imported.execute](proofs/Proofs/M4/ImportLoop.lean)
 proves termination of the actual loop given preservation and a
@@ -2089,6 +2108,20 @@ the absence of limits from the judgment on this walk. After preflight
 and both naming checks, [source_threshold](proofs/Proofs/M4/SourceMeterThreshold.lean)
 forces the source-size limit above 33,554,432 node units or 134,217,728
 link units in the final graph, including its wrapper.
+[wrapper_boundary](proofs/Proofs/M4/SourceWrapperUnits.lean) proves
+that the wrapper adds one of each. A graph at either threshold and
+within the other cap fits a standard meter just before wrapping and
+fails the same size check afterward. For a pending publication that
+passes preflight and both naming checks with bounded physical child
+lists, [pending_headroom](proofs/Proofs/M4/SourceHeadroom.lean) shows
+that excluding limits requires strict inequalities before wrapping.
+[parameter_budget and operation_links](proofs/Proofs/M4/SourceLinkBudget.lean)
+show why caller storage alone cannot provide this margin. With no
+resources, a single host operation can satisfy the caller bound with
+up to 134,217,728 one-letter parameters. Its registered parameter
+list contributes one link per position, including repeated names.
+This proves an input bound and a catalogue count. It leaves open
+whether the remaining passes can publish a graph at the threshold.
 [PendingSafe](proofs/Proofs/M4/SourcePendingLimits.lean) asks whether
 any eligible caller can actually reach a limit with any pending body.
 The verdict theorem requires exclusion of all such cases. The converse
@@ -2114,21 +2147,61 @@ live state, path code, region storage, width and free-name agreement.
 [Region construction](proofs/Proofs/M4/SourceRegionRows.lean) visits the
 actual postorder. On a recorded prefix, [a child skipped by the declaration
 scan](proofs/Proofs/M4/SourceRegionChildren.lean) reads slot zero. Discarding
-those children preserves the set of free-name inputs. Given the local
-record operation's preservation of the prefix invariant (RegionStep),
-the returned table has valid storage and every reached part has exactly
-its external names on a clean validator entry. [The record write](proofs/Proofs/M4/SourceRegionPut.lean)
+those children preserves the set of free-name inputs. On a clean
+validator entry the returned table has valid storage and every reached
+part has exactly its external names. [The record write](proofs/Proofs/M4/SourceRegionPut.lean)
 uses space from the actual prefix and handles module and parent resets.
 [The collector step](proofs/Proofs/M4/SourceRegionCollectors.lean)
-uses the same member index for the part's own level. Correctness of
-the returned lists from the union and child collectors remains open.
+uses the same member index for the part's own level.
+[source_region_collectors](proofs/Proofs/M4/SourceRegionGather.lean)
+proves both returned operations. A body [seeds the union](proofs/Proofs/M4/SourceRegionGatherNames.lean)
+with its alias dependency when required. [The union](proofs/Proofs/M4/SourceRegionGatherUnion.lean)
+reads all physical children and joins each place once, even across
+intervening children. A non-body reuses slot zero or the only nonzero
+place unless distinct nonzero places require a union. Previous rows,
+meter advancement and the origin of each stored name are preserved.
+The exact characterization of visible inputs requires a clean meter.
 
 [The source wrapper](proofs/Proofs/M4/SourceWrapperTurn.lean) enters on
 an empty catalog. A clean final meter excludes a failed probe, so the
 first visit schedules the wrapper's children. [The walk reduction](proofs/Proofs/M4/SourceWalkContinuation.lean)
-uses the actual resulting state and catalog. It still requires the
-collector proofs and the continuation from the first `More` frame.
-It makes no global sharing claim for pending bodies.
+uses the actual resulting state and catalog. The catalog can contain
+only the wrapper itself. [Its single child](proofs/Proofs/M4/SourceWrapperChild.lean)
+is scheduled even for a pending root. Resumption at index one ends
+the walk. For an available body, [a smaller height](proofs/Proofs/M4/SourceWrapperHeight.lean)
+excludes the unfinished wrapper as a prior visit. [walk_from_body](proofs/Proofs/M4/SourceBodyVisit.lean)
+handles the pending case. [walk_with_collectors](proofs/Proofs/M4/SourceGatheredWalk.lean)
+supplies the collector proof and leaves the original continuation.
+The body reduction then needs only a visit of the nonpending body. It assumes no global sharing
+property for pending bodies.
+
+[VisitNames](proofs/Proofs/M4/SourceVisitNames.lean) connects the
+actual active marks and selected free names to the physical walk.
+A child with a free name has a selected edge. Every local declaration
+that hides a needed head belongs to a retained level.
+[VisitNames.reuse](proofs/Proofs/M4/SourceVisitReuse.lean) transports a
+passing visit to a matching region across members and dotted paths.
+It requires that every alias definition be available. The source
+producer must still establish this fact for pending clauses.
+
+[visit_entry](proofs/Proofs/M4/SourceVisitEntry.lean) enters a selected
+part. Its [catalog lookup](proofs/Proofs/M4/SourceVisitLookup.lean)
+takes account of a module reset before reusing or recording a key.
+Expressions clear the label and output bundles retain it. On a fresh
+algorithm visit, [AlgorithmChecks](proofs/Proofs/M4/SourceVisitBody.lean)
+still requires the head and alias verdict, the extended chain and
+the corresponding meter and storage invariants. Pending bodies have
+a separate entry proof.
+
+[walk_with_algorithms](proofs/Proofs/M4/SourceGatheredWalk.lean)
+applies the [traversal proof](proofs/Proofs/M4/SourceWalkLocal.lean)
+to the proved collectors. The clean walk still requires availability
+of alias definitions and the local algorithm checks. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+runs in order. Even at selected height zero the child may be a pending
+body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
+reuse to entries already proved sound at the smaller height, so the
+unresolved parent cannot be reused. A later refusal requires that
+every preceding child passed.
 
 A [pending validation frame](proofs/Proofs/M4/SourceWaitingStep.lean)
 has no parent to visit in a source graph. The declaration scan skipped
@@ -2204,7 +2277,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4637 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4727 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
