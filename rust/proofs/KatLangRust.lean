@@ -36,7 +36,15 @@ import Proofs.M4.SourceWaitingStep
 import Proofs.M4.SourceWaitingChild
 import Proofs.M4.SourceRegionTrace
 import Proofs.M4.SourceSelection
+import Proofs.M4.SourceMeterThreshold
+import Proofs.M4.SourcePathStep
+import Proofs.M4.SourceProbe
+import Proofs.M4.SourceRegionRows
+import Proofs.M4.SourceRegionPut
 import Proofs.M4.ImportReuse
+import Proofs.M4.ImportFinish
+import Proofs.M4.ImportTransitive
+import Proofs.M4.SourceWalkContinuation
 import Proofs.M4.DottedSubmission
 import Proofs.M4.ParserTrace
 import Proofs.M4.NoticeSource
@@ -809,6 +817,52 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.source_selection
 #print axioms RustM4.SourceAdmission.validated_by_index
 #print axioms RustM4.SourceAdmission.validated_iff_judges
+#print axioms RustM4.SourceImage.Imported.Closure.bounded
+#print axioms RustM4.SourceImage.Imported.Files.completed_entry
+#print axioms RustM4.SourceImage.Imported.ParentRoom.completed_entry
+#print axioms RustM4.SourceImage.Imported.collect
+#print axioms RustM4.SourceImage.Imported.Descendants.ready
+#print axioms RustM4.SourceImage.Imported.Files.weight_bound
+#print axioms RustM4.SourceImage.Imported.Resolved.exact
+#print axioms RustM4.SourceImage.Imported.resolved_closure
+#print axioms RustM4.SourceImage.Imported.complete_unit
+#print axioms RustM4.SourceImage.Imported.resolve
+#print axioms RustM4.SourceAdmission.SourceMeter.validator_entry
+#print axioms RustM4.SourceAdmission.Wrapper.after_declarations
+#print axioms RustM4.SourceAdmission.Wrapper.clean_iff
+#print axioms RustM4.SourceAdmission.checked_from_walk
+#print axioms RustM4.SourceAdmission.coverage_pending_iff
+#print axioms RustM4.SourceAdmission.pending_checks_iff
+#print axioms RustM4.SourceAdmission.pending_safe
+#print axioms RustM4.SourceAdmission.source_checks
+#print axioms RustM4.SourceAdmission.source_reads
+#print axioms RustM4.SourceAdmission.source_threshold
+#print axioms RustM4.SourceAdmission.KeptPath.child
+#print axioms RustM4.SourceAdmission.KeptPath.cut
+#print axioms RustM4.SourceAdmission.KeptPath.denotes
+#print axioms RustM4.SourceAdmission.KeptPath.extend
+#print axioms RustM4.SourceAdmission.KeptPath.extended
+#print axioms RustM4.SourceAdmission.KeptPath.lexical_owner
+#print axioms RustM4.SourceAdmission.KeptPath.members
+#print axioms RustM4.SourceAdmission.KeptPath.reset
+#print axioms RustM4.SourceAdmission.path_submitted
+#print axioms RustM4.HostRules.priced_first_at
+#print axioms RustM4.SourceAdmission.probe_at
+#print axioms RustM4.SourceAdmission.source_part
+#print axioms RustM4.SourceAdmission.entry_regions
+#print axioms RustM4.SourceAdmission.region_children
+#print axioms RustM4.SourceAdmission.region_inputs
+#print axioms RustM4.SourceAdmission.region_scan
+#print axioms RustM4.SourceAdmission.put_region
+#print axioms RustM4.SourceAdmission.member_lookup
+#print axioms RustM4.SourceAdmission.path_members
+#print axioms RustM4.SourceAdmission.region_step
+#print axioms RustM4.SourceAdmission.retained_region
+#print axioms RustM4.SourceAdmission.source_first
+#print axioms RustM4.SourceAdmission.source_member_index
+#print axioms RustM4.SourceAdmission.source_region
+#print axioms RustM4.SourceAdmission.walk_after_wrapper
+#print axioms RustM4.SourceAdmission.wrapper_turn
 #print axioms RustM4.SourceAdmission.pending_requires_ready
 #print axioms RustM4.SourceAdmission.validation_start
 #print axioms RustM4.SourceAdmission.pending_child

@@ -71,25 +71,27 @@ structure ProbeCost (g : graph.Graph) (d : Network) (root : Part) (v : Validatio
       (Visited v.visited q r → b = false ∧ Allowance.Pays v.clock w (n * p.length) 0) ∧
       (b = true → Visited t q r)
 
-theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
-    (sv : Surveyed g d root s)
+/-- Only the current part's sharing mark and postorder membership are
+needed. Other parts can be skipped during a source declaration scan. -/
+theorem priced_first_at {n : Nat} (width : Regions.Width v.regions n)
+    (shared : Aligned s.shared) (multiple : Admit.Walk.Marked s.shared q ↔ Multiple d root q)
+    (members : Aligned s.members)
     (reg : Regions.Storage g d root v.regions s.after.val)
     (memo : Memo v.visited v.clock) (live : v.clock.failure = none)
-    (seen : Reached d root q)
+    (seen : q ∈ s.after.val)
     (needs : ∀ n, Regions.Free v.regions q n ↔ Regions.External g d n q)
     (known : ∀ i ∈ p, Declares g s.members i)
     (code : Coded v.chains.slots.val k p) :
     ∃ b t w, admission.validation.Validation.first v s q k =
       .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w ∧
       ProbeCost g d root v q p b t w n := by
-  obtain ⟨_,shared⟩ := sv.shared
-  obtain ⟨o,look,hit⟩ := indexed shared.valid (address q).1 (address q).2
+  obtain ⟨o,look,hit⟩ := indexed shared (address q).1 (address q).2
   rw [admission.validation.Validation.first,key,bind_ok,uncurry_apply_pair,look,bind_ok]
   have flag : o.isSome = true ↔ Multiple d root q := by
     cases o with
     | none => exact iff_of_false (by simp) (fun multi =>
-        nomatch (hit ()).mpr ((sv.multiple q).mpr multi))
-    | some marker => exact iff_of_true rfl ((sv.multiple q).mp ((hit ()).mp (by cases marker; rfl)))
+        nomatch (hit ()).mpr (multiple.mpr multi))
+    | some marker => exact iff_of_true rfl (multiple.mp ((hit ()).mp (by cases marker; rfl)))
   by_cases present : Multiple d root q ∨ 1 < v.regions.lists.val.length
   · have active : o.isSome = true ∨ 1 < v.regions.lists.val.length := by rwa [flag]
     have key_result : ∃ (r : Usize) (a : Meter),
@@ -102,7 +104,7 @@ theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
         Allowance.Pays v.clock a (n * p.length) 0 ∧
         ∃ suffix, Coded v.chains.slots.val r suffix ∧
           Regions.Cut g (fun a => Regions.External g d a q) p suffix := by
-      obtain ⟨idx,ns,read,_⟩ := reg.source _ ((sv.reached q).mpr seen)
+      obtain ⟨idx,ns,read,_⟩ := reg.source _ seen
       obtain ⟨names,pick,eq⟩ := read.names reg.ok
       have check : admission.regions.Regions.independent v.regions q =
           .ok (v.regions.absent.val[idx.val]?.getD false) := by
@@ -130,7 +132,7 @@ theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
         | some b => cases b with
           | false => rfl
           | true => exact (skip h).elim
-      obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region sv.members known code names v.clock
+      obtain ⟨r,a,find,adv,path,held,same⟩ := Regions.region members known code names v.clock
       have count : names.val.length ≤ n := by rw [eq]; exact width.read read.2
       refine ⟨r,a,false,by simp [check,use],by simp [pick,find],adv,
         ⟨path,held,?_⟩,(Allowance.region code find).increase (Nat.mul_le_mul_right _ count) le_rfl,
@@ -189,6 +191,21 @@ theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
     fun _ => ⟨_,⟨p,code,fun _ _ => rfl⟩,.skip present ..,fun h => (absent.1 h).elim⟩⟩,
     (Allowance.Pays.zero _).increase (Nat.zero_le _) (Nat.zero_le _),by simp,fun h => (present h).elim⟩
   simp [off,admission.regions.Regions.has_dependencies,core.option.Option.is_some,UScalar.lt_equiv,absent.2]
+
+theorem priced_first {n : Nat} (width : Regions.Width v.regions n)
+    (sv : Surveyed g d root s)
+    (reg : Regions.Storage g d root v.regions s.after.val)
+    (memo : Memo v.visited v.clock) (live : v.clock.failure = none)
+    (seen : Reached d root q)
+    (needs : ∀ n, Regions.Free v.regions q n ↔ Regions.External g d n q)
+    (known : ∀ i ∈ p, Declares g s.members i)
+    (code : Coded v.chains.slots.val k p) :
+    ∃ b t w, admission.validation.Validation.first v s q k =
+      .ok (b,{v with visited := t,clock := w}) ∧ Lookup g d root v q p b t w ∧
+      ProbeCost g d root v q p b t w n := by
+  obtain ⟨_,shared⟩ := sv.shared
+  exact priced_first_at width shared.valid (sv.multiple q) sv.members reg memo live
+    ((sv.reached q).mpr seen) needs known code
 
 theorem first (sv : Surveyed g d root s)
     (reg : Regions.Storage g d root v.regions s.after.val)

@@ -1717,6 +1717,30 @@ root and records a cached splice. Inside a module each occurrence also
 appends a direct import. Both paths preserve the file history and the
 graph and stack reserves, and decrease the rank without another request.
 
+[Imported.complete_unit](proofs/Proofs/M4/ImportFinish.lean) clears
+the active slot and records the first splice of a rooted unit. A change
+in the error count leaves it uncached. If the count is unchanged,
+[Imported.resolve](proofs/Proofs/M4/ImportWeight.lean) charges the unit
+and the union of its direct imports' recorded closures once per handle,
+saturating the sum of their text lengths. Completion writes that closure
+and weight, publishes the cache entry and links the parent. The proof
+requires the live slot, first splice, literal and destination, and space
+for the splice. The clean path also requires a vacant cache slot, no
+other completed unit for this URL, recorded children and closure entries,
+and source and parent capacity. Deriving these facts throughout the
+loader loop remains open.
+
+[Distinct completed units](proofs/Proofs/M4/ImportPayload.lean) use
+distinct canonical resources when the name table identifies words.
+Their total text length therefore fits under the caller's address-space
+bound. Given exact closures of the completed children, the recorded unit,
+a free URL, the file history and source capacity,
+[resolved_closure](proofs/Proofs/M4/ImportTransitive.lean) proves that
+the actual cache operation computes exactly the units reachable through
+direct imports. Its saturated weight equals their ordinary sum. The
+proof covers overlap, repeated imports and the initial unit itself.
+Preservation of the child invariant throughout acquisition remains open.
+
 [Imported.execute](proofs/Proofs/M4/ImportLoop.lean)
 proves termination of the actual loop given preservation and a
 decreasing rank for each live step. Cancellation returns after the
@@ -2019,6 +2043,14 @@ both directions. For those marks `Validated` is equivalent to the separate
 `Judges` result. This supplies selection in `Checks.rules`. Proving the
 walk's verdict for general source graphs remains open.
 
+[Retained paths](proofs/Proofs/M4/SourceKeptPath.lean) contain only
+marked handles. This holds initially on the empty path and is preserved
+by each child step, a module reset and a region cut. It also survives
+[alias traversal and context extension](proofs/Proofs/M4/SourcePathStep.lean),
+including an extension that stops at an allocation limit. The marks
+therefore witness submission for every retained owner. An arbitrary
+path code by itself makes no such guarantee.
+
 [The shared index](proofs/Proofs/M4/SourceSharing.lean) counts the root
 and all incoming positions from reached parents. The unfiltered marks
 include any pending body reached twice. For every available part the
@@ -2047,6 +2079,56 @@ frame yields the exact limit and charge trace. Otherwise the graph
 fits the initial node and link limits and the region scan returns with
 a clean meter. A decision on a graph with a pending body requires this
 second outcome. This necessity leaves later charges to be justified.
+
+[The actual entry](proofs/Proofs/M4/SourceValidationEntry.lean) of a
+non-limit validation has a clean meter after building regions, a fresh
+catalog, live contexts and the single root frame. Its returned meter
+is clean too. For a graph with a pending body,
+[pending_checks_iff](proofs/Proofs/M4/SourcePendingChecks.lean) separates
+the absence of limits from the judgment on this walk. After preflight
+and both naming checks, [source_threshold](proofs/Proofs/M4/SourceMeterThreshold.lean)
+forces the source-size limit above 33,554,432 node units or 134,217,728
+link units in the final graph, including its wrapper.
+[PendingSafe](proofs/Proofs/M4/SourcePendingLimits.lean) asks whether
+any eligible caller can actually reach a limit with any pending body.
+The verdict theorem requires exclusion of all such cases. The converse
+still needs configured totality, source graph bounds, capacity for the
+unfiltered case and the clean walk judgment for pending graphs.
+
+[The first-visit probe](proofs/Proofs/M4/HostMemo.lean) needs the sharing
+mark and postorder membership of the part it visits. The host theorem
+continues to derive them from the full survey. For a reached part on
+the selected source network, [probe_at](proofs/Proofs/M4/SourceProbe.lean)
+obtains both from the actual source scan.
+
+[The member index](proofs/Proofs/M4/SourceMemberIndex.lean) is aligned.
+For each submitted owner and each name, a miss agrees with absence.
+A hit supplies a member handle whose record points to the body of the
+first matching declaration. The active alias marks and the duplicate
+diagnostic are independent of this lookup result. [The source region lookup](proofs/Proofs/M4/SourceRegionMembers.lean)
+uses those rows pointwise for a submitted path. A path retained by the
+actual alias marks is submitted, and cutting it preserves that property.
+The first-visit probe then keeps its work and storage bounds given the
+live state, path code, region storage, width and free-name agreement.
+
+[Region construction](proofs/Proofs/M4/SourceRegionRows.lean) visits the
+actual postorder. On a recorded prefix, [a child skipped by the declaration
+scan](proofs/Proofs/M4/SourceRegionChildren.lean) reads slot zero. Discarding
+those children preserves the set of free-name inputs. Given the local
+record operation's preservation of the prefix invariant (RegionStep),
+the returned table has valid storage and every reached part has exactly
+its external names on a clean validator entry. [The record write](proofs/Proofs/M4/SourceRegionPut.lean)
+uses space from the actual prefix and handles module and parent resets.
+[The collector step](proofs/Proofs/M4/SourceRegionCollectors.lean)
+uses the same member index for the part's own level. Correctness of
+the returned lists from the union and child collectors remains open.
+
+[The source wrapper](proofs/Proofs/M4/SourceWrapperTurn.lean) enters on
+an empty catalog. A clean final meter excludes a failed probe, so the
+first visit schedules the wrapper's children. [The walk reduction](proofs/Proofs/M4/SourceWalkContinuation.lean)
+uses the actual resulting state and catalog. It still requires the
+collector proofs and the continuation from the first `More` frame.
+It makes no global sharing claim for pending bodies.
 
 A [pending validation frame](proofs/Proofs/M4/SourceWaitingStep.lean)
 has no parent to visit in a source graph. The declaration scan skipped
@@ -2122,7 +2204,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 4591 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 4637 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
