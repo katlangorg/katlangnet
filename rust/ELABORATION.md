@@ -2452,6 +2452,17 @@ only the receiver as a live operand. [Completing a dot](proofs/Proofs/M4/SourceD
 without an argument list replaces these operands with a single
 result on a live return. The old declarations are still reachable
 if the lists had valid indices after reading the name.
+[Reading a name](proofs/Proofs/M4/SourcePrimaryLeaves.lean)
+preserves every saved declaration path. A reference, a Grace
+wrapper or a placeholder supplies the next root.
+[The primary action](proofs/Proofs/M4/SourcePrimaryAction.lean)
+also covers operand recovery, literals, prefix operators and
+delimiters. [The postfix step](proofs/Proofs/M4/SourcePostfixStep.lean) handles
+spread, calls, selection and recovery as well as an unchanged result.
+[The postfix dot](proofs/Proofs/M4/SourceDotAction.lean)
+uses the index bounds after the name and keeps the receiver on
+recovery. When arguments follow, the waiting frames retain both
+operands until the call completes.
 [An opening delimiter](proofs/Proofs/M4/SourceDelimitedSchedule.lean)
 adds one body to the live roots. Its empty table leaves all earlier
 families waiting in the same order.
@@ -2506,17 +2517,34 @@ occurrence in the written rows. The resulting reserve uses two units
 per expression occurrence, five per body, two per property and one
 per arm. [Saving the text](proofs/Proofs/M4/SourceCopyHeaders.lean)
 from an empty table retains the original headers when the region
-table is nonempty. Discovery skips the fallback edge of a dot.
+table is nonempty. [An entered arm](proofs/Proofs/M4/SourceRequestedHeaders.lean)
+already had its ingress at the original scope build.
+[Every deferred record](proofs/Proofs/M4/SourcePendingLoad.lean) names
+a pending body at the end of the initial load. The final recovery
+slot [preserves those flags](proofs/Proofs/M4/SourceAcquiredFlags.lean).
+The entered arm therefore witnesses a region, and its saved headers
+refer to the graph from acquisition.
+
+Discovery skips the fallback edge of a dot.
 [Counting that edge](proofs/Proofs/M4/SourceCopyEdges.lean) adds
 the fallback and its immediate children to the copy budget when
-those children are leaves. The source of that shape and its
-preservation through loading still need proof.
+those children are leaves. [A stored name](proofs/Proofs/M4/SourceStoredFallback.lean)
+is a read with at most one Grace wrapper.
+[Lowering and prelude installation](proofs/Proofs/M4/SourceInitialFallback.lean)
+preserve that shape. The whole parser and the remaining loader steps
+still have to establish it. Given it, readable tables,
+the family layout and balanced discovery records, the
+[copy catalog](proofs/Proofs/M4/SourceDiscoveryCatalog.lean) accounts
+for each child position. [Transport](proofs/Proofs/M4/SourceLiveCatalog.lean)
+keeps its cost when the old expressions, rows and links remain at
+their addresses and the member and arm lists stay fixed.
 [Import acquisition](proofs/Proofs/M4/SourceRequiredGrowth.lean)
 can replace an expression without shortening the table. This keeps
 the origin bound on refused and cancelled returns as well.
-[Initial requests](proofs/Proofs/M4/SourceRequiredVisit.lean) still
-need the catalog, address bounds, acquisition, layout on uncancelled
-returns and compilation on clean returns.
+[Initial requests](proofs/Proofs/M4/SourceRequestedCopy.lean) still
+need the funded occurrences for a waiting body, preservation of
+the three tables through the passes, acquisition on selection,
+layout on uncancelled returns and compilation on clean returns.
 
 A [resumed load](proofs/Proofs/M4/SourceRestoredRegistry.lean)
 starts by registering the same resources. When the original spellings
@@ -2620,7 +2648,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5629 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5674 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

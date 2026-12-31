@@ -99,6 +99,14 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceInitialFallback
+import Proofs.M4.SourcePostfixStep
+import Proofs.M4.SourcePrimaryAction
+import Proofs.M4.SourceDotAction
+import Proofs.M4.SourceStoredFallback
+import Proofs.M4.SourceRequestedCopy
+import Proofs.M4.SourceRequestedHeaders
+import Proofs.M4.SourcePrimaryLeaves
 import Proofs.M4.SourceCopyEdges
 import Proofs.M4.SourceCopyHeaders
 import Proofs.M4.SourceDotFinish
@@ -1520,6 +1528,51 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Clauses.Fallbacks.initial
+#print axioms RustM4.Clauses.Fallbacks.lowered
+#print axioms RustM4.Clauses.source_append_fallback
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.postfix_action
+#print axioms RustM4.SourceAdmission.source_postfix_paths
+#print axioms RustM4.Clauses.CopyWalk.Catalog.transport_space
+#print axioms RustM4.Clauses.CopyWalk.Funded.copy
+#print axioms RustM4.Clauses.CopyWalk.Pool.child_body
+#print axioms RustM4.Clauses.CopyWalk.Pool.contains_body
+#print axioms RustM4.Clauses.CopyWalk.Pool.copied_body
+#print axioms RustM4.Clauses.CopyWalk.Pool.covered_nodes
+#print axioms RustM4.Clauses.CopyWalk.Pool.extra_term
+#print axioms RustM4.Clauses.CopyWalk.Pool.nested
+#print axioms RustM4.Clauses.CopyWalk.Pool.paid_supply
+#print axioms RustM4.Clauses.CopyWalk.Pool.recorded
+#print axioms RustM4.Clauses.CopyWalk.Pool.saved_rows
+#print axioms RustM4.Clauses.CopyWalk.Pool.short_edges
+#print axioms RustM4.Clauses.CopyWalk.Pool.starting_body
+#print axioms RustM4.Clauses.CopyWalk.published_tables
+#print axioms RustM4.Clauses.Fallback.later
+#print axioms RustM4.Clauses.Fallback.named
+#print axioms RustM4.Clauses.Fallbacks.emitted
+#print axioms RustM4.Clauses.Fallbacks.member
+#print axioms RustM4.Clauses.Headers.entered
+#print axioms RustM4.Clauses.recorded_flags
+#print axioms RustM4.Clauses.source_fallback_shape
+#print axioms RustM4.Clauses.source_pending_load
+#print axioms RustM4.Configured.requests_from_pools
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.dot_indices
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.dot_paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.postfix_dot
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.postfix_lists
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.primary_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.primary_open
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.primary_prefix
+#print axioms RustM4.SourceAdmission.source_primary_paths
+#print axioms RustM4.SourceAdmission.source_recover_root
+#print axioms RustM4.Clauses.Headers.initial
+#print axioms RustM4.Clauses.Headers.requested
+#print axioms RustM4.Clauses.request_source
+#print axioms RustM4.Clauses.source_pending_region
+#print axioms RustM4.Clauses.source_text_route
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.primary_leaf
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.primary_name
+#print axioms RustM4.SourceAdmission.source_name_root
 #print axioms RustM4.Clauses.CopyWalk.Pool.supply
 #print axioms RustM4.Clauses.CopyWalk.Pool.written_pays
 #print axioms RustM4.Clauses.Headers.resolved
