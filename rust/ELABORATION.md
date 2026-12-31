@@ -1909,7 +1909,10 @@ syntax and edge bounds after imports. [Scheduled roots](proofs/Proofs/M4/Schedul
 split into [five stages](proofs/Proofs/M4/SourceScheduleStages.lean).
 [Entry](proofs/Proofs/M4/SourceScheduleEntry.lean) follows from the parser
 actions. It constructs the actual initial scopes for both local and
-imported roots. [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
+imported roots. [The first table extension](proofs/Proofs/M4/SourceScheduleInitial.lean)
+returns on this same analysis. Structural descent bounds Grace chains,
+and the member slots and recorded occurrences bound insertions. The
+solver must still process these tables. [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
 requires the root admission call when eligible, the key ranges for new
 regions and the table reads used in recording them. Resolution, validation
 and classification still need return proofs on the states each can reach.
@@ -2656,7 +2659,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5734 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5806 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

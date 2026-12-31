@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduleInitial
 import Proofs.M4.SourceOwnedComparison
 import Proofs.M4.SourceScheduleEntry
 import Proofs.M4.SourceInitialFallback
@@ -1530,6 +1531,78 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.initial_tables
+#print axioms RustM4.Configured.SourceScheduledTables.Filled.insert
+#print axioms RustM4.Configured.SourceScheduledTables.Filled.weaken
+#print axioms RustM4.Configured.SourceScheduledTables.Grown.refl
+#print axioms RustM4.Configured.SourceScheduledTables.Grown.trans
+#print axioms RustM4.Configured.SourceScheduledTables.Halts.after
+#print axioms RustM4.Configured.SourceScheduledTables.Halts.next
+#print axioms RustM4.Configured.SourceScheduledTables.Halts.value
+#print axioms RustM4.Configured.SourceScheduledTables.Held.along
+#print axioms RustM4.Configured.SourceScheduledTables.Lookups.exported
+#print axioms RustM4.Configured.SourceScheduledTables.Lookups.member
+#print axioms RustM4.Configured.SourceScheduledTables.Plain.returns
+#print axioms RustM4.Configured.SourceScheduledTables.Plain.stored
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.arm
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.block
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.child
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.entry
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.member
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.opens
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.output
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.plain
+#print axioms RustM4.Configured.SourceScheduledTables.Reach.step
+#print axioms RustM4.Configured.SourceScheduledTables.State.key
+#print axioms RustM4.Configured.SourceScheduledTables.State.names
+#print axioms RustM4.Configured.SourceScheduledTables.State.weaken
+#print axioms RustM4.Configured.SourceScheduledTables.Stored.weaken
+#print axioms RustM4.Configured.SourceScheduledTables.acquired_names
+#print axioms RustM4.Configured.SourceScheduledTables.addExpression
+#print axioms RustM4.Configured.SourceScheduledTables.addPatterns
+#print axioms RustM4.Configured.SourceScheduledTables.addRows
+#print axioms RustM4.Configured.SourceScheduledTables.append
+#print axioms RustM4.Configured.SourceScheduledTables.carry
+#print axioms RustM4.Configured.SourceScheduledTables.counted
+#print axioms RustM4.Configured.SourceScheduledTables.declare
+#print axioms RustM4.Configured.SourceScheduledTables.edited
+#print axioms RustM4.Configured.SourceScheduledTables.extended
+#print axioms RustM4.Configured.SourceScheduledTables.failed
+#print axioms RustM4.Configured.SourceScheduledTables.fill
+#print axioms RustM4.Configured.SourceScheduledTables.finish
+#print axioms RustM4.Configured.SourceScheduledTables.first_order
+#print axioms RustM4.Configured.SourceScheduledTables.get_halts
+#print axioms RustM4.Configured.SourceScheduledTables.growing
+#print axioms RustM4.Configured.SourceScheduledTables.install
+#print axioms RustM4.Configured.SourceScheduledTables.interned
+#print axioms RustM4.Configured.SourceScheduledTables.keep
+#print axioms RustM4.Configured.SourceScheduledTables.leading
+#print axioms RustM4.Configured.SourceScheduledTables.level_halts
+#print axioms RustM4.Configured.SourceScheduledTables.level_iff
+#print axioms RustM4.Configured.SourceScheduledTables.modify
+#print axioms RustM4.Configured.SourceScheduledTables.naming
+#print axioms RustM4.Configured.SourceScheduledTables.only_halts
+#print axioms RustM4.Configured.SourceScheduledTables.part
+#print axioms RustM4.Configured.SourceScheduledTables.published
+#print axioms RustM4.Configured.SourceScheduledTables.refill
+#print axioms RustM4.Configured.SourceScheduledTables.reserve
+#print axioms RustM4.Configured.SourceScheduledTables.restore
+#print axioms RustM4.Configured.SourceScheduledTables.rounds
+#print axioms RustM4.Configured.SourceScheduledTables.rows_halt
+#print axioms RustM4.Configured.SourceScheduledTables.single
+#print axioms RustM4.Configured.SourceScheduledTables.site_halts
+#print axioms RustM4.Configured.SourceScheduledTables.skip
+#print axioms RustM4.Configured.SourceScheduledTables.slot
+#print axioms RustM4.Configured.SourceScheduledTables.slots_fit
+#print axioms RustM4.Configured.SourceScheduledTables.spelled
+#print axioms RustM4.Configured.SourceScheduledTables.summaries
+#print axioms RustM4.Configured.SourceScheduledTables.summary
+#print axioms RustM4.Configured.SourceScheduledTables.synthesized
+#print axioms RustM4.Configured.SourceScheduledTables.through
+#print axioms RustM4.Configured.SourceScheduledTables.traced
+#print axioms RustM4.Configured.SourceScheduledTables.visited
+#print axioms RustM4.Configured.SourceScheduledTables.visits_fit
+#print axioms RustM4.Configured.source_scheduled_tables
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.edit
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.refl
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.trans
