@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduleFinal
 import Proofs.M4.SourceExpressionActions
 import Proofs.M4.SourceScheduleCycle
 import Proofs.M4.SourceScheduleListeners
@@ -1536,6 +1537,36 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.Address.route
+#print axioms RustM4.Configured.Schedule.follows_dot
+#print axioms RustM4.Configured.Schedule.follows_name
+#print axioms RustM4.Configured.Schedule.follows_runtime
+#print axioms RustM4.Configured.Schedule.follows_target
+#print axioms RustM4.Configured.Schedule.formation_read
+#print axioms RustM4.Configured.Schedule.known_read
+#print axioms RustM4.Configured.Schedule.marker_read
+#print axioms RustM4.Configured.Schedule.markers
+#print axioms RustM4.Configured.Schedule.member_read
+#print axioms RustM4.Configured.Schedule.member_reference_read
+#print axioms RustM4.Configured.Schedule.owner_read
+#print axioms RustM4.Configured.Schedule.path_head
+#print axioms RustM4.Configured.Schedule.publication_of_addresses
+#print axioms RustM4.Configured.Schedule.role_read
+#print axioms RustM4.Configured.Schedule.runtime_read
+#print axioms RustM4.Configured.Schedule.spine_edges
+#print axioms RustM4.Configured.Schedule.tables
+#print axioms RustM4.Configured.Schedule.undecided_read
+#print axioms RustM4.Configured.Schedule.waits_read
+#print axioms RustM4.Configured.Schedule.checks_of_storage
+#print axioms RustM4.Configured.Schedule.comparisons
+#print axioms RustM4.Configured.Schedule.inspected
+#print axioms RustM4.Configured.Schedule.on_order
+#print axioms RustM4.Configured.Schedule.prepared
+#print axioms RustM4.Configured.Schedule.priority
+#print axioms RustM4.Configured.Schedule.publication_of_storage
+#print axioms RustM4.Configured.Schedule.roots
+#print axioms RustM4.SourceAdmission.scan_order
+#print axioms RustM4.SourceAdmission.scan_tables
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedList.Edit.refl
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedList.Edit.trans
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedList.Held.edit

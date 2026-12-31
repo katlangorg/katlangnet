@@ -314,6 +314,39 @@ private theorem walk {r : Network} {marks n} (parents : g.levels.val = []) (boun
 
 end DeclOrder
 
+/-- The scan precedes the final verdict. Empty parent storage and the
+graph bounds suffice for the encounter sequence on this path. -/
+theorem scan_order :
+    ∀ (g : graph.Graph) (i : graph.Node), g.levels.val = [] → Remaining g →
+      ∀ (d : Diagram) (r : Network),
+        Layout g .Evaluation d → .Expr i ∈ d.nodes →
+        r.nodes = d.nodes →
+        (∀ p ∈ r.nodes, Children g true p (r.children p) ∧
+          (r.children p).Perm (d.edges p)) →
+        ∀ s, admission.order.declarations g (.Expr i) = .ok s →
+          ∃ xs, Tour (stopped g r) [] [.Expr i] xs ∧
+            Admit.Walk.ResultOf g (xs.filter (Completion.available g)) s := by
+  intro g i parents bounds d r layout start nodes edges s call
+  have cap : r.nodes.length + 2 ≤ Usize.max := by rw [nodes]; exact layout.capacity
+  have bounded : ∀ p ∈ r.nodes, (r.children p).length ≤ Usize.max :=
+    fun p h => (edges p h).2.length_eq.le.trans (layout.bounded p (nodes ▸ h))
+  have closed : ∀ p ∈ r.nodes, ∀ e ∈ r.children p, e.part ∈ r.nodes := by
+    intro p mem e hit
+    rw [nodes]
+    exact layout.closed p (nodes ▸ mem) e ((edges p mem).2.mem_iff.mp hit)
+  obtain ⟨o,make,log,_⟩ := Admit.Walk.initial g r
+  obtain ⟨marks,new,track⟩ := first_marks r
+  obtain ⟨u,init,empty⟩ := Stack.fresh Task
+  obtain ⟨w,add,stack⟩ := Stack.push empty (.Enter (.Expr i)) (by simp; omega)
+  simp only [admission.order.declarations,admission.order.traverse,make,new,init,add,bind_ok] at call
+  obtain ⟨z,run,call⟩ := returned call
+  obtain ⟨_,_,call⟩ := returned call
+  cases Result.ok_injective call
+  obtain ⟨xs,tour,result⟩ := DeclOrder.walk parents bounds cap
+    (fun p h => (edges p h).1) bounded closed track (s := o) ⟨log.ids,log.members⟩ stack
+    (.enter (by rwa [nodes]) .nil le_rfl) run
+  exact ⟨xs,tour,result.before,result.collision,result.duplicate⟩
+
 /-- The order field of Stages for the returned source declarations.
 The permutation transfers bounds and closure only. The child reads
 themselves determine the first encounter of each handle. -/
@@ -331,24 +364,6 @@ theorem source_declaration_order :
           ∃ xs, Tour (stopped g r) [] [.Expr i] xs ∧
             Admit.Walk.ResultOf g (xs.filter (Completion.available g)) s := by
   intro g id v i acc facts bounds d r layout start _ _ nodes edges s call
-  have cap : r.nodes.length + 2 ≤ Usize.max := by rw [nodes]; exact layout.capacity
-  have bounded : ∀ p ∈ r.nodes, (r.children p).length ≤ Usize.max :=
-    fun p h => (edges p h).2.length_eq.le.trans (layout.bounded p (nodes ▸ h))
-  have closed : ∀ p ∈ r.nodes, ∀ e ∈ r.children p, e.part ∈ r.nodes := by
-    intro p mem e hit
-    rw [nodes]
-    exact layout.closed p (nodes ▸ mem) e ((edges p mem).2.mem_iff.mp hit)
-  obtain ⟨o,make,log,_⟩ := Admit.Walk.initial g r
-  obtain ⟨marks,new,track⟩ := first_marks r
-  obtain ⟨u,init,empty⟩ := Stack.fresh Task
-  obtain ⟨w,add,stack⟩ := Stack.push empty (.Enter (.Expr i)) (by simp; omega)
-  simp only [admission.order.declarations,admission.order.traverse,make,new,init,add,bind_ok] at call
-  obtain ⟨z,run,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  obtain ⟨xs,tour,result⟩ := DeclOrder.walk facts.parents bounds cap
-    (fun p h => (edges p h).1) bounded closed track (s := o) ⟨log.ids,log.members⟩ stack
-    (.enter (by rwa [nodes]) .nil le_rfl) run
-  exact ⟨xs,tour,result.before,result.collision,result.duplicate⟩
+  exact scan_order g i facts.parents bounds d r layout start nodes edges s call
 
 end RustM4.SourceAdmission

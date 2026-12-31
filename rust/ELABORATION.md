@@ -1932,10 +1932,19 @@ respect those facts. [Waking readers](proofs/Proofs/M4/SourceScheduleCycle.lean)
 keeps the cursor, registration table and sum of queue entries and
 clear flags. The solver still needs to justify the read and update
 conditions at each pass.
-[Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
-requires the root admission call when eligible, the key ranges for new
-regions and the table reads used in recording them. Resolution, validation
-and classification still need return proofs on the states each can reach.
+[Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
+root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
+uses storage bounds on the graph with its new root expression.
+[The declaration scan](proofs/Proofs/M4/SourceSchedulePrefix.lean) needs
+no prior verdict. A structural refusal ends the check before the scan,
+and a declaration conflict or duplicate ends it before validation.
+[Recording a fresh region](proofs/Proofs/M4/SourceScheduleAccess.lean)
+needs interval bounds and valid addresses. The summary and operand reads
+apply only to owners in fresh, unblocked regions.
+[The combined proof](proofs/Proofs/M4/SourceScheduleFinal.lean) still
+requires those bounds, validation after clean declaration checks and
+the parser actions. Resolution, validation and classification also
+need return proofs on the states each can reach.
 [Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
 from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
 actual published root, operands, callee and binding. [Production
@@ -2683,7 +2692,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5900 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5930 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
