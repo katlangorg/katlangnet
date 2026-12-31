@@ -1270,6 +1270,8 @@ function Assert-ProofInventory {
         'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots',
         'RustM4.SourceAdmission.word_bound',
         'RustM4.SourceAdmission.coverage_from_addresses',
+        'RustM4.Configured.Schedule.Listeners.cycles',
+        'RustM4.Configured.source_scheduled_cycles',
         'RustM4.Configured.Schedule.Listeners.notify',
         'RustM4.Configured.Schedule.Listeners.wake',
         'RustM4.Configured.source_scheduled_changed',

@@ -1925,7 +1925,14 @@ pays for the one waiting flag a read can clear.
 preserve readable rows and the queue capacity bound even if allocating a
 registration fails. The bound of four storage units per key requires a
 clean meter. Reached states still need initial room, readable entries,
-the local step and the dependency addresses used by registration. [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
+the local step and the dependency addresses used by registration.
+[Cycle passes](proofs/Proofs/M4/SourceScheduledCycles.lean) preserve
+the supplied facts for all five paths when successors and updates
+respect those facts. [Waking readers](proofs/Proofs/M4/SourceScheduleCycle.lean)
+keeps the cursor, registration table and sum of queue entries and
+clear flags. The solver still needs to justify the read and update
+conditions at each pass.
+[Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
 requires the root admission call when eligible, the key ranges for new
 regions and the table reads used in recording them. Resolution, validation
 and classification still need return proofs on the states each can reach.
@@ -2672,7 +2679,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5827 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5829 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

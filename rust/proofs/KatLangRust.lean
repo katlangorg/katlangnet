@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduleCycle
 import Proofs.M4.SourceScheduleListeners
 import Proofs.M4.SourceScheduleDrain
 import Proofs.M4.SourceScheduleSettle
@@ -1534,6 +1535,8 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.Listeners.cycles
+#print axioms RustM4.Configured.source_scheduled_cycles
 #print axioms RustM4.Configured.Schedule.Listeners.notify
 #print axioms RustM4.Configured.Schedule.Listeners.wake
 #print axioms RustM4.Configured.source_scheduled_changed
