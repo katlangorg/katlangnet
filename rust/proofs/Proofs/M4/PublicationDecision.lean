@@ -9,7 +9,7 @@ namespace RustM4.SourceAdmission
 
 open Aeneas.Std katlang_kernel RustM3.Projection Completion
 
-def Prepared (g : graph.Graph) (id : graph.Instance) : Prop :=
+def Publishable (g : graph.Graph) (id : graph.Instance) : Prop :=
   g.nodes.val.length < Usize.max ∧
   ∀ ns : alloc.vec.Vec graph.Expression,
     ns.val = g.nodes.val ++ [⟨.Block id,none,none⟩] → Storage {g with nodes := ns}
@@ -22,7 +22,7 @@ theorem published {t cap profile ops policy inputs a}
       ∃ id l b, a.root = some id ∧
         acquire t a.document profile ops policy inputs = .ok l ∧
         passes l = .ok b ∧ Eligible b ∧ b.root = some id ∧
-        (Prepared b.program id → SourceDecision a.program id v ∧ RootTrace a.program id v) := by
+        (Publishable b.program id → SourceDecision a.program id v ∧ RootTrace a.program id v) := by
   refine ⟨?_,Route.no_admission t a,?_⟩
   · by_cases over : Loading.Over t inputs
     · have early := Route.refused_root run over

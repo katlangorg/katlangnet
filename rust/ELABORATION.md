@@ -1948,7 +1948,13 @@ clean path. On 32 bit two bounds are still premises. The first charge
 leaves room for the waits of agreement, and a scope has few dots that
 store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
 nine calls in turn. Each has a statement of its own on the values that
-the earlier calls returned.
+the earlier calls returned. Signature selection is one of them. Its
+[two passes over the bodies](proofs/Proofs/M4/SourceChoosingClose.lean)
+and the [order of its units](proofs/Proofs/M4/SourceChoosingOrders.lean)
+return when the tables hold valid addresses and the detected rows are
+finite trees of bounded total size. Those facts are premises here. They
+are not yet proved for the state that detection leaves, and the other
+steps of selection remain open.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2731,7 +2737,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6077 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6081 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
