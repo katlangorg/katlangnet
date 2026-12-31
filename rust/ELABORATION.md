@@ -1957,7 +1957,9 @@ its [groups](proofs/Proofs/M4/SourceChoosingGroups.lean), the
 [links between their regions](proofs/Proofs/M4/SourceChoosingLinks.lean)
 and the [collected regions](proofs/Proofs/M4/SourceChoosingZones.lean)
 also exist when the equations hold valid addresses and their reads fit
-into the address space. Those facts are premises here. They are not yet
+into the address space. A unit is solved on a program that only gets
+[new parameter lists](proofs/Proofs/M4/SourceChoosingLists.lean), which
+changes none of these facts. They are premises here. They are not yet
 proved for the state that detection leaves, and the other steps of
 selection remain open.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
@@ -2748,7 +2750,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6087 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6090 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
