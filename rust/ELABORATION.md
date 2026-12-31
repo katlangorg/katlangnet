@@ -1906,7 +1906,13 @@ cancellation. [Every completed rewrite](proofs/Proofs/M4/PassedEntry.lean)
 passed both entry checks. [The shared progress and lookup proof](proofs/Proofs/M4/EntryProof.lean)
 still requires acquisition with a caller table, the history for clean
 syntax and edge bounds after imports. [Scheduled roots](proofs/Proofs/M4/ScheduledRoots.lean)
-retain every completion obligation after these checks.
+split into [five stages](proofs/Proofs/M4/SourceScheduleStages.lean).
+[Entry](proofs/Proofs/M4/SourceScheduleEntry.lean) follows from the parser
+actions. It constructs the actual initial scopes for both local and
+imported roots. [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean)
+requires the root admission call when eligible, the key ranges for new
+regions and the table reads used in recording them. Resolution, validation
+and classification still need return proofs on the states each can reach.
 [Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
 from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
 actual published root, operands, callee and binding. [Production
@@ -2648,7 +2654,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5674 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5691 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

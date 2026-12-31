@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduleEntry
 import Proofs.M4.SourceInitialFallback
 import Proofs.M4.SourcePostfixStep
 import Proofs.M4.SourcePrimaryAction
@@ -1528,6 +1529,23 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.finish_regions_total
+#print axioms RustM4.Configured.Schedule.new_regions
+#print axioms RustM4.Configured.Schedule.publication
+#print axioms RustM4.Configured.Schedule.publication_of_tables
+#print axioms RustM4.Configured.Schedule.recorded_prefix
+#print axioms RustM4.Configured.Schedule.refused_total
+#print axioms RustM4.Configured.Schedule.save_regions
+#print axioms RustM4.Configured.Schedule.stages
+#print axioms RustM4.Configured.Schedule.visits_total
+#print axioms RustM4.Configured.Schedule.initial_lookup
+#print axioms RustM4.Configured.Schedule.opening
+#print axioms RustM4.Configured.Schedule.progress
+#print axioms RustM4.Configured.SourceScheduledEntry.imported_build
+#print axioms RustM4.Configured.SourceScheduledEntry.imported_readable
+#print axioms RustM4.Configured.SourceScheduledEntry.opened
+#print axioms RustM4.Configured.SourceScheduledEntry.scopes
+#print axioms RustM4.Configured.source_scheduled_entry
 #print axioms RustM4.Clauses.Fallbacks.initial
 #print axioms RustM4.Clauses.Fallbacks.lowered
 #print axioms RustM4.Clauses.source_append_fallback
