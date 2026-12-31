@@ -1350,7 +1350,7 @@ solver property only for a nonprovisional result whose rewrite log
 contains an unsupplied argument. The visible summary also requires a
 final count strictly below the machine maximum. The count equation
 itself covers saturation. Establishing these premises on the remaining
-calls, general progress and source witnesses at every capacity remain open.
+calls, general progress and most support programs remain open.
 
 ## Proof boundary
 
@@ -1992,8 +1992,9 @@ operands](proofs/Proofs/M4/GraceOrder.lean) point strictly backward.
 requires acquisition for loaded inputs and the actual scope and
 lookup records. [The scan bound](proofs/Proofs/M4/SettledTables.lean)
 suffices under the table and lexical rank invariants.
-[Rooted signatures](proofs/Proofs/M4/RootedSignatures.lean), progress
-and the concrete witness programs remain open.
+[Rooted signatures](proofs/Proofs/M4/RootedSignatures.lean) and progress
+remain open. The concrete programs of these goals
+[are proved](#example-programs-run-in-the-lean-kernel).
 
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
 scope construction. [The settlement trace](proofs/Proofs/M4/SettlementActions.lean)
@@ -2017,9 +2018,10 @@ member preceded by a private member of the same name.
 [Remaining provider work](proofs/Proofs/M4/DeclaredLookup.lean)
 includes the converse for earlier postings and the validity of
 retained answers.
-Given source lookup, [physical placement](proofs/Proofs/M4/AccessByLookup.lean)
-still needs the two witnesses and the deconstruction records on
-eligible roots that contain a holder.
+Given source lookup and its two
+[proved examples](proofs/Proofs/M4/SourceRunsAccess.lean),
+[physical placement](proofs/Proofs/M4/AccessByLookup.lean) still needs
+the deconstruction records on eligible roots that contain a holder.
 
 [Aggregate rejection](proofs/Proofs/M4/AggregateProgress.lean) proves
 that every configured root over its aggregate allowance within the
@@ -2068,7 +2070,7 @@ points back to that owner, including after a module replaces a property's
 body. [Publication](proofs/Proofs/M4/MemberPublication.lean) retains both
 facts for every admission verdict. The initial traversal bound and the
 placement and unique writers of holders still need proof from the source,
-as do totality and the required source witnesses.
+as does totality.
 
 ### The two walks at source admission
 
@@ -2415,14 +2417,15 @@ the [fresh module step](proofs/Proofs/M4/SourceRowMount.lean) and
 keep row counts separate even when several cached imports name the
 same root. [Initial lookup](proofs/Proofs/M4/SourceLoadedLookup.lean)
 now covers that path. Lookup still needs the provider results after
-rewriting, totality and concrete witnesses.
+rewriting and totality. [Both of its examples](proofs/Proofs/M4/SourceRunsImports.lean)
+are proved.
 
 [Placement.appends](proofs/Proofs/M4/SourceTranslatedSites.lean)
 locates the owners of deconstruction holders. Only the assignment
 itself can write a holder. Arms, block references and generated
 slots are excluded. [Placement.installs](proofs/Proofs/M4/SourceActualSites.lean)
 now proves the prelude case. Access still needs the two clean parser
-facts, lookup and access witnesses.
+facts and lookup.
 
 [Incoming.balanced](proofs/Proofs/M4/SourceBalancedJobs.lean)
 constructs the reachable jobs and derives the distinct declaration
@@ -2724,7 +2727,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6049 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6069 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
@@ -2834,3 +2837,24 @@ changes. The Lean text still has the unrestricted form. Almost half of
 the proof modules depend on that file, so the restriction and
 [its pinned row](proofs/M4-surfaces.tsv) follow together with the next
 full rebuild. Until then neither statement can be proved.
+
+### Example programs run in the Lean kernel
+
+Six mandatory goals have clauses about particular programs. Each clause
+names a text and says what the extracted analysis returns for it.
+[These clauses](proofs/Proofs/M4/SourceRuns.lean) are proved by running
+the extracted functions in the Lean kernel. The command `copy_runs`
+[writes a copy](proofs/Proofs/M4/SourceRunsCommand.lean) of a function,
+and of every function it calls, that the kernel can compute. It also
+proves that a result of the copy is a result of the extracted function.
+The copy keeps the complete diagnostic histories and carries the
+capacity beside them, so one run covers every capacity.
+
+This proves the nine clauses of `ReportHistory` for single programs, both
+examples of `SourceLookup` and of `AccessConstruction`, the example of
+`SignatureConstruction` and the padded sources of `ProductionCoverage`.
+It also proves 16 of the 580 support programs at every capacity and at
+every profile with 13 free nesting units. The other 564 support programs
+and the general clauses of these goals remain open. The cost of a run
+grows with its program. One with ten recursive groups took 95 seconds and
+11 GB of memory.

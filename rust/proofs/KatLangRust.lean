@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceRuns
 import Proofs.M4.SourceScheduleApplications
 import Proofs.M4.SourceReachedSettlement
 import Proofs.M4.SourceScheduleResolve
@@ -1544,6 +1545,26 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.SourceRuns.after_owner
+#print axioms RustM4.SourceRuns.ambiguity_timing
+#print axioms RustM4.SourceRuns.closed_timing
+#print axioms RustM4.SourceRuns.denied_access
+#print axioms RustM4.SourceRuns.early_errors
+#print axioms RustM4.SourceRuns.grace_timing
+#print axioms RustM4.SourceRuns.intrinsic_timing
+#print axioms RustM4.SourceRuns.lift
+#print axioms RustM4.SourceRuns.open_here
+#print axioms RustM4.SourceRuns.padded
+#print axioms RustM4.SourceRuns.path_reports
+#print axioms RustM4.SourceRuns.provider
+#print axioms RustM4.SourceRuns.root_rows
+#print axioms RustM4.SourceRuns.stable_absent
+#print axioms RustM4.SourceRuns.support_counterfactual
+#print axioms RustM4.SourceRuns.support_groups
+#print axioms RustM4.SourceRuns.support_last_read
+#print axioms RustM4.SourceRuns.support_links
+#print axioms RustM4.SourceRuns.support_tail
+#print axioms RustM4.SourceRuns.two_imports
 #print axioms RustM4.Configured.Schedule.Arena.identified
 #print axioms RustM4.Configured.Schedule.Arena.wrap
 #print axioms RustM4.Configured.Schedule.Collection.regions
