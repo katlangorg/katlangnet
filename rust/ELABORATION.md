@@ -1952,9 +1952,20 @@ the earlier calls returned. Signature selection is one of them. Its
 [two passes over the bodies](proofs/Proofs/M4/SourceChoosingClose.lean)
 and the [order of its units](proofs/Proofs/M4/SourceChoosingOrders.lean)
 return when the tables hold valid addresses and the detected rows are
-finite trees of bounded total size. Those facts are premises here. They
-are not yet proved for the state that detection leaves, and the other
-steps of selection remain open.
+finite trees of bounded total size. The [domain of a unit](proofs/Proofs/M4/SourceChoosingEdges.lean),
+its [groups](proofs/Proofs/M4/SourceChoosingGroups.lean), the
+[links between their regions](proofs/Proofs/M4/SourceChoosingLinks.lean)
+and the [collected regions](proofs/Proofs/M4/SourceChoosingZones.lean)
+also exist when the equations hold valid addresses and their reads fit
+into the address space. Those facts are premises here. They are not yet
+proved for the state that detection leaves, and the other steps of
+selection remain open.
+[The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
+return on every state with the facts that resolution still has to
+deliver. Validation needs one more premise for a program that holds
+pending regions, its second identification. Classification needs three:
+room for the collector, a return of the clause reader and a return of the
+loop that checks the reads.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2737,7 +2748,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6081 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6087 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
