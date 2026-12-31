@@ -2443,7 +2443,19 @@ owner is waiting and the two lists are separate from other uses.
 [Expression entry and operator scheduling](proofs/Proofs/M4/SourceExpressionStart.lean)
 preserve the waiting roots, as does [recovery from a retired colon](proofs/Proofs/M4/SourceRetiredAction.lean)
 when parsing continues. The [unary frame](proofs/Proofs/M4/SourceUnaryAction.lean)
-also preserves those roots. [Starting a bracket](proofs/Proofs/M4/SourceBracketSchedule.lean)
+also preserves those roots. [A postfix spread](proofs/Proofs/M4/SourcePostfixAction.lean) keeps
+the waiting roots. Its result takes over the paths from the receiver
+when the star is attached and stays unchanged on a detached star.
+[Dot operands](proofs/Proofs/M4/SourceDotArguments.lean) include the
+fallback as the callee on a spread receiver. The member route keeps
+only the receiver as a live operand. [Completing a dot](proofs/Proofs/M4/SourceDotFinish.lean)
+without an argument list replaces these operands with a single
+result on a live return. The old declarations are still reachable
+if the lists had valid indices after reading the name.
+[An opening delimiter](proofs/Proofs/M4/SourceDelimitedSchedule.lean)
+adds one body to the live roots. Its empty table leaves all earlier
+families waiting in the same order.
+[Starting a bracket](proofs/Proofs/M4/SourceBracketSchedule.lean)
 preserves the waiting roots when the list or selector gets its fresh
 bundle. [Closing brackets](proofs/Proofs/M4/SourceBracketAction.lean)
 keeps the path to each declaration through the items and, for selection,
@@ -2480,11 +2492,31 @@ skips a known node and otherwise schedules a block or its operand visits
 above the leave task. Repeated operand positions remain separate visits.
 [CopyWalk.transfer](proofs/Proofs/M4/SourceCopyCredit.lean) moves work
 from a finite reserve onto the stack once for each newly scheduled
-body. [The stack invariant](proofs/Proofs/M4/SourceCopyState.lean) still
-needs the destination bounds on the steps that can allocate bodies.
-On a returned copy, [remapping](proofs/Proofs/M4/SourceRenewedAddresses.lean)
-preserves readable source roots and deferred body and directive handles.
-Returning from the full loop and funding it for every input remain open.
+body. [Allocation](proofs/Proofs/M4/SourceCopyDestinations.lean) keeps
+new bodies beyond the original body range. [The copy loop](proofs/Proofs/M4/SourceCopyStack.lean)
+terminates given a closed set of inputs, a cost for each job and
+enough space for the reserve and initial roots.
+[A single root](proofs/Proofs/M4/SourceCopyReturns.lean) fits in its
+body's share. Renewal keeps a separate bound on the root list.
+[Remapping](proofs/Proofs/M4/SourceRenewedAddresses.lean) preserves
+readable roots and deferred addresses. A [directive at an old address](proofs/Proofs/M4/SourceOldDirective.lean)
+keeps its expression and child positions. [Counting visits](proofs/Proofs/M4/SourceCopyCosts.lean)
+requires a copy of each expression address for each root or child
+occurrence in the written rows. The resulting reserve uses two units
+per expression occurrence, five per body, two per property and one
+per arm. [Saving the text](proofs/Proofs/M4/SourceCopyHeaders.lean)
+from an empty table retains the original headers when the region
+table is nonempty. Discovery skips the fallback edge of a dot.
+[Counting that edge](proofs/Proofs/M4/SourceCopyEdges.lean) adds
+the fallback and its immediate children to the copy budget when
+those children are leaves. The source of that shape and its
+preservation through loading still need proof.
+[Import acquisition](proofs/Proofs/M4/SourceRequiredGrowth.lean)
+can replace an expression without shortening the table. This keeps
+the origin bound on refused and cancelled returns as well.
+[Initial requests](proofs/Proofs/M4/SourceRequiredVisit.lean) still
+need the catalog, address bounds, acquisition, layout on uncancelled
+returns and compilation on clean returns.
 
 A [resumed load](proofs/Proofs/M4/SourceRestoredRegistry.lean)
 starts by registering the same resources. When the original spellings
@@ -2588,7 +2620,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5596 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5629 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

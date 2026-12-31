@@ -99,6 +99,15 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceCopyEdges
+import Proofs.M4.SourceCopyHeaders
+import Proofs.M4.SourceDotFinish
+import Proofs.M4.SourceRequiredVisit
+import Proofs.M4.SourceDotArguments
+import Proofs.M4.SourceDelimitedSchedule
+import Proofs.M4.SourceOldDirective
+import Proofs.M4.SourceCopyReturns
+import Proofs.M4.SourcePostfixAction
 import Proofs.M4.SourceCopyState
 import Proofs.M4.SourceRenewedAddresses
 import Proofs.M4.SourceBracketSchedule
@@ -1511,6 +1520,39 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Clauses.CopyWalk.Pool.supply
+#print axioms RustM4.Clauses.CopyWalk.Pool.written_pays
+#print axioms RustM4.Clauses.Headers.resolved
+#print axioms RustM4.Clauses.Headers.retained
+#print axioms RustM4.Clauses.source_retain_text
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.dot_finish
+#print axioms RustM4.SourceAdmission.source_dot_result
+#print axioms RustM4.Clauses.CopyWalk.Catalog.begin_copy
+#print axioms RustM4.Clauses.CopyWalk.Catalog.budget
+#print axioms RustM4.Clauses.CopyWalk.Catalog.first_copy
+#print axioms RustM4.Clauses.CopyWalk.price_rows
+#print axioms RustM4.Clauses.Priced.renew_from_catalog
+#print axioms RustM4.Clauses.after_required
+#print axioms RustM4.Clauses.source_required_growth
+#print axioms RustM4.Configured.requests_of_catalogs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.delimited_schedule
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.dot_arguments
+#print axioms RustM4.SourceAdmission.source_delimited_start
+#print axioms RustM4.SourceAdmission.source_dot_fallback
+#print axioms RustM4.Clauses.CopyWalk.close_job
+#print axioms RustM4.Clauses.CopyWalk.copy_of
+#print axioms RustM4.Clauses.CopyWalk.enter_job
+#print axioms RustM4.Clauses.CopyWalk.leave_job
+#print axioms RustM4.Clauses.CopyWalk.remaining_cons
+#print axioms RustM4.Clauses.CopyWalk.source_copy_destinations
+#print axioms RustM4.Clauses.CopyWalk.visit_job
+#print axioms RustM4.Clauses.Priced.renew_from_budget
+#print axioms RustM4.Clauses.Remapped.old_directive
+#print axioms RustM4.Clauses.priced_copy
+#print axioms RustM4.Clauses.single_copy
+#print axioms RustM4.Clauses.source_copy_prefixes
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.spread_action
+#print axioms RustM4.SourceAdmission.source_postfix_spread
 #print axioms RustM4.Clauses.CopyWalk.Budget.read
 #print axioms RustM4.Clauses.CopyWalk.Destinations.close
 #print axioms RustM4.Clauses.CopyWalk.Destinations.leave
