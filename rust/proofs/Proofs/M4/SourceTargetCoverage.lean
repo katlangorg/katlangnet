@@ -33,22 +33,22 @@ theorem coverage_from_targets (total : Configured.Total)
       right
       apply facts.pending_limit bounds wait (bills _)
       intro d r layout start depth active nodes edges
-      exact walk_with_targets facts bounds layout start depth active nodes edges words targets
+      exact walk_with_targets facts.toPrepared bounds layout start depth active nodes edges words targets
     left
     apply facts.decision bounds
     intro d r layout start depth active nodes edges
     have clean := (facts.clean_iff layout start depth).mpr (fun why h => stopped ⟨why,h⟩)
-    have walk := walk_with_targets facts bounds layout start depth active nodes edges words targets
-    have checks := checked_from_walk facts bounds layout start depth active nodes edges clean walk
-    exact ⟨checks.inventory,source_declaration_order _ _ _ _ _ facts bounds d r
+    have walk := walk_with_targets facts.toPrepared bounds layout start depth active nodes edges words targets
+    have checks := checked_from_walk facts.toPrepared bounds layout start depth active nodes edges clean walk
+    exact ⟨checks.inventory,source_declaration_order _ _ _ _ facts.toPrepared bounds d r
       layout start depth active nodes edges,checks.rules⟩
   have direct : ∀ b ∈ a.program.bodies.val, b.pending = false :=
     fun b h => Bool.eq_false_iff.mpr (fun bad => wait ⟨b,h,bad⟩)
   left
   apply facts.decision bounds
   intro d r layout start depth active nodes edges
-  have checks := direct_checks facts bounds layout start depth active nodes edges direct (space direct)
-  exact ⟨checks.inventory,source_declaration_order _ _ _ _ _ facts bounds d r
+  have checks := direct_checks facts.toPrepared bounds layout start depth active nodes edges direct (space direct)
+  exact ⟨checks.inventory,source_declaration_order _ _ _ _ facts.toPrepared bounds d r
     layout start depth active nodes edges,checks.rules⟩
 
 /-- All storage assumptions refer to the graph actually published. The

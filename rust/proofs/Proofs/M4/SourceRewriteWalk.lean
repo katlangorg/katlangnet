@@ -42,6 +42,28 @@ private theorem after_stamp {g h : graph.Graph} (stamp : Access.Placement.Stampe
   have ok := earlier j t (by simp [HostRules.target,body,prior,k,kind])
   simpa only [available,prior,read,p] using ok
 
+/-- The passes return a graph in which every alias is available. -/
+theorem targets_after_passes {l : Loaded} {a : Analysis} (pass : passes l = .ok a)
+    (ok : RustM3.Projection.Eligible a) (before : BeforeRewrite l) :
+    ∀ j t, HostRules.target a.program j = some t → available a.program (.Body j) = true := by
+  obtain ⟨_,_,_,_,_,base,res,_,_,_,_,_,build,init,blank,first,program,_,_,deferred,_,
+    env,seed,tables,sel,resolved,_,_,logs,_,_,_,ident,_⟩ := (Applied.join pass ok).route
+  have start : base.selection.finished = false := by rw [sel]; exact Applied.initial_selection first
+  have done : res.rewrites.complete = true := by
+    rw [logs]
+    exact ok.2.2.2.2.2.1
+  obtain ⟨_,_,_,_,_,_,_,_,settle,extend,detect,finish,write⟩ :=
+    Applied.rewrite_route resolved start done
+  rw [program,env,seed,deferred] at settle
+  rw [tables,program] at extend
+  rw [program] at detect
+  rw [sel] at finish
+  have pre := before _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ build init blank first
+    settle extend detect finish
+  have out := source_alias_applied (fun j x h w => (pre j x h w).1)
+    (fun j x h w => (pre j x h w).2) write
+  exact after_stamp (Access.Placement.identity_stamp ident) out.2
+
 variable {text : Slice U16} {cap : Usize} {profile : reader.Profile}
     {ops : Slice prelude.Operation} {policy : budget.Policy}
     {inputs : Option modules.source.Inputs} {a : Analysis} {v : admission.Verdict}
@@ -55,30 +77,13 @@ include call verdict before
 theorem targets_from_rewrite :
     ∀ j t, HostRules.target a.program j = some t → available a.program (.Body j) = true := by
   obtain ⟨_,_,l,b,_,_,_,load,pass,ok,_,_,_,_,_,check⟩ := Access.source_entry call verdict
-  obtain ⟨_,_,_,_,_,base,res,_,_,_,_,_,build,init,blank,first,program,_,_,deferred,_,
-    env,seed,tables,sel,resolved,_,_,logs,_,_,_,ident,_⟩ := (Applied.join pass ok).route
-  have start : base.selection.finished = false := by rw [sel]; exact Applied.initial_selection first
-  have done : res.rewrites.complete = true := by
-    rw [logs]
-    exact ok.2.2.2.2.2.1
-  obtain ⟨_,_,_,_,_,_,_,_,settle,extend,detect,finish,write⟩ :=
-    Applied.rewrite_route resolved start done
-  rw [program,env,seed,deferred] at settle
-  rw [tables,program] at extend
-  rw [program] at detect
-  rw [sel] at finish
-  have pre := before l load _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ build init blank first
-    settle extend detect finish
-  have out := source_alias_applied (fun j x h w => (pre j x h w).1)
-    (fun j x h w => (pre j x h w).2) write
-  have stamped := after_stamp (Access.Placement.identity_stamp ident) out.2
   obtain ⟨_,shape,_⟩ := Access.admission_gate check
   rw [shape]
-  exact stamped
+  exact targets_after_passes pass ok (before l load)
 
 theorem walk_after_rewrite {id : graph.Instance} {i : graph.Node} {acc : Slice host.Access}
     {d : Diagram} {r : Network}
-    (facts : Wrapper a.program id v i acc) (bounds : Remaining a.program)
+    (facts : Prepared a.program id i acc) (bounds : Remaining a.program)
     (layout : Layout a.program .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active a.program i (selected a.program r))
     (nodes : r.nodes = d.nodes)

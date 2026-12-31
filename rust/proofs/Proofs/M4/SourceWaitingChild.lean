@@ -9,9 +9,9 @@ namespace RustM4.SourceAdmission
 
 open Aeneas.Std katlang_kernel Structural Completion ParentGraph HostRules
 
-theorem pending_child {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+theorem pending_child {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    {s : admission.order.Order} (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    {s : admission.order.Order} (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

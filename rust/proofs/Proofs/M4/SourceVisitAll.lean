@@ -10,9 +10,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children Part)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -55,7 +55,7 @@ theorem visit_root (needs : ∀ q, Reached (selected g r) (.Expr i) q → ∀ n,
   have visit : ChildVisit g (selected g r) s keep R h ⟨.Body id,[],none⟩ :=
     visit_levels facts bounds layout start depth active nodes edges scan marks reg
       vis checks targets h _ seen (fun _ => tall)
-  exact visit (v := y) (k := 0#usize) (label := none) .nil .none live sound stack
-    (by simp only [List.length_cons,List.length_nil]; omega) run ok
+  exact (visit (v := y) (k := 0#usize) (label := none) .nil .none live sound stack
+    (by simp only [List.length_cons,List.length_nil]; omega)).imp_left (visit_running run ok)
 
 end RustM4.SourceAdmission

@@ -351,9 +351,9 @@ theorem scan_order :
 The permutation transfers bounds and closure only. The child reads
 themselves determine the first encounter of each handle. -/
 theorem source_declaration_order :
-    ∀ (g : graph.Graph) (id : graph.Instance) (v : admission.Verdict)
+    ∀ (g : graph.Graph) (id : graph.Instance)
       (i : graph.Node) (acc : Slice host.Access),
-      Wrapper g id v i acc → Remaining g →
+      Prepared g id i acc → Remaining g →
       ∀ (d : Diagram) (r : Network),
         Layout g .Evaluation d → .Expr i ∈ d.nodes →
         Below d (.Expr i) 300 → Active g i (selected g r) →
@@ -363,7 +363,7 @@ theorem source_declaration_order :
         ∀ s, admission.order.declarations g (.Expr i) = .ok s →
           ∃ xs, Tour (stopped g r) [] [.Expr i] xs ∧
             Admit.Walk.ResultOf g (xs.filter (Completion.available g)) s := by
-  intro g id v i acc facts bounds d r layout start _ _ nodes edges s call
+  intro g id i acc facts bounds d r layout start _ _ nodes edges s call
   exact scan_order g i facts.parents bounds d r layout start nodes edges s call
 
 end RustM4.SourceAdmission

@@ -114,9 +114,9 @@ end SourceRegionGather
 /-- The scan supplies the local member lookup and physical child reads.
 The selected network determines the inputs and the origin of each name. -/
 theorem source_region_collectors :
-    ∀ (g : graph.Graph) (id : graph.Instance) (v : admission.Verdict)
+    ∀ (g : graph.Graph) (id : graph.Instance)
       (i : graph.Node) (acc : Slice host.Access),
-      Wrapper g id v i acc → Remaining g →
+      Prepared g id i acc → Remaining g →
       ∀ (d : Diagram) (r : Network),
         Layout g .Evaluation d → .Expr i ∈ d.nodes →
         Structural.Below d (.Expr i) 300 → Active g i (selected g r) →
@@ -125,7 +125,7 @@ theorem source_region_collectors :
           (r.children p).Perm (d.edges p)) →
         ∀ s, admission.order.declarations g (.Expr i) = .ok s →
           RegionCollectors g r i s := by
-  intro g _ _ i _ _ _ d r layout start depth _ nodes edges s _
+  intro g _ i _ _ _ d r layout start depth _ nodes edges s _
     aligned links tracked p xs _ _ here children bound known t storage rows inputs rel m k a z op
   have visit : SourceRegionGather.Visit g r i p t xs :=
     ⟨here,children,bound,storage,rows,inputs,rel⟩

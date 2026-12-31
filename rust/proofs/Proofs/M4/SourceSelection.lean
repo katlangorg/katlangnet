@@ -9,9 +9,9 @@ namespace RustM4.SourceAdmission
 
 open Aeneas.Std katlang_kernel Structural Completion ParentGraph
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -24,7 +24,7 @@ theorem source_alias_get {s : admission.order.Order}
     (scan : admission.order.declarations g (.Expr i) = .ok s) (j : graph.Instance) :
     ∃ answer, scope.Index.get s.active j 0#usize = .ok answer ∧
       (answer = some () ↔ HostRules.Listed g (selected g r) (.Expr i) j) := by
-  obtain ⟨aligned,listed⟩ := source_alias_index g id v i acc facts bounds d r layout start
+  obtain ⟨aligned,listed⟩ := source_alias_index g id i acc facts bounds d r layout start
     depth active nodes edges s scan
   obtain ⟨answer,call,spec⟩ := Ownership.indexed aligned j 0#usize
   exact ⟨answer,call,(spec ()).trans (listed j)⟩
@@ -35,7 +35,7 @@ theorem source_listing {s : admission.order.Order}
     (scan : admission.order.declarations g (.Expr i) = .ok s) :
     ∃ keep, HostRules.Listing s keep ∧
       ∀ j, scope.Index.get s.active j 0#usize = .ok (if keep j then some () else none) := by
-  obtain ⟨aligned,listed⟩ := source_alias_index g id v i acc facts bounds d r layout start
+  obtain ⟨aligned,listed⟩ := source_alias_index g id i acc facts bounds d r layout start
     depth active nodes edges s scan
   classical
   let keep := fun j => decide (HostRules.Listed g (selected g r) (.Expr i) j)
@@ -51,7 +51,7 @@ theorem source_selection {s : admission.order.Order}
     (keep : graph.Instance → Bool)
     (marks : ∀ j, keep j = true ↔ Ownership.Entry s.active j 0#usize ()) :
     ∀ j, keep j = true ↔ HostRules.Listed g (selected g r) (.Expr i) j := by
-  obtain ⟨_,listed⟩ := source_alias_index g id v i acc facts bounds d r layout start
+  obtain ⟨_,listed⟩ := source_alias_index g id i acc facts bounds d r layout start
     depth active nodes edges s scan
   exact fun j => (marks j).trans (listed j)
 
@@ -88,7 +88,7 @@ theorem checks_by_index
     Checks g i acc r := by
   apply checked facts bounds layout start depth active nodes edges
   intro s scan distinct clear out call
-  have aligned := (source_alias_index g id v i acc facts bounds d r layout start
+  have aligned := (source_alias_index g id i acc facts bounds d r layout start
     depth active nodes edges s scan).1
   rcases judge s scan distinct clear aligned out call with stop|⟨keep,marks,judged⟩
   · exact .inl stop

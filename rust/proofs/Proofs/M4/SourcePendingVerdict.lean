@@ -54,10 +54,10 @@ theorem Wrapper.pending_limit {why : budget.Stop}
     exact False.elim (Bool.noConfusion (wait.symm.trans (limit_direct done a mem)))
   cases trace with
   | @validation s _ _ scan distinct unique run =>
-    have seq := source_sequence facts bounds layout start depth active nodes edges scan
+    have seq := source_sequence facts.toPrepared bounds layout start depth active nodes edges scan
     have first := source_first_conflict active facts.blank seq distinct
-    have reads := source_reads facts bounds layout start depth active nodes edges scan
-    obtain ⟨keep,marks,_⟩ := source_listing facts bounds layout start depth active nodes edges scan
+    have reads := source_reads facts.toPrepared bounds layout start depth active nodes edges scan
+    obtain ⟨keep,marks,_⟩ := source_listing facts.toPrepared bounds layout start depth active nodes edges scan
     rcases SourceMeter.validator_outcome keep reads run with
       ⟨state,t,out,entered,loop,clear,last⟩|⟨reason,hit,measured⟩
     · have check : admission.validation.check g s (.Expr i) = .ok (out.getD .Admitted) := by

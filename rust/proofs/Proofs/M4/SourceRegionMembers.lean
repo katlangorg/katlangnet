@@ -11,9 +11,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children Part)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -32,14 +32,14 @@ theorem member_lookup (j : graph.Instance) (n : graph.Name)
       ((answer = none ∧ declared g j n = none) ∨
        ∃ m p, answer = some m ∧ g.members.val[m.val]? = some p ∧
          declared g j n = some p.body) := by
-  obtain ⟨aligned,names⟩ := source_member_index g id v i acc facts bounds d r
+  obtain ⟨aligned,names⟩ := source_member_index g id i acc facts bounds d r
     layout start depth active nodes edges s scan
   obtain ⟨answer,read,spec⟩ := Ownership.indexed aligned j n
   exact ⟨answer,read,names j owner n answer spec⟩
 
 theorem path_members {path : Path} (submitted : ∀ j ∈ path, Submitted g (selected g r) (.Expr i) j) :
     Ownership.Aligned s.members ∧ ∀ j ∈ path, Declares g s.members j := by
-  obtain ⟨aligned,names⟩ := source_member_index g id v i acc facts bounds d r
+  obtain ⟨aligned,names⟩ := source_member_index g id i acc facts bounds d r
     layout start depth active nodes edges s scan
   exact ⟨aligned,fun j h => names j (submitted j h)⟩
 

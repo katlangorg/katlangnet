@@ -49,9 +49,9 @@ theorem scan_tables {g : graph.Graph}
   rw [traversal.unique actual]
   exact same
 
-theorem source_tables {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+theorem source_tables {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    {s : admission.order.Order} (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    {s : admission.order.Order} (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -62,12 +62,12 @@ theorem source_tables {g : graph.Graph} {id : graph.Instance} {v : admission.Ver
       (∃ ps, Tracked r s.shared ps) ∧
       (∀ q, Admit.Walk.Marked s.shared q ↔ Multiple (stopped g r) (.Expr i) q) := by
   exact scan_tables facts.parents bounds layout start depth nodes edges
-    (source_declaration_order g id v i acc facts bounds d r layout start depth active
+    (source_declaration_order g id i acc facts bounds d r layout start depth active
       nodes edges s call) call
 
-theorem source_sequence {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+theorem source_sequence {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    {s : admission.order.Order} (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    {s : admission.order.Order} (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

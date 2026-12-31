@@ -21,11 +21,11 @@ private theorem child_height {d : Network} {root q : Part} {k : Nat}
     cases whole with
     | intro children => exact ⟨k,Nat.lt_succ_self _,children _ edge,earlier⟩
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
     {s : admission.order.Order} {a : graph.Algorithm}
 
-theorem wrapper_body (facts : Wrapper g id v i acc) (layout : Layout g .Evaluation d)
+theorem wrapper_body (facts : Prepared g id i acc) (layout : Layout g .Evaluation d)
     (start : .Expr i ∈ d.nodes) : ∃ a, g.bodies.val[id.val]? = some a := by
   have one : Children g false (.Expr i) [bare (.Body id)] :=
     .expr (e := ⟨.Block id,none,none⟩) (xs := []) facts.node rfl
@@ -36,7 +36,7 @@ theorem wrapper_body (facts : Wrapper g id v i acc) (layout : Layout g .Evaluati
   cases kids with
   | body read => exact ⟨_,read⟩
 
-theorem wrapper_height (facts : Wrapper g id v i acc) (layout : Layout g .Evaluation d)
+theorem wrapper_height (facts : Prepared g id i acc) (layout : Layout g .Evaluation d)
     (active : Active g i (selected g r)) (nodes : r.nodes = d.nodes)
     (seq : Admit.Walk.Sequence g (selected g r) (.Expr i) s)
     (read : g.bodies.val[id.val]? = some a) (now : a.pending = false) :

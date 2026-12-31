@@ -335,9 +335,9 @@ theorem source_member_rows {g : graph.Graph} {i : graph.Node} {s : admission.ord
 submitted body it resolves precisely the first declaration of a name,
 including a miss when the body has no such declaration. -/
 theorem source_member_index :
-    ∀ (g : graph.Graph) (id : graph.Instance) (v : admission.Verdict)
+    ∀ (g : graph.Graph) (id : graph.Instance)
       (i : graph.Node) (acc : Slice host.Access),
-      Wrapper g id v i acc → Remaining g →
+      Prepared g id i acc → Remaining g →
       ∀ (d : Diagram) (r : Network),
         Layout g .Evaluation d → .Expr i ∈ d.nodes →
         Below d (.Expr i) 300 → Active g i (selected g r) →
@@ -348,7 +348,7 @@ theorem source_member_index :
           Ownership.Aligned s.members ∧
           ∀ j, HostRules.Submitted g (selected g r) (.Expr i) j →
             HostRules.Declares g s.members j := by
-  intro g id v i acc facts bounds d r layout start depth active nodes edges s call
+  intro g id i acc facts bounds d r layout start depth active nodes edges s call
   have order := source_sequence facts bounds layout start depth active nodes edges call
   obtain ⟨xs,tour,_⟩ := order.visit
   have reached (p : Part) : p ∈ s.after.val ↔ Reached (selected g r) (.Expr i) p :=

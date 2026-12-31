@@ -10,9 +10,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -43,7 +43,7 @@ theorem algorithm_checks
     {state : Validation} (entry : SourceMeter.Entered g s (.Expr i) keep state) :
     AlgorithmChecks g i r s keep state.regions := by
   have seq := source_sequence facts bounds layout start depth active nodes edges scan
-  have rows := source_region_collectors g id v i acc facts bounds d r layout start depth
+  have rows := source_region_collectors g id i acc facts bounds d r layout start depth
     active nodes edges s scan
   have step := region_step facts bounds layout start depth active nodes edges scan rows
   obtain ⟨reg,needs⟩ := entry_regions active seq step entry

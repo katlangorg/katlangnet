@@ -27,9 +27,9 @@ def RegionCollectors (g : graph.Graph) (r : Network) (i : graph.Node)
          (∀ j, p ≠ .Body j) ∧ admission.regions.Regions.below t g s links p m = .ok (k,a,z)) →
         Collected g (selected g r) (.Expr i) t p m k a z
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -43,7 +43,7 @@ variable {s : admission.order.Order} (scan : admission.order.declarations g (.Ex
 include scan
 
 theorem region_step (collect : RegionCollectors g r i s) : RegionStep g r i s := by
-  obtain ⟨aligned,names⟩ := source_member_index g id v i acc facts bounds d r
+  obtain ⟨aligned,names⟩ := source_member_index g id i acc facts bounds d r
     layout start depth active nodes edges s scan
   intro links tracked p xs ys order here fresh earlier t u m w before rows input call
   have known : ∀ j, level p = some j → Declares g s.members j := by

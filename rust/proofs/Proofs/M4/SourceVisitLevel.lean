@@ -9,9 +9,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children Part)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -42,10 +42,13 @@ theorem visit_skipped {h : Nat} {f : Frame} (seen : Seen g keep (.Expr i) f)
     cases kids with
     | @body _ a _ read _ _ =>
       have wait : a.pending = true := by simpa [available,read] using skip
-      intro k label state rest t out _ _ live _ stack _ run ok
-      obtain ⟨pass,z,calm,_⟩ := pending_child facts bounds layout start depth active nodes edges
-        scan read wait reg live stack run ok
-      exact .inr ⟨z,calm,pass p n⟩
+      obtain ⟨seq,⟨_,tracked⟩,_⟩ :=
+        source_tables facts bounds layout start depth active nodes edges scan
+      intro k label state rest _ _ live _ stack _
+      rcases Waiting.step facts.parents bounds active seq read wait tracked.valid reg live stack
+        with stop|⟨z,calm⟩
+      · exact .inl (stop.move rfl fun _ no => no.elim)
+      exact .inr ⟨z,calm,Waiting.passes facts.parents bounds read wait p n⟩
   | _ => cases skip
 
 include active in

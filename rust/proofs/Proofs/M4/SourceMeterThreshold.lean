@@ -67,7 +67,7 @@ theorem source_threshold (facts : Wrapper g id v i acc) (bounds : Remaining g)
     v = .Limit .Source ∧ Measured g s (.Expr i) v ∧
       (SourceDecision g id v → ∀ a ∈ g.bodies.val, a.pending = false) := by
   have check := facts.after_declarations layout start depth scan distinct unique
-  have reads := source_reads facts bounds layout start depth active nodes edges scan
+  have reads := source_reads facts.toPrepared bounds layout start depth active nodes edges scan
   obtain ⟨hit,measured⟩ := validation_threshold reads check high
   exact ⟨hit,measured,fun dec => limit_direct (reason := .Source) (hit ▸ dec)⟩
 

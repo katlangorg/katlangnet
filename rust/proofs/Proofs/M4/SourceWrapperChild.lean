@@ -10,16 +10,16 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Children bare)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {s : admission.order.Order}
     {keep : graph.Instance → Bool} {R : Regions.Store} {z : Validation}
     {t : Meter} {out : Option admission.Verdict}
 
-theorem Wrapper.child (facts : Wrapper g id v i acc) :
+theorem Prepared.child (facts : Prepared g id i acc) :
     Children g true (.Expr i) [bare (.Body id)] :=
   .expr (e := ⟨.Block id,none,none⟩) (xs := []) facts.node rfl
 
-theorem Wrapper.judge (facts : Wrapper g id v i acc)
+theorem Prepared.judge (facts : Prepared g id i acc)
     {answer : admission.Verdict} (child : Judges g keep [⟨.Body id,[],none⟩] answer) :
     Judges g keep [⟨.Expr i,[],none⟩] answer :=
   .pass (.other (by simp)) (.expr facts.child) child
@@ -34,7 +34,7 @@ private theorem next_charge (live : Live g keep R z)
     contradiction
   exact ready
 
-theorem wrapper_next (facts : Wrapper g id v i acc)
+theorem wrapper_next (facts : Prepared g id i acc)
     (live : Live g keep R z) (stack : Stack z.todo [.More ⟨.Expr i,0#usize,none,0#usize⟩])
     (run : admission.validation.check_loop g s z = .ok (t,out)) (ok : t.failure = none) :
     ∃ y, admission.validation.check_loop g s y = .ok (t,out) ∧
@@ -56,7 +56,7 @@ theorem wrapper_next (facts : Wrapper g id v i acc)
   rw [one] at tasks
   exact ⟨_,go.symm.trans run,ready.todo u,tasks,rfl,rfl,rfl⟩
 
-theorem wrapper_done (facts : Wrapper g id v i acc)
+theorem wrapper_done (facts : Prepared g id i acc)
     (live : Live g keep R z) (stack : Stack z.todo [.More ⟨.Expr i,0#usize,none,1#usize⟩])
     (run : admission.validation.check_loop g s z = .ok (t,out)) (ok : t.failure = none) :
     out = none := by

@@ -1935,11 +1935,16 @@ tables, the queue and all three layers through the first queue run and
 its 14 cycle passes. In every state with that invariant,
 [the marker pass](proofs/Proofs/M4/SourceScheduledSettlementMarkers.lean)
 and [rescheduling](proofs/Proofs/M4/SourceScheduledSettlementReschedule.lean)
-preserve it. Three source facts are still premises. Read names are
-stored words, the Grace marks above the reads of one scope fit into a
-counter, and a body has at most one open target more than recorded
-expressions. Branch agreement, the outer loop with its finish, and the
-ordering and opening checks on the clean path remain open.
+preserve it. [The whole loop](proofs/Proofs/M4/SourceReachedSettlement.lean),
+with branch agreement and its finish, returns from the same entry.
+Every name that a read stores is an interned word, and the Grace marks
+above the reads of one scope fit into a counter. Two source facts are
+still premises. A body has at most one open target more than recorded
+expressions, and on 32 bit the first charge leaves room for the waits
+of agreement. The ordering and opening checks on the clean path remain
+open. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
+nine calls in turn. Each has a statement of its own on the values that
+the earlier calls returned.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -1949,10 +1954,19 @@ and a declaration conflict or duplicate ends it before validation.
 [Recording a fresh region](proofs/Proofs/M4/SourceScheduleAccess.lean)
 needs interval bounds and valid addresses. The summary and operand reads
 apply only to owners in fresh, unblocked regions.
-[The combined proof](proofs/Proofs/M4/SourceScheduleFinal.lean) still
-requires those bounds, validation after clean declaration checks and
-the parser actions. Resolution, validation and classification also
-need return proofs on the states each can reach.
+[Validation of the new root](proofs/Proofs/M4/SourceSchedulePending.lean)
+returns after clean declaration checks. [The region table](proofs/Proofs/M4/SourceCollectionRegions.lean)
+is built or its charge fails. [The walk](proofs/Proofs/M4/SourceWalkReturns.lean)
+ends at a refusal or with an empty stack, also while clauses still wait
+for their modules. [One set of storage bounds](proofs/Proofs/M4/SourceScheduleBounds.lean)
+serves the return proof and the verdict. [Identification](proofs/Proofs/M4/SourceScheduleStamp.lean)
+preserves these bounds, so they are needed only on a
+[completed rewrite](proofs/Proofs/M4/SourceScheduleSegment.lean).
+[The combined proof](proofs/Proofs/M4/SourceScheduleApplications.lean)
+gives the scheduled roots, totality and the source verdict together.
+Besides that storage it still requires the interval and address facts
+above, and return proofs for resolution, validation and classification
+on the states each can reach.
 [Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
 from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
 actual published root, operands, callee and binding. [Production
@@ -2628,8 +2642,8 @@ keeps the selected body's owner, depth and base. It uses the same
 loop as the initial load, given the scan and a plan for the visits.
 The plan must account for cancellation after the next task is popped.
 
-Configured totality, address and storage bounds and the strict name
-bound for pending graphs remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
+Configured totality and the storage of a completed rewrite remain open.
+[Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
 runs in order. Even at selected height zero the child may be a pending
 body. [The induction](proofs/Proofs/M4/SourceVisitAll.lean) restricts memo
 reuse to entries already proved sound at the smaller height, so the
@@ -2644,8 +2658,8 @@ a visit key. With aligned sharing marks and the region table for the
 scan, the loop either exhausts its meter or continues with the remaining
 stack and preserves the passing visits. [A clean final meter](proofs/Proofs/M4/SourceWaitingChild.lean)
 excludes the stop in this step and the remaining stack gives the same
-loop answer. Validation of the full walk,
-configured totality and the remaining address and size bounds are open.
+loop answer. Configured totality and
+the storage of a completed rewrite are open.
 
 ### What survived the M3 change
 
@@ -2710,7 +2724,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6020 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6049 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
@@ -2800,3 +2814,23 @@ outside the extracted reasoning. The replay trusts the recorded Rust
 toolchains, Charon, Aeneas and its standard-library models, the imported
 definitions and Lean's kernel. See [tool pins and replay](README.md#reference-and-tools).
 The CLI and test-only C# and Python observers are outside that kernel.
+
+### Nesting room for the support programs
+
+The first clause of `SourceProgress` and `ReportHistory` covers
+[580 support programs](proofs/Relations/M4/RequiredViews.lean) at every
+parser profile. As written it is false. Each program needs 13 nesting
+units. `Nested(371)` leaves exactly 13 and the parser accepts all of
+them. `Nested(372)` leaves 12. The parser then reports its nesting limit,
+the document has an error and nothing is admitted.
+[The native test](katlang-kernel/tests/signatures.rs) checks both sides
+of this boundary for all 580 programs.
+
+The owner approved limiting this clause to profiles whose ceiling is at
+least 13. `Reference` and `Native` allow 384 and 8,192 units, so both stay
+covered at every diagnostic capacity. The last clause of each statement
+still covers profiles with less room. Nothing else in the two statements
+changes. The Lean text still has the unrestricted form. Almost half of
+the proof modules depend on that file, so the restriction and
+[its pinned row](proofs/M4-surfaces.tsv) follow together with the next
+full rebuild. Until then neither statement can be proved.

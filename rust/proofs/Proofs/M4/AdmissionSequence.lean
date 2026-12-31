@@ -34,7 +34,7 @@ theorem ordered {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
   have rest := check d r layout start depth active nodes edges
   exact {
     inventory := rest.inventory
-    order := source_declaration_order g id v i acc wrap space d r layout start depth active nodes edges
+    order := source_declaration_order g id i acc wrap.toPrepared space d r layout start depth active nodes edges
     rules := rest.rules
   }
 

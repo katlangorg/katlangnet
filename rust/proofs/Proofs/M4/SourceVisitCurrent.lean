@@ -9,9 +9,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children Part)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -31,31 +31,28 @@ theorem visit_current {h : Nat} {q : Part}
     (seen : Seen g keep (.Expr i) ⟨q,path,title⟩) (yes : available g q = true)
     (tall : Tall (Kid (selected g r)) (h+1) q) :
     ChildVisit g (selected g r) s keep R (h+1) ⟨q,path,title⟩ := by
-  intro context label y rest t out code tag live sound stack room run ok
+  intro context label y rest code tag live sound stack room
   simp only at code tag stack
   by_cases shallow : Tall (Kid (selected g r)) h q
   · exact ind _ seen (fun _ => shallow) code tag live
-      (fun p a hit small => sound p a hit (small.more (Nat.le_succ h))) stack (by omega) run ok
-  rcases advance_loop (s := s) (P := fun _ => False) live with stop|⟨clock,bill,ready⟩
-  · exact (visit_running run ok stop).elim
+      (fun p a hit small => sound p a hit (small.more (Nat.le_succ h))) stack (by omega)
+  rcases advance_loop (s := s) (P := Fails g keep ⟨q,path,title⟩) live with stop|⟨clock,bill,ready⟩
+  · exact .inl stop
   obtain ⟨jobs,pop,tail⟩ := Stack.pop stack
   obtain ⟨z,enter,step⟩ := visit_entry facts bounds layout start depth active nodes edges
     scan marks reg vis checks seen yes (ready.todo jobs) tail code tag (by omega)
   have go := step_enter (s := s) live.calm bill pop enter
-  have next := go.symm.trans run
   obtain ⟨_,examined,_⟩ := visit_location facts bounds layout start active nodes edges seen
   have here := examined.live yes
   cases step with
-  | limit paid stop => exact (visit_running next ok (exhausted_loop paid stop)).elim
+  | limit paid stop => exact .inl ((exhausted_loop paid stop).move go fun _ bad => bad)
   | @again key hit placed kept old live' stack' same _ =>
     refine .inr ⟨z,⟨go,live',stack',⟨[],by simp [same]⟩,kept,fun p a new => .inl (old p a new)⟩,?_⟩
     exact vis.reuse facts.parents bounds targets examined (sound q key hit tall) placed
-  | @refused bad _ _ err fault =>
-    have eq : admission.validation.check_loop g s z = .ok (z.clock,some bad) := by
-      rw [admission.validation.check_loop]
-      simp [err,core.option.Option.is_none]
-    cases Result.ok_injective (next.symm.trans eq)
-    exact .inl ⟨bad,rfl,fun _ => .fault fault⟩
+  | @refused bad paid _ err fault =>
+    refine .inl ⟨z.clock,some bad,?_,paid,fun _ => ⟨bad,rfl,fun _ => .fault fault⟩⟩
+    rw [go,admission.validation.check_loop]
+    simp [err,core.option.Option.is_none]
   | @opened key cs fault down waits live' grows kept added placed _ =>
     have finish {x : Validation} (more : Calm g (selected g r) s keep R z x rest)
         (all : ∀ c ∈ cs, Passes g keep c) :
@@ -93,10 +90,12 @@ theorem visit_current {h : Nat} {q : Part}
         ((source_part facts bounds layout start depth active nodes edges scan q).1.mpr here.2)
       rw [←children_same kids read] at size
       rcases visit_children kids owner each size (by omega) part code' tag' (by omega)
-        live' sound' stack' next ok with ⟨bad,result,before,c,after,eq,quiet,fails⟩|⟨x,more,all⟩
-      · rw [zero,List.drop_zero] at eq
+        live' sound' stack' with stopped|⟨x,more,all⟩
+      · refine .inl (stopped.move go ?_)
+        rintro bad ⟨before,c,after,eq,quiet,fails⟩
+        rw [zero,List.drop_zero] at eq
         rw [eq] at down
-        exact .inl ⟨bad,result,fails_below fault down quiet fails⟩
+        exact fails_below fault down quiet fails
       · rw [zero,List.drop_zero] at all
         exact .inr (finish more all)
 

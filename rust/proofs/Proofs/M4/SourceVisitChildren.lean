@@ -2,7 +2,8 @@ import Proofs.M4.SourceVisitEntry
 
 /-! Child frames follow the unfiltered order even though the depth
 argument uses the selected edges. At height zero a child can still
-be pending. Use the actual final answer to exclude meter stops. -/
+be pending. The loop stops at a child or goes on with the next one,
+so its return is a result and not an assumption. -/
 
 namespace RustM4.SourceAdmission
 
@@ -11,24 +12,22 @@ open Structural (Part Arc Children)
 
 def ChildVisit (g : graph.Graph) (d : Network) (s : admission.order.Order)
     (keep : graph.Instance → Bool) (R : Regions.Store) (h : Nat) (f : Frame) : Prop :=
-  ∀ {k label} {v : Validation} {rest t out},
+  ∀ {k label} {v : Validation} {rest},
     Coded v.chains.slots.val k f.path → Tagged g label f.title →
     Live g keep R v → Sound g d R keep h v →
     Stack v.todo (.Enter ⟨f.part,k,label,0#usize⟩ :: rest) → rest.length + h + 1 ≤ Usize.max →
-    admission.validation.check_loop g s v = .ok (t,out) → t.failure = none →
-    (∃ bad, out = some bad ∧ Fails g keep f bad) ∨
-    ∃ z, Calm g d s keep R v z rest ∧ Passes g keep f
+    Halt g s v (Fails g keep f) ∨ ∃ z, Calm g d s keep R v z rest ∧ Passes g keep f
 
 variable {g : graph.Graph} {d : Network} {s : admission.order.Order}
     {keep : graph.Instance → Bool} {R : Regions.Store} {h : Nat} {v : Validation}
     {rest : List Job} {p : Path} {n : Option graph.Name} {t : Meter} {out : Option admission.Verdict}
 
-theorem visit_running (run : admission.validation.check_loop g s v = .ok (t,out))
-    (ok : t.failure = none) (stop : Halt g s v (fun _ => False)) : False := by
+theorem visit_running {P : admission.Verdict → Prop}
+    (run : admission.validation.check_loop g s v = .ok (t,out))
+    (ok : t.failure = none) (stop : Halt g s v P) : ∃ bad, out = some bad ∧ P bad := by
   obtain ⟨_,_,halt,_,failed⟩ := stop
   cases Result.ok_injective (halt.symm.trans run)
-  obtain ⟨_,_,bad⟩ := failed ok
-  exact bad
+  exact failed ok
 
 theorem visit_children {q : Part} {names : List graph.Name} {arcs : List Arc}
     (kids : Children g true q arcs) (owner : Owner g q names)
@@ -37,17 +36,17 @@ theorem visit_children {q : Part} {names : List graph.Name} {arcs : List Arc}
     {y : Point} (part : y.part = q)
     (code : Coded v.chains.slots.val y.context p) (tag : Tagged g y.label n)
     (low : y.index.val ≤ arcs.length) (live : Live g keep R v) (sound : Sound g d R keep h v)
-    (stack : Stack v.todo (.More y :: rest))
-    (run : admission.validation.check_loop g s v = .ok (t,out)) (ok : t.failure = none) :
-    (∃ bad, out = some bad ∧ Earlier g keep ((below p names n arcs).drop y.index.val) bad) ∨
+    (stack : Stack v.todo (.More y :: rest)) :
+    Halt g s v (Earlier g keep ((below p names n arcs).drop y.index.val)) ∨
     ∃ z, Calm g d s keep R v z rest ∧
       ∀ c ∈ (below p names n arcs).drop y.index.val, Passes g keep c := by
   generalize gap : arcs.length - y.index.val = m
   induction m using Nat.strong_induction_on generalizing v y with
   | ind m loop =>
     subst part
-    rcases advance_loop (s := s) (P := fun _ => False) live with stop|⟨clock,bill,ready⟩
-    · exact (visit_running run ok stop).elim
+    rcases advance_loop (s := s) (P := Earlier g keep ((below p names n arcs).drop y.index.val))
+      live with stop|⟨clock,bill,ready⟩
+    · exact .inl stop
     obtain ⟨jobs,pop,tail⟩ := Stack.pop stack
     cases edge : arcs[y.index.val]? with
     | none =>
@@ -74,17 +73,18 @@ theorem visit_children {q : Part} {names : List graph.Name} {arcs : List Arc}
       rw [split']
       rcases each c (List.mem_of_getElem? there) (v := {v with clock,todo := u})
         code tag' (ready.todo u) sound tasks (by simp only [List.length_cons]; omega)
-        (go.symm.trans run) ok with ⟨bad,result,fail⟩|⟨z,calm,pass⟩
-      · exact .inl ⟨bad,result,[],_,_,rfl,by simp,fail⟩
+        with early|⟨z,calm,pass⟩
+      · exact .inl (early.move go fun _ fail => ⟨[],_,_,rfl,by simp,fail⟩)
       have step : Calm g d s keep R v z (.More {y with
           index := core.num.Usize.saturating_add y.index 1#usize} :: rest) :=
         ⟨go.trans calm.run,calm.live,calm.stack,calm.grows,calm.kept,calm.learned⟩
       rcases loop (arcs.length - (y.index.val + 1)) (by omega) (v := z)
         (y := {y with index := core.num.Usize.saturating_add y.index 1#usize}) rfl
         (code.grow calm.grows) tag (by simp only [index]; omega) calm.live (step.sound sound)
-        calm.stack (step.run.symm.trans run) (by simp only [index])
-        with ⟨bad,result,before,b,after,eq,quiet,fail⟩|⟨x,more,all⟩
-      · refine .inl ⟨bad,result,c::before,b,after,?_,?_,fail⟩
+        calm.stack (by simp only [index]) with late|⟨x,more,all⟩
+      · refine .inl (late.move step.run ?_)
+        rintro bad ⟨before,b,after,eq,quiet,fail⟩
+        refine ⟨c::before,b,after,?_,?_,fail⟩
         · simp only [index] at eq
           rw [eq,List.cons_append]
         · intro a mem

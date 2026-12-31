@@ -70,16 +70,16 @@ theorem coverage_pending_iff (total : Configured.Total)
   apply facts.decision bounds
   intro d r layout start depth active nodes edges
   have stages : Checks a.program i acc r → Stages a.program i acc r := fun checks =>
-    ⟨checks.inventory,source_declaration_order _ _ _ _ _ facts bounds d r
+    ⟨checks.inventory,source_declaration_order _ _ _ _ facts.toPrepared bounds d r
       layout start depth active nodes edges,checks.rules⟩
   apply stages
   by_cases wait : ∃ b ∈ a.program.bodies.val, b.pending = true
   · have no : ∀ reason, v ≠ .Limit reason := fun reason eq =>
       safe t cap profile ops policy inputs fit a call wait reason (verdict.trans (congrArg some eq))
-    exact checked_from_walk facts bounds layout start depth active nodes edges
+    exact checked_from_walk facts.toPrepared bounds layout start depth active nodes edges
       ((facts.clean_iff layout start depth).mpr no) (walk wait)
   have direct : ∀ b ∈ a.program.bodies.val, b.pending = false :=
     fun b h => Bool.eq_false_iff.mpr (fun bad => wait ⟨b,h,bad⟩)
-  exact direct_checks facts bounds layout start depth active nodes edges direct (space direct)
+  exact direct_checks facts.toPrepared bounds layout start depth active nodes edges direct (space direct)
 
 end RustM4.SourceAdmission

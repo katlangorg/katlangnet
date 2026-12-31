@@ -22,9 +22,9 @@ def WalkChecks (g : graph.Graph) (i : graph.Node) (acc : Slice host.Access) : Pr
         admission.validation.check g s (.Expr i) = .ok (out.getD .Admitted) →
         Judges g keep [⟨.Expr i,[],none⟩] (out.getD .Admitted)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

@@ -18,14 +18,19 @@ structure Remaining (g : graph.Graph) : Prop where
   chains : ∀ v ∈ g.links.val, ∀ l ∈ v.val, l.operand.val < g.nodes.val.length
   patterns : ∀ ps ∈ g.patterns.val, ∀ p ∈ ps.val, Host.Bounds.Pattern g p
 
-structure Wrapper (g : graph.Graph) (id : graph.Instance) (v : admission.Verdict)
-    (i : graph.Node) (acc : Slice host.Access) : Prop where
+/-- The program ends in the block of its root and has no host records. -/
+structure Prepared (g : graph.Graph) (id : graph.Instance) (i : graph.Node)
+    (acc : Slice host.Access) : Prop where
   last : i.val + 1 = g.nodes.val.length
   node : g.nodes.val[i.val]? = some ⟨.Block id,none,none⟩
   parents : g.levels.val = []
   blank : acc.val = []
-  check : admission.check_program g acc (.Expression i) = .ok (v,g)
   tables : Remaining g → Addressed g g.bodies.val.length
+
+/-- The check of a prepared program returned this verdict. -/
+structure Wrapper (g : graph.Graph) (id : graph.Instance) (v : admission.Verdict)
+    (i : graph.Node) (acc : Slice host.Access) : Prop extends Prepared g id i acc where
+  check : admission.check_program g acc (.Expression i) = .ok (v,g)
 
 theorem entrance {t cap profile ops policy inputs a}
     (call : with_modules t cap profile ops policy inputs = .ok a)
@@ -34,7 +39,7 @@ theorem entrance {t cap profile ops policy inputs a}
   obtain ⟨layout,id,before,b,root,doc,checked,read,_⟩ := Access.reached_rows call verdict
   obtain ⟨empty,listed⟩ := Access.Placement.published_owners call verdict
   obtain ⟨i,acc,_,last,hit,frame,nil,run⟩ := wrapped checked empty
-  refine ⟨id,i,acc,root,doc,last,hit,empty,nil,run,?_⟩
+  refine ⟨id,i,acc,root,doc,⟨last,hit,empty,nil,?_⟩,run⟩
   intro rest
   have body : a.program.bodies.val[id.val]? = some b := by rw [frame]; exact read
   have room := (rest.bodies _ (List.mem_of_getElem? body)).2.2.1

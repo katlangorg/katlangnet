@@ -11,9 +11,9 @@ namespace RustM4.SourceAdmission
 open Aeneas.Std katlang_kernel Completion ParentGraph HostRules
 open Structural (Diagram Layout Children)
 
-variable {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+variable {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -39,7 +39,7 @@ theorem walk_with_collectors
             Judges g keep [⟨.Expr i,[],none⟩] (out.getD .Admitted)) :
     WalkChecks g i acc := by
   exact walk_after_wrapper facts bounds layout start depth active nodes edges
-    (source_region_collectors g id v i acc facts bounds d r layout start depth active nodes edges) rest
+    (source_region_collectors g id i acc facts bounds d r layout start depth active nodes edges) rest
 
 theorem walk_with_body
     (bodies : ∀ s, admission.order.declarations g (.Expr i) = .ok s →
@@ -52,7 +52,7 @@ theorem walk_with_body
           BodyVisit g id i r s keep state.regions) :
     WalkChecks g i acc := by
   exact walk_from_body facts bounds layout start depth active nodes edges
-    (source_region_collectors g id v i acc facts bounds d r layout start depth active nodes edges) bodies
+    (source_region_collectors g id i acc facts bounds d r layout start depth active nodes edges) bodies
 
 theorem walk_with_algorithms
     (targets : ∀ j t, HostRules.target g j = some t → available g (.Body j) = true)
@@ -64,6 +64,6 @@ theorem walk_with_algorithms
           AlgorithmChecks g i r s keep state.regions) :
     WalkChecks g i acc := by
   exact walk_from_algorithms facts bounds layout start depth active nodes edges
-    (source_region_collectors g id v i acc facts bounds d r layout start depth active nodes edges) targets checks
+    (source_region_collectors g id i acc facts bounds d r layout start depth active nodes edges) targets checks
 
 end RustM4.SourceAdmission

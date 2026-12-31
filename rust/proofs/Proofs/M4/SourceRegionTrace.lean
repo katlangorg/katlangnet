@@ -16,8 +16,8 @@ def Ready (g : graph.Graph) (s : admission.order.Order) : Prop :=
   ∃ clock R m, InitialMeter g clock ∧
     admission.regions.Regions.new g s clock = .ok (R,m) ∧ Account g m ∧ m.failure = none
 
-theorem validation_start {id v acc d r}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+theorem validation_start {id acc d r}
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)
@@ -47,8 +47,8 @@ theorem validation_start {id v acc d r}
       · exact le_of_not_gt (not_or.mp small).1
       · exact le_of_not_gt (not_or.mp small).2
 
-theorem pending_requires_ready {id v acc d r}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+theorem pending_requires_ready {id acc d r}
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

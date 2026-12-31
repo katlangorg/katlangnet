@@ -36,7 +36,7 @@ structure DirectSpace (g : graph.Graph) : Prop where
   volume : Admit.Walk.total g ≤ Usize.max
   words : g.names.words.val.length < Usize.max
 
-theorem decide_direct {id v acc d out} (wrap : Wrapper g id v i acc)
+theorem decide_direct {id acc d out} (wrap : Prepared g id i acc)
     (bounds : Remaining g) (direct : ∀ a ∈ g.bodies.val, a.pending = false)
     (space : DirectSpace g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)

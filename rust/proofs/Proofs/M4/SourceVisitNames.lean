@@ -21,8 +21,8 @@ structure VisitNames (g : graph.Graph) (i : graph.Node) (r : Network)
 variable {g : graph.Graph} {i : graph.Node} {r : Network} {p q : Part}
     {R : Store} {n : graph.Name} {j : graph.Instance} {keep : graph.Instance → Bool}
 
-theorem visit_names {id v acc} {d : Diagram} {s : Order}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+theorem visit_names {id acc} {d : Diagram} {s : Order}
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

@@ -41,8 +41,8 @@ private theorem next_block {e : graph.Expression} {h : graph.Node}
     have lt : j.val < g.bodies.val.length := ok
     exact ⟨_,List.getElem?_eq_getElem lt⟩
 
-theorem algorithm_field {id v acc} {d : Diagram} {s : admission.order.Order} {R : Regions.Store}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g)
+theorem algorithm_field {id acc} {d : Diagram} {s : admission.order.Order} {R : Regions.Store}
+    (facts : Prepared g id i acc) (bounds : Remaining g)
     (layout : Layout g .Evaluation d) (start : .Expr i ∈ d.nodes)
     (depth : Structural.Below d (.Expr i) 300) (active : Active g i (selected g r))
     (nodes : r.nodes = d.nodes)

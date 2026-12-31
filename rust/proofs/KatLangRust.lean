@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduleApplications
+import Proofs.M4.SourceReachedSettlement
+import Proofs.M4.SourceScheduleResolve
 import Proofs.M4.SourceParserActions
 import Proofs.M4.SourceScheduledSettlement
 import Proofs.M4.SourceOwnedWriters
@@ -1020,8 +1023,8 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.source_region
 #print axioms RustM4.SourceAdmission.walk_after_wrapper
 #print axioms RustM4.SourceAdmission.wrapper_turn
-#print axioms RustM4.SourceAdmission.Wrapper.child
-#print axioms RustM4.SourceAdmission.Wrapper.judge
+#print axioms RustM4.SourceAdmission.Prepared.child
+#print axioms RustM4.SourceAdmission.Prepared.judge
 #print axioms RustM4.SourceAdmission.wrapper_body
 #print axioms RustM4.SourceAdmission.wrapper_catalog
 #print axioms RustM4.SourceAdmission.wrapper_done
@@ -1541,6 +1544,35 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.Arena.identified
+#print axioms RustM4.Configured.Schedule.Arena.wrap
+#print axioms RustM4.Configured.Schedule.Collection.regions
+#print axioms RustM4.Configured.Schedule.acquired_branches
+#print axioms RustM4.Configured.Schedule.admission_space
+#print axioms RustM4.Configured.Schedule.arenas
+#print axioms RustM4.Configured.Schedule.census
+#print axioms RustM4.Configured.Schedule.identity_storage
+#print axioms RustM4.Configured.Schedule.outcomes
+#print axioms RustM4.Configured.Schedule.production
+#print axioms RustM4.Configured.Schedule.published_bounds
+#print axioms RustM4.Configured.Schedule.resolution
+#print axioms RustM4.Configured.Schedule.validation_words
+#print axioms RustM4.Configured.Schedule.validators
+#print axioms RustM4.Configured.Schedule.verdict
+#print axioms RustM4.Configured.Schedule.waiting
+#print axioms RustM4.Configured.SourceReachedSettlement.Marks.input_weighed
+#print axioms RustM4.Configured.SourceReachedSettlement.first_round
+#print axioms RustM4.Configured.SourceReachedSettlement.first_visit
+#print axioms RustM4.Configured.SourceReachedSettlement.formation_observed
+#print axioms RustM4.Configured.SourceReachedSettlement.input_reads
+#print axioms RustM4.Configured.SourceReachedSettlement.lower_observed
+#print axioms RustM4.Configured.SourceReachedSettlement.narrow_wide
+#print axioms RustM4.Configured.SourceReachedSettlement.raw_observed
+#print axioms RustM4.Configured.SourceReachedSettlement.solver_finishes
+#print axioms RustM4.Configured.SourceReachedSettlement.solver_leaves
+#print axioms RustM4.Configured.SourceReachedSettlement.solver_loop
+#print axioms RustM4.SourceAdmission.targets_after_passes
+#print axioms RustM4.SourceAdmission.walk_returns
 #print axioms RustM4.Configured.Schedule.source_opening
 #print axioms RustM4.Configured.SourceScheduledSettlement.Steady.formation_cycles
 #print axioms RustM4.Configured.SourceScheduledSettlement.Steady.keep_markers

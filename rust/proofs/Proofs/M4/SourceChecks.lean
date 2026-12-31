@@ -14,9 +14,9 @@ def Rules (g : graph.Graph) (i : graph.Node) (acc : Slice host.Access) (r : Netw
     ∀ v, admission.validation.check g s (.Expr i) = .ok v →
       HostRules.Stopped g (.Expression i) v ∨ HostRules.Validated g (selected g r) (.Expression i) v
 
-theorem checked {g : graph.Graph} {id : graph.Instance} {v : admission.Verdict}
+theorem checked {g : graph.Graph} {id : graph.Instance}
     {i : graph.Node} {acc : Slice host.Access} {d : Diagram} {r : Network}
-    (facts : Wrapper g id v i acc) (bounds : Remaining g) (layout : Layout g .Evaluation d)
+    (facts : Prepared g id i acc) (bounds : Remaining g) (layout : Layout g .Evaluation d)
     (start : .Expr i ∈ d.nodes) (depth : Below d (.Expr i) 300)
     (active : Active g i (selected g r)) (nodes : r.nodes = d.nodes)
     (edges : ∀ p ∈ r.nodes, Children g true p (r.children p) ∧

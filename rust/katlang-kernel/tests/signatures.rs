@@ -13,7 +13,7 @@
 use katlang_kernel::graph::{Instance, Mode, Name, PatternKind, Patterns, Spelling, Term};
 use katlang_kernel::scope::Ingress;
 use katlang_kernel::signature::{Answer, Key, Outcome, Signature, Target, Violation};
-use katlang_kernel::{Analysis, Profile, analyze};
+use katlang_kernel::{Analysis, Profile, analyze, parse};
 
 fn observe(text: &str) -> Analysis {
     let result = analyze(
@@ -164,43 +164,52 @@ fn nonsettling_does_not_accuse_its_reader() {
     assert!(matches!(a.program.expr(n).term, Term::Read(_)));
 }
 
-fn support_system(rows: &[String], reverse: bool) -> Analysis {
+fn support_text(rows: &[String], reverse: bool) -> String {
     let mut ordered = rows.to_vec();
     if reverse {
         ordered.reverse();
     }
-    observe(&format!(
+    format!(
         "Cap(meta op) = op\nId(v) = v\nC(a, *p) = a\nA0 = C + 0\nB(p) = p\nD(z) = z\nX(x) = x\nY(y) = y\nZ(x, y) = x\nK() = 5\nOuter(a) = {{\n{}\n0\n}}\n0",
         ordered.join("\n")
-    ))
+    )
+}
+
+fn support_system(rows: &[String], reverse: bool) -> Analysis {
+    observe(&support_text(rows, reverse))
+}
+
+fn fixed_links(count: usize, retained: bool) -> Vec<String> {
+    let mut rows = vec![
+        "G = Cap(Id(M + 0)).Algorithm".to_owned(),
+        "H = Cap(Id(J + 0)).Algorithm".to_owned(),
+        "J = G.repeat(A0) + B".to_owned(),
+        "N = M + Y".to_owned(),
+    ];
+    if retained {
+        rows.extend([
+            "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
+            "Q = P.repeat(D) + S".to_owned(),
+            "U = Cap(Id(V + 0)).Algorithm".to_owned(),
+            "V = P.repeat(A0) + B".to_owned(),
+        ]);
+    }
+    let extra = if retained { "U.repeat(Z) + " } else { "" };
+    rows.push(format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S"));
+    let mut guarded = Vec::new();
+    for i in 0..count {
+        rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
+        guarded.push(format!("L{i}.repeat(K)"));
+    }
+    rows.push(format!("S = {} + 0", guarded.join(" + ")));
+    rows
 }
 
 #[test]
 fn closing_links_to_a_fixed_zero_argument_read_cannot_change_support() {
     for count in 1..=40 {
         for retained in [true, false] {
-            let mut rows = vec![
-                "G = Cap(Id(M + 0)).Algorithm".to_owned(),
-                "H = Cap(Id(J + 0)).Algorithm".to_owned(),
-                "J = G.repeat(A0) + B".to_owned(),
-                "N = M + Y".to_owned(),
-            ];
-            if retained {
-                rows.extend([
-                    "P = Cap(Id(Q + 0)).Algorithm".to_owned(),
-                    "Q = P.repeat(D) + S".to_owned(),
-                    "U = Cap(Id(V + 0)).Algorithm".to_owned(),
-                    "V = P.repeat(A0) + B".to_owned(),
-                ]);
-            }
-            let extra = if retained { "U.repeat(Z) + " } else { "" };
-            rows.push(format!("M = G.repeat(Z) + H.repeat(Z) + {extra}N + X + S"));
-            let mut guarded = Vec::new();
-            for i in 0..count {
-                rows.push(format!("L{i} = Cap(Id(M + 0)).Algorithm"));
-                guarded.push(format!("L{i}.repeat(K)"));
-            }
-            rows.push(format!("S = {} + 0", guarded.join(" + ")));
+            let rows = fixed_links(count, retained);
             for reverse in [false, true] {
                 let a = support_system(&rows, reverse);
                 assert!(a.meter.failure.is_none());
@@ -324,30 +333,38 @@ fn projected_readers_publish_the_actual_patterns_in_written_order() {
     }
 }
 
+/// The groups alone, with a reader of the first one and with a reader of all.
+fn settled_groups(count: usize) -> [Vec<String>; 3] {
+    let mut rows = vec!["S = 1".to_owned()];
+    for i in 1..=count {
+        rows.extend([
+            format!("G{i} = Cap(Id(M{i} + 0)).Algorithm"),
+            format!("H{i} = Cap(Id(J{i} + 0)).Algorithm"),
+            format!("J{i} = G{i}.repeat(A0) + B"),
+            format!("M{i} = G{i}.repeat(Z) + H{i}.repeat(Z) + N{i} + X + S"),
+            format!("N{i} = M{i} + Y"),
+        ]);
+    }
+    let sum = (1..=count)
+        .map(|i| format!("M{i}"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    [
+        None,
+        Some("R = M1 + 0".to_owned()),
+        Some(format!("Total = {sum}")),
+    ]
+    .map(|extra| {
+        let mut group = rows.clone();
+        group.extend(extra);
+        group
+    })
+}
+
 #[test]
 fn independent_refusals_with_a_shared_settled_dependency_do_not_multiply() {
     for count in 1..=30 {
-        let mut rows = vec!["S = 1".to_owned()];
-        for i in 1..=count {
-            rows.extend([
-                format!("G{i} = Cap(Id(M{i} + 0)).Algorithm"),
-                format!("H{i} = Cap(Id(J{i} + 0)).Algorithm"),
-                format!("J{i} = G{i}.repeat(A0) + B"),
-                format!("M{i} = G{i}.repeat(Z) + H{i}.repeat(Z) + N{i} + X + S"),
-                format!("N{i} = M{i} + Y"),
-            ]);
-        }
-        let sum = (1..=count)
-            .map(|i| format!("M{i}"))
-            .collect::<Vec<_>>()
-            .join(" + ");
-        for extra in [
-            None,
-            Some("R = M1 + 0".to_owned()),
-            Some(format!("Total = {sum}")),
-        ] {
-            let mut group = rows.clone();
-            group.extend(extra);
+        for group in settled_groups(count) {
             for reverse in [false, true] {
                 let a = support_system(&group, reverse);
                 assert!(
@@ -361,6 +378,41 @@ fn independent_refusals_with_a_shared_settled_dependency_do_not_multiply() {
                 assert_eq!(rejected[0].links.len(), 2 * count);
                 assert_eq!(rejected[0].equations.len(), 5 * count);
                 assert!(matches!(rejected[0].outcome, Outcome::Undetermined));
+            }
+        }
+    }
+}
+
+/// A nested profile can leave less room than these programs need. All 580
+/// need the same thirteen units, so no decision about them holds at every
+/// profile.
+#[test]
+fn support_programs_need_thirteen_nesting_units() {
+    let mut programs = Vec::new();
+    for count in 1..=40 {
+        for retained in [true, false] {
+            programs.push((count, retained, fixed_links(count, retained)));
+            let rows = late_guards(count, retained, false, false);
+            programs.push((count, retained, rows));
+        }
+        programs.push((count, true, late_guards(count, true, true, false)));
+    }
+    for count in 1..=30 {
+        programs.extend(settled_groups(count).map(|rows| (count, false, rows)));
+    }
+    assert_eq!(2 * programs.len(), 580);
+    let (fits, short) = (Profile::Nested(384 - 13), Profile::Nested(384 - 12));
+    for (count, retained, rows) in &programs {
+        for reverse in [false, true] {
+            let text = support_text(rows, reverse);
+            let units = text.encode_utf16().collect::<Vec<_>>();
+            assert_eq!(parse(&units, 1000, fits).diagnostics.errors, 0, "{text}");
+            let refused = parse(&units, 1000, short).diagnostics;
+            assert!(refused.errors > 0 && refused.limits.nesting, "{text}");
+            if *count == 1 {
+                let admitted = |profile| analyze(&units, 1000, profile).admission.is_some();
+                assert_eq!(admitted(fits), *retained, "{text}");
+                assert!(!admitted(short), "{text}");
             }
         }
     }
