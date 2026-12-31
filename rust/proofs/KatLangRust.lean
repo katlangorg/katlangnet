@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceParserActions
+import Proofs.M4.SourceScheduledSettlement
+import Proofs.M4.SourceOwnedWriters
 import Proofs.M4.SourceOwnedOpen
 import Proofs.M4.SourceScheduleFinal
 import Proofs.M4.SourceExpressionActions
@@ -1538,6 +1541,26 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.Schedule.source_opening
+#print axioms RustM4.Configured.SourceScheduledSettlement.Steady.formation_cycles
+#print axioms RustM4.Configured.SourceScheduledSettlement.Steady.keep_markers
+#print axioms RustM4.Configured.SourceScheduledSettlement.Steady.lower_cycles
+#print axioms RustM4.Configured.SourceScheduledSettlement.Steady.raw_cycles
+#print axioms RustM4.Configured.SourceScheduledSettlement.Steady.reschedule
+#print axioms RustM4.Configured.SourceScheduledSettlement.drain_runs
+#print axioms RustM4.Configured.SourceScheduledSettlement.first_drain
+#print axioms RustM4.Configured.SourceScheduledSettlement.first_round
+#print axioms RustM4.Configured.SourceScheduledSettlement.first_visit
+#print axioms RustM4.Configured.SourceScheduledSettlement.opening_seats
+#print axioms RustM4.Configured.SourceScheduledSettlement.opening_state
+#print axioms RustM4.Configured.SourceScheduledSettlement.refused_round
+#print axioms RustM4.Configured.SourceScheduledSettlement.step_runs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_documents
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_head_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_parser_actions
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_scope_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_assignment_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_property_action
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.inside
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.push
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.enter

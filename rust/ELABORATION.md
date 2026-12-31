@@ -1924,14 +1924,22 @@ pays for the one waiting flag a read can clear.
 [Listener registration and notification](proofs/Proofs/M4/SourceScheduleListeners.lean)
 preserve readable rows and the queue capacity bound even if allocating a
 registration fails. The bound of four storage units per key requires a
-clean meter. Reached states still need initial room, readable entries,
-the local step and the dependency addresses used by registration.
+clean meter.
 [Cycle passes](proofs/Proofs/M4/SourceScheduledCycles.lean) preserve
 the supplied facts for all five paths when successors and updates
 respect those facts. [Waking readers](proofs/Proofs/M4/SourceScheduleCycle.lean)
 keeps the cursor, registration table and sum of queue entries and
-clear flags. The solver still needs to justify the read and update
-conditions at each pass.
+clear flags. [The first round](proofs/Proofs/M4/SourceScheduledSettlement.lean)
+meets these conditions from the actual entry. One invariant covers the
+tables, the queue and all three layers through the first queue run and
+its 14 cycle passes. In every state with that invariant,
+[the marker pass](proofs/Proofs/M4/SourceScheduledSettlementMarkers.lean)
+and [rescheduling](proofs/Proofs/M4/SourceScheduledSettlementReschedule.lean)
+preserve it. Three source facts are still premises. Read names are
+stored words, the Grace marks above the reads of one scope fit into a
+counter, and a body has at most one open target more than recorded
+expressions. Branch agreement, the outer loop with its finish, and the
+ordering and opening checks on the clean path remain open.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2469,8 +2477,13 @@ takes over the paths and the use count of the declared bodies,
 wherever the owner's job occurs. A [property](proofs/Proofs/M4/SourcePropertyRoots.lean),
 an [assignment](proofs/Proofs/M4/SourceAssignmentRoots.lean) and a
 [completed family table](proofs/Proofs/M4/SourceFamilyPublication.lean)
-use this transfer when that owner is waiting. The
-[list action](proofs/Proofs/M4/SourceListStart.lean) schedules an
+use this transfer when that owner is waiting.
+[Property and assignment frames](proofs/Proofs/M4/SourceOwnedWriters.lean)
+retain their owner on the actual parser stack, even on a recovery path.
+A [finished clause head](proofs/Proofs/M4/SourceOwnedHead.lean) joins or adds
+a clause group and starts an empty row list. Neither leads to a body,
+so the live jobs stay the same.
+The [list action](proofs/Proofs/M4/SourceListStart.lean) schedules an
 expression. [Its continuation](proofs/Proofs/M4/SourceListTransfer.lean)
 passes the result to the [waiting frame or scope output](proofs/Proofs/M4/SourceBundlePlace.lean).
 [Receiver ownership](proofs/Proofs/M4/SourceOwnedList.lean) follows
@@ -2516,9 +2529,13 @@ through the receiver. A live return can still carry diagnostics.
 exclusive access to the slot being extended. Across parser recovery as
 well as ordinary steps, suspended comparisons hold distinct slots and no
 stored comparison names one of them. This proves the comparison action.
-[All expression actions](proofs/Proofs/M4/SourceExpressionActions.lean) now
-preserve the roots. With patterns also proved, the remaining parser
-obligation is the body actions.
+[All expression actions](proofs/Proofs/M4/SourceExpressionActions.lean)
+preserve the roots. [Reading a scope](proofs/Proofs/M4/SourceOwnedScope.lean)
+either puts the scope back under tasks that hold no job yet or, at its
+end, hands the waiting families to its body. With the patterns this
+covers [every parser action](proofs/Proofs/M4/SourceParserActions.lean).
+The occurrence counts, the reachable declarations and the first stage of
+the analysis therefore follow for every document of the parser.
 
 After collecting the selected roots, [renewal](proofs/Proofs/M4/SourceRemapped.lean)
 uses the same body and node maps for every source and pending row.
@@ -2693,7 +2710,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6000 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6020 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
