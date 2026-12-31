@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceOwnedOpen
 import Proofs.M4.SourceScheduleFinal
 import Proofs.M4.SourceExpressionActions
 import Proofs.M4.SourceScheduleCycle
@@ -1537,6 +1538,76 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.inside
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.push
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.enter
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.push
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.tree
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Moves.edit
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Moves.trans
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.apart
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.body
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.bundle
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.drop
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.edit
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.expr
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.less
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.output
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.perm
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.rest
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.separate
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.spend
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.unused
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.waiting
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.assignment
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.begin_open
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.buffers_cons
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.complete_groups
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.declare
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.done
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.emit
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.expr
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.expressions
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.extend
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_assignment
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_clause
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_head
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.group
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.hold
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.hold_items
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.loose
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.more_targets
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.named
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.open_target
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.parameters
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.plan
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.popped
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.property
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.push_pattern
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.put
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.reached
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.rebind
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.refused
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_body
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_bundle
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_drop
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_enter
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_fields
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_front
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_head
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_pair
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_parser
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_push
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_scope
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_skip
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_slot
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_spent
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_spent_pair
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_text
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_tree
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.yield_node
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_open_buffers
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_open_more
 #print axioms RustM4.Configured.Schedule.Address.route
 #print axioms RustM4.Configured.Schedule.follows_dot
 #print axioms RustM4.Configured.Schedule.follows_name

@@ -2478,8 +2478,9 @@ from the actual parser steps, including recovery. The result can move
 into the waiting bundle without disturbing other uses.
 The [open list](proofs/Proofs/M4/SourceOpenFinish.lean) keeps a
 scratch list while it reads targets. Each normalized target moves from
-the unprocessed suffix to its owner's opens. This proof assumes the
-owner is waiting and the two lists are separate from other uses.
+the unprocessed suffix to its owner's opens. [Open buffer ownership](proofs/Proofs/M4/SourceOwnedOpen.lean)
+follows from the reached parser state. The owner is waiting and the
+two lists stay separate from the other uses.
 [Expression entry and operator scheduling](proofs/Proofs/M4/SourceExpressionStart.lean)
 preserve the waiting roots, as does [recovery from a retired colon](proofs/Proofs/M4/SourceRetiredAction.lean)
 when parsing continues. The [unary frame](proofs/Proofs/M4/SourceUnaryAction.lean)
@@ -2692,7 +2693,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5930 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6000 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

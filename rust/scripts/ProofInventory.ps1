@@ -96,13 +96,27 @@ function Assert-ProofInventory {
             if ($module.StartsWith('Relations.') -and $text -cmatch '^\s*(?:public\s+)?import\s+Proofs\.') {
                 throw "A relation must be independent of its proofs ($module line $line)"
             }
+            # Lean permits a dotted namespace to close in parts. A named
+            # section also needs a matching end but adds no name component.
             if ($text -cmatch '^\s*namespace (\S+)\s*$') {
-                $scopes.Add($Matches[1])
+                $scopes.AddRange($Matches[1].Split('.'))
+            } elseif ($text -cmatch '^\s*section (\S+)\s*$') {
+                $scopes.Add("section " + $Matches[1])
             } elseif ($text -cmatch '^\s*end (\S+)\s*$') {
-                if (!$scopes.Count -or $scopes[-1] -cne $Matches[1]) { throw "Unmatched scope in $module" }
-                $scopes.RemoveAt($scopes.Count - 1)
+                $label = $Matches[1]
+                if ($scopes.Count -and $scopes[-1] -ceq "section $label") {
+                    $scopes.RemoveAt($scopes.Count - 1)
+                    continue
+                }
+                $parts = $label.Split('.')
+                for ($i = $parts.Length - 1; $i -ge 0; $i--) {
+                    if (!$scopes.Count -or $scopes[-1] -cne $parts[$i]) {
+                        throw "Unmatched scope in $module at $line"
+                    }
+                    $scopes.RemoveAt($scopes.Count - 1)
+                }
             } elseif ($text -cmatch '^[ \t]*(?:@\[[^]]+\] )*(?:theorem|lemma) ([^\s:]+)') {
-                $name = ($scopes -join '.') + '.' + $Matches[1]
+                $name = (($scopes -cnotlike 'section *') -join '.') + '.' + $Matches[1]
                 if (!$claims.Add("$module $name at $line")) { throw "Duplicate claim $name" }
                 if ($name.StartsWith('RustBinder.')) { $original += $name }
                 elseif ($name.StartsWith('RustM2.')) { $m2++ }
@@ -1270,6 +1284,76 @@ function Assert-ProofInventory {
         'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots',
         'RustM4.SourceAdmission.word_bound',
         'RustM4.SourceAdmission.coverage_from_addresses',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.inside',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Backs.push',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.enter',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.push',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Held.tree',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Moves.edit',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Moves.trans',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.apart',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.body',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.bundle',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.drop',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.edit',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.expr',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.less',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.output',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.perm',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.rest',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.separate',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.spend',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.unused',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.Owned.waiting',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.assignment',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.begin_open',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.buffers_cons',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.complete_groups',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.declare',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.done',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.emit',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.expr',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.expressions',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.extend',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_assignment',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_clause',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.finish_head',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.group',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.hold',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.hold_items',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.loose',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.more_targets',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.named',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.open_target',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.parameters',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.plan',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.popped',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.property',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.push_pattern',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.put',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.reached',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.rebind',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.refused',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_body',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_bundle',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_drop',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_enter',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_fields',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_front',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_head',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_pair',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_parser',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_push',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_scope',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_skip',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_slot',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_spent',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_spent_pair',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_text',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.then_tree',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedOpen.yield_node',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_open_buffers',
+        'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_open_more',
         'RustM4.Configured.Schedule.Address.route',
         'RustM4.Configured.Schedule.follows_dot',
         'RustM4.Configured.Schedule.follows_name',
