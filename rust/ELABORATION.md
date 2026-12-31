@@ -2477,9 +2477,11 @@ preserves the waiting roots when the list or selector gets its fresh
 bundle. [Closing brackets](proofs/Proofs/M4/SourceBracketAction.lean)
 keeps the path to each declaration through the items and, for selection,
 through the receiver. A live return can still carry diagnostics.
-[Comparison chains](proofs/Proofs/M4/SourceCompareAction.lean) require
-exclusive access to the chain being extended. That ownership on the
-parser trace and the remaining actions are open.
+[Comparison chains](proofs/Proofs/M4/SourceOwnedComparison.lean) have
+exclusive access to the slot being extended. Across parser recovery as
+well as ordinary steps, suspended comparisons hold distinct slots and no
+stored comparison names one of them. This proves the comparison action.
+Other parser actions remain open.
 
 After collecting the selected roots, [renewal](proofs/Proofs/M4/SourceRemapped.lean)
 uses the same body and node maps for every source and pending row.
@@ -2654,7 +2656,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5691 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5734 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

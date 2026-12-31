@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceOwnedComparison
 import Proofs.M4.SourceScheduleEntry
 import Proofs.M4.SourceInitialFallback
 import Proofs.M4.SourcePostfixStep
@@ -1529,6 +1530,49 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.edit
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.refl
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.Quiet.trans
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.assignment
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.begin_open
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.body
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.bundle
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.complete_groups
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.declare
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.done
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.emit
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.expr
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.expressions
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.extend
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.finish_assignment
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.finish_clause
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.finish_head
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.group
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.more_targets
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.named
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.open_target
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.parameters
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.plan
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.property
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.push_pattern
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.put
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.reached
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.rebind
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.refused
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_drop
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_fields
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_front
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_head
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_pair
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_parser
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_push
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_skip
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_slot
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_text
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.then_tree
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.SourceOwnedComparison.yield_node
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_comparison_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.source_link_ownership
 #print axioms RustM4.Configured.Schedule.finish_regions_total
 #print axioms RustM4.Configured.Schedule.new_regions
 #print axioms RustM4.Configured.Schedule.publication
