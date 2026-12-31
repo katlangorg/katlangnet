@@ -1,6 +1,7 @@
 import Proofs.M4.SourceFrontierCall
 import Proofs.M4.SourceFrontierScope
 import Proofs.M4.SourceRawTerminal
+import Proofs.M4.SourceHeldGroups
 
 /-! While the parser runs, each unfinished operation may hold roots
 of its own. A list under construction belongs to the waiting consumer,
@@ -39,15 +40,28 @@ def needs : List Action → Bool
 def saved (a : raw.Tree) (xs : List Action) :=
   xs.flatMap (held a) ++ [Job.body 0#usize]
 
+/-- Clauses in the active group tables become ordinary declaration
+edges only when their enclosing scope finishes. -/
+def parked (p : Parser) (xs : List Action) :=
+  saved p.tree xs ++ waiting p.tree (families p.declarations.tables.val xs)
+
 def jobs (p : Parser) (xs : List Action) :=
-  if needs xs then p.result.toList.map Job.row ++ saved p.tree xs else saved p.tree xs
+  if needs xs then p.result.toList.map Job.row ++ parked p xs else parked p xs
 
 def Covers (a : raw.Tree) (js : List Job) :=
   ∀ (i : raw.Body) b, a.bodies.val[i.val]? = some b → b.declarations.val ≠ [] →
     ∃ j ∈ js, Contains a i j
 
+/-- On a clean parse a frame that returns an expression always
+has a waiting consumer. Restoring nesting does not read the register. -/
+def Routed : List Action → Prop
+  | [] => True
+  | .Exit :: xs => Routed xs
+  | x :: xs => (Blocks.produces x = true → needs xs = true) ∧ Routed xs
+
 def Roots (p : Parser) (xs : List Action) :=
-  Frontier p.tree (jobs p xs) ∧ (Journal.Clean (Journal.stamp p.input) → Covers p.tree (jobs p xs))
+  Frontier p.tree (jobs p xs) ∧
+    (Journal.Clean (Journal.stamp p.input) → Covers p.tree (jobs p xs) ∧ Routed xs)
 
 def Active (p : Parser) := ∃ xs, Machine.Pending p.stack xs ∧ Roots p xs
 
@@ -70,7 +84,9 @@ theorem initial (w : Driver.SourceFile) : Active w.initial := by
       simp [SourceFormJobs.rows,Machine.output,Machine.blank,Arena.list]
     exact Frontier.allocate (xs := []) (by rw [empty];exact prior) ok
       (by simp [Machine.output,Machine.blank,Arena.list]) Machine.allocation.2.2.1
-  intro _ i b get _
+  intro _
+  refine ⟨?_,by simp [Routed,Machine.start,Blocks.produces]⟩
+  intro i b get _
   have low := (List.getElem?_eq_some_iff.mp get).choose
   change i.val < Machine.rootTree.bodies.val.length at low
   simp [Machine.rootTree,Arena.addBody,Arena.list,Machine.output,Machine.blank] at low
@@ -83,7 +99,7 @@ theorem terminal (prior : Active p) (done : katlang_kernel.parser.Stack.pop p.st
       (Journal.Clean (Journal.stamp p.input) → Covers p.tree [.body 0#usize]) := by
   obtain ⟨xs,stack,root⟩ := prior
   cases xs with
-  | nil => exact root
+  | nil => exact ⟨root.1,fun clean => (root.2 clean).1⟩
   | cons x xs =>
     obtain ⟨_,pop,_⟩ := Machine.pop stack
     cases Result.ok_injective (done.symm.trans pop)

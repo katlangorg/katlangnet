@@ -84,6 +84,40 @@ import Proofs.M4.SourceFrontierOperator
 import Proofs.M4.SourceParserApply
 import Proofs.M4.SourceCompareBodies
 import Proofs.M4.SourceParserTail
+import Proofs.M4.SourceFrontierClause
+import Proofs.M4.SourceCloseResult
+import Proofs.M4.SourceSavedRows
+import Proofs.M4.SourceRefundLoad
+import Proofs.M4.SourceRequireQueue
+import Proofs.M4.SourceCloseAction
+import Proofs.M4.SourceFreshRequest
+import Proofs.M4.SourceRequestSpan
+import Proofs.M4.SourceOperatorActions
+import Proofs.M4.SourceRestartOccupied
+import Proofs.M4.SourceRestartSource
+import Proofs.M4.SourceRestartNames
+import Proofs.M4.SourceRestoredRegistry
+import Proofs.M4.SourceDeclarationRoots
+import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceCopyState
+import Proofs.M4.SourceRenewedAddresses
+import Proofs.M4.SourceBracketSchedule
+import Proofs.M4.SourceCompareAction
+import Proofs.M4.SourceUnaryAction
+import Proofs.M4.SourceBracketAction
+import Proofs.M4.SourceCopyFinish
+import Proofs.M4.SourceCopyEnter
+import Proofs.M4.SourceCopyDispatch
+import Proofs.M4.SourceOpenFinish
+import Proofs.M4.SourceExpressionStart
+import Proofs.M4.SourceRetiredAction
+import Proofs.M4.SourceCopyFields
+import Proofs.M4.SourceAssignmentRoots
+import Proofs.M4.SourceFamilyPublication
+import Proofs.M4.SourceBundlePlace
+import Proofs.M4.SourceRequestLevels
+import Proofs.M4.SourceSelectedDispatch
+import Proofs.M4.SourceCopySchedule
 import Proofs.M4.SourceRemapped
 import Proofs.M4.SourceClauseSelect
 import Proofs.M4.SourceDepthPath
@@ -1405,6 +1439,197 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.unused
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.quiet
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.patterns_of_frame
+#print axioms RustM4.Clauses.source_clause_origins
+#print axioms RustM4.Clauses.Recorded.extend
+#print axioms RustM4.Clauses.renewal_of_copies
+#print axioms RustM4.SourceAdmission.source_clause_jobs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.family_handles
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.registry
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.sole_family
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.saved_of_rows
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.output_paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.replace_group
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.rearrange
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.finish_waiting
+#print axioms RustM4.Clauses.source_copy_indexes
+#print axioms RustM4.Clauses.recorded_new
+#print axioms RustM4.Clauses.copy_ready
+#print axioms RustM4.Clauses.copy_item
+#print axioms RustM4.Clauses.clause_depth
+#print axioms RustM4.Clauses.clause_loaded
+#print axioms RustM4.Clauses.Priced.room
+#print axioms RustM4.Clauses.Priced.copied
+#print axioms RustM4.Clauses.Priced.later
+#print axioms RustM4.Clauses.Priced.renewal
+#print axioms RustM4.Clauses.source_copy_growth
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.saved_before
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.close_result
+#print axioms RustM4.SourceAdmission.source_frontier_close
+#print axioms RustM4.Clauses.source_initial_origins
+#print axioms RustM4.Clauses.fresh_origins
+#print axioms RustM4.Clauses.copy_frame
+#print axioms RustM4.Clauses.resume_of_copy
+#print axioms RustM4.Configured.resumptions_of_requests
+#print axioms RustM4.Clauses.begin_scopes
+#print axioms RustM4.Clauses.refund_before_entry
+#print axioms RustM4.Clauses.acquired_copy
+#print axioms RustM4.SourceAdmission.source_pattern_frame
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.patterns
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.clause
+#print axioms RustM4.Clauses.source_restore_cache
+#print axioms RustM4.SourceAdmission.SourceBranches.Restart.unique
+#print axioms RustM4.SourceAdmission.SourceBranches.Restart.canonical
+#print axioms RustM4.SourceAdmission.SourceBranches.Restart.present
+#print axioms RustM4.SourceAdmission.SourceBranches.Restart.ready
+#print axioms RustM4.SourceAdmission.SourceBranches.require_tail
+#print axioms RustM4.SourceAdmission.SourceBranches.start_required
+#print axioms RustM4.SourceAdmission.SourceBranches.queue_required
+#print axioms RustM4.SourceAdmission.source_close_paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.parked_before
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.returned_row
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.close_action
+#print axioms RustM4.Clauses.source_copy_root
+#print axioms RustM4.Clauses.fresh_request
+#print axioms RustM4.Clauses.request_span
+#print axioms RustM4.SourceAdmission.source_operator_paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.negate_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.binary_action
+#print axioms RustM4.Clauses.source_restore_written
+#print axioms RustM4.SourceAdmission.SourceBranches.restart_required
+#print axioms RustM4.SourceAdmission.SourceBranches.PriorRegistry.move
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.prior_registry
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.published_registry
+#print axioms RustM4.SourceAdmission.SourceBranches.Departure.second_index
+#print axioms RustM4.SourceAdmission.SourceBranches.reserve_fetch
+#print axioms RustM4.SourceAdmission.SourceBranches.Effect.reserve
+#print axioms RustM4.SourceAdmission.SourceBranches.Journey.second_index
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.published_names
+#print axioms RustM4.SourceAdmission.source_rebuilt_targets
+#print axioms RustM4.SourceAdmission.SourceBranches.PriorRegistry.restored
+#print axioms RustM4.SourceAdmission.source_declare_paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.Covers.permute
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
+#print axioms RustM4.SourceAdmission.word_bound
+#print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Clauses.CopyWalk.Budget.read
+#print axioms RustM4.Clauses.CopyWalk.Destinations.close
+#print axioms RustM4.Clauses.CopyWalk.Destinations.leave
+#print axioms RustM4.Clauses.CopyWalk.Destinations.stack
+#print axioms RustM4.Clauses.CopyWalk.Retained.children
+#print axioms RustM4.Clauses.CopyWalk.Retained.close
+#print axioms RustM4.Clauses.CopyWalk.Retained.enqueued
+#print axioms RustM4.Clauses.CopyWalk.Retained.leave
+#print axioms RustM4.Clauses.CopyWalk.Retained.nested
+#print axioms RustM4.Clauses.CopyWalk.Retained.start
+#print axioms RustM4.Clauses.CopyWalk.Room.close
+#print axioms RustM4.Clauses.CopyWalk.Room.leave
+#print axioms RustM4.Clauses.CopyWalk.Room.queue
+#print axioms RustM4.Clauses.CopyWalk.Room.reduce
+#print axioms RustM4.Clauses.CopyWalk.State.pop
+#print axioms RustM4.Clauses.CopyWalk.State.queue
+#print axioms RustM4.Clauses.CopyWalk.at_old
+#print axioms RustM4.Clauses.CopyWalk.stack_size
+#print axioms RustM4.Clauses.CopyWalk.term_space
+#print axioms RustM4.Clauses.CopyWalk.transfer
+#print axioms RustM4.Clauses.ReadableModules.schedule
+#print axioms RustM4.Clauses.Remapped.readable
+#print axioms RustM4.Clauses.source_copy_images
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.bracket_schedule
+#print axioms RustM4.SourceAdmission.source_bracket_start
+#print axioms RustM4.Clauses.copy_close
+#print axioms RustM4.Clauses.source_copy_members
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.Frontier.spread_iff
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.LinkUpdate.paths
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.LinkUpdate.record
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.LinkUpdate.tail
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.chained_tables
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.compare_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.compare_tables
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.compared_operands
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.unary_action
+#print axioms RustM4.SourceAdmission.source_unary_frame
+#print axioms RustM4.Clauses.Enqueued.same
+#print axioms RustM4.Clauses.Enqueued.trans
+#print axioms RustM4.Clauses.copy_enter
+#print axioms RustM4.Clauses.copy_roots
+#print axioms RustM4.Clauses.copy_start
+#print axioms RustM4.Clauses.enqueue_bodies
+#print axioms RustM4.Clauses.inner_body
+#print axioms RustM4.Clauses.reach_body
+#print axioms RustM4.Clauses.source_copy_reach
+#print axioms RustM4.Clauses.copy_visit
+#print axioms RustM4.Clauses.source_copy_children
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.brackets_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.node_extension
+#print axioms RustM4.SourceAdmission.source_bracket_result
+#print axioms RustM4.Clauses.close_rows
+#print axioms RustM4.Clauses.source_copy_bundle
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.Covers.extend
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.open_begin
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.open_target
+#print axioms RustM4.SourceAdmission.source_open_frame
+#print axioms RustM4.Clauses.copy_body
+#print axioms RustM4.Clauses.copy_leave
+#print axioms RustM4.Clauses.copy_node
+#print axioms RustM4.Clauses.copy_term
+#print axioms RustM4.Clauses.source_copy_chain
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.Frontier.rebuilt
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.adopt
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.parked_tail
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.begin_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.normalized_target
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.open_more
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.open_step
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.power_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.target_read
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.targets_done
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.transfer_target
+#print axioms RustM4.SourceAdmission.source_open_transfer
+#print axioms RustM4.Clauses.close_fields
+#print axioms RustM4.Clauses.source_copy_arms
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.operators_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.retired_action
+#print axioms RustM4.SourceAdmission.source_retired_row
+#print axioms RustM4.Clauses.source_builder_size
+#print axioms RustM4.Clauses.request_levels
+#print axioms RustM4.Clauses.after_fresh
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.body_paths
+#print axioms RustM4.SourceAdmission.source_assignment_frame
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.parked_same
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.property_jobs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.property_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.assignment_jobs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.assignment_action
+#print axioms RustM4.SourceAdmission.SourceBranches.CycleRoom.move
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.published_imports
+#print axioms RustM4.Clauses.source_copy_names
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.selected_start
+#print axioms RustM4.SourceAdmission.SourceBranches.OneDocument.selected_required
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.update_groups
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.Drain.start
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.Drain.step
+#print axioms RustM4.SourceAdmission.source_family_drain
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.family_jobs
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.finish_scope
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.start_list
+#print axioms RustM4.SourceImage.Imported.source_cycle_return
+#print axioms RustM4.SourceAdmission.SourceBranches.CycleRoom.cached
+#print axioms RustM4.SourceAdmission.SourceBranches.SelectedIndex.cached
+#print axioms RustM4.Clauses.source_copy_rows
+#print axioms RustM4.Clauses.enter_rows
+#print axioms RustM4.SourceAdmission.source_list_frame
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.added_row
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.prior
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.carried
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.arguments
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.still
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.AddedRow.pending
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.list_step
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.more_action
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.pending_bundle
+#print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.output_bundle
+#print axioms RustM4.Clauses.source_copy_contents
+#print axioms RustM4.Clauses.enter_children
 #print axioms RustM4.Clauses.source_clause_remap
 #print axioms RustM4.Clauses.renew_after_copy
 #print axioms RustM4.Clauses.source_join_finished_once

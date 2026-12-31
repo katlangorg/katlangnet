@@ -2416,11 +2416,95 @@ reduces the document requirements to preservation by each action.
 The occurrence count also applies when diagnostics block loading.
 Only a clean parse needs the extra reachability result.
 
+Each [unfinished clause group](proofs/Proofs/M4/SourceHeldGroups.lean)
+keeps its branch bodies as live jobs until the declaration is
+published. [Finishing a clause](proofs/Proofs/M4/SourceFrontierClause.lean)
+transfers its rows to the new branch. On clean input a frame that
+produces a result must have a waiting consumer below any nesting
+exits. The [pattern parser](proofs/Proofs/M4/SourcePatternFrame.lean)
+preserves the declaration tables and adds only pattern and exit
+frames. [Closing a delimited body](proofs/Proofs/M4/SourceCloseAction.lean),
+[negation and binary operations](proofs/Proofs/M4/SourceOperatorActions.lean)
+return their result to the waiting consumer. On a declaration write,
+[the enclosing owner](proofs/Proofs/M4/SourceDeclarationRoots.lean)
+takes over the paths and the use count of the declared bodies,
+wherever the owner's job occurs. A [property](proofs/Proofs/M4/SourcePropertyRoots.lean),
+an [assignment](proofs/Proofs/M4/SourceAssignmentRoots.lean) and a
+[completed family table](proofs/Proofs/M4/SourceFamilyPublication.lean)
+use this transfer when that owner is waiting. The
+[list action](proofs/Proofs/M4/SourceListStart.lean) schedules an
+expression. [Its continuation](proofs/Proofs/M4/SourceListTransfer.lean)
+passes the result to the [waiting frame or scope output](proofs/Proofs/M4/SourceBundlePlace.lean).
+The proof needs the receiving bundle to be separate from the other
+uses. The [open list](proofs/Proofs/M4/SourceOpenFinish.lean) keeps a
+scratch list while it reads targets. Each normalized target moves from
+the unprocessed suffix to its owner's opens. This proof assumes the
+owner is waiting and the two lists are separate from other uses.
+[Expression entry and operator scheduling](proofs/Proofs/M4/SourceExpressionStart.lean)
+preserve the waiting roots, as does [recovery from a retired colon](proofs/Proofs/M4/SourceRetiredAction.lean)
+when parsing continues. The [unary frame](proofs/Proofs/M4/SourceUnaryAction.lean)
+also preserves those roots. [Starting a bracket](proofs/Proofs/M4/SourceBracketSchedule.lean)
+preserves the waiting roots when the list or selector gets its fresh
+bundle. [Closing brackets](proofs/Proofs/M4/SourceBracketAction.lean)
+keeps the path to each declaration through the items and, for selection,
+through the receiver. A live return can still carry diagnostics.
+[Comparison chains](proofs/Proofs/M4/SourceCompareAction.lean) require
+exclusive access to the chain being extended. That ownership on the
+parser trace and the remaining actions are open.
+
 After collecting the selected roots, [renewal](proofs/Proofs/M4/SourceRemapped.lean)
 uses the same body and node maps for every source and pending row.
-A missing copy leaves the handle unchanged. These two loops are
-proved given aligned copy tables. Making the copies and recording
-their origins remain separate obligations.
+A missing copy leaves the handle unchanged. For a returned copy,
+[the node count](proofs/Proofs/M4/SourceCopySpace.lean) pays for both
+origin tables, even for repeated entries. The initial analysis
+starts with empty origins. A [returned copy](proofs/Proofs/M4/SourceFreshRequest.lean)
+uses the first new body slot for the requested root. Opening that
+slot preserves the earlier bodies. The [level count](proofs/Proofs/M4/SourceRequestLevels.lean)
+before selection equals the number of bodies in the program. Given the saved
+rows, member reads and room, [entry](proofs/Proofs/M4/SourceCopySchedule.lean)
+queues visits to the opens and output above the close and starts the
+inner loop on the property bodies followed by the arm bodies, in
+written order. Given the source read, index and storage bounds,
+[leaving an expression](proofs/Proofs/M4/SourceCopyLeave.lean) appends
+one node and its origin pair, even for a repeated key. Copying its
+operands adds at most one row vector or comparison chain. During
+[body closure](proofs/Proofs/M4/SourceCopyFields.lean), copying the open
+targets and output leaves the original arms and assignment readable.
+Arms retain their order, and a projection keeps its ordinal while
+its holder follows the body index.
+[Closing a body](proofs/Proofs/M4/SourceCopyFinish.lean) also copies the
+members in order. With the stated reads and space, [entry](proofs/Proofs/M4/SourceCopyEnter.lean)
+schedules each new body once, including the initial roots. Nested
+modules stay shared. [Visiting an expression](proofs/Proofs/M4/SourceCopyDispatch.lean)
+skips a known node and otherwise schedules a block or its operand visits
+above the leave task. Repeated operand positions remain separate visits.
+[CopyWalk.transfer](proofs/Proofs/M4/SourceCopyCredit.lean) moves work
+from a finite reserve onto the stack once for each newly scheduled
+body. [The stack invariant](proofs/Proofs/M4/SourceCopyState.lean) still
+needs the destination bounds on the steps that can allocate bodies.
+On a returned copy, [remapping](proofs/Proofs/M4/SourceRenewedAddresses.lean)
+preserves readable source roots and deferred body and directive handles.
+Returning from the full loop and funding it for every input remain open.
+
+A [resumed load](proofs/Proofs/M4/SourceRestoredRegistry.lean)
+starts by registering the same resources. When the original spellings
+are retained and both registrations have room, [the target indexes
+agree](proofs/Proofs/M4/SourceRebuiltTargets.lean) down to the physical
+slot, even if a resource name repeats. Every restored cache hit names
+an earlier completed source, and each required entry is restored.
+Given single visits within each document and reachability of declaring
+scopes, [the published program](proofs/Proofs/M4/SourceRestartNames.lean)
+has room to register those spellings a second time. A
+[returned copy](proofs/Proofs/M4/SourceCopyNames.lean) preserves
+spellings and module state. [Restoration](proofs/Proofs/M4/SourceSelectedIndex.lean)
+therefore recovers the target index, cache and exact import lists.
+On a [cache hit](proofs/Proofs/M4/SourceSelectedDispatch.lean), the
+[cycle search](proofs/Proofs/M4/SourceCycleReturn.lean) returns even
+with repeated imports. Its actual answer selects a cache reuse or
+cycle report. The initial load omits this search. [Scheduling](proofs/Proofs/M4/SourceRequireQueue.lean)
+keeps the selected body's owner, depth and base. It uses the same
+loop as the initial load, given the scan and a plan for the visits.
+The plan must account for cancellation after the next task is popped.
 
 Configured totality, address and storage bounds and the strict name
 bound for pending graphs remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
@@ -2504,7 +2588,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5405 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5596 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
