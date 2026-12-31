@@ -13,12 +13,15 @@ structure Adds (g h : graph.Graph) : Prop where
   program : h = {g with patterns := h.patterns}
   patterns : g.patterns.val <+: h.patterns.val
 
+/-- The names that a list binds itself are in `ns`, and a table can count them. -/
+def Listed (ns : List Nat) (ps : List graph.Pattern) : Prop :=
+  ∀ p ∈ ps, ∀ x, Patterns.capture p = some x → x.val ∈ ns ∧ x.val + 1 < Usize.max
+
 /-- The walk of a stored parameter list has at most `M` patterns, and all
 stored lists together bind at most `N` names. -/
 structure Shelf (g : graph.Graph) (M N : Nat) : Prop where
   finite : ∀ v ∈ g.patterns.val, ∃ xs, Patterns.Expansion g v.val xs ∧ xs.length ≤ M
-  names : ∃ ns : List Nat, ns.length ≤ N ∧
-    ∀ v ∈ g.patterns.val, ∀ p ∈ v.val, ∀ x, Patterns.capture p = some x → x.val ∈ ns
+  names : ∃ ns : List Nat, ns.length ≤ N ∧ ∀ v ∈ g.patterns.val, Listed ns v.val
 
 /-- Room for the search. A composition starts with the own list of its
 equation. It adds each name and each stored group at most once, and `P` bounds
@@ -123,13 +126,14 @@ theorem World.adds (w : World g s f t R) (a : Adds g h) : World h s f t R := by
   have bodies : h.bodies = g.bodies := by rw [eq]
   have members : h.members = g.members := by rw [eq]
   have rows : h.rows = g.rows := by rw [eq]
-  refine ⟨⟨w.sources.low,fun n r => tall a (w.sources.walk n r),?_,?_,?_⟩,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨⟨w.sources.low,fun n r => tall a (w.sources.walk n r),?_,?_,?_⟩,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   · simpa only [nodes] using w.sources.grace
   · simpa only [nodes] using w.sources.call
   · simpa only [nodes] using w.sources.dot
   · simpa only [members,bodies] using w.members
   · simpa only [rows,bodies] using w.outputs
   · simpa only [bodies] using w.levels
+  · simpa only [bodies] using w.parents
   · simpa only [members] using w.entered
   · simpa only [bodies] using w.owners
   · simpa only [bodies] using w.summaries

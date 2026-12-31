@@ -24,6 +24,7 @@ structure World (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (
   members : ∀ p ∈ g.members.val, p.body.val < g.bodies.val.length
   outputs : ∀ a ∈ g.bodies.val, a.output.val < g.rows.val.length
   levels : s.levels.val.length = g.bodies.val.length
+  parents : ∀ l ∈ s.levels.val, ∀ i, l.parent = some i → i.val < g.bodies.val.length
   entered : ∀ l ∈ s.levels.val, ∀ m, l.ingress = some (.Member m) → m.val < g.members.val.length
   owners : ∀ r, some r ∈ s.sites.val → r.owner.val < g.bodies.val.length
   summaries : f.summaries.val.length = g.bodies.val.length
