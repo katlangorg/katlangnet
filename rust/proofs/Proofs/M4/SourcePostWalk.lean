@@ -29,7 +29,8 @@ private theorem shared_update {p : Part} {i j : Marks} {b : Bool}
 
 /-- Count repeats on the stopped walk before filtering the encounter
 sequence. A second visit to a pending body writes its mark too. -/
-theorem walk_tables {marks n} (parents : g.levels.val = []) (bounds : Remaining g)
+theorem tables_free {marks n} (parents : g.levels.val = [])
+    (free : ∀ i a, .Body i ∈ r.nodes → g.bodies.val[i.val]? = some a → a.parent = none)
     (cap : r.nodes.length + 2 ≤ Usize.max)
     (arcs : ∀ p ∈ r.nodes, Children g true p (r.children p) ∧ (r.children p).Perm (d.edges p))
     (bounded : ∀ p ∈ r.nodes, (r.children p).length ≤ Usize.max)
@@ -64,7 +65,8 @@ theorem walk_tables {marks n} (parents : g.levels.val = []) (bounds : Remaining 
         exact ⟨final,counts.skipped path old added⟩
       · simp only [uncurry_apply_pair,put,bind_ok,↓reduceIte] at run
         obtain ⟨⟨t,v⟩,enter,run⟩ := returned run
-        obtain ⟨keep,shared,tasks⟩ := entry_fields parents bounds (arcs p mem).1 tail (by omega) enter
+        obtain ⟨keep,shared,tasks⟩ := enter_free parents
+          (fun _ _ eq hit => free _ _ (eq ▸ mem) hit) (arcs p mem).1 tail (by omega) enter
         have eq : t.after.val = ys.filter (available g) := by rw [keep,saved]
         have lt := decrease_bound (n := m) bounded mem extend
         rw [size] at lt
@@ -143,6 +145,23 @@ theorem walk_tables {marks n} (parents : g.levels.val = []) (bounds : Remaining 
           exact ih _ lt track tasks
             (.enter (closed p mem e found) (.more mem after) (by simpa))
             ⟨under,live,depth,secure⟩ (f.descend (by rwa [same]) hit incAt) saved run rfl
+
+theorem walk_tables {marks n} (parents : g.levels.val = []) (bounds : Remaining g)
+    (cap : r.nodes.length + 2 ≤ Usize.max)
+    (arcs : ∀ p ∈ r.nodes, Children g true p (r.children p) ∧ (r.children p).Perm (d.edges p))
+    (bounded : ∀ p ∈ r.nodes, (r.children p).length ≤ Usize.max)
+    (closed : ∀ p ∈ r.nodes, ∀ e ∈ r.children p, e.part ∈ r.nodes)
+    (track : Tracked r marks seen) (stack : Stack w jobs)
+    (queue : ParentGraph.State r seen jobs xs n)
+    (safe : Safe g d jobs) (f : Progress (stopped g r) d seen ys jobs)
+    (saved : s.after.val = ys.filter (available g))
+    (run : Admit.Walk.visit g w s marks = .ok z) :
+    ∃ out, Tour (stopped g r) seen xs out ∧ out.Nodup ∧
+      Finishes (selected g r) z.after.val ∧ (out.filter (available g)).Perm z.after.val ∧
+      ((∃ ps, Tracked r s.shared ps) → (∃ ps, Tracked r z.shared ps) ∧
+        Crossings (stopped g r) seen xs out s.shared z.shared) :=
+  tables_free parents (fun _ _ _ hit => noParent_of_bounds parents bounds hit)
+    cap arcs bounded closed track stack queue safe f saved run
 
 theorem walk {marks n} (parents : g.levels.val = []) (bounds : Remaining g)
     (cap : r.nodes.length + 2 ≤ Usize.max)

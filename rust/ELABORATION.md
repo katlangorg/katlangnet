@@ -2328,11 +2328,99 @@ and [exclusion of native members](proofs/Proofs/M4/SourcePreludeHolder.lean).
 reserve for structural storage through preceding loader operations.
 A [fresh append](proofs/Proofs/M4/SourceChildFootprint.lean) pays
 for both positions per row and pattern list. A cache hit needs no
-new syntax. [Acquisition with a table](proofs/Proofs/M4/SourceDocumentLoad.lean)
-still requires four facts about a parsed document. These are the
-combined slot bound, readable and valid addresses after appending,
-separation of reachable visits within the new document, and a
-reachable owner for each relevant holder.
+new syntax. The [parser footprint](proofs/Proofs/M4/MeterDocument.lean)
+counts the extra row and pattern positions within the same bound of
+380 per source unit plus 296. [The slot price](proofs/Proofs/M4/SourceSlotPrice.lean)
+also covers the fixed positions allocated at parser startup.
+
+[The supplied-table proof](proofs/Proofs/M4/SourceDiscoveryCount.lean)
+uses two remaining facts about a clean parse. The first is a list of
+[original records](proofs/Proofs/M4/SourceWrittenImage.lean) with
+distinct heads, balancing the root and all requested children. The
+second is a [path from the root](proofs/Proofs/M4/SourceWrittenPaths.lean)
+to each scope with declarations. The lowering proof inserts the
+extra family and projection records and keeps their addresses
+separate. [The scan](proofs/Proofs/M4/SourceScanPlan.lean) obtains
+child addresses from the reached graph before tagging the module.
+
+The [error path](proofs/Proofs/M4/SourceBlockedScan.lean) also needs
+balanced occurrences when a partial parse has a root. Discovery can
+still schedule a scan before an error prevents a fetch.
+
+[Journey.recovered](proofs/Proofs/M4/SourceRecoveredSpace.lean) proves
+that the extra recovery slot fits, preserves the bounds on owner edges
+and provides room for traversal after the initial meter check. It uses
+the [fresh module step](proofs/Proofs/M4/SourceRowMount.lean) and
+[distinct member slots](proofs/Proofs/M4/SourceLoadedSlots.lean) to
+keep row counts separate even when several cached imports name the
+same root. [Initial lookup](proofs/Proofs/M4/SourceLoadedLookup.lean)
+now covers that path. Lookup still needs the provider results after
+rewriting, totality and concrete witnesses.
+
+[Placement.appends](proofs/Proofs/M4/SourceTranslatedSites.lean)
+locates the owners of deconstruction holders. Only the assignment
+itself can write a holder. Arms, block references and generated
+slots are excluded. [Placement.installs](proofs/Proofs/M4/SourceActualSites.lean)
+now proves the prelude case. Access still needs the two clean parser
+facts, lookup and access witnesses.
+
+[Incoming.balanced](proofs/Proofs/M4/SourceBalancedJobs.lean)
+constructs the reachable jobs and derives the distinct declaration
+uses on every returned parse with a root. Live rows and blocks must
+still have unique uses. A redundant group can copy a block form, so
+counting all stored nodes would also count the retired form.
+
+In a selected clause the original handle and the current arm may
+differ. The [local scan](proofs/Proofs/M4/SourceScanZone.lean)
+charges properties only on reachable bodies. Closure of the child
+edges and the empty level table exclude a parent of a pending body.
+[The second comparison](proofs/Proofs/M4/SourceCopyCatalog.lean)
+uses the two table sizes from the original scan, the admission
+meter and the actual postorder of the revealed view. The written
+classes come from both scans. In any returned scan each finished part occurs at
+most once. Every list of rows finished from a body root has an
+incoming edge, so neither fact needs a separate caller premise.
+
+[Selection](proofs/Proofs/M4/SourceClauseSelect.lean) starts a fresh
+report sink with no remembered refusal. A failed load goes to the
+refund. A successful load can still fail compilation or admission.
+[The judgment](proofs/Proofs/M4/SourceClauseJudge.lean) restores the
+original arm on refusal and records the result on every matching
+pending row. The second depth measurement uses the full address
+range. It suffices to bound the number of vertices on reachable
+acyclic paths, even when the ordinary depth limit was exceeded.
+
+[Source progress](proofs/Proofs/M4/SourceClauseSelect.lean) still
+requires support decisions, scheduled roots, the live parser facts
+and the rest of selection. Those include copying, module loading,
+compilation, admission on the attached graph, recording, renewal
+after rollback and the two local subtree certificates. The parser
+[use count](proofs/Proofs/M4/SourceFrontier.lean) tracks the roots
+of unfinished operations. Adopting a block retires its expression
+and preserves the body. A singleton group can instead copy a form
+and retire both the scope and the old expression. A
+[call](proofs/Proofs/M4/SourceFrontierCall.lean) consumes its callee
+or receiver followed by the supplied rows. A spread receiver comes
+between the callee and the supplied rows. When the parser stops an
+overlong chain it can already have copied the argument list, but
+the register and the expression table stay unchanged.
+
+The [parser stack](proofs/Proofs/M4/SourceParserRoots.lean) keeps
+the outer scope and any operands saved by suspended actions. Only
+the next consumer can use the result register. An invalid open can
+lose its argument list while preserving the receiver. A comparison
+can suspend with its new link or publish the complete chain. Both
+paths preserve reachability of the declaring bodies in the operands
+on clean input. [The parser trace](proofs/Proofs/M4/SourceParserFlow.lean)
+reduces the document requirements to preservation by each action.
+The occurrence count also applies when diagnostics block loading.
+Only a clean parse needs the extra reachability result.
+
+After collecting the selected roots, [renewal](proofs/Proofs/M4/SourceRemapped.lean)
+uses the same body and node maps for every source and pending row.
+A missing copy leaves the handle unchanged. These two loops are
+proved given aligned copy tables. Making the copies and recording
+their origins remain separate obligations.
 
 Configured totality, address and storage bounds and the strict name
 bound for pending graphs remain open. [Each physical child](proofs/Proofs/M4/SourceVisitChildren.lean)
@@ -2416,7 +2504,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5072 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5405 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

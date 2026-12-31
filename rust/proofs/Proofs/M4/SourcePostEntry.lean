@@ -61,8 +61,38 @@ private theorem record (run : admission.order.Order.record s g i true = .ok z) :
   have tail := rest_start (alloc.vec.Vec.deref a.properties)
   exact (members (s := t) (g := g) (i := i) (z := z) tail run).trans (preserved.trans keep)
 
-theorem entry_fields {p : Part} {cs} {w v : Work} {jobs : List Task}
-    (parents : g.levels.val = []) (bounds : Remaining g) (read : Children g true p cs)
+theorem noParent {r : Network} (empty : g.levels.val = [])
+    (each : ∀ p ∈ r.nodes, Children g true p (r.children p))
+    (closed : ∀ p ∈ r.nodes, ∀ e ∈ r.children p, e.part ∈ r.nodes) {i : graph.Instance} {a : graph.Algorithm}
+    (mem : .Body i ∈ r.nodes) (read : g.bodies.val[i.val]? = some a) :
+    a.parent = none := by
+  cases eq : a.parent with
+  | none => rfl
+  | some k =>
+    have link : bare (.Level k) ∈ r.children (.Body i) := by
+      have arcs := each _ mem
+      generalize r.children (.Body i) = es at arcs ⊢
+      cases arcs with
+      | body slot =>
+        cases Option.some.inj (read.symm.trans slot)
+        simp [bodyEdges,Structural.parents,eq]
+    have next : .Level k ∈ r.nodes := closed _ mem _ link
+    have read := each _ next
+    generalize r.children (.Level k) = es at read
+    cases read with
+    | level hit => simp [empty] at hit
+
+theorem noParent_of_bounds {a : graph.Algorithm} (parents : g.levels.val = [])
+    (bounds : Remaining g) (read : g.bodies.val[i.val]? = some a) : a.parent = none := by
+  cases eq : a.parent with
+  | none => rfl
+  | some k =>
+    have small := (bounds.bodies _ (List.mem_of_getElem? read)).2.2.2.1 k (by simp [eq])
+    simp [parents] at small
+
+theorem enter_free {p : Part} {cs} {w v : Work} {jobs : List Task}
+    (parents : g.levels.val = []) (free : ∀ i a, p = .Body i → g.bodies.val[i.val]? = some a → a.parent = none)
+    (read : Children g true p cs)
     (stack : Stack w jobs) (width : jobs.length < Usize.max)
     (run : admission.order.enter g s p w false = .ok (z,v)) :
     z.after = s.after ∧ z.shared = s.shared ∧
@@ -73,12 +103,7 @@ theorem entry_fields {p : Part} {cs} {w v : Work} {jobs : List Task}
     have get := (Admit.body_iff ..).mpr body
     cases pending : a.pending with
     | true =>
-      have absent : a.parent = none := by
-        cases eq : a.parent with
-        | none => rfl
-        | some k =>
-          have small := (bounds.bodies _ (List.mem_of_getElem? body)).2.2.2.1 k (by simp [eq])
-          simp [parents] at small
+      have absent := free _ _ rfl body
       simp only [admission.order.enter,get,bind_ok,pending,absent,↓reduceIte,Bool.false_eq_true] at run
       cases Result.ok_injective run
       simpa [available,body,pending] using stack
@@ -94,6 +119,14 @@ theorem entry_fields {p : Part} {cs} {w v : Work} {jobs : List Task}
     simp only [admission.order.enter,push,bind_ok] at run
     cases Result.ok_injective run
     exact ⟨rfl,rfl,more⟩
+
+theorem entry_fields {p : Part} {cs} {w v : Work} {jobs : List Task}
+    (parents : g.levels.val = []) (bounds : Remaining g) (read : Children g true p cs)
+    (stack : Stack w jobs) (width : jobs.length < Usize.max)
+    (run : admission.order.enter g s p w false = .ok (z,v)) :
+    z.after = s.after ∧ z.shared = s.shared ∧
+    (if available g p then Stack v (.More p 0#usize::jobs) else Stack v jobs) :=
+  enter_free parents (fun _ _ _ hit => noParent_of_bounds parents bounds hit) read stack width run
 
 theorem entry {p : Part} {cs} {w v : Work} {jobs : List Task}
     (parents : g.levels.val = []) (bounds : Remaining g) (read : Children g true p cs)

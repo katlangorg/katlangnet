@@ -11,7 +11,11 @@ open HostRules.Regions (Store)
 variable {g : graph.Graph} {s : admission.order.Order} {p : Part}
     {r t : Store} {links : scope.Index Unit} {m w : Meter} {xs : List Arc}
 
-private theorem lower {k} (read : Children g true p xs) (bound : xs.length ≤ Usize.max)
+private def Bills (g : graph.Graph) (s : admission.order.Order) (p : Part) :=
+  ∀ {r t : Store} {links m k w},
+    admission.regions.Regions.union r g s links p m = .ok (k,t,w) → Advances m w
+
+private theorem lower {k} (bill : Bills g s p)
     (call : admission.regions.Regions.below r g s links p m = .ok (k,t,w)) :
     Advances m w := by
   rw [admission.regions.Regions.below] at call
@@ -19,9 +23,9 @@ private theorem lower {k} (read : Children g true p xs) (bound : xs.length ≤ U
   cases many
   · cases Result.ok_injective call
     exact .refl _
-  exact collected read bound call
+  exact bill call
 
-theorem record (read : Children g true p xs) (bound : xs.length ≤ Usize.max)
+private theorem recorded (bill : Bills g s p)
     (call : admission.regions.Regions.record r g s links p m = .ok (t,w)) :
     Advances m w := by
   unfold admission.regions.Regions.record at call
@@ -36,14 +40,14 @@ theorem record (read : Children g true p xs) (bound : xs.length ≤ Usize.max)
         exact .refl _
       obtain ⟨⟨_,_,_⟩,run,before⟩ := returned before
       cases Result.ok_injective before
-      exact collected read bound run
+      exact bill run
     | Level =>
       cases Result.ok_injective before
       exact .refl _
     | Expr | Patterns | Head | Rows =>
       obtain ⟨⟨_,_,_⟩,run,before⟩ := returned before
       cases Result.ok_injective before
-      exact lower read bound run
+      exact lower bill run
   simp only [uncurry_apply_pair] at call
   split at call
   · obtain ⟨⟨_,_⟩,_,call⟩ := returned call
@@ -53,8 +57,14 @@ theorem record (read : Children g true p xs) (bound : xs.length ≤ Usize.max)
   cases Result.ok_injective call
   exact spent
 
+theorem record (read : Children g true p xs) (bound : xs.length ≤ Usize.max)
+    (call : admission.regions.Regions.record r g s links p m = .ok (t,w)) :
+    Advances m w :=
+  recorded (fun call => collected read bound call) call
+
 private theorem rows {ps : List Part} {it} (tail : Rest it ps)
-    (reads : ∀ q ∈ ps, ∃ es, Children g true q es ∧ es.length ≤ Usize.max)
+    (bills : ∀ q ∈ ps, ∀ {r t : Store} {m w},
+      admission.regions.Regions.record r g s links q m = .ok (t,w) → Advances m w)
     (call : admission.regions.Regions.new_loop it g s.before s.after s.duplicate s.members
       s.repeated s.heads s.active s.shared s.identities m r links = .ok (w,t)) :
     Advances m w := by
@@ -67,11 +77,12 @@ private theorem rows {ps : List Part} {it} (tail : Rest it ps)
     obtain ⟨_,get,rest⟩ := RustM2.more tail
     rw [admission.regions.Regions.new_loop,get,bind_ok] at call
     obtain ⟨⟨_,_⟩,add,call⟩ := returned call
-    obtain ⟨_,read,len⟩ := reads p List.mem_cons_self
-    exact (record read len add).trans
-      (ih rest (fun q h => reads q (List.mem_cons_of_mem _ h)) call)
+    exact (bills p List.mem_cons_self add).trans
+      (ih rest (fun q h => bills q (List.mem_cons_of_mem _ h)) call)
 
-theorem regions (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧ es.length ≤ Usize.max)
+private theorem recorded_rows
+    (bills : ∀ q ∈ s.after.val, ∀ {links} {r t : Store} {m w},
+      admission.regions.Regions.record r g s links q m = .ok (t,w) → Advances m w)
     (call : admission.regions.Regions.new g s m = .ok (r,w)) :
     Advances m w := by
   rw [admission.regions.Regions.new] at call
@@ -81,7 +92,7 @@ theorem regions (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧
   simp only [core.slice.Slice.iter,bind_ok] at call
   obtain ⟨⟨_,_⟩,loop,call⟩ := returned call
   have tail : Rest ⟨alloc.vec.Vec.deref s.after,0⟩ s.after.val := by simp [Rest]
-  have paid := rows (s := s) tail reads loop
+  have paid := rows (s := s) tail (fun q mem => bills q mem) loop
   obtain ⟨b,_,call⟩ := returned call
   cases b
   · cases Result.ok_injective call
@@ -89,5 +100,17 @@ theorem regions (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧
   obtain ⟨_,_,call⟩ := returned call
   cases Result.ok_injective call
   exact paid
+
+theorem regions (reads : ∀ q ∈ s.after.val, ∃ es, Children g true q es ∧ es.length ≤ Usize.max)
+    (call : admission.regions.Regions.new g s m = .ok (r,w)) :
+    Advances m w := by
+  refine recorded_rows ?_ call
+  intro q mem
+  obtain ⟨_,read,len⟩ := reads q mem
+  exact fun step => record read len step
+
+theorem region_scan_charge (call : admission.regions.Regions.new g s m = .ok (r,w)) :
+    Advances m w :=
+  recorded_rows (fun _ _ {_ _ _ _ _} step => recorded (fun run => union_charge run) step) call
 
 end RustM4.SourceAdmission.SourceMeter
