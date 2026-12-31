@@ -1916,7 +1916,7 @@ and the member slots and recorded occurrences bound insertions.
 scope order, including repeated offers. [Solver entry](proofs/Proofs/M4/SourceScheduleSolver.lean)
 uses that extension in both layers. The sweep is required only after
 both charges succeed. [Settlement](proofs/Proofs/M4/SourceScheduleSettle.lean)
-still needs the sweep, its guarded finish, and input ordering and
+needs the sweep, its guarded finish, and input ordering and
 opening checks on the clean path. [Draining the queue](proofs/Proofs/M4/SourceScheduledProcess.lean)
 uses the remaining work as a decreasing measure even when the queue
 grows. [Each funded visit](proofs/Proofs/M4/SourceScheduleDrain.lean)
@@ -1938,11 +1938,15 @@ and [rescheduling](proofs/Proofs/M4/SourceScheduledSettlementReschedule.lean)
 preserve it. [The whole loop](proofs/Proofs/M4/SourceReachedSettlement.lean),
 with branch agreement and its finish, returns from the same entry.
 Every name that a read stores is an interned word, and the Grace marks
-above the reads of one scope fit into a counter. Two source facts are
-still premises. A body has at most one open target more than recorded
-expressions, and on 32 bit the first charge leaves room for the waits
-of agreement. The ordering and opening checks on the clean path remain
-open. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
+above the reads of one scope fit into a counter. Every open target of a
+body is one of its recorded expressions, except perhaps one, because no
+[row, operand or open list](proofs/Proofs/M4/SourceScheduledResolutionAsideReached.lean)
+of a parsed document takes the name after a dot as a value. So
+[settlement returns](proofs/Proofs/M4/SourceScheduledResolution.lean)
+on 64 bit without a premise, with the ordering and opening checks on the
+clean path. On 32 bit two bounds are still premises. The first charge
+leaves room for the waits of agreement, and a scope has few dots that
+store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
 nine calls in turn. Each has a statement of its own on the values that
 the earlier calls returned.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
@@ -2727,7 +2731,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6069 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6077 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
