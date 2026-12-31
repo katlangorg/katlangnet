@@ -2464,8 +2464,10 @@ use this transfer when that owner is waiting. The
 [list action](proofs/Proofs/M4/SourceListStart.lean) schedules an
 expression. [Its continuation](proofs/Proofs/M4/SourceListTransfer.lean)
 passes the result to the [waiting frame or scope output](proofs/Proofs/M4/SourceBundlePlace.lean).
-The proof needs the receiving bundle to be separate from the other
-uses. The [open list](proofs/Proofs/M4/SourceOpenFinish.lean) keeps a
+[Receiver ownership](proofs/Proofs/M4/SourceOwnedList.lean) follows
+from the actual parser steps, including recovery. The result can move
+into the waiting bundle without disturbing other uses.
+The [open list](proofs/Proofs/M4/SourceOpenFinish.lean) keeps a
 scratch list while it reads targets. Each normalized target moves from
 the unprocessed suffix to its owner's opens. This proof assumes the
 owner is waiting and the two lists are separate from other uses.
@@ -2504,7 +2506,9 @@ through the receiver. A live return can still carry diagnostics.
 exclusive access to the slot being extended. Across parser recovery as
 well as ordinary steps, suspended comparisons hold distinct slots and no
 stored comparison names one of them. This proves the comparison action.
-Other parser actions remain open.
+[All expression actions](proofs/Proofs/M4/SourceExpressionActions.lean) now
+preserve the roots. With patterns also proved, the remaining parser
+obligation is the body actions.
 
 After collecting the selected roots, [renewal](proofs/Proofs/M4/SourceRemapped.lean)
 uses the same body and node maps for every source and pending row.
@@ -2679,7 +2683,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 5829 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 5900 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
