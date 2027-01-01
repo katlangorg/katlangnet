@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceGaining
+import Proofs.M4.SourceAnswering
+import Proofs.M4.SourceCopyMargin
 import Proofs.M4.SourceKeeping
 import Proofs.M4.SourceReplayingPrinted
 import Proofs.M4.PlannedEvidence
@@ -1573,6 +1576,19 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceAnswering.source_access_total
+#print axioms RustM4.Configured.SourceAnswering.source_identity_above
+#print axioms RustM4.Configured.SourceAnswering.source_lookup_total
+#print axioms RustM4.Configured.SourceAnswering.source_provider_answers
+#print axioms RustM4.Configured.SourceAnswering.source_report_history
+#print axioms RustM4.Configured.SourceAnswering.source_signature_total
+#print axioms RustM4.Configured.SourceCopyMargin.source_copied_capacity
+#print axioms RustM4.Configured.SourceCopyMargin.source_copy_capacity
+#print axioms RustM4.Configured.SourceCopyMargin.source_copy_fixed
+#print axioms RustM4.Configured.SourceCopyMargin.source_copy_margin
+#print axioms RustM4.Configured.SourceGaining.source_gained_evidence
+#print axioms RustM4.Configured.SourceGaining.source_gained_reports
+#print axioms RustM4.Configured.SourceGaining.source_gained_stop
 #print axioms RustM4.Configured.SourceKeeping.source_kept_addresses
 #print axioms RustM4.Configured.SourceKeeping.source_kept_covering
 #print axioms RustM4.Configured.SourceKeeping.source_kept_depth

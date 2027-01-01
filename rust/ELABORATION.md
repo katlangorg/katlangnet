@@ -1997,11 +1997,12 @@ return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
 bodies. [A settlement records valid addresses](proofs/Proofs/M4/SourceLocating.lean),
 and [so does the detection after it](proofs/Proofs/M4/SourceReplayingHandles.lean).
-The reports before selection also need a return of the evidence for names
-that a waiting clause can still change. This fact is still open. With an
-approved change of the kernel this evidence pays for what it stores, from
-a budget of its own. [One file](proofs/Proofs/M4/PlannedEvidence.lean)
-holds the declarations that this change gives.
+The [planned diagnostic search](proofs/Proofs/M4/PlannedEvidence.lean)
+pays for the evidence about names that a waiting clause can still change.
+[The search and its reports](proofs/Proofs/M4/SourceGaining.lean) return
+on both word sizes under the stated premises on the detector, occurrences,
+storage, selection and rewritten rows. A stopped search answers false.
+The connection to the regenerated kernel remains open.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
 return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
 on 64 bit, if its selection holds valid addresses and its open rows stay
@@ -2078,8 +2079,11 @@ operands](proofs/Proofs/M4/GraceOrder.lean) point strictly backward.
 requires acquisition for loaded inputs and the actual scope and
 lookup records. [The scan bound](proofs/Proofs/M4/SettledTables.lean)
 suffices under the table and lexical rank invariants.
-[Rooted signatures](proofs/Proofs/M4/RootedSignatures.lean) and progress
-remain open. The concrete programs of these goals
+[The provider answers](proofs/Proofs/M4/SourceAnswering.lean) follow
+from the actual solver and the publication of its answers. Lookup and
+access construction now follow from totality. Signature construction also
+requires [rooted signatures](proofs/Proofs/M4/RootedSignatures.lean).
+Those signatures and totality remain open. The concrete programs of these goals
 [are proved](#example-programs-run-in-the-lean-kernel).
 
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
@@ -2668,7 +2672,11 @@ skips a known node and otherwise schedules a block or its operand visits
 above the leave task. Repeated operand positions remain separate visits.
 [CopyWalk.transfer](proofs/Proofs/M4/SourceCopyCredit.lean) moves work
 from a finite reserve onto the stack once for each newly scheduled
-body. [Allocation](proofs/Proofs/M4/SourceCopyDestinations.lean) keeps
+body. [The copy](proofs/Proofs/M4/SourceCopyMargin.lean) preserves an
+arbitrary additional reserve for the loader, given the catalog, capacity
+and root bounds. The table of names, pattern lists, levels and next
+identity stay fixed. These results also apply to several roots.
+[Allocation](proofs/Proofs/M4/SourceCopyDestinations.lean) keeps
 new bodies beyond the original body range. [The copy loop](proofs/Proofs/M4/SourceCopyStack.lean)
 terminates given a closed set of inputs, a cost for each job and
 enough space for the reserve and initial roots.
@@ -2813,7 +2821,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6206 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6219 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
