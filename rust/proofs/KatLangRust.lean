@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceRewriteCharge
 import Proofs.M4.SourceAliasEquations
 import Proofs.M4.SourceNoticePosition
 import Proofs.M4.SourceAliasRun
@@ -1669,6 +1670,18 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Configured.SourceGraphRoom.Price.bound
+#print axioms RustM4.Configured.SourceGraphRoom.source_built_charge
+#print axioms RustM4.Configured.SourceGraphRoom.source_built_space
+#print axioms RustM4.Configured.SourceGraphRoom.source_bundle_price
+#print axioms RustM4.Configured.SourceGraphRoom.source_occurrence_charge
+#print axioms RustM4.Configured.SourceGraphRoom.source_occurrence_request
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_extent
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_inputs
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_price
+#print axioms RustM4.Configured.SourceGraphRoom.source_records
+#print axioms RustM4.Configured.SourceGraphRoom.source_storage_stop
+#print axioms RustM4.Configured.SourceGraphRoom.source_two_rows
 #print axioms RustM4.Configured.AliasTrace.source_alias_step
 #print axioms RustM4.Configured.AliasTrace.source_alias_trace
 #print axioms RustM4.Configured.AliasTrace.source_equation_survey

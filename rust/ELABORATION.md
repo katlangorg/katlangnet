@@ -604,9 +604,19 @@ clause, makes no request and publishes nothing. See the [address bounds
 and retry witness](proofs/M4-source-addresses.md).
 
 Rewriting charges each newly created expression and row container once
-per occurrence. Reusing an existing record is free. Outside occurrences
-each publication maps at most two bundles. Exposure charges before
-storing edges, pending work, open targets, holders and owners.
+per occurrence. The [last storage request](proofs/Proofs/M4/SourceOccurrencePrice.lean)
+counts the net increase in both tables given address space. Reuse
+leaves this counter unchanged. An earlier stop survives a later
+storage failure. The [arithmetic](proofs/Proofs/M4/SourceRewriteCharge.lean)
+covers partial as well as complete construction given the bounds
+on expanded patterns and the costs of earlier steps.
+
+Outside occurrences, [publication](proofs/Proofs/M4/SourcePublishPrice.lean)
+maps the open targets and the output in turn. Each changed bundle
+adds one row. Even when the original rows coincide, each unchanged
+bundle reuses its own input address. Two free slots suffice for valid
+inputs. Exposure charges before storing edges, pending work, open
+targets, holders and owners.
 
 Four activities have separate counters with the same maxima. The
 [agreement check](katlang-kernel/src/structure/agreement.rs) tracks
@@ -2956,7 +2966,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6385 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6397 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
