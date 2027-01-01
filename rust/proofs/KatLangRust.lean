@@ -110,6 +110,11 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceSelectionRetry
+import Proofs.M4.SourceOpeningBudget
+import Proofs.M4.NoticeEnding
+import Proofs.M4.ClauseResult
+import Proofs.M4.SourceCopyLimits
 import Proofs.M4.SourceGraphBounds
 import Proofs.M4.SourceSelectionGuard
 import Proofs.M4.SourceGaining
@@ -1648,13 +1653,33 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_programs
 #print axioms RustM4.Sheet.SourceSheetSpace.source_sheet_space
 #print axioms RustM4.Sheet.SourceSheetWidths.source_sheet_widths
-#print axioms RustM4.Configured.SourceCopyExtent.source_copy_extent
 #print axioms RustM4.Sheet.SourceSheetPrograms.source_sheet_admission_of
 #print axioms RustM4.Sheet.SourceSheetPrograms.source_sheet_elaboration_of
 #print axioms RustM4.Sheet.SourceSheetPrograms.source_sheet_programs_of
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Clauses.copy_boundary
+#print axioms RustM4.Clauses.loaded_pending
+#print axioms RustM4.Clauses.required_append
+#print axioms RustM4.Configured.RootClock.clear
+#print axioms RustM4.Configured.RootClock.from_begin
+#print axioms RustM4.Configured.RootClock.result
+#print axioms RustM4.Configured.RootClock.total
+#print axioms RustM4.Configured.SourceCopyExtent.source_copy_extent
+#print axioms RustM4.Configured.SourceCopyMargin.source_copy_prefix_steady
+#print axioms RustM4.Configured.SourceGraphRoom.Withdrawn.retry
+#print axioms RustM4.Configured.SourceGraphRoom.source_after_load
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_prefix
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_seed
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_to_load
+#print axioms RustM4.Configured.SourceGraphRoom.source_load_stop
+#print axioms RustM4.Configured.SourceGraphRoom.source_selection_exit
+#print axioms RustM4.Configured.SourceGraphRoom.source_single_space
+#print axioms RustM4.Configured.opening_budget
+#print axioms RustM4.Configured.root_clear
+#print axioms RustM4.Configured.source_initial_stop
+#print axioms RustM4.Configured.source_meter
 #print axioms RustM4.Configured.SourceGraphRoom.Refused.again
 #print axioms RustM4.Configured.SourceGraphRoom.copy_load_space
 #print axioms RustM4.Configured.SourceGraphRoom.copy_room

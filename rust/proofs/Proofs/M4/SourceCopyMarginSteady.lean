@@ -1,6 +1,8 @@
+import Proofs.M4.SourceCopyExtent
 import Proofs.M4.ListedMembers
 import Proofs.M4.Publish
-import Proofs.M4.RootSlot
+import Proofs.M4.RootReturns
+import Proofs.M4.Builder
 
 /-! What one copy of clause text leaves alone. No step writes a spelling,
 a pattern, a parent level or the next identity: a copied body takes the
@@ -57,7 +59,7 @@ private theorem declared {p m} (call : graph.Graph.declare g p = .ok (m,h)) : St
   refine ⟨rfl,rfl,rfl,rfl,fun count => ?_⟩
   have room : g.members.val.length < Usize.max := by
     have bound := v.property
-    rw [appended push,List.length_append,List.length_singleton] at bound
+    rw [Host.pushedAny push,List.length_append,List.length_singleton] at bound
     omega
   obtain ⟨_,_,run,step⟩ := Lowering.declare (g := g) (p := p) read room ((count _ _ read).trans_lt room)
   cases Result.ok_injective (run.symm.trans whole)
@@ -71,7 +73,7 @@ private theorem again {i j} (call : graph.Graph.again g i = .ok (j,h)) : Steady 
   cases Result.ok_injective call
   refine ⟨rfl,rfl,rfl,rfl,fun count l b get => ?_⟩
   change v.val[l.val]? = some b at get
-  rw [appended push] at get
+  rw [Host.pushedAny push] at get
   by_cases inside : l.val < g.bodies.val.length
   · rw [List.getElem?_append_left inside] at get
     exact count l b get
@@ -288,5 +290,16 @@ theorem source_copy_steady {text roots} (call : Copies.of g text roots = .ok (c,
   obtain ⟨⟨_,_,_,_,_⟩,rest,call⟩ := returned call
   cases Result.ok_injective call
   exact (seeded _ _ _ _ first).trans (drained _ _ _ _ rest)
+
+/-- Each prefix after the initial root iterator preserves exactly the
+same four tables and the declaration bound as the completed copy. -/
+theorem source_copy_prefix_steady {text roots v}
+    (walk : SourceCopyExtent.Prefix g text roots h c v) : Steady g h := by
+  induction walk with
+  | start _ run => exact seeded _ _ _ _ run
+  | enter _ _ run ih => exact ih.trans (entered run)
+  | close _ _ run ih => exact ih.trans (closed run)
+  | visit _ _ run ih => exact ih.trans (visited run)
+  | leave _ _ run ih => exact ih.trans (exited run)
 
 end RustM4.Configured.SourceCopyMargin
