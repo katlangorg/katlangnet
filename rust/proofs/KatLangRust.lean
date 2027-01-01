@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceRooting
+import Proofs.M4.SourceReplayingAssured
+import Proofs.M4.SourceCollecting
 import Proofs.M4.SourceSealing
 import Proofs.M4.SourceRenewing
 import Proofs.M4.SourceExposing
@@ -1567,6 +1570,21 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceCollecting.source_planned_checking
+#print axioms RustM4.Configured.SourceCollecting.source_planned_collection
+#print axioms RustM4.Configured.SourceCollecting.source_planned_derivation
+#print axioms RustM4.Configured.SourceCollecting.source_planned_emission
+#print axioms RustM4.Configured.SourceCollecting.source_planned_reading
+#print axioms RustM4.Configured.SourceReplaying.source_choice_assured
+#print axioms RustM4.Configured.SourceReplaying.source_narrow_room
+#print axioms RustM4.Configured.SourceRooting.source_directory_reads
+#print axioms RustM4.Configured.SourceRooting.source_directory_starts
+#print axioms RustM4.Configured.SourceRooting.source_grouping
+#print axioms RustM4.Configured.SourceRooting.source_lists_replaced
+#print axioms RustM4.Configured.SourceRooting.source_members_added
+#print axioms RustM4.Configured.SourceRooting.source_origins_changed
+#print axioms RustM4.Configured.SourceRooting.source_origins_derived
+#print axioms RustM4.Configured.SourceRooting.source_providers_linked
 #print axioms RustM4.Configured.SourceSealing.source_begun_uses
 #print axioms RustM4.Configured.SourceSealing.source_closed_uses
 #print axioms RustM4.Configured.SourceSealing.source_concluded

@@ -1982,9 +1982,11 @@ renewed, [one file](proofs/Proofs/M4/PlannedKernel.lean) holds their new
 declarations. With these, the replay of the chosen lists, the plans and the
 recovery of a stopped selection [return for every meter](proofs/Proofs/M4/SourceReplayingStages.lean).
 After the replay, [the closing steps, the plans and the marks](proofs/Proofs/M4/SourceSealing.lean)
-return for every meter. Some premises of the whole result have no proof yet.
-One of them is the sealing of a recursive group. The selection and its
-recovery also keep
+return for every meter, and so does
+[the sealing of a recursive group](proofs/Proofs/M4/SourceRooting.lean).
+[The whole selection](proofs/Proofs/M4/SourceReplayingAssured.lean) then
+needs only the new limit of the work and the second bound that settlement
+needs on 32 bit. The selection and its recovery also keep
 [the limits that the new rewrite needs](proofs/Proofs/M4/SourceReplayingSuffices.lean).
 [The new rewrite](proofs/Proofs/M4/SourceRenewing.lean) returns for every
 meter and on both word sizes. Within its limits it leaves a program with
@@ -2008,10 +2010,11 @@ selection are still open for the present kernel. [Classification](proofs/Proofs/
 reads the clauses, collects the requirements and checks the reads. On 64
 bit each of these steps returns, if the selection holds valid addresses and
 every stored list of the resolved program is short. The bound on the lists
-is still open. A further change of the kernel is proposed: the stage would
-pay for every entry before it stores it, and would need no such bound.
-[One file](proofs/Proofs/M4/PlannedExposure.lean) holds the declarations
-that this change gives.
+is still open. With an approved change of the kernel the stage pays for
+every entry before it stores it. [One file](proofs/Proofs/M4/PlannedExposure.lean)
+holds the declarations that this change gives.
+[With them the stage returns](proofs/Proofs/M4/SourceCollecting.lean) on
+both word sizes and needs no such bound.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2794,7 +2797,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6180 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6195 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
