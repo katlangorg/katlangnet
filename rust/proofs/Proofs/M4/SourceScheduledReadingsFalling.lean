@@ -1,0 +1,148 @@
+import Proofs.M4.SourceScheduledRewriting
+
+/-! After a rewrite, every chain of receivers without arguments still ends.
+The proof follows the one that the rewrite returns, and it reads the order of
+the new expressions from the same last state. -/
+
+namespace RustM4.Configured.SourceScheduledReadings
+
+open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership
+open SourceAdmission.SourceBranches SourceScheduledSettlement SourceScheduledResolution
+open SourceScheduledRewriting
+open Host.Storage (cells TermAddress)
+
+variable {l : Loaded} {a : Analysis} {s : scope.Scopes} {f : «structure».Facts}
+  {k : «structure».solve.Layers} {m n : budget.Meter} {b g h : graph.Graph} {t : overlay.Map}
+  {c : signature.Selection}
+
+private theorem prepared_falls (wide : Usize.max ≠ 4294967295)
+    (state : Schedule.Mapped l a s f k m g t) (clean : m.failure = none) (more : Extended g h)
+    (choice : Elected h c) (listed : ∀ i ∈ c.system.order.val, i ∈ s.order.val)
+    {e r : rewrite.Rewrites} {p : graph.Graph} {u : overlay.Map} {z : budget.Meter}
+    (new : rewrite.Rewrites.empty = .ok e)
+    (given : rewrite.prepared h t s f c n e = .ok (p,u,z,r)) : Falls p := by
+  have big := wide_max wide
+  have base := ready (narrow_room wide) (fallback_room wide) state.toSettled clean
+  obtain ⟨settled,x,extend,detect,_⟩ := state
+  obtain ⟨input,⟨old,start⟩,_⟩ := settled
+  have falls : Falls a.program := (opened start).1 ▸ input_falls input
+  have call := detect clean
+  have blank := blank_map input start
+  obtain ⟨⟨u0,g0⟩,run,moved,named,lists⟩ := finishes (base.detects (N := Usize.max + 1) blank extend
+    fun _ _ n o _ => Nat.lt_succ_of_le (by scalar_tac))
+  cases Result.ok_injective (run.symm.trans call)
+  have fallen := moved.falls base.inside falls
+  obtain ⟨ps,rfl⟩ : ∃ ps, h = {g with patterns := ps} := ⟨_,more.program⟩
+  have join : Under g {g with patterns := ps} :=
+    ⟨⟨rfl,rfl,rfl,rfl⟩,List.prefix_rfl,List.prefix_rfl,List.prefix_rfl,more.patterns⟩
+  have over := moved.under.trans join
+  have inside : Inside {g with patterns := ps} := ⟨more.arena.bodies,more.arena.terms,
+    more.arena.rows,more.arena.operands,more.arena.chains⟩
+  have readable : Readable {g with patterns := ps} := ⟨more.finite,fun v hit p mem a eq => by
+    have := (more.arena.patterns v hit p mem).1
+    rw [eq] at this
+    exact this⟩
+  have members : g.members = a.program.members := moved.under.stable.members
+  have E := distinct_sum c.system.rows.val (fun v => v.val.length) choice.once
+    (fun i hit => choice.rows ▸ choice.order i hit) (picked c) (by
+      intro i _ v read
+      unfold picked
+      rw [read])
+  have N := base.turns choice.once listed
+  have total := choice.total
+  have nodes := moved.left.nodes
+  have rows := moved.left.rows
+  have links := moved.left.links
+  generalize sum : (c.system.order.val.map (picked c)).sum = E' at E
+  generalize count : (c.system.order.val.map (SourceScheduledRewriting.entered s)).sum +
+    c.system.order.val.length = N' at N
+  have each : E' ≤ 536870912 := E.trans total
+  have ids : c.system.order.val.length ≤ 33554432 := by omega
+  have cost1 : E' * nodesEach ≤ 536870912 * nodesEach := Nat.mul_le_mul_right _ each
+  have cost2 : E' * rowsEach ≤ 536870912 * rowsEach := Nat.mul_le_mul_right _ each
+  have cost3 : E' * entriesEach ≤ 536870912 * entriesEach := Nat.mul_le_mul_right _ each
+  have one : 536870912 * nodesEach = 864691132750102528 := by decide
+  have two : 536870912 * rowsEach = 1152921508901814272 := by decide
+  have three : 536870912 * entriesEach = 288230384741646336 := by decide
+  rw [one] at cost1
+  rw [two] at cost2
+  rw [three] at cost3
+  have start : State (fun _ o => ∀ n, o = .Written n → ∃ x ∈ t.places.val, x.origin = .Written n)
+      {g with patterns := ps} (g.nodes.val.length + E' * nodesEach)
+      (a.program.rows.val.length + 205520896 + (E' * rowsEach + 2 * N')) t {g with patterns := ps}
+      (0 + E' * nodesEach) (0 + E' * rowsEach + 2 * N') (0 + E') := by
+    have slots := base.edges.room.slots
+    have cell : cells a.program = a.program.bodies.val.length + a.program.levels.val.length +
+      a.program.nodes.val.length + 2*a.program.rows.val.length +
+        2*a.program.patterns.val.length := rfl
+    have stock := base.stock.1
+    refine ⟨.refl _,inside,⟨moved.placed.length,fun i p read n eq =>
+        ⟨p,List.mem_of_getElem? read,eq⟩,moved.placed.targets,fun p hit q eq => ?_⟩,
+      ⟨?_,?_,?_,⟨?_,?_⟩,fun v hit => ?_⟩,fun j e high read => ?_⟩
+    · exact members ▸ moved.placed.routes p hit q eq
+    · dsimp only
+      omega
+    · dsimp only
+      omega
+    · dsimp only
+      omega
+    · omega
+    · omega
+    · have := moved.left.wide v hit
+      omega
+    · rw [List.getElem?_eq_none high] at read
+      cases read
+  obtain ⟨⟨p1,u1,z1,r1⟩,done,_,last,_⟩ := finishes (via (P := fun it => Rest it _)
+    (iter_runs c.system.order)
+    (fun it pending => prepared_runs
+      (Q := fun _ o => ∀ n, o = .Written n → ∃ x ∈ t.places.val, x.origin = .Written n)
+      ⟨fun _ _ _ eq => by (cases eq),fun _ _ eq => by (cases eq),fun _ _ _ eq => by (cases eq),
+        fun _ _ _ q => q⟩ base.known over (base.reaches over) readable choice inside
+      (moved.falls base.inside falls) (by omega)
+      (fun i hit l read r mem => over.count ▸
+        (written_holders (base.written i hit l read) base.edges.members r mem))
+      c.system.order.val it {g with patterns := ps} t e n 0 E' N' pending
+      (fun i hit => ⟨listed i hit,choice.order i hit⟩) sum count rfl start (blank_noted new)
+      ⟨named.aligned,fun n hit => over.written (named.written n hit)⟩ (by omega)))
+  have same : rewrite.prepared {g with patterns := ps} t s f c n e = .ok (p1,u1,z1,r1) := by
+    unfold rewrite.prepared
+    exact done
+  cases Result.ok_injective (same.symm.trans given)
+  exact last.falls inside (moved.falls base.inside falls)
+
+/-- A complete rewrite keeps the chains finite. -/
+theorem rewritten_falls (wide : Usize.max ≠ 4294967295) (elect : Elections)
+    {r : rewrite.Rewrites} {p : graph.Graph} {u : overlay.Map} {z : budget.Meter}
+    (state : Schedule.Rewrote l a s f k m g t h c n r p u z) (clean : m.failure = none)
+    (full : r.complete = true) : Falls p := by
+  have run := state.rewrote
+  obtain ⟨e,new⟩ : ∃ e, rewrite.Rewrites.empty = .ok e := by
+    simp only [rewrite.Rewrites.empty,scope.Index.new,catalog.Table.new,catalog.Catalog.new,bind_ok]
+    exact ⟨_,rfl⟩
+  have idle : e.complete = false := by
+    simp only [rewrite.Rewrites.empty,scope.Index.new,catalog.Table.new,catalog.Catalog.new,
+      bind_ok] at new
+    cases Result.ok_injective new
+    rfl
+  unfold rewrite.apply at run
+  rw [new,bind_ok] at run
+  split at run
+  · rename_i finished
+    obtain ⟨b,ask,run⟩ := returned run
+    cases b with
+    | true =>
+      cases Result.ok_injective run
+      exact absurd full (by simp [idle])
+    | false =>
+      simp only [Bool.false_eq_true,↓reduceIte] at run
+      obtain ⟨⟨p1,u1,z1,r1⟩,given,run⟩ := returned run
+      have falls := prepared_falls wide state.toMapped clean
+        (elect.extended _ _ _ _ _ _ _ _ _ _ _ state.toChosen clean)
+        (elect.elected _ _ _ _ _ _ _ _ _ _ _ state.toChosen finished ask)
+        (elect.ordered _ _ _ _ _ _ _ _ _ _ _ state.toChosen finished ask) new given
+      cases Result.ok_injective run
+      exact falls
+  · cases Result.ok_injective run
+    exact absurd full (by simp [idle])
+
+end RustM4.Configured.SourceScheduledReadings
