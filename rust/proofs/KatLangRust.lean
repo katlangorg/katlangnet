@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceSupportFamilies
 import Proofs.M4.SourceRewriteCharge
 import Proofs.M4.SourceAliasEquations
 import Proofs.M4.SourceNoticePosition
@@ -1670,6 +1671,9 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.SourceRuns.Decides.analyze
+#print axioms RustM4.SourceRuns.support_entry_points
+#print axioms RustM4.SourceRuns.support_ranges
 #print axioms RustM4.Configured.SourceGraphRoom.Price.bound
 #print axioms RustM4.Configured.SourceGraphRoom.source_built_charge
 #print axioms RustM4.Configured.SourceGraphRoom.source_built_space

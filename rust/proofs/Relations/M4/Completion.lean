@@ -86,7 +86,8 @@ def SelectedBody (a : Analysis) (body : graph.Instance) (table : modules.source.
 provisional bodies and a possible root refusal before syntax. -/
 def SourceProgress : Prop :=
   (∀ text keep errors links, Required.SupportCase text keep errors links →
-    ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation,
+    ∀ (cap : Usize) (profile : reader.Profile), 13 ≤ RustM3.Grammar.ceiling profile →
+      ∃ t : RustM3.Units, ∃ ops : Slice prelude.Operation,
       ∃ a, t.val = RustM2.Encoding.units text ∧ ops.val = [] ∧
         with_modules t cap profile ops ⟨1073741824#usize,none⟩ none = .ok a ∧
         Required.SupportDecision a keep errors links) ∧
@@ -290,7 +291,8 @@ def AccessConstruction : Prop :=
 diagnostic prefix cannot erase the source history or a terminal limit. -/
 def ReportHistory : Prop :=
   (∀ text keep errors links, Required.SupportCase text keep errors links →
-    ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ a,
+    ∀ (cap : Usize) (profile : reader.Profile), 13 ≤ RustM3.Grammar.ceiling profile →
+      ∃ t : RustM3.Units, ∃ a,
       t.val = RustM2.Encoding.units text ∧ analyze t cap profile = .ok a ∧
       Required.SupportDecision a keep errors links) ∧
   (∀ cap : Usize, ∃ t : RustM3.Units, ∃ a,

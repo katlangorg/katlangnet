@@ -2966,7 +2966,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6397 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6400 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
@@ -3060,22 +3060,19 @@ The CLI and test-only C# and Python observers are outside that kernel.
 ### Nesting room for the support programs
 
 The first clause of `SourceProgress` and `ReportHistory` covers
-[580 support programs](proofs/Relations/M4/RequiredViews.lean) at every
-parser profile. As written it is false. Each program needs 13 nesting
-units. `Nested(371)` leaves exactly 13 and the parser accepts all of
-them. `Nested(372)` leaves 12. The parser then reports its nesting limit,
-the document has an error and nothing is admitted.
-[The native test](katlang-kernel/tests/signatures.rs) checks both sides
-of this boundary for all 580 programs.
+[580 support programs](proofs/Relations/M4/RequiredViews.lean) when
+the parser has at least 13 nesting units. `Nested(371)` leaves exactly
+13 and the parser accepts all of them. `Nested(372)` leaves 12 and
+reports the nesting limit. The document has an error and nothing is
+admitted. [The native test](katlang-kernel/tests/signatures.rs) checks
+both sides of this boundary for all 580 programs.
 
-The owner approved limiting this clause to profiles whose ceiling is at
-least 13. `Reference` and `Native` allow 384 and 8,192 units, so both stay
-covered at every diagnostic capacity. The last clause of each statement
-still covers profiles with less room. Nothing else in the two statements
-changes. The Lean text still has the unrestricted form. Almost half of
-the proof modules depend on that file, so the restriction and
-[its pinned row](proofs/M4-surfaces.tsv) follow together with the next
-full rebuild. Until then neither statement can be proved.
+`Reference` and `Native` allow 384 and 8,192 units. Both remain covered
+at every diagnostic capacity. The general clauses still cover profiles
+with less room. An unconfirmed equation requires an invariant report
+naming that equation. All other non-cancellation stops require the
+static-limit notice. The [surface table](proofs/M4-surfaces.tsv) remains
+at its prior baseline pending verification of the full repaired build.
 
 ### Example programs run in the Lean kernel
 
@@ -3093,7 +3090,8 @@ This proves the nine clauses of `ReportHistory` for single programs, both
 examples of `SourceLookup` and of `AccessConstruction`, the example of
 `SignatureConstruction` and the padded sources of `ProductionCoverage`.
 It also proves 16 of the 580 support programs at every capacity and at
-every profile with 13 free nesting units. The other 564 support programs
-and the general clauses of these goals remain open. The cost of a run
+every profile with at least 13 free nesting units. The [range proof](proofs/Proofs/M4/SourceSupportFamilies.lean)
+reduces the support clause of both goals to the same 564 larger cases.
+These cases and the general clauses remain open. The cost of a run
 grows with its program. One with ten recursive groups took 95 seconds and
 11 GB of memory.
