@@ -60,6 +60,7 @@ M4_SEVENTH = "33bfe1eced5f37d6d57981e56106f4fbe12e8dd6"
 M4_SUPPLY_MERGE = "1ff70e4b7f44f1a137316bf3becd19531a2d0580"
 M4_SUPPLY_TREE = "55914059de2e458c97ad181f1c79383ee943bf6e"
 M4_SUPPLY_CHECK = "fe76da4f6afc6eb87c31f7f7934636c3e50a2fdf"
+M4_COMMANDS = "2270c6584786d2f20a88a16abe4afbe7fd3ab1a2"
 MERGED = "b9e8299ce8cbf03cd42fd5675aa52f54a3f169ae"
 BEFORE_SUPPLY = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
@@ -221,6 +222,14 @@ def checkpoint_paths(parent, child):
     if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
         raise ValueError("unexpected M4 checkpoint parent")
     paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
+    # The owner's command instructions landed between two proof checkpoints.
+    # Recognize just this edge. The manifest still covers the entire tree.
+    if child == M4_COMMANDS:
+        if (parent != "cc5f8bc9ec133b94c3f3ac92109bf8350b1dd495"
+                or paths != ["AGENTS.md", ""]
+                or git("rev-parse", child + "^{tree}").strip() != "634ad4d56e1f6c423248d3af06ca885179cdb5aa"):
+            raise ValueError("unexpected M4 command instructions")
+        return ["AGENTS.md"]
     if any(p and not p.startswith("rust/") and p != "docs/design/formal-correspondence-ledger.md"
            for p in paths):
         raise ValueError("unexpected path in M4 checkpoint")

@@ -1,10 +1,10 @@
 import Generated.KatlangKernel
 
 /-! The declarations that the planned changes of the Rust kernel change or
-add. The same translator wrote them from a changed copy of the kernel. The
-owner has approved these changes, except for two that are still proposals:
-the single charge at the end of `occurrence`, which also counts the new
-argument rows, and the limit for rows in `Meter.new`. This file goes away
+add. The same translator wrote them from a changed copy of the kernel. The source graph
+guard belongs to the initial analysis and to clause selection, before a
+fresh attempt and again before compilation. Host admission still uses
+the ordinary meter. This file goes away
 when the extraction is renewed with the changes. Until then it has two
 differences. The stop for a signature that the replay does not confirm is
 written as `Alternatives`, and `Rewrites.forwards` stands for
@@ -80,16 +80,26 @@ def budget.Meter.sized
       cancel_at := o
     }
 
+def budget.overgrown
+  (arena : graph.Graph) (policy : budget.Policy) : Result Bool := do
+  let i := alloc.vec.Vec.len arena.rows
+  let i1 := alloc.vec.Vec.len arena.patterns
+  let lists ← lift (core.num.Usize.saturating_add i i1)
+  let i2 := alloc.vec.Vec.len arena.nodes
+  let i3 := alloc.vec.Vec.len arena.bodies
+  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
+  let i5 := alloc.vec.Vec.len arena.levels
+  let i6 ← lift (core.num.Usize.saturating_add i4 i5)
+  let i7 ← lift (core.num.Usize.saturating_add i6 lists)
+  let entries ← lift (core.num.Usize.saturating_add i7 lists)
+  let i8 ← budget.min policy.envelope budget.MAX_BYTES
+  let i9 ← i8 / 4#usize
+  ok (entries > i9)
+
 def budget.Meter.new
   (arena : graph.Graph) (policy : budget.Policy) : Result budget.Meter := do
   let s ← budget.Size.of arena
-  let meter ← budget.Meter.sized s policy
-  let i := alloc.vec.Vec.len arena.rows
-  let i1 ← budget.min policy.envelope budget.MAX_BYTES
-  let i2 ← i1 / 8#usize
-  if i > i2
-  then budget.Meter.stop meter budget.Stop.Source
-  else ok meter
+  budget.Meter.sized s policy
 
 structure rewrite.Builder where
   source : scope.Index rewrite.Source
