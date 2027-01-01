@@ -16,7 +16,8 @@ variable {g h k : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {t :
 /-- One refusal is added. -/
 private theorem decline_runs (ok : Live g s f t R c.system M N P m r) {ks ls : Slice Key}
     (one : ∀ k ∈ ks.val, k.val < c.system.equations.val.length)
-    (two : ∀ k ∈ ls.val, k.val < c.system.equations.val.length) (o : signature.Outcome)
+    (two : ∀ k ∈ ls.val, k.val < c.system.equations.val.length)
+    (short : ks.val.length ≤ c.system.equations.val.length) (o : signature.Outcome)
     (room : c.refusals.val.length < Usize.max) :
     signature.select.Selection.decline c ks ls o ⦃ d => Turned M N P g c m 1 d g r m ⦄ := by
   unfold signature.select.Selection.decline
@@ -30,7 +31,7 @@ private theorem decline_runs (ok : Live g s f t R c.system M N P m r) {ks ls : S
   rw [grown,List.mem_append,List.mem_singleton] at mem
   rcases mem with mem | rfl
   · exact old x mem
-  · intro k here
+  · refine ⟨fun k here => ?_,by dsimp only; rw [same]; exact short⟩
     rcases List.mem_append.mp here with here | here
     · exact one k (same ▸ here)
     · exact two k (other ▸ here)
@@ -84,11 +85,12 @@ private theorem refuse_loop_runs (parted : Parted xs p) : ∀ (zs : List (Usize 
       · simp only [lift,bind_ok]
         step with decline_runs ok (ks := alloc.vec.Vec.deref w)
           (ls := Array.to_slice (Std.Array.empty signature.Key)) (by simpa using here.low)
-          (fun _ mem => absurd mem List.not_mem_nil) o (by omega) as ⟨d,done⟩
+          (fun _ mem => absurd mem List.not_mem_nil) (by simpa using here.few) o (by omega) as ⟨d,done⟩
         exact step d done
       · step with here.domain ok.room (xs := alloc.vec.Vec.deref w) (by simp) as ⟨z,dom,same,links⟩
         step with decline_runs ok (ks := alloc.vec.Vec.deref w) (ls := alloc.vec.Vec.deref z.links)
-          (by simpa using here.low) (by simpa using fun k mem => here.low k (links.subset mem)) o (by omega)
+          (by simpa using here.low) (by simpa using fun k mem => here.low k (links.subset mem))
+          (by simpa using here.few) o (by omega)
           as ⟨d,done⟩
         exact step d done
 
@@ -247,7 +249,8 @@ theorem joint_runs (ok : Live g s f t R c.system M N P m r) (parted : Parted xs 
       signature.select.Selection.decline d (alloc.vec.Vec.deref a.report) (alloc.vec.Vec.deref whole.links) o
         ⦃ e => Turned M N P g d m (1 + a.rejected.val.length) e h q u ⦄ := by
     intro h q u o solved
-    refine WP.spec_mono (decline_runs (ok.next solved) (by simpa using report.low) inside o (by omega)) ?_
+    refine WP.spec_mono (decline_runs (ok.next solved) (by simpa using report.low) inside
+      (by simpa using report.few) o (by omega)) ?_
     intro e done
     exact ((Turned.searched solved).trans done).more (by omega)
   have publish : ∀ h' q' u', Solved M N P d.system g m h' q' u' → Stocked h' first.chosen.val →

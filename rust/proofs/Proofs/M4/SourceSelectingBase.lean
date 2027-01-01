@@ -75,7 +75,8 @@ structure Picked (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop) (
   chose : Chose c d
   answers : d.answers.val.length = c.answers.val.length
   refusals : d.refusals.val.length ≤ 2 * d.system.equations.val.length ∧ ∀ x ∈ d.refusals.val,
-    ∀ k ∈ x.equations.val ++ x.links.val, k.val < d.system.equations.val.length
+    (∀ k ∈ x.equations.val ++ x.links.val, k.val < d.system.equations.val.length) ∧
+      x.equations.val.length ≤ d.system.equations.val.length
   stopped : d.interrupted ≠ none → u.failure ≠ none
 
 /-- The child lists of the levels form a tree, and the order of the scopes contains the children of

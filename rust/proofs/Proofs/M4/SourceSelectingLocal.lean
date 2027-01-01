@@ -13,9 +13,10 @@ variable {g h k : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {t :
   {m u v : budget.Meter} {c d e : signature.Selection} {p : signature.components.Partition}
   {xs ks : List Key}
 
-/-- A refusal names equations of the system. -/
+/-- A refusal names equations of the system, and no more of them than there are. -/
 def Named (y : signature.System) (x : signature.Refusal) : Prop :=
-  ∀ k ∈ x.equations.val ++ x.links.val, k.val < y.equations.val.length
+  (∀ k ∈ x.equations.val ++ x.links.val, k.val < y.equations.val.length) ∧
+    x.equations.val.length ≤ y.equations.val.length
 
 /-- Some choices of a unit: new lists, new answers and at most `n` new refusals. -/
 structure Turned (M N P : Nat) (g : graph.Graph) (c : signature.Selection) (m : budget.Meter) (n : Nat)

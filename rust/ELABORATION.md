@@ -1976,8 +1976,13 @@ finishes an item in each turn. [Every program that detection leaves](proofs/Proo
 after a clean settlement has these facts: the scope builder records each
 loaded expression for one body only, so the detected rows are finite
 trees of bounded total size. An operation then [gives each inferred body its equation and chooses its units in turn](proofs/Proofs/M4/SourceSelecting.lean).
-Both parts return for every meter and keep stored answers. The replay of
-the chosen lists and their plans remain open.
+Both parts return for every meter and keep stored answers. The approved
+changes of the kernel also change the next steps. Until the extraction is
+renewed, [one file](proofs/Proofs/M4/PlannedKernel.lean) holds their new
+declarations. With these, the replay of the chosen lists, the plans and the
+recovery of a stopped selection [return for every meter](proofs/Proofs/M4/SourceReplayingStages.lean).
+Some premises of this result have no proof yet. One of them is the sealing
+of a recursive group.
 [Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
 return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
@@ -2773,7 +2778,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6132 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6139 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

@@ -53,9 +53,9 @@ private theorem Going.near (x : Going g s f t R W M N P ks c m A B C d h u r) (n
       by rw [count]; exact cells.waiting,cells.stored⟩
   · intro z mem
     rw [refusals] at mem
-    intro j hj
+    unfold Named
     rw [count]
-    exact x.named z mem j hj
+    exact x.named z mem
 
 private theorem Going.turn (x : Going g s f t R W M N P ks c m A B C d h u r) (y : Turned M N P h d u n e k q v) :
     Going g s f t R W M N P ks c m A B (C + n) e k v q := by
