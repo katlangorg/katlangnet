@@ -2110,15 +2110,24 @@ requires [rooted signatures](proofs/Proofs/M4/RootedSignatures.lean).
 For a completed rewrite, [readiness and the plans of every
 equation](proofs/Proofs/M4/SourceFinalPlans.lean) follow from the
 returned resolution. The [query witnesses](proofs/Proofs/M4/SourceFinalSurvey.lean)
-also follow from this resolution. The [run of
-`A=if`](proofs/Proofs/M4/SourceFinalSurveyAlias.lean) refutes the
-current eager survey. An alias stores its rewritten row as its target
-and clears its physical output. Using the empty output to reconstruct
-the role gives a value use where the selection records a callable.
+also follow from this resolution. Every such witness satisfies the
+[written survey](proofs/Proofs/M4/SourceWrittenSurvey.lean) for its
+injective spelling. This covers written functions and branch bodies
+with the stated region, assignment and recovery guards. The proof
+[recovers the order](proofs/Proofs/M4/SourceWrittenSurveyOrder.lean)
+even for a body with no rows. [Repeated visits](proofs/Proofs/M4/SourceWrittenSurveyAgreement.lean)
+agree on the role of each position. The
+[transport proof](proofs/Proofs/M4/SourceWrittenSurveyTransfer.lean)
+uses the same role inputs before and after the rewrite.
+
+The [run of `A=if`](proofs/Proofs/M4/SourceFinalSurveyAlias.lean)
+refutes the current equation survey. An alias stores its rewritten
+row as its target and clears its physical output. Using the empty
+output to reconstruct the role gives a value use where the selection
+records a callable. The two negative results record this obstruction.
 The approved correction must trace the target back to the original
-output and use the singleton target for this role. The two negative
-results record the obstruction. Both survey proofs and totality remain
-open.
+output and use the singleton target for this role. The equation survey
+and totality remain open.
 The concrete programs of these goals
 [are proved](#example-programs-run-in-the-lean-kernel).
 
@@ -2177,8 +2186,9 @@ addressed name and both lookup modes under any injective spelling with
 [Applied.receipt](proofs/Proofs/M4/SelectionReceipt.lean) follows every
 returned source analysis below the aggregate refusal threshold through
 resolution. A complete rewrite used settled facts and a finished selection
-with an unblocked eager region. This includes later refusals. The complete
-derivation of the written survey and its winning answers is still due.
+with an unblocked eager region. This includes later refusals.
+[The closing pass](proofs/Proofs/M4/SourceWrittenSurveyResult.lean)
+supplies the recorded reads of closed bodies on these returns.
 
 [Access.records](proofs/Proofs/M4/AccessRecords.lean) derives the layout,
 root body and all stored row order and name claims of `AccessConstruction`
@@ -2875,7 +2885,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6258 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6271 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

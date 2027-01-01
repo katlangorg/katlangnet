@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceWrittenSurvey
 import Proofs.M4.SourceSheetResolution
 import Proofs.M4.SourceFinalSurvey
 import Proofs.M4.SourceSheetExposure
@@ -1585,6 +1586,19 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceWrittenSurvey.Bridge.answers
+#print axioms RustM4.Configured.SourceWrittenSurvey.Bridge.uses
+#print axioms RustM4.Configured.SourceWrittenSurvey.Detection.from_empty
+#print axioms RustM4.Configured.SourceWrittenSurvey.History.scan_all
+#print axioms RustM4.Configured.SourceWrittenSurvey.Publication.protected_body
+#print axioms RustM4.Configured.SourceWrittenSurvey.Surveyed.survey
+#print axioms RustM4.Configured.SourceWrittenSurvey.analyzed_order
+#print axioms RustM4.Configured.SourceWrittenSurvey.closing_cached
+#print axioms RustM4.Configured.SourceWrittenSurvey.coherent
+#print axioms RustM4.Configured.SourceWrittenSurvey.from_run
+#print axioms RustM4.Configured.SourceWrittenSurvey.source_written_survey
+#print axioms RustM4.Configured.SourceWrittenSurvey.surveyed
+#print axioms RustM4.Configured.SourceWrittenSurvey.written
 #print axioms RustM4.Sheet.SourceSheetResolution.agreement_of
 #print axioms RustM4.Sheet.SourceSheetResolution.apart
 #print axioms RustM4.Sheet.SourceSheetResolution.counterexample
