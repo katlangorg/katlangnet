@@ -1,10 +1,13 @@
 import Generated.KatlangKernel
 
-/-! The declarations that the approved changes of the Rust kernel change or
-add. The same translator wrote them from a changed copy of the kernel. This
-file goes away when the extraction is renewed with these changes. Until then
-it has two differences. The stop for a signature that the replay does not
-confirm is written as `Alternatives`, and `Rewrites.forwards` stands for
+/-! The declarations that the planned changes of the Rust kernel change or
+add. The same translator wrote them from a changed copy of the kernel. The
+owner has approved these changes, except for two that are still proposals:
+the single charge at the end of `occurrence`, which also counts the new
+argument rows, and the limit for rows in `Meter.new`. This file goes away
+when the extraction is renewed with the changes. Until then it has two
+differences. The stop for a signature that the replay does not confirm is
+written as `Alternatives`, and `Rewrites.forwards` stands for
 `Rewrites.forward`. -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -80,7 +83,13 @@ def budget.Meter.sized
 def budget.Meter.new
   (arena : graph.Graph) (policy : budget.Policy) : Result budget.Meter := do
   let s ← budget.Size.of arena
-  budget.Meter.sized s policy
+  let meter ← budget.Meter.sized s policy
+  let i := alloc.vec.Vec.len arena.rows
+  let i1 ← budget.min policy.envelope budget.MAX_BYTES
+  let i2 ← i1 / 8#usize
+  if i > i2
+  then budget.Meter.stop meter budget.Stop.Source
+  else ok meter
 
 structure rewrite.Builder where
   source : scope.Index rewrite.Source
@@ -605,12 +614,8 @@ def rewrite.forward.Rewrites.forwards
             match o1 with
             | none => ok (n1, self1, arena, map, meter1)
             | some builder =>
-              let count := alloc.vec.Vec.len arena.nodes
               let (args, _, arena1, map1) ←
                 rewrite.Builder.build builder arena map patterns
-              let i := alloc.vec.Vec.len arena1.nodes
-              let i1 ← lift (core.num.Usize.saturating_sub i count)
-              let (_, meter2) ← budget.Meter.allocate meter1 i1
               let (call, arena2, map2) ← rewrite.invoke arena1 map1 n1 args
               let v ←
                 alloc.vec.Vec.push self1.applications
@@ -621,7 +626,7 @@ def rewrite.forward.Rewrites.forwards
                      arguments := args,
                      forwarding := true
                    } : rewrite.Application)
-              ok (call, { self1 with applications := v }, arena2, map2, meter2)
+              ok (call, { self1 with applications := v }, arena2, map2, meter1)
       else ok (n1, self, arena, map, meter)
     | signature.Signature.Family why =>
       if lone
@@ -675,12 +680,8 @@ def rewrite.forward.Rewrites.forwards
             match o1 with
             | none => ok (n1, self1, arena, map, meter1)
             | some builder =>
-              let count := alloc.vec.Vec.len arena.nodes
               let (args, _, arena1, map1) ←
                 rewrite.Builder.build builder arena map patterns
-              let i := alloc.vec.Vec.len arena1.nodes
-              let i1 ← lift (core.num.Usize.saturating_sub i count)
-              let (_, meter2) ← budget.Meter.allocate meter1 i1
               let (call, arena2, map2) ← rewrite.invoke arena1 map1 n1 args
               let v ←
                 alloc.vec.Vec.push self1.applications
@@ -691,7 +692,7 @@ def rewrite.forward.Rewrites.forwards
                      arguments := args,
                      forwarding := true
                    } : rewrite.Application)
-              ok (call, { self1 with applications := v }, arena2, map2, meter2)
+              ok (call, { self1 with applications := v }, arena2, map2, meter1)
       else ok (n1, self, arena, map, meter)
 
 @[rust_loop]
@@ -800,14 +801,17 @@ def rewrite.Rewrites.composed
   let arena3 ← rewrite.Rewrites.composed_loop arena2 first tail 0#usize
   ok (first, self1, arena3, map2, b2)
 
+def rewrite.records (arena : graph.Graph) : Result Std.Usize := do
+  let i := alloc.vec.Vec.len arena.nodes
+  let i1 := alloc.vec.Vec.len arena.rows
+  ok (core.num.Usize.saturating_add i i1)
+
 def rewrite.Rewrites.share
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (builder : rewrite.Builder) (choices : signature.Selection)
-  («at» : (graph.Instance × signature.seal.Demand)) (meter : budget.Meter) :
-  Result (graph.Rows × rewrite.Rewrites × graph.Graph × overlay.Map ×
-    budget.Meter)
+  (owner : graph.Instance) (d : signature.seal.Demand) :
+  Result (graph.Rows × rewrite.Rewrites × graph.Graph × overlay.Map)
   := do
-  let (owner, d) := «at»
   let i := d.patterns
   let key ← scope.pair 0#usize i
   let o ← signature.System.key choices.system owner
@@ -831,7 +835,6 @@ def rewrite.Rewrites.share
   let o1 ← rewrite.Rewrites.cached self key3
   match o1 with
   | none =>
-    let count := alloc.vec.Vec.len arena.nodes
     let b2 ← signature.bundles.Selection.divided choices key3
     let (self1, arena1, map1, args) ←
       if b2
@@ -853,11 +856,8 @@ def rewrite.Rewrites.share
           rewrite.Builder.build builder arena map d.patterns
         ok (self, arena2, map2, args1)
     let self2 ← rewrite.Rewrites.register self1 key3 args
-    let i1 := alloc.vec.Vec.len arena1.nodes
-    let i2 ← lift (core.num.Usize.saturating_sub i1 count)
-    let (_, meter1) ← budget.Meter.allocate meter i2
-    ok (args, self2, arena1, map1, meter1)
-  | some args => ok (args, self, arena, map, meter)
+    ok (args, self2, arena1, map1)
+  | some args => ok (args, self, arena, map)
 
 def rewrite.Rewrites.demanded
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
@@ -893,12 +893,11 @@ def rewrite.Rewrites.demanded
           match o1 with
           | none => ok (none, self, arena, map, meter2)
           | some b2 =>
-            let (rows, self1, arena1, map1, meter3) ←
-              rewrite.Rewrites.share self arena map b2 choices (owner, d)
-                meter2
+            let (rows, self1, arena1, map1) ←
+              rewrite.Rewrites.share self arena map b2 choices owner d
             let t ← catalog.Table.insert self1.arranged key1 rows
             ok (some (d, rows), { self1 with arranged := t }, arena1, map1,
-              meter3)
+              meter2)
         | some rows => ok (some (d, rows), self, arena, map, meter1)
       else ok (none, self, arena, map, meter1)
 
@@ -909,6 +908,7 @@ def rewrite.Rewrites.occurrence
   Result (rewrite.Rewrites × graph.Graph × overlay.Map × budget.Meter)
   := do
   let (owner, n) := «at»
+  let before ← rewrite.records arena
   let usage ← signature.System.usage choices.system n
   let (map1, certain) ←
     match usage.miss_guard with
@@ -1004,7 +1004,10 @@ def rewrite.Rewrites.occurrence
           else ok (arena5, map7, out3)
       else ok (arena5, map7, out3)
   let map9 ← overlay.Map.replace map8 n out4
-  ok (self3, arena6, map9, meter2)
+  let i ← rewrite.records arena6
+  let i1 ← lift (core.num.Usize.saturating_sub i before)
+  let (_, meter3) ← budget.Meter.allocate meter2 i1
+  ok (self3, arena6, map9, meter3)
 
 @[rust_loop]
 def rewrite.Rewrites.body_loop1

@@ -28,6 +28,12 @@ theorem neat_adds {q : signature.Use} (x : Neat g q) (e : Adds g h) : Neat h q :
 theorem plan_adds {q : signature.seal.Plan} (x : Planned g q) (e : Adds g h) : Planned h q :=
   ⟨lt_of_lt_of_le x.1 e.count,lt_of_lt_of_le x.2.1 e.count,fun d mem => asked_adds (x.2.2 d mem) e⟩
 
+/-- Where the list of a demand comes from when the closing steps write one. -/
+def Demanding : Prop := ∀ (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map)
+  (c d : signature.Selection) (m u : budget.Meter), sealing c g s f t m = .ok (d,u) →
+    ∀ x ∈ d.system.uses.val, ∀ q, x.demand = some q → (∃ z ∈ c.system.uses.val, z.demand = some q) ∨
+      .Known (.External q.patterns) ∈ c.system.signatures.val ∨ ∃ y, some y ∈ c.answers.val ∧ q.patterns = y.patterns
+
 /-- What the preparation needs of the choice `c`. `n` bounds its forms, `a` its gates and `b` its reads. -/
 structure Poised (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map) (R : graph.Node → Prop)
     (W D : graph.Instance → Nat) (T L M N H P E B n a b : Nat) (ns : List Nat)
@@ -84,6 +90,8 @@ structure Rendered (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop)
   room : Room d (a + 536870912) b
   plans : ∀ x ∈ d.plans.val, Planned h x
   neat : ∀ x ∈ d.system.uses.val, Neat h x
+  asked : ∀ x ∈ d.system.uses.val, ∀ q, x.demand = some q → (∃ z ∈ c.system.uses.val, z.demand = some q) ∨
+    .Known (.External q.patterns) ∈ c.system.signatures.val ∨ ∃ y, some y ∈ d.answers.val ∧ q.patterns = y.patterns
   count : d.answers.val.length = c.answers.val.length
   most : h.patterns.val.length ≤ 4 * (P + g.bodies.val.length) + 10
   few : u.failure = none → h.patterns.val.length + (u.max_storage.val - u.storage.val) ≤ P
@@ -92,7 +100,8 @@ structure Rendered (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop)
   bundles : d.bundles = c.bundles ∨ Filled d.bundles (fun _ _ => True) (1+T)
 
 /-- **The preparation of a rewrite returns for every meter.** -/
-theorem prepare_runs (conclude : Concluding) (x : Poised g s f t R W D T L M N H P E B n a b ns K c m) :
+theorem prepare_runs (conclude : Concluding) (demand : Demanding)
+    (x : Poised g s f t R W D T L M N H P E B n a b ns K c m) :
     planned.signature.prepare_rewrite g s f t c m ⦃ h d u => Rendered g t R W T M N H P E B a b ns c m h d u ⦄ := by
   unfold planned.signature.prepare_rewrite
   refine WP.spec_bind (resolve_runs x.world x.titled x.good x.scale x.home x.answers x.forms x.units x.inside x.lists
@@ -120,6 +129,7 @@ theorem prepare_runs (conclude : Concluding) (x : Poised g s f t R W D T L M N H
       exact fun q mem => neat_adds (x.neat q mem) r.adds
   obtain ⟨⟨d,u⟩,run,done⟩ := finishes (conclude h s f t R W a b c1 m1 ready)
   change Concluded h t R W a b c1 m1 d u at done
+  have asked := demand h s f t c1 d m1 u run
   unfold sealing at run
   obtain ⟨⟨c2,m2⟩,one,run⟩ := returned run
   simp only [uncurry_apply_pair] at run
@@ -144,7 +154,8 @@ theorem prepare_runs (conclude : Concluding) (x : Poised g s f t R W D T L M N H
   have clean : u.failure = none → m1.failure = none := done.later.clean
   have base : Rendered g t R W T M N H P E B a b ns c m h d u := by
     refine ⟨r.adds,r.later.trans done.later,r.home,?_,by rw [done.kept,system],plans ▸ done.older,?_,done.good,done.filed,
-      done.room,done.plans,done.neat,by rw [answers]; exact r.count,r.most,?_,?_,?_,.inl same⟩
+      done.room,done.plans,done.neat,by rw [answers]; rw [system] at asked; exact asked,
+      by rw [answers]; exact r.count,r.most,?_,?_,?_,.inl same⟩
     · rw [answers,forms,cycles,same]
       exact frame
     · intro q mem
@@ -189,7 +200,8 @@ theorem prepare_runs (conclude : Concluding) (x : Poised g s f t R W D T L M N H
       have before : v.failure = none → u.failure = none := later.clean
       refine returns rfl ⟨base.adds,base.later.trans later,base.home,?_,by rw [y]; exact base.kept,w ▸ base.older,
         by rw [w,z]; exact base.drawn,⟨y ▸ base.good.system,z ▸ base.good.answers,k ▸ base.good.gates⟩,y ▸ base.filed,
-        ⟨k ▸ base.room.gates,y ▸ base.room.reads⟩,w ▸ base.plans,y ▸ base.neat,z ▸ base.count,base.most,fun stop => ?_,
+        ⟨k ▸ base.room.gates,y ▸ base.room.reads⟩,w ▸ base.plans,y ▸ base.neat,by rw [y,z]; exact base.asked,
+        z ▸ base.count,base.most,fun stop => ?_,
         fun stop => z ▸ base.brief (before stop),fun stop => j ▸ base.forms (before stop),.inr full⟩
       · rw [y,z,w,k,j,i]
         have e' := frame'

@@ -75,6 +75,8 @@ structure Lasting (g : graph.Graph) (s : scope.Scopes) (t : overlay.Map) (R : gr
       x.equations.val.length ≤ c.system.equations.val.length
   brief : ∀ x, some x ∈ c.answers.val → Brief g 402653184 x.patterns
   short : ∀ x ∈ c.plans.val, Brief g 402653184 x.parameters
+  external : ∀ ps, .Known (.External ps) ∈ c.system.signatures.val → Brief g 402653184 ps
+  asked : ∀ x ∈ c.system.uses.val, ∀ q, x.demand = some q → Brief g 402653184 q.patterns
   forms : Aligned c.forms
   bundles : ∃ n, Filled c.bundles (fun _ _ => True) n
 
@@ -87,8 +89,8 @@ structure Operated (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts
   later : Later m u
   home : ∃ ns, Worded h 1073741822 150994944 ns
   most : h.patterns.val.length ≤ 671088650
-  finished : d.finished = true → m.failure = none ∧ u.failure = none ∧ d.interrupted = none ∧ Lasting h s t R W d ∧
-    h.patterns.val.length ≤ 134217728
+  few : u.failure = none → h.patterns.val.length ≤ 134217728
+  finished : d.finished = true → m.failure = none ∧ u.failure = none ∧ d.interrupted = none ∧ Lasting h s t R W d
   stopped : d.interrupted ≠ none → m.failure = none ∧ u.failure ≠ none ∧ d.finished = false ∧ Waiting h s f t R W D T d
 
 theorem reopened_fields (run : signature.Selection.reopen c g = .ok d) :
@@ -130,7 +132,8 @@ theorem Waiting.lasting (x : Waiting g s f t R W D T c) : Lasting g s t R W c :=
   ⟨x.taken.good,x.taken.filed,x.taken.sole,x.taken.once,x.taken.order,x.count,
     ⟨x.taken.room.gates.trans (by omega),x.taken.room.reads⟩,x.taken.registered,x.taken.answers,x.taken.plans,
     x.taken.neat,x.taken.refusals,(fun y _ => shelf_brief x.taken.shelf le_rfl y.patterns),
-    (fun y _ => shelf_brief x.taken.shelf le_rfl y.parameters),x.forms.1,⟨0,x.bundles⟩⟩
+    (fun y _ => shelf_brief x.taken.shelf le_rfl y.parameters),(fun ps _ => shelf_brief x.taken.shelf le_rfl ps),
+    (fun _ _ q _ => shelf_brief x.taken.shelf le_rfl q.patterns),x.forms.1,⟨0,x.bundles⟩⟩
 
 /-- A selection that the replay completed. -/
 theorem Rendered.lasting {T M N H P E a b : Nat} {ns : List Nat} (x : Waiting g s f t R W D T c)
@@ -145,10 +148,12 @@ theorem Rendered.lasting {T M N H P E a b : Nat} {ns : List Nat} (x : Waiting g 
     simpa using this
   have tabled := r.forms clean
   obtain ⟨n,_,table⟩ := tabled
+  have external : ∀ ps, .Known (.External ps) ∈ c.system.signatures.val → Brief h 402653184 ps := fun ps known =>
+    (shelf_brief x.taken.shelf le_rfl ps).adds (x.taken.good.system.known _ known) x.taken.shelf r.adds
   refine ⟨r.good,r.filed,?_,by rw [order]; exact x.taken.once,by rw [order,bodies]; exact x.taken.order,
     by rw [count]; exact x.count,⟨r.room.gates.trans (by omega),r.room.reads.trans reads⟩,registered_same (registered_adds x.taken.registered r.adds) r.kept,
     by rw [r.count,count]; exact x.taken.answers,r.plans,r.neat,by rw [refusals,count]; exact x.taken.refusals,
-    r.brief clean,?_,table.table,?_⟩
+    r.brief clean,?_,by rw [signatures]; exact external,?_,table.table,?_⟩
   · intro i ⟨j,key⟩
     rw [signatures] at key
     exact inferring_adds r.adds x.taken.sole i ⟨j,key⟩
@@ -169,6 +174,12 @@ theorem Rendered.lasting {T M N H P E a b : Nat} {ns : List Nat} (x : Waiting g 
         exact flat e hit
       · rw [eq]
         exact r.brief clean z stored
+  · intro y mem q ask
+    rcases r.asked y mem q ask with ⟨z,old,same⟩ | known | ⟨z,stored,eq⟩
+    · exact (shelf_brief x.taken.shelf le_rfl q.patterns).adds ((x.taken.neat z old).2 q same).2.2 x.taken.shelf r.adds
+    · exact external _ known
+    · rw [eq]
+      exact r.brief clean z stored
   · rcases r.bundles with same | full
     · exact ⟨0,by rw [same]; exact x.bundles⟩
     · exact ⟨_,full⟩
@@ -307,11 +318,11 @@ theorem Waiting.poised (grouping : Grouping) (x : Waiting g s f t R W D T c) (m 
 
 theorem Lasting.flag (x : Lasting g s t R W c) (b : Bool) : Lasting g s t R W {c with finished := b} :=
   ⟨⟨x.good.system,x.good.answers,x.good.gates⟩,x.filed,x.sole,x.once,x.order,x.count,⟨x.room.gates,x.room.reads⟩,x.registered,
-    x.answers,x.plans,x.neat,x.refusals,x.brief,x.short,x.forms,x.bundles⟩
+    x.answers,x.plans,x.neat,x.refusals,x.brief,x.short,x.external,x.asked,x.forms,x.bundles⟩
 
 /-- **The first operation returns for every meter.** -/
-theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (keeping : Keeping) (grouping : Grouping)
-    (x : Awaited g s f t R W D T m) (start : signature.Selection.empty = .ok c) :
+theorem source_operation_runs (conclude : Concluding) (demand : Demanding) (beginning : Beginning) (keeping : Keeping)
+    (grouping : Grouping) (x : Awaited g s f t R W D T m) (start : signature.Selection.empty = .ok c) :
     planned.signature.complete g s f t c m ⦃ h d u => Operated g s f t R W D T m h d u ⦄ := by
   have big := RustM3.spaceForSource
   have first := x.few
@@ -335,7 +346,7 @@ theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (k
   obtain ⟨_,_,_,idle1,free1⟩ := reopened_fields one
   unfold planned.signature.complete
   rw [one,bind_ok]
-  have still : Operated g s f t R W D T m g c1 m := ⟨.refl g,.refl m,home,by omega,
+  have still : Operated g s f t R W D T m g c1 m := ⟨.refl g,.refl m,home,by omega,(fun _ => by omega),
     (fun yes => by rw [idle1] at yes; cases yes),fun no => absurd free1 no⟩
   cases settled : f.settled with
   | false =>
@@ -373,9 +384,9 @@ theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (k
         have rested : ∃ ns, Worded k 1073741822 150994944 ns := wait.taken.worded (by omega)
         have small := wait.few
         have plain : Operated g s f t R W D T m k {e with finished := core.option.Option.is_none v.failure} v := by
-          refine ⟨adds2,later2,rested,by omega,fun yes => ?_,fun no => ?_⟩
+          refine ⟨adds2,later2,rested,by omega,fun clear => by have := room clear; omega,fun yes => ?_,fun no => ?_⟩
           · have clear := (clean_iff _).mp yes
-            refine ⟨clean,clear,?_,wait.lasting.flag _,by have := room clear; omega⟩
+            refine ⟨clean,clear,?_,wait.lasting.flag _⟩
             by_contra some
             exact stop some clear
           · have bad := stop no
@@ -397,7 +408,7 @@ theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (k
           · rw [ite_eq_left ((clean_iff _).mpr clear)]
             obtain ⟨ns,Q,ready⟩ := wait.poised grouping v (by rw [later2.max_storage]; exact limit)
               (by rw [later2.max_work]; exact x.work)
-            refine WP.spec_mono (prepare_runs conclude ready) ?_
+            refine WP.spec_mono (prepare_runs conclude demand ready) ?_
             rintro ⟨o,e2,w⟩ r
             change Rendered k t R W _ _ _ _ _ _ _ _ _ ns e v o e2 w at r
             change Operated g s f t R W D T m o {e2 with finished := core.option.Option.is_none w.failure} w
@@ -407,10 +418,10 @@ theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (k
               rw [r.frame]
               by_contra some
               exact stop some clear
-            refine ⟨adds2.trans r.adds,later2.trans r.later,⟨ns,r.home⟩,by omega,fun yes => ?_,
-              fun no => absurd whole no⟩
+            refine ⟨adds2.trans r.adds,later2.trans r.later,⟨ns,r.home⟩,by omega,
+              (fun clear' => by have := r.few clear'; omega),fun yes => ?_,fun no => absurd whole no⟩
             have clear' := (clean_iff _).mp yes
-            exact ⟨clean,clear',whole,(r.lasting wait clear' le_rfl le_rfl).flag _,by have := r.few clear'; omega⟩
+            exact ⟨clean,clear',whole,(r.lasting wait clear' le_rfl le_rfl).flag _⟩
           · rw [ite_eq_right fun yes => clear ((clean_iff _).mp yes)]
             exact returns rfl plain
       · rw [ite_eq_right fun yes => paid ((clean_iff _).mp yes)]
@@ -433,8 +444,8 @@ theorem source_operation_runs (conclude : Concluding) (beginning : Beginning) (k
           cases Result.ok_injective (again'.symm.trans three)
           rw [frame]
           exact free1
-        exact returns rfl ⟨.refl h,later,home,(show h.patterns.val.length ≤ 671088650 by omega),(fun yes => absurd ((clean_iff _).mp yes) paid),
-          fun no => absurd whole no⟩
+        exact returns rfl ⟨.refl h,later,home,(show h.patterns.val.length ≤ 671088650 by omega),(fun yes => absurd yes paid),
+          (fun yes => absurd ((clean_iff _).mp yes) paid),fun no => absurd whole no⟩
     · have stop : core.option.Option.is_some m.failure = true := by
         cases failed : m.failure with
         | none => exact absurd failed clean

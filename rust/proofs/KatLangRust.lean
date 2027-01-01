@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceScheduledReadings
+import Proofs.M4.SourceReplayingSuffices
+import Proofs.M4.SourceReplayingLimits
 import Proofs.M4.SourceLocating
 import Proofs.M4.SourceReplayingStages
 import Proofs.M4.SourceSelecting
@@ -1560,6 +1563,16 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceReplaying.source_choice_revives
+#print axioms RustM4.Configured.SourceReplaying.source_choice_suffices
+#print axioms RustM4.Configured.SourceReplaying.source_selection_supplied
+#print axioms RustM4.Configured.SourceReplaying.source_settled_limits
+#print axioms RustM4.Configured.SourceScheduledReadings.rewritten_signed
+#print axioms RustM4.Configured.SourceScheduledReadings.rewritten_silent
+#print axioms RustM4.Configured.source_classification_stage_from
+#print axioms RustM4.Configured.source_scheduled_reading_from
+#print axioms RustM4.Configured.source_scheduled_roomy_from
+#print axioms RustM4.Configured.source_scheduled_walking_from
 #print axioms RustM4.Configured.SourceLocating.source_detected_arena
 #print axioms RustM4.Configured.SourceLocating.source_inferred_lists
 #print axioms RustM4.Configured.SourceLocating.source_loaded_patterns

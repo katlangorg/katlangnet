@@ -29,6 +29,7 @@ structure Assured : Prop where
   few : FallbackRoom
   supplied : Supplied
   conclude : Concluding
+  demand : Demanding
   beginning : Beginning
   keeping : Keeping
   grouping : Grouping
@@ -89,7 +90,7 @@ theorem source_choice_runs (q : Assured) (state : Schedule.Mapped l a s f k m g 
   obtain ⟨empty,_⟩ := starts_empty state.input start
   by_cases clean : m.failure = none
   · obtain ⟨_,_,x⟩ := awaited q.narrow q.few q.supplied state clean
-    obtain ⟨y,run,_⟩ := finishes (source_operation_runs q.conclude q.beginning q.keeping q.grouping x empty)
+    obtain ⟨y,run,_⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping x empty)
     exact ⟨y,run⟩
   · obtain ⟨y,run,_⟩ := finishes (failed_runs (s := s) (f := f) (t := t) (mapped_firm q state) empty clean)
     exact ⟨y,run⟩
@@ -99,7 +100,8 @@ theorem decided_clean (q : Assured) (state : Decided l a s f k m g t h c n) (cle
     ∃ W D, Awaited g s f t (Placed s) W D 1342177280 m ∧ Operated g s f t (Placed s) W D 1342177280 m h c n := by
   obtain ⟨empty,run⟩ := state.selects
   obtain ⟨W,D,x⟩ := awaited q.narrow q.few q.supplied state.toMapped clean
-  obtain ⟨⟨h',c',n'⟩,again,done⟩ := finishes (source_operation_runs q.conclude q.beginning q.keeping q.grouping x empty)
+  obtain ⟨⟨h',c',n'⟩,again,done⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping
+    x empty)
   cases Result.ok_injective (again.symm.trans run)
   exact ⟨W,D,x,done⟩
 
@@ -248,8 +250,8 @@ theorem decided_finished (q : Assured) (state : Decided l a s f k m g t h c n) (
       ∃ W D, Awaited g s f t (Placed s) W D 1342177280 m ∧ Lasting h s t (Placed s) W c := by
   by_cases clean : m.failure = none
   · obtain ⟨W,D,x,y⟩ := decided_clean q state clean
-    obtain ⟨_,good,whole,lasting,few⟩ := y.finished done
-    exact ⟨clean,good,whole,few,W,D,x,lasting⟩
+    obtain ⟨_,good,whole,lasting⟩ := y.finished done
+    exact ⟨clean,good,whole,y.few good,W,D,x,lasting⟩
   · obtain ⟨_,_,idle,_⟩ := decided_failed q state clean
     rw [done] at idle
     cases idle
@@ -293,19 +295,20 @@ theorem source_choice_recovers (q : Assured) (state : Decided l a s f k m g t h 
     (apart : budget.Meter.apart n = .ok b) : planned.signature.prepare_rewrite h s f t c b ⦃ p d z =>
       Widened g p ∧ (z.failure = none → Choice p d ∧ Walkable p s f t ∧ Elected p d ∧
         ∀ i ∈ d.system.order.val, i ∈ s.order.val) ⦄ := by
-  obtain ⟨clean,_,_,more,later,W,D,x,y⟩ := decided_stopped q state stop
+  obtain ⟨clean,bad,_,more,later,W,D,x,y⟩ := decided_stopped q state stop
   unfold budget.Meter.apart at apart
   have fresh := Result.ok_injective apart
   have limit : b.max_storage.val ≤ 16777216 := by rw [←fresh]; dsimp only; rw [later.max_storage]; exact x.limit
   have work : 7 * b.max_work.val < Usize.max := by rw [←fresh]; dsimp only; rw [later.max_work]; exact x.work
   obtain ⟨ns,Q,ready⟩ := y.poised q.grouping b limit work
-  refine WP.spec_mono (prepare_runs q.conclude ready) ?_
+  refine WP.spec_mono (prepare_runs q.conclude q.demand ready) ?_
   rintro ⟨p,d,z⟩ r
   change Rendered h t (Placed s) W _ _ _ _ _ _ _ _ _ ns c b p d z at r
   have most := r.most
   have size := y.size
   have all : Operated g s f t (Placed s) W D 1342177280 m p {d with finished := false, interrupted := none} n :=
-    ⟨more.trans r.adds,later,⟨ns,r.home⟩,by omega,(fun no => by cases no),fun no => absurd rfl no⟩
+    ⟨more.trans r.adds,later,⟨ns,r.home⟩,by omega,(fun good => absurd good bad),(fun no => by cases no),
+      fun no => absurd rfl no⟩
   refine ⟨all.widened,fun good => ?_⟩
   have lasting := r.lasting y good le_rfl le_rfl
   exact ⟨lasting.choice,walkable x (more.trans r.adds),lasting.elected x.planted.total,
@@ -319,9 +322,10 @@ theorem source_choice_rows (q : Assured) (state : Decided l a s f k m g t h c n)
   obtain ⟨empty,run⟩ := state.selects
   obtain ⟨_,_,x⟩ := awaited q.narrow q.few q.supplied state.toMapped clean
   have y : Awaited g s f t R W D T m := {x with world, planted, furnished, steps}
-  obtain ⟨⟨h',c',n'⟩,again,z⟩ := finishes (source_operation_runs q.conclude q.beginning q.keeping q.grouping y empty)
+  obtain ⟨⟨h',c',n'⟩,again,z⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping
+    y empty)
   cases Result.ok_injective (again.symm.trans run)
-  obtain ⟨_,_,_,lasting,_⟩ := z.finished done
+  obtain ⟨_,_,_,lasting⟩ := z.finished done
   intro v mem
   obtain ⟨i,low,rfl⟩ := List.mem_iff_getElem.mp mem
   obtain ⟨j,at_⟩ : ∃ j : graph.Instance, j.val = i := seat i (by scalar_tac)

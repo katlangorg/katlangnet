@@ -1982,7 +1982,9 @@ renewed, [one file](proofs/Proofs/M4/PlannedKernel.lean) holds their new
 declarations. With these, the replay of the chosen lists, the plans and the
 recovery of a stopped selection [return for every meter](proofs/Proofs/M4/SourceReplayingStages.lean).
 Some premises of this result have no proof yet. One of them is the sealing
-of a recursive group.
+of a recursive group. The selection and its recovery also keep
+[the limits that the new rewrite needs](proofs/Proofs/M4/SourceReplayingSuffices.lean)
+for a return on both word sizes.
 [Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
 return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
@@ -1997,9 +1999,11 @@ shallow. [The open rows stay shallow](proofs/Proofs/M4/SourceLocatingTargets.lea
 if the rows that the selection orders do. The conditions on the selection,
 on the weight of the stored lists and on the number of imports are still
 open. Validation needs one more premise for a program that holds
-pending regions, its second identification. Classification needs three:
-room for the collector, a return of the clause reader and a return of the
-loop that checks the reads.
+pending regions, its second identification. [Classification](proofs/Proofs/M4/SourceScheduledReadings.lean)
+reads the clauses, collects the requirements and checks the reads. On 64
+bit each of these steps returns, if the selection holds valid addresses and
+every stored list of the resolved program is short. The bound on the lists
+is still open.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2782,7 +2786,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6149 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6159 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
