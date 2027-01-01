@@ -1555,6 +1555,7 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceChoosing.references_runs
 #print axioms RustM4.Configured.SourceChoosing.comparing
 #print axioms RustM4.Configured.SourceChoosing.composing
 #print axioms RustM4.Configured.SourceChoosing.Shelf.bounds

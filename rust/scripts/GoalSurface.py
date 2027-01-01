@@ -17,7 +17,7 @@ from ClaimSurface import SCRIPT, check, closure, digest, inspect, surfaces, tabl
 
 NAMES = "2306a4bc76b28c5cffffae164264a1c803cbbd468081f5ae853f4e0b27443e91"
 BASELINE = "042b8a8a70683eefbaff6a4bf363932a651d33cfe9ba8e76543c9440fcdb62c3"
-REQUIRED = "4c0caa6cf197bcadb5c5b0e35748539d99257703253ceeba2bf8a2d3178a4d6d"
+REQUIRED = "0e9488c5ef8d91b9bb3be52953161db8801f1338e686efdb433cbb1b23b8238f"
 STATEMENTS = "af1ba1c31c47a92fc5c9dd9671c62af656ef947878af1ce10fe561204aeef274"
 LEAN = ["lean", "-DwarningAsError=true"]
 PROOFS = Path(__file__).resolve().parents[1] / "proofs"
@@ -56,7 +56,7 @@ def required_claims(env):
     root = (PROOFS / "KatLangRust.lean").read_text(encoding="utf8")
     names = sorted(re.findall(r"^#print axioms (RustM4\.\S+)$", root, re.M))
     data = "".join(n + "\n" for n in names).encode()
-    check(len(set(names)) == len(names) == 6113, "Incomplete M4 theorem list")
+    check(len(set(names)) == len(names) == 6114, "Incomplete M4 theorem list")
     check(digest(data) == REQUIRED, "Changed M4 theorem list")
     with tempfile.TemporaryDirectory(prefix="katlang-statements-") as directory:
         request = Path(directory) / "roots.txt"

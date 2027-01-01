@@ -98,14 +98,15 @@ theorem projected_low {i : graph.Instance} (low : i.val < g.bodies.val.length) :
 
 attribute [scoped step] projected_low
 
-/-- What the surveys so far may have added. -/
-structure Room (c : signature.Selection) (n : Nat) : Prop where
-  gates : c.gates.entries.val.length ≤ n
-  reads : reads c.system ≤ n
+/-- What the surveys so far may have added: the asked gates and the reads. -/
+structure Room (c : signature.Selection) (a b : Nat) : Prop where
+  gates : c.gates.entries.val.length ≤ a
+  reads : reads c.system ≤ b
 
-/-- The nodes kept for every body have trees. -/
-def Filed (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop) (y : signature.System) : Prop :=
-  ∀ v ∈ y.rows.val, Stored g t R v
+/-- The nodes kept for a body have trees, and their number is bounded. -/
+def Filed (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop) (W : graph.Instance → Nat)
+    (y : signature.System) : Prop :=
+  ∀ (i : graph.Instance) v, y.rows.val[i.val]? = some v → Stored g t R v ∧ v.val.length ≤ 4 * W i
 
 /-- Only uses, reads, kept nodes and gates differ. -/
 def Near (c d : signature.Selection) : Prop :=
@@ -121,78 +122,108 @@ theorem Near.trans {a b c : signature.Selection} (x : Near a b) (y : Near b c) :
   ⟨by rw [y.1,x.1],y.2.trans x.2⟩
 
 /-- The kept nodes of one body may be replaced. -/
-theorem file_runs {y : signature.System} (h : Fit g y) (filed : Filed g t R y) (i : graph.Instance)
-    {l : alloc.vec.Vec graph.Node} (stored : Stored g t R l) :
-    Fit g {y with rows := RustM3.write y.rows i l} ∧ Filed g t R {y with rows := RustM3.write y.rows i l} := by
+theorem file_runs {W : graph.Instance → Nat} {y : signature.System} (h : Fit g y) (filed : Filed g t R W y)
+    (i : graph.Instance) {l : alloc.vec.Vec graph.Node} (stored : Stored g t R l) (few : l.val.length ≤ 4 * W i) :
+    Fit g {y with rows := RustM3.write y.rows i l} ∧ Filed g t R W {y with rows := RustM3.write y.rows i l} := by
   refine ⟨⟨h.uses,h.signatures,by simpa [RustM3.write_val] using h.rows,h.known,h.callees,h.owners,h.reads⟩,?_⟩
-  intro v mem
-  rcases List.mem_or_eq_of_mem_set (by simpa [RustM3.write_val] using mem) with old | rfl
-  · exact filed v old
-  · exact stored
+  intro j v read
+  by_cases same : j = i
+  · subst same
+    simp only [RustM3.write_val,List.getElem?_set] at read
+    simp only [ite_true] at read
+    split at read
+    · cases Option.some.inj read
+      exact ⟨stored,few⟩
+    · cases read
+  · refine filed j v ?_
+    have other : i.val ≠ j.val := fun eq => same (UScalar.eq_of_val_eq eq).symm
+    simpa only [RustM3.write_val,List.getElem?_set_ne other] using read
 
+/-- The body has an equation of its own. -/
+def Keyed (y : signature.System) (i : graph.Instance) : Prop :=
+  ∃ k, y.signatures.val[i.val]? = some (.Known (.Equation k))
+
+theorem key_known {y : signature.System} (h : Fit g y) {i : graph.Instance} (low : i.val < g.bodies.val.length) :
+    signature.System.key y i ⦃ o => ∀ k, o = some k → k.val < y.equations.val.length ∧
+      y.signatures.val[i.val]? = some (.Known (.Equation k)) ⦄ := by
+  obtain ⟨x,read⟩ : ∃ x, y.signatures.val[i.val]? = some x :=
+    ⟨_,List.getElem?_eq_getElem (h.signatures ▸ low : i.val < y.signatures.val.length)⟩
+  unfold signature.System.key signature.System.signature
+  simp only [deref_val,fetch,read,bind_ok]
+  cases x with
+  | Known t =>
+    cases t with
+    | Equation e =>
+      exact returns rfl (fun _ eq => by cases eq; exact ⟨h.known _ (List.mem_of_getElem? read),rfl⟩)
+    | External p => exact returns rfl (by simp)
+  | Family f => exact returns rfl (by simp)
+  | Absent => exact returns rfl (by simp)
+
+/-- One body is surveyed. Only a body with an equation gets reads, at most `n` of them. -/
 theorem references_runs (w : World g s f t R) (q : Lists g) {W : graph.Instance → Nat} (p : Planted g s t R W)
-    {i : graph.Instance} (low : i.val < g.bodies.val.length) (good : Good g c) (filed : Filed g t R c.system)
-    {n : Nat} (room : Room c n) (fit : n + 4 * W i ≤ Usize.max) (m : budget.Meter) :
-    signature.equations.Selection.references c g s f t i m ⦃ d u => Good g d ∧ Filed g t R d.system ∧
-      Near c d ∧ Later m u ∧ Room d (n + 4 * W i) ⦄ := by
+    {i : graph.Instance} (low : i.val < g.bodies.val.length) (good : Good g c) (filed : Filed g t R W c.system)
+    {a b n : Nat} (room : Room c a b) (fit : a + 4 * W i ≤ Usize.max) (few : Keyed c.system i → 4 * W i ≤ n)
+    (space : b + n ≤ Usize.max) (m : budget.Meter) :
+    signature.equations.Selection.references c g s f t i m ⦃ d u => Good g d ∧ Filed g t R W d.system ∧
+      Near c d ∧ Later m u ∧ Room d (a + 4 * W i) (b + n) ⦄ := by
   unfold signature.equations.Selection.references
-  step with projected_low low as ⟨b⟩
+  step with projected_low low as ⟨skip⟩
   split
   · exact returns rfl ⟨good,filed,.refl c,.refl m,by have := room.gates; omega,by have := room.reads; omega⟩
   obtain ⟨v,level⟩ : ∃ v, s.levels.val[i.val]? = some v := ⟨_,List.getElem?_eq_getElem (w.levels ▸ low)⟩
-  obtain ⟨a,trees,sum⟩ := p.rows i v level
+  obtain ⟨e,trees,sum⟩ := p.rows i v level
   have gates := room.gates
   have many := room.reads
   step with rows_runs w q low level trees v.written.val 0#usize c m (alloc.vec.Vec.new graph.Node) (by simp) good
     (by intro n mem; simp at mem) (by omega) (by simp; omega) as ⟨c1,m1,l,ok,kin,later,stored,asked,size⟩
   have fits := ok.system
-  have same : c1.system.equations = c.system.equations ∧ c1.system.rows = c.system.rows := by
-    rw [kin]; exact ⟨rfl,rfl⟩
+  have same : c1.system.equations = c.system.equations ∧ c1.system.rows = c.system.rows ∧
+      c1.system.signatures = c.system.signatures := by
+    rw [kin]; exact ⟨rfl,rfl,rfl⟩
   have old : reads c1.system = reads c.system := by unfold reads; rw [same.1]
-  have filed1 : Filed g t R c1.system := by intro v mem; exact filed v (same.2 ▸ mem)
-  have close : ∀ y : signature.System, Fit g y → Alike c1.system y → reads y ≤ reads c1.system + l.val.length →
+  have filed1 : Filed g t R W c1.system := by intro j v mem; exact filed j v (same.2.1 ▸ mem)
+  have small : l.val.length ≤ 4 * W i := by
+    simp only [alloc.vec.Vec.new] at size
+    simpa using size.trans (by simp; omega)
+  have close : ∀ y : signature.System, Fit g y → Alike c1.system y → reads y ≤ b + n →
       Good g {c1 with system := {y with rows := RustM3.write y.rows i l}} ∧
-        Filed g t R {y with rows := RustM3.write y.rows i l} ∧
+        Filed g t R W {y with rows := RustM3.write y.rows i l} ∧
         Near c {c1 with system := {y with rows := RustM3.write y.rows i l}} ∧
-        Later m m1 ∧ Room {c1 with system := {y with rows := RustM3.write y.rows i l}} (n + 4 * W i) := by
+        Later m m1 ∧ Room {c1 with system := {y with rows := RustM3.write y.rows i l}} (a + 4 * W i) (b + n) := by
     intro y fits near more
-    have filed2 : Filed g t R y := by
-      intro v mem
+    have filed2 : Filed g t R W y := by
+      intro j v mem
       rw [near.1] at mem
-      exact filed1 v mem
-    obtain ⟨fits3,filed3⟩ := file_runs fits filed2 i stored
+      exact filed1 j v mem
+    obtain ⟨fits3,filed3⟩ := file_runs fits filed2 i stored small
     refine ⟨⟨fits3,ok.answers,ok.gates⟩,filed3,⟨?_,?_⟩,later,⟨?_,?_⟩⟩
     · rw [near.1,kin]
     · rw [←same.1]; exact near.2
     · dsimp only; omega
-    · change reads y ≤ _
-      simp only [alloc.vec.Vec.new] at size
-      have : l.val.length ≤ 4 * W i := by simpa using size.trans (by simp; omega)
-      omega
+    · exact more
   have write : ∀ y : signature.System, core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
       (alloc.vec.Vec graph.Node)) y.rows.slice i = .ok (y.rows.val[i.val]?,y.rows.slice.set_opt i) :=
     fun _ => RustM3.update _ _
   have slot : ∀ y : signature.System, Fit g y → ∃ z, y.rows.val[i.val]? = some z := fun y fits =>
     ⟨_,List.getElem?_eq_getElem (fits.rows ▸ low : i.val < y.rows.val.length)⟩
-  step with key_fit fits low as ⟨o,known⟩
+  step with key_known fits low as ⟨o,known⟩
   split
   · obtain ⟨z,row⟩ := slot _ fits
     simp only [lift,bind_ok,alloc.vec.Vec.deref_mut,write,row,uncurry_apply_pair]
     exact returns rfl (close _ fits (.refl _) (by omega))
   · rename_i k
     obtain ⟨u,start,table,empty,_⟩ := Ownership.empty Unit
-    have few : l.val.length ≤ 4 * W i := by
-      simp only [alloc.vec.Vec.new] at size
-      simpa using size.trans (by simp; omega)
+    obtain ⟨below,stored'⟩ := known k rfl
+    have own := few ⟨k,same.2.2 ▸ stored'⟩
     rw [start,bind_ok]
     simp only [core.slice.Slice.iter,bind_ok]
     step with records_runs l.val ⟨alloc.vec.Vec.deref l,0⟩ c1.system u
       (by simpa only [deref_val] using rest_start (alloc.vec.Vec.deref l))
-      (fun n mem => by obtain ⟨_,tree⟩ := stored n mem; exact tree.kept.1) fits (known k rfl) table
+      (fun n mem => by obtain ⟨_,tree⟩ := stored n mem; exact tree.kept.1) fits below table
       (by rw [empty]; simp) (by omega) as ⟨y,fits2,near2,sum2⟩
     obtain ⟨z,row⟩ := slot _ fits2
     simp only [lift,bind_ok,alloc.vec.Vec.deref_mut,write,row,uncurry_apply_pair]
-    exact returns rfl (close _ fits2 near2 sum2)
+    exact returns rfl (close _ fits2 near2 (by omega))
 
 attribute [scoped step] references_runs
 
