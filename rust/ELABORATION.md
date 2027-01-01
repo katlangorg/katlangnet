@@ -1986,13 +1986,17 @@ of a recursive group.
 [Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
 return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
-bodies. The reports before selection also need two facts that are still
-open: the addresses that a settlement records, and a return of the
-evidence for names that a waiting clause can still change.
+bodies. [A settlement records valid addresses](proofs/Proofs/M4/SourceLocating.lean),
+and [so does the detection after it](proofs/Proofs/M4/SourceReplayingHandles.lean).
+The reports before selection also need a return of the evidence for names
+that a waiting clause can still change. This fact is still open.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
 return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
 on 64 bit, if its selection holds valid addresses and its open rows stay
-shallow. Both conditions are still open. Validation needs one more premise for a program that holds
+shallow. [The open rows stay shallow](proofs/Proofs/M4/SourceLocatingTargets.lean)
+if the rows that the selection orders do. The conditions on the selection,
+on the weight of the stored lists and on the number of imports are still
+open. Validation needs one more premise for a program that holds
 pending regions, its second identification. Classification needs three:
 room for the collector, a return of the clause reader and a return of the
 loop that checks the reads.
@@ -2778,7 +2782,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6139 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6149 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

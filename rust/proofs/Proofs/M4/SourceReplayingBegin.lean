@@ -5,6 +5,9 @@ import Proofs.M4.SourceSettlingWidths
 import Proofs.M4.SourceScheduledSettlementSizes
 import Proofs.M4.ScopeTally
 import Proofs.M4.SourceReplayingOperation
+import Proofs.M4.SourceReplayingWords
+import Proofs.M4.SourceReplayingHandles
+import Proofs.M4.SourceLocatingInferred
 
 /-! What a clean settlement and the detection give the first operation of a selection. The solver
 pays for each body that it enters, and this bounds the bodies of the operation. -/
@@ -89,13 +92,8 @@ theorem settled_paid (state : Schedule.Settled l a s f k m) (clean : m.failure =
       rw [order]
       simpa using few
 
-/-- Facts about the first operation that other parts of the proof supply. -/
+/-- Facts about the budget of the first operation that other parts of the proof supply. -/
 structure Supplied : Prop where
-  names : ∀ l a s f k m g t, Schedule.Mapped l a s f k m g t → m.failure = none → Naming g
-  patterns : ∀ l a s f k m g t, Schedule.Mapped l a s f k m g t → m.failure = none →
-    ∀ ps ∈ g.patterns.val, ∀ p ∈ ps.val, Host.Bounds.Pattern g p
-  words : ∀ l a s f k m g t, Schedule.Mapped l a s f k m g t → m.failure = none →
-    g.names.words.val.length < Usize.max
   limits : ∀ l a s f k m, Schedule.Settled l a s f k m →
     m.max_storage = a.meter.max_storage ∧ m.max_work = a.meter.max_work
   work : ∀ l a old, Schedule.Input l → katlang_kernel.begin l = .ok (a,old,l.root) →
@@ -134,8 +132,8 @@ theorem awaited (narrow : NarrowRoom) (few : FallbackRoom) (supplied : Supplied)
   obtain ⟨first,entered,regions⟩ := settled_paid settled clean
   obtain ⟨walks,sum⟩ := source_detected_lists narrow few state clean
   obtain ⟨storage,work⟩ := supplied.limits _ _ _ _ _ _ settled
-  have words := supplied.words _ _ _ _ _ _ _ _ state clean
-  have lists := supplied.patterns _ _ _ _ _ _ _ _ state clean
+  have words := source_detected_words narrow few state clean
+  have lists := (source_detected_handles narrow few state clean).patterns
   have base := ready narrow few settled clean
   have units := base.counts.1
   unfold HostRules.nodeUnits at units
@@ -187,7 +185,7 @@ theorem awaited (narrow : NarrowRoom) (few : FallbackRoom) (supplied : Supplied)
     bodies := (detected_inside narrow few state clean).bodies
     tree := source_scope_tree narrow few state.toSettled clean
     arms := counted_first state.toSettled found
-    names := supplied.names _ _ _ _ _ _ _ _ state clean
+    names := SourceLocating.source_inferred_lists narrow few state clean
     shelf
     filled
     few := size
