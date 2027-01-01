@@ -1967,8 +1967,11 @@ into the address space. A unit is solved on a program that only gets
 changes none of these facts. A list keeps
 [its walk](proofs/Proofs/M4/SourceChoosingWeights.lean) while newer lists
 are still open. [Every classification and the search over classes](proofs/Proofs/M4/SourceRounds.lean)
-return on such a program for every meter, once a composition of lists and
-a comparison of two lists do. The facts are premises here. They are not yet
+return on such a program for every meter. Their
+[composition of lists](proofs/Proofs/M4/SourceChoosingComposing.lean) adds
+each name and each stored group at most once, and their
+[comparison of two lists](proofs/Proofs/M4/SourceChoosingComparing.lean)
+finishes an item in each turn. The facts are premises here. They are not yet
 proved for the state that detection leaves, and the other steps of
 selection remain open.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
@@ -2759,7 +2762,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6111 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6113 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
