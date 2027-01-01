@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceFinalPlans
 import Proofs.M4.SourceGaining
 import Proofs.M4.SourceAnswering
 import Proofs.M4.SourceCopyMargin
@@ -1576,6 +1577,9 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
+#print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
+#print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
 #print axioms RustM4.Configured.SourceAnswering.source_access_total
 #print axioms RustM4.Configured.SourceAnswering.source_identity_above
 #print axioms RustM4.Configured.SourceAnswering.source_lookup_total
