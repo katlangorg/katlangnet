@@ -99,6 +99,8 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSheetExposure
+import Proofs.M4.SourceEntering
 import Proofs.M4.SourceSheetBudget
 import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
@@ -1581,6 +1583,19 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Sheet.SourceSheetExposure.source_sheet_exposure_of
+#print axioms RustM4.Configured.SourceEntering.request_loads_from
+#print axioms RustM4.Configured.SourceEntering.request_loads_of
+#print axioms RustM4.Configured.SourceEntering.request_scopes_from
+#print axioms RustM4.Configured.SourceEntering.request_scopes_of
+#print axioms RustM4.Configured.SourceEntering.request_work_from
+#print axioms RustM4.Configured.SourceEntering.request_work_of
+#print axioms RustM4.Configured.SourceEntering.sound_of
+#print axioms RustM4.Configured.SourceEntering.source_request_fallbacks
+#print axioms RustM4.Configured.SourceEntering.source_request_paid
+#print axioms RustM4.Configured.SourceEntering.source_request_tables
+#print axioms RustM4.Configured.SourceEntering.tallies_of
+#print axioms RustM4.Configured.SourceEntering.waiting_trees
 #print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_acquired
 #print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_budget
 #print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_programs

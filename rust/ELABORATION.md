@@ -2071,8 +2071,12 @@ the recovery body. Together these bounds [discharge the initial size
 check](proofs/Proofs/M4/SourceSheetBudget.lean) for a clean worksheet.
 On a returned analysis of such an input,
 [admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
-still require resolution to preserve the worksheet within the stated
-bounds and exposure to finish without a denial or a resource stop.
+require resolution to preserve the worksheet within the stated
+bounds and to leave enough work for two walks and one lookup for a
+parameter use. [Exposure and read checking](proofs/Proofs/M4/SourceSheetExposure.lean)
+succeed given that reserve. Even without it, the returned read check
+preserves the validated report. The opening limits cover the walks,
+but consumption during resolution still needs a bound.
 [Validation](proofs/Proofs/M4/SourceSheetProgramsChecked.lean) and
 [the admission verdict](proofs/Proofs/M4/SourceSheetProgramsAccept.lean)
 are proved under those premises. Totality supplies the returned
@@ -2729,8 +2733,8 @@ the fallback and its immediate children to the copy budget when
 those children are leaves. [A stored name](proofs/Proofs/M4/SourceStoredFallback.lean)
 is a read with at most one Grace wrapper.
 [Lowering and prelude installation](proofs/Proofs/M4/SourceInitialFallback.lean)
-preserve that shape. The whole parser and the remaining loader steps
-still have to establish it. Given it, readable tables,
+preserve that shape. [Acquisition](proofs/Proofs/M4/SourceEnteringFallbacks.lean)
+keeps it through the parser and the loader. Given it, readable tables,
 the family layout and balanced discovery records, the
 [copy catalog](proofs/Proofs/M4/SourceDiscoveryCatalog.lean) accounts
 for each child position. [Transport](proofs/Proofs/M4/SourceLiveCatalog.lean)
@@ -2739,10 +2743,21 @@ their addresses and the member and arm lists stay fixed.
 [Import acquisition](proofs/Proofs/M4/SourceRequiredGrowth.lean)
 can replace an expression without shortening the table. This keeps
 the origin bound on refused and cancelled returns as well.
-[Initial requests](proofs/Proofs/M4/SourceRequestedCopy.lean) still
-need the funded occurrences for a waiting body, preservation of
-the three tables through the passes, acquisition on selection,
-layout on uncancelled returns and compilation on clean returns.
+The [pool estimate](proofs/Proofs/M4/SourceRequestedCopy.lean)
+requires every body outside a family to store no arms. An ordinary
+written declaration such as `G(x) = x` stores its own arm. The
+[clause catalog](proofs/Proofs/M4/SourceEnteringPaid.lean) instead
+counts records in the entered region. The [passes](proofs/Proofs/M4/SourceEnteringTables.lean)
+preserve the three table prefixes on eligible results. Given the
+capacity premise `Roomy`, the catalog pays for the waiting body's copy.
+
+[Selection](proofs/Proofs/M4/SourceEntering.lean) uses that copy and
+the tree of the waiting clause. Return of the second load and layout
+on uncancelled returns still require `Roomy`, the stage invariants
+`Standings` and the row and growth bounds `Slim`. Request work also
+requires compilation on clean returns. Resumed scopes instead require
+preservation of the old records and room for the builder after loading
+(`Arrives`).
 
 A [resumed load](proofs/Proofs/M4/SourceRestoredRegistry.lean)
 starts by registering the same resources. When the original spellings
@@ -2846,7 +2861,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6231 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6244 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
