@@ -1972,17 +1972,20 @@ return on such a program for every meter. Their
 [composition of lists](proofs/Proofs/M4/SourceChoosingComposing.lean) adds
 each name and each stored group at most once, and their
 [comparison of two lists](proofs/Proofs/M4/SourceChoosingComparing.lean)
-finishes an item in each turn. The facts are premises here. They are not yet
-proved for the state that detection leaves, and the other steps of
-selection remain open. [Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
+finishes an item in each turn. [Every program that detection leaves](proofs/Proofs/M4/SourceSettling.lean)
+after a clean settlement has these facts: the scope builder records each
+loaded expression for one body only, so the detected rows are finite
+trees of bounded total size. The other steps of selection remain open.
+[Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
 return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
 bodies. The reports before selection also need two facts that are still
 open: the addresses that a settlement records, and a return of the
 evidence for names that a waiting clause can still change.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
-return on every state with the facts that resolution still has to
-deliver. Validation needs one more premise for a program that holds
+return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
+on 64 bit, if its selection holds valid addresses and its open rows stay
+shallow. Both conditions are still open. Validation needs one more premise for a program that holds
 pending regions, its second identification. Classification needs three:
 room for the collector, a return of the clause reader and a return of the
 loop that checks the reads.
@@ -2768,7 +2771,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6119 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6127 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
