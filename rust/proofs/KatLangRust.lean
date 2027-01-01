@@ -99,6 +99,8 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceBodyPrefix
+import Proofs.M4.SourcePrefixPrice
 import Proofs.M4.SourceLevelPrice
 import Proofs.M4.SourceSupportFamilies
 import Proofs.M4.SourceRewriteCharge
@@ -1596,6 +1598,20 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Applied.Prefix.complete
+#print axioms RustM4.Applied.body
+#print axioms RustM4.Applied.body_prefix
+#print axioms RustM4.Applied.reverse
+#print axioms RustM4.Applied.used
+#print axioms RustM4.Applied.visit_stopped
+#print axioms RustM4.Applied.visited_prefix
+#print axioms RustM4.Configured.SourceGraphRoom.source_paid_step
+#print axioms RustM4.Configured.SourceGraphRoom.source_prefix_space
+#print axioms RustM4.Configured.SourceScheduledReadings.Limit.budget_Meter_allocate
+#print axioms RustM4.Configured.SourceScheduledReadings.Limit.rewrite_Rewrites_body_loop1
+#print axioms RustM4.Configured.SourceScheduledReadings.Limit.rewrite_Rewrites_install
+#print axioms RustM4.Configured.SourceScheduledReadings.Limit.rewrite_Rewrites_occurrence
+#print axioms RustM4.Configured.SourceScheduledReadings.Limit.rewrite_apply
 #print axioms RustM4.Configured.SourceGraphRoom.Publication.refl
 #print axioms RustM4.Configured.SourceGraphRoom.Publication.trans
 #print axioms RustM4.Configured.SourceGraphRoom.source_after_rewrite

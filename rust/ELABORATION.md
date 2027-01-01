@@ -629,6 +629,15 @@ occurrence stops the meter. This result uses the bounds on the last
 construction and the written rows, and requires valid addresses
 after that construction.
 
+The [actual visit order](proofs/Proofs/M4/Reverse.lean) is a prefix
+of the reversed row order. A failure during installation skips every
+visit. A failure in a visit stops the loop before the next one.
+In either case [the body](proofs/Proofs/M4/SourceBodyPrefix.lean)
+still publishes its holders and owner. Under the per-visit growth
+bound, [paid visits](proofs/Proofs/M4/SourcePrefixPrice.lean) leave
+room for all unused storage. One final visit can grow the graph
+before its last charge fails.
+
 Exposure charges before storing edges, pending work, open targets,
 holders and owners.
 
@@ -2913,7 +2922,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6347 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6361 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

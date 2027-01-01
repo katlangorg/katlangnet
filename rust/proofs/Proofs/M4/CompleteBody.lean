@@ -1,4 +1,6 @@
-import Proofs.M4.Reverse
+import Proofs.M4.SourceBodyPrefix
+import Proofs.M4.Consume
+import Proofs.M4.Queue
 
 namespace RustM4.Applied
 
@@ -6,28 +8,6 @@ open Aeneas.Std katlang_kernel RustM2 Lifting
 
 variable {env : scope.Scopes} {s : signature.Selection} {i : graph.Instance}
 variable {a z : State} {xs : Vec graph.Node} {facts : Facts}
-
-theorem body (order : s.system.rows.val[i.val]? = some xs)
-    (worked : rewrite.Rewrites.body a.log a.program a.map env s i a.meter =
-      .ok (z.log,z.program,z.map,z.meter)) (ok : z.meter.failure = none) :
-    ∃ r h g, rewrite.Rewrites.install a.log a.program s i = .ok (r,h) ∧
-      Visits env s i ⟨h,a.map,a.meter,r⟩ xs.val.reverse {z with program := g} := by
-  rw [rewrite.Rewrites.body] at worked
-  obtain ⟨⟨r,h⟩,install,worked⟩ := returned worked
-  simp [fetch,order] at worked
-  obtain ⟨⟨r',g,m,u⟩,scan,worked⟩ := returned worked
-  obtain ⟨_,_,worked⟩ := returned worked
-  obtain ⟨_,_,worked⟩ := returned worked
-  obtain ⟨_,_,worked⟩ := returned worked
-  obtain ⟨_,_,worked⟩ := returned worked
-  have endOfBody := Result.ok_injective worked
-  simp only [Prod.mk.injEq] at endOfBody
-  obtain ⟨leq,_,meq,beq⟩ := endOfBody
-  subst r' m u
-  refine ⟨r,h,g,install,?_⟩
-  have visitAll := reverse (env := env) (s := s) (i := i) (a := ⟨h,a.map,a.meter,r⟩)
-    (z := {z with program := g}) (xs := xs) (j := alloc.vec.Vec.len xs) (by simp) scan ok
-  simpa using visitAll
 
 theorem performed {ids} (sequence : Process env facts s a ids z)
     (ok : z.meter.failure = none) :
@@ -55,7 +35,7 @@ theorem performed {ids} (sequence : Process env facts s a ids z)
       simp [impossible,error] at success
     intro owner member items order
     rcases List.mem_cons.mp member with rfl | inRest
-    · obtain ⟨l,h,t,_,visits⟩ := body (a := {a with meter := spent}) (z := ⟨g,m,b,r⟩)
+    · obtain ⟨l,h,t,_,_,_,visits⟩ := body (a := {a with meter := spent}) (z := ⟨g,m,b,r⟩)
         (env := env) order worked clean
       exact ⟨level,found,.inr ⟨clear,_,_,visits⟩⟩
     exact earlier owner inRest items order
