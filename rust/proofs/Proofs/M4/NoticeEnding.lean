@@ -2,8 +2,9 @@ import Proofs.M4.NoticeHistory
 import Proofs.M4.Route
 
 /-! The two reports issued after the front end chooses the visible
-sink. The static limit always precedes the structural refusal. The
-cancellation case adds no static-limit diagnostic. -/
+sink. An invariant failure keeps its address, and other resource
+failures report the static limit. Both precede the structural
+refusal. Cancellation adds no diagnostic. -/
 
 namespace RustM4.Reporting
 
@@ -11,6 +12,7 @@ open Aeneas.Std katlang_kernel
 
 def limited : Option budget.Stop → List Event
   | none | some .Cancelled => []
+  | some (.Unconfirmed i) => [⟨.Analysis,none,.Unconfirmed i,.Error⟩]
   | some _ => [⟨.Analysis,none,.StaticLimit,.Error⟩]
 
 def structural : Option preflight.Rejection → List Event
@@ -25,20 +27,24 @@ def ending (a : Analysis) : List Event :=
 
 theorem limits {a b} (call : check_limits a = .ok b) :
     Writes a.reports b.reports (limited b.meter.failure) := by
+  rw [check_limits] at call
   cases stopped : a.meter.failure with
   | none =>
-    simp [check_limits,stopped,core.option.Option.is_some] at call
-    subst b
+    rw [stopped] at call
+    cases Result.ok_injective call
     rw [stopped]
     exact .keep rfl
   | some why =>
-    cases why <;> simp only [check_limits,stopped,core.option.Option.is_some,Option.isSome_some,
-      bind_ok,↓reduceIte,Bool.false_eq_true,uncurry_apply_pair] at call
+    rw [stopped] at call
+    cases why
     all_goals first
-      | (cases Result.ok_injective call; exact .keep rfl)
+      | (cases Result.ok_injective call
+         rw [stopped]
+         exact .keep rfl)
       | (obtain ⟨_,reported,call⟩ := returned call
          cases Result.ok_injective call
-         exact .add ⟨.Analysis,none,.StaticLimit,.Error⟩ reported)
+         simp only [stopped,limited]
+         exact .add _ reported)
 
 theorem structure_report {s r : Bag} {f : preflight.Rejection}
     (call : reports.Reports.structure s f = .ok r) :
@@ -89,9 +95,15 @@ theorem published {a b} (run : publish a = .ok b) :
     exact ⟨rfl,rfl⟩
 
 theorem limit_written {a : Analysis} {stop : budget.Stop} (hit : a.meter.failure = some stop)
-    (bad : stop ≠ .Cancelled) : ∃ n ∈ ending a, n.reason = .StaticLimit := by
-  refine ⟨⟨.Analysis,none,.StaticLimit,.Error⟩,List.mem_append_left _ ?_,rfl⟩
+    (bad : stop ≠ .Cancelled) :
+    ∃ n ∈ ending a, n.reason = (match stop with
+      | .Unconfirmed i => .Unconfirmed i
+      | _ => .StaticLimit) := by
+  let why : reports.Reason := match stop with
+    | .Unconfirmed i => .Unconfirmed i
+    | _ => .StaticLimit
+  refine ⟨⟨.Analysis,none,why,.Error⟩,List.mem_append_left _ ?_,rfl⟩
   rw [hit]
-  cases stop <;> simp_all [limited]
+  cases stop <;> first | exact (bad rfl).elim | exact List.mem_singleton.mpr rfl
 
 end RustM4.Reporting

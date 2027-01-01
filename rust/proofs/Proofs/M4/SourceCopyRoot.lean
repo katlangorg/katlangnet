@@ -1,6 +1,5 @@
 import Proofs.M4.Index
 import Proofs.M4.RootReturns
-import Proofs.M4.RootSlot
 import Proofs.M4.SlotCount
 
 /-! The first selection of a pending clause copies its text from one root,
@@ -55,7 +54,7 @@ private theorem spare {t u : scope.Index graph.Instance} {a b x fresh}
     obtain ⟨_,inner,_⟩ := returned call
     obtain ⟨v,push,_⟩ := returned inner
     have room := v.property
-    rwa [appended push,List.length_append,prior.size] at room
+    rwa [Host.pushedAny push,List.length_append,prior.size] at room
 
 /-- Reaching a body changes nothing if it has a copy. Otherwise the copy
 takes the next body handle and becomes the only new entry. -/
@@ -85,7 +84,7 @@ private theorem reached {id} (prior : Ownership.Aligned c.bodies)
       Ownership.insert prior id 0#usize (alloc.vec.Vec.len g.bodies) (spare prior read save)
     cases Result.ok_injective (run.symm.trans save)
     rw [missing.mpr (by rintro ⟨y,entry⟩; cases (same y).mpr entry)] at grown
-    exact .inr ⟨index,by simp [appended push],grown.2⟩
+    exact .inr ⟨index,by simp [Host.pushedAny push],grown.2⟩
 
 private theorem reach {id} (old : Located i k c.bodies g)
     (call : Copies.reach c g id = .ok (d,h)) : Located i k d.bodies h := by

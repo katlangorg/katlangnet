@@ -99,6 +99,11 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSelectionRetry
+import Proofs.M4.SourceOpeningBudget
+import Proofs.M4.NoticeEnding
+import Proofs.M4.ClauseResult
+import Proofs.M4.SourceCopyLimits
 import Proofs.M4.SourceGraphBounds
 import Proofs.M4.SourceSelectionGuard
 import Proofs.M4.SourceGaining
@@ -1578,6 +1583,27 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Clauses.copy_boundary
+#print axioms RustM4.Clauses.loaded_pending
+#print axioms RustM4.Clauses.required_append
+#print axioms RustM4.Configured.RootClock.clear
+#print axioms RustM4.Configured.RootClock.from_begin
+#print axioms RustM4.Configured.RootClock.result
+#print axioms RustM4.Configured.RootClock.total
+#print axioms RustM4.Configured.SourceCopyExtent.source_copy_extent
+#print axioms RustM4.Configured.SourceCopyMargin.source_copy_prefix_steady
+#print axioms RustM4.Configured.SourceGraphRoom.Withdrawn.retry
+#print axioms RustM4.Configured.SourceGraphRoom.source_after_load
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_prefix
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_seed
+#print axioms RustM4.Configured.SourceGraphRoom.source_copy_to_load
+#print axioms RustM4.Configured.SourceGraphRoom.source_load_stop
+#print axioms RustM4.Configured.SourceGraphRoom.source_selection_exit
+#print axioms RustM4.Configured.SourceGraphRoom.source_single_space
+#print axioms RustM4.Configured.opening_budget
+#print axioms RustM4.Configured.root_clear
+#print axioms RustM4.Configured.source_initial_stop
+#print axioms RustM4.Configured.source_meter
 #print axioms RustM4.Configured.SourceGraphRoom.Refused.again
 #print axioms RustM4.Configured.SourceGraphRoom.copy_load_space
 #print axioms RustM4.Configured.SourceGraphRoom.copy_room

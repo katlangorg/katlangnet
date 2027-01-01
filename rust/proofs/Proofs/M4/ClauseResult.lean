@@ -40,6 +40,11 @@ theorem selected {a} {r : materialization.Request} {table b} (valid : r.item.ref
     exact ⟨orig.2.1,orig.1,fun _ => rfl,fun eq => (valid (refused.trans eq)).elim⟩
   | none =>
     simp only [refused] at call
+    obtain ⟨_,_,call⟩ := returned call
+    split at call
+    · obtain ⟨_,_,call⟩ := returned call
+      obtain ⟨doc,site,fresh⟩ := Route.limits_context call
+      exact Origin.stopped ⟨doc.trans orig.1,site.trans orig.2.1,fresh.trans orig.2.2⟩
     obtain ⟨attempt,_,call⟩ := returned call
     obtain ⟨⟨item,second⟩,copy,call⟩ := returned call
     obtain ⟨third,load,call⟩ := returned call
