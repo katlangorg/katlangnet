@@ -2103,8 +2103,16 @@ access construction now follow from totality. Signature construction also
 requires [rooted signatures](proofs/Proofs/M4/RootedSignatures.lean).
 For a completed rewrite, [readiness and the plans of every
 equation](proofs/Proofs/M4/SourceFinalPlans.lean) follow from the
-returned resolution. The query witnesses and the two surveys required
-by the rooted signature statement remain open, as does totality.
+returned resolution. The [query witnesses](proofs/Proofs/M4/SourceFinalSurvey.lean)
+also follow from this resolution. The [run of
+`A=if`](proofs/Proofs/M4/SourceFinalSurveyAlias.lean) refutes the
+current eager survey. An alias stores its rewritten row as its target
+and clears its physical output. Using the empty output to reconstruct
+the role gives a value use where the selection records a callable.
+The approved correction must trace the target back to the original
+output and use the singleton target for this role. The two negative
+results record the obstruction. Both survey proofs and totality remain
+open.
 The concrete programs of these goals
 [are proved](#example-programs-run-in-the-lean-kernel).
 
@@ -2861,7 +2869,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6244 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6247 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
