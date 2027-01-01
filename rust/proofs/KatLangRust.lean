@@ -110,6 +110,9 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceAliasRun
+import Proofs.M4.SourceAliasOrigin
+import Proofs.M4.SourceAliasMoved
 import Proofs.M4.SourcePendingClock
 import Proofs.M4.SourceEvidenceClock
 import Proofs.M4.SourceUnpaidRow
@@ -1637,8 +1640,8 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Sheet.SourceSheetResolution.source_dictionary
 #print axioms RustM4.Sheet.SourceSheetResolution.source_sheet_reserve_of
 #print axioms RustM4.Sheet.SourceSheetResolution.spine
-#print axioms RustM4.Configured.SourceFinalSurvey.no_source_root_survey
-#print axioms RustM4.Configured.SourceFinalSurvey.no_source_root_surveys
+#print axioms RustM4.Configured.SourceFinalSurvey.physical_output_mismatch
+#print axioms RustM4.Configured.SourceFinalSurvey.alias_surveys
 #print axioms RustM4.Configured.SourceFinalSurvey.source_root_queries
 #print axioms RustM4.Sheet.SourceSheetExposure.source_sheet_exposure_of
 #print axioms RustM4.Configured.SourceEntering.request_loads_from
@@ -1664,6 +1667,15 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Configured.AliasSurvey.source_alias_origin
+#print axioms RustM4.Configured.AliasSurvey.source_alias_run
+#print axioms RustM4.Configured.AliasSurvey.source_alias_survey
+#print axioms RustM4.SourceRuns.Alias.source_alias_moved
+#print axioms RustM4.SourceRuns.cast_u64
+#print axioms RustM4.SourceRuns.lit_u64
+#print axioms RustM4.SourceRuns.portable_same
+#print axioms RustM4.SourceRuns.u64_checkedAdd
+#print axioms RustM4.SourceRuns.u64_satSub
 #print axioms RustM4.Access.Ports.body
 #print axioms RustM4.Access.Ports.descend
 #print axioms RustM4.Access.Root.connected

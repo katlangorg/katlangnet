@@ -182,9 +182,11 @@ def SourceLookup : Prop :=
           ∀ answer, scope.Scopes.select s i n mode = .ok answer ↔
             Ownership.project rs mode 0 (KatLang.selectOwnedDeclaration levels (spell n)) = answer)
 
-/-- Reconstruct the consumer order from written rows. The committed
-equation of the eager unit must contain all reads assembled from these
-uses. A pending unit additionally imports answers across its boundary. -/
+/-- Reconstruct the consumer order from written rows. An alias moves its
+one output to the target after detection and rewriting. Check the empty
+physical output and trace the target before reconstructing that row.
+The eager equation must contain all reads assembled from these uses.
+A pending unit additionally imports answers across its boundary. -/
 def Survey (s : signature.Selection) (g : graph.Graph) (refs : Roles.References)
     (m : Roles.Inputs) : Prop :=
   ∀ (k : signature.Key) eq, s.system.equations.val[k.val]? = some eq →
@@ -194,7 +196,19 @@ def Survey (s : signature.Selection) (g : graph.Graph) (refs : Roles.References)
       s.system.rows.val[eq.owner.val]? = some recorded ∧
       (b.assignment = none → refs.facts.recovered.entries.val = [] →
         ∃ out xs, Ownership.containsRows g b.output out ∧
-        Roles.Uses g refs m eq.owner l out l.written.val xs ∧ recorded.val = xs.map Prod.fst ∧
+        (match b.kind with
+         | .Alias target _ _ =>
+           out = [] ∧ target.val < g.nodes.val.length ∧
+           (∃ (raw : graph.Node) (source detected : overlay.Place),
+             l.written.val.filter (fun r => match r.position with
+               | .Output _ => true | _ => false) = [⟨raw,eq.owner,.Output 0#usize⟩] ∧
+             raw.val < g.nodes.val.length ∧
+             refs.map.places.val[raw.val]? = some source ∧
+             refs.map.places.val[source.detected.val]? = some detected ∧
+             detected.rewritten = target) ∧
+           Roles.Uses g refs m eq.owner l [target] l.written.val xs
+         | _ => Roles.Uses g refs m eq.owner l out l.written.val xs) ∧
+        recorded.val = xs.map Prod.fst ∧
         ∀ pair ∈ xs, ∃ u, s.system.uses.val[pair.1.val]? = some u ∧ u.role = pair.2 ∧
           (∀ e, g.nodes.val[pair.1.val]? = some e → Roles.bare e.term = true →
             u.callee = Roles.callee g refs pair.1)) ∧

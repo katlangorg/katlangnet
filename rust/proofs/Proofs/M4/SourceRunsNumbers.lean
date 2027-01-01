@@ -26,6 +26,7 @@ theorem small {ty : UScalarTy} (x : UScalar ty) : x.val < 2 ^ ty.numBits := x.bv
 theorem lit_usize (n : Nat) (h : n ≤ UScalar.cMax .Usize) : Num n (Usize.ofNat n h) := rfl
 theorem lit_u8 (n : Nat) (h : n ≤ UScalar.cMax .U8) : Num n (U8.ofNat n h) := rfl
 theorem lit_u16 (n : Nat) (h : n ≤ UScalar.cMax .U16) : Num n (U16.ofNat n h) := rfl
+theorem lit_u64 (n : Nat) (h : n ≤ UScalar.cMax .U64) : Num n (U64.ofNat n h) := rfl
 theorem lit_u128 (n : Nat) (h : n ≤ UScalar.cMax .U128) : Num n (U128.ofNat n h) := rfl
 
 theorem val_same {ty : UScalarTy} (n : Nat) (x : UScalar ty) (h : Num n x) : n = x.val := h.symm
@@ -84,6 +85,8 @@ theorem usize_satSub (a' : Nat) (a : Usize) (h : Num a' a) (b' : Nat) (b : Usize
     Num (Nat.sub a' b') (core.num.Usize.saturating_sub a b) := satSub a' a h b' b k
 theorem u16_satSub (a' : Nat) (a : U16) (h : Num a' a) (b' : Nat) (b : U16) (k : Num b' b) :
     Num (Nat.sub a' b') (core.num.U16.saturating_sub a b) := satSub a' a h b' b k
+theorem u64_satSub (a' : Nat) (a : U64) (h : Num a' a) (b' : Nat) (b : U64) (k : Num b' b) :
+    Num (Nat.sub a' b') (core.num.U64.saturating_sub a b) := satSub a' a h b' b k
 
 /-- A checked result: certain, certainly out of range, or not known. -/
 noncomputable def known (n : Nat) : Option (Option Nat) :=
@@ -224,9 +227,27 @@ theorem cast_u8 {ty : UScalarTy} (a' : Nat) (a : UScalar ty) (h : Num a' a) :
     Runs Num (castTo 255 a') (lift (UScalar.cast .U8 a)) := cast_same 255 (by decide) a' a h
 theorem cast_u16 {ty : UScalarTy} (a' : Nat) (a : UScalar ty) (h : Num a' a) :
     Runs Num (castTo 65535 a') (lift (UScalar.cast .U16 a)) := cast_same 65535 (by decide) a' a h
+theorem cast_u64 {ty : UScalarTy} (a' : Nat) (a : UScalar ty) (h : Num a' a) :
+    Runs Num (castTo 18446744073709551615 a') (lift (UScalar.cast .U64 a)) := cast_same 18446744073709551615 (by decide) a' a h
 theorem cast_u128 {ty : UScalarTy} (a' : Nat) (a : UScalar ty) (h : Num a' a) :
     Runs Num (castTo 340282366920938463463374607431768211455 a') (lift (UScalar.cast .U128 a)) :=
   cast_same 340282366920938463463374607431768211455 (by decide) a' a h
+
+/-- Grace votes add full-width weights even on a 32-bit target. -/
+theorem u64_checkedAdd (a' : Nat) (a : U64) (h : Num a' a) (b' : Nat) (b : U64) (k : Num b' b) :
+    Opt Num (castTo 18446744073709551615 (Nat.add a' b')) (U64.checked_add a b) := by
+  cases h; cases k
+  have s := core.num.checked_add_UScalar_bv_spec a b
+  change Opt Num (castTo 18446744073709551615 (a.val + b.val)) (core.num.checked_add_UScalar a b)
+  rw [UScalar.max_UScalarTy_U64_eq,U64.max_eq] at s
+  unfold castTo
+  cases c : core.num.checked_add_UScalar a b with
+  | none =>
+    rw [c] at s
+    cases d : Nat.ble (a.val + b.val) 18446744073709551615 with
+    | false => exact .none
+    | true => exact absurd (Nat.le_of_ble_eq_true d) (Nat.not_le.mpr s)
+  | some z => rw [c] at s; rw [Nat.ble_eq_true_of_le s.1]; exact .some _ _ s.2.1
 
 /-! ### Arithmetic that may fail -/
 

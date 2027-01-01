@@ -541,8 +541,10 @@ def prim (n : Name) (a : Array Expr) : Option (Name × List Sel) :=
   | ``Aeneas.Std.Array.make => some (``array_make,[.ty 0,.raw 1,.val 2,.raw 3])
   | ``Aeneas.Std.core.num.Usize.saturating_sub => some (``usize_satSub,[.val 0,.val 1])
   | ``Aeneas.Std.core.num.U16.saturating_sub => some (``u16_satSub,[.val 0,.val 1])
+  | ``Aeneas.Std.core.num.U64.saturating_sub => some (``u64_satSub,[.val 0,.val 1])
   | ``Aeneas.Std.U128.checked_mul => some (``u128_checkedMul,[.val 0,.val 1])
   | ``Aeneas.Std.U128.checked_add => some (``u128_checkedAdd,[.val 0,.val 1])
+  | ``Aeneas.Std.U64.checked_add => some (``u64_checkedAdd,[.val 0,.val 1])
   | ``Aeneas.Std.core.convert.num.FromUsizeU8.from => some (``from_u8,[.val 0])
   | ``Aeneas.Std.core.convert.num.FromUsizeU16.from => some (``from_u16,[.val 0])
   | ``Aeneas.Std.core.convert.num.FromU16U8.from => some (``from_u16u8,[.val 0])
@@ -565,6 +567,7 @@ def liftPrim (n : Name) (a : Array Expr) : Option (Name × List Sel) :=
   | ``Aeneas.Std.UScalar.cast =>
     if a[1]!.isConstOf ``Aeneas.Std.UScalarTy.U8 then some (``cast_u8,[.raw 0,.val 2])
     else if a[1]!.isConstOf ``Aeneas.Std.UScalarTy.U16 then some (``cast_u16,[.raw 0,.val 2])
+    else if a[1]!.isConstOf ``Aeneas.Std.UScalarTy.U64 then some (``cast_u64,[.raw 0,.val 2])
     else if a[1]!.isConstOf ``Aeneas.Std.UScalarTy.U128 then some (``cast_u128,[.raw 0,.val 2])
     else none
   | _ => none
@@ -916,10 +919,12 @@ def step (go : Go) (Γ : Ctx) (e : Expr) (want : Option Expr) : M Tr := do
     | ``OfNat.ofNat =>
       let some k := e.nat? | throwError "number {e}"
       return ⟨mkRawNatLit k,e,reflOf (.const ``Nat []) (mkRawNatLit k)⟩
-    | ``Aeneas.Std.Usize.ofNat | ``Aeneas.Std.U8.ofNat | ``Aeneas.Std.U16.ofNat | ``Aeneas.Std.U128.ofNat =>
+    | ``Aeneas.Std.Usize.ofNat | ``Aeneas.Std.U8.ofNat | ``Aeneas.Std.U16.ofNat |
+      ``Aeneas.Std.U64.ofNat | ``Aeneas.Std.U128.ofNat =>
       let some k := args[0]!.nat? | throwError "number {e}"
       let thm := if n == ``Aeneas.Std.Usize.ofNat then ``lit_usize else if n == ``Aeneas.Std.U8.ofNat then ``lit_u8
-        else if n == ``Aeneas.Std.U16.ofNat then ``lit_u16 else ``lit_u128
+        else if n == ``Aeneas.Std.U16.ofNat then ``lit_u16
+        else if n == ``Aeneas.Std.U64.ofNat then ``lit_u64 else ``lit_u128
       return ⟨mkRawNatLit k,e,mkAppN (.const thm []) args⟩
     | ``Aeneas.Std.UScalar.mk =>
       -- only the bits of a matched number

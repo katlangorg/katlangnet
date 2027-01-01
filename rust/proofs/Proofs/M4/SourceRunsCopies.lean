@@ -61,6 +61,55 @@ end RustM4.SourceRuns
 
 copy_given katlang_kernel.preflight.check max := RustM4.SourceRuns.check_max
 
+namespace RustM4.SourceRuns
+
+open Aeneas Aeneas.Std Result katlang_kernel
+
+/-- Below both work ceilings the source clamp is the identity. The
+copy stops when the ceilings could give different results. -/
+def portable (m : budget.Meter) : Result budget.Meter := do
+  massert (m.max_work ≤ 268435455#usize)
+  ok m
+
+end RustM4.SourceRuns
+
+copy_runs RustM4.SourceRuns.portable
+
+namespace RustM4.SourceRuns
+
+open Aeneas Aeneas.Std Result katlang_kernel
+
+theorem portable_same (m' : KernelRuns.budget.Meter) (m : budget.Meter)
+    (h : KernelRuns.budget.Meter.same m' m) :
+    Runs KernelRuns.budget.Meter.same (KernelRuns.portable m') (budget.Meter.for_source m) := by
+  intro z e
+  obtain ⟨k,run,rel⟩ := KernelRuns.portable.same _ _ h z e
+  refine ⟨k,?_,rel⟩
+  unfold portable massert at run
+  split at run
+  · rename_i bound
+    simp only [bind_ok] at run
+    cases Result.ok_injective run
+    obtain ⟨d,div,den⟩ := RustBinder.total
+      (Usize.div_spec core.num.Usize.MAX (y := 16#usize) (by simp))
+    have cap : budget.MAX_WORK = .ok d := by rw [budget.MAX_WORK]; exact div
+    have least : 4294967295 ≤ Usize.max := usize_room (Nat.le_refl _)
+    simp [core.num.Usize.MAX,UScalar.le_equiv] at den bound
+    unfold budget.Meter.for_source
+    rw [cap,bind_ok,budget.min]
+    split
+    · rw [bind_ok]
+    · rename_i ge
+      have same : d = m.max_work := UScalar.eq_of_val_eq (by
+        rw [UScalar.lt_equiv] at ge
+        omega)
+      rw [same,bind_ok]
+  · simp at run
+
+end RustM4.SourceRuns
+
+copy_given katlang_kernel.budget.Meter.for_source same := RustM4.SourceRuns.portable_same
+
 -- The two statements belong to `forwards`, the report of a parameter that forwarding cannot supply.
 copy_runs 2 katlang_kernel.with_modules katlang_kernel.analyze
   katlang_kernel.materialization.select_clause katlang_kernel.run

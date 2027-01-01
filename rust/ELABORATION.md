@@ -2153,15 +2153,24 @@ agree on the role of each position. The
 [transport proof](proofs/Proofs/M4/SourceWrittenSurveyTransfer.lean)
 uses the same role inputs before and after the rewrite.
 
-The [run of `A=if`](proofs/Proofs/M4/SourceFinalSurveyAlias.lean)
-refutes the current equation survey. An alias stores its rewritten
-row as its target and clears its physical output. Using the empty
-output to reconstruct the role gives a value use where the selection
-records a callable. The two negative results record this obstruction.
-The approved correction must trace the target back to the original
-output and use the singleton target for this role. The equation survey
-and totality remain open.
-The concrete programs of these goals
+Those signatures and totality remain open.
+
+For `A=if` the solver records a callable read. The alias stores its
+target separately and has no physical output after rewriting.
+Computing the role with the empty list would yield a value read.
+The [survey](proofs/Relations/M4/Completion.lean) checks the empty
+list and the target address. It traces the sole original output
+through detection and rewriting, then passes the singleton target to
+the same role calculation. Assignment rows stay in their written
+order. Other definitions keep using the physical list.
+
+[Running the source](proofs/Proofs/M4/SourceAliasRun.lean) proves
+both surveys on its resolved graph and admission on the public
+route. The [dotted case](proofs/Proofs/M4/SourceAliasMoved.lean)
+starts at node 2, reaches node 7 during detection and finishes at
+node 8. The [runner](proofs/Proofs/M4/SourceRunsCopies.lean) proves
+the source clamp preserves the work limit in these examples on
+both word sizes. Its arithmetic covers the 64-bit vote weights. The concrete programs of these goals
 [are proved](#example-programs-run-in-the-lean-kernel).
 
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
@@ -2918,7 +2927,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6345 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6354 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

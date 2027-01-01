@@ -15,14 +15,9 @@ import Proofs.M4.SourceFinalSurveyFrame
 import Proofs.M4.SourceFinalSurveyReplay
 import Proofs.M4.SourceFinalSurveyAlias
 
-/-! The three obligations on returned rooted runs. The first holds for
-all spellings. The equation survey and its conjunction with the written
-survey fail on the alias in `A=if`. That run still satisfies every
-query and the independent written survey.
-
-The proofs concern the extracted definitions. The concrete computation
-uses SourceRuns and its correspondence lemmas. There is no additional
-model of an external call. -/
+/-! The role queries hold on every returned rooted resolution with
+a complete rewrite. The alias example also satisfies both surveys
+when the role calculation uses the rewritten target. -/
 
 namespace RustM4.Configured.SourceFinalSurvey
 
@@ -55,15 +50,25 @@ theorem source_root_queries : FromRoot Queries := by
   obtain ⟨prefixes,receivers,heads⟩ := run.bounds
   exact fun spell _ => queries prefixes receivers heads spell
 
-/-- The same production state admits all three role queries and the written
-survey. The contradiction is entirely in the equation survey. -/
-theorem alias_obstruction :
-    ∃ b, AliasRow b 1#usize ∧ Queries b ∧
-      ∀ m, Completion.WrittenSurvey b.selection b.program ⟨b.scopes,b.facts,b.map⟩ m ∧
-        ¬ Completion.Survey b.selection b.program ⟨b.scopes,b.facts,b.map⟩ m := by
-  obtain ⟨_,_,_,_,_,_,_,_,b,_,_,fit,room,read,root,load,call,check,first,step,sel,trace,same,
-    done,row,written⟩ := alias_run
-  exact ⟨b,row,source_root_queries _ _ _ _ _ _ fit room _ _ _ _ _ _ _ read root load call check
-    first step sel trace same done,fun m => ⟨written m,row.impossible m⟩⟩
+/-- The same production state witnesses the physical-output mismatch
+and satisfies the corrected equation survey and the written survey. -/
+theorem alias_surveys :
+    ∃ (b : Analysis) start other, b.selection.system.equations.val = [start,other] ∧
+      AliasSurvey.Transport b other ∧ Queries b ∧
+      ∀ m, Completion.Survey b.selection b.program (AliasSurvey.refs b) m ∧
+        Completion.WrittenSurvey b.selection b.program (AliasSurvey.refs b) m := by
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,fit,room,read,root,load,first,step,call,_,done,
+    ⟨start,other,eqs,_,transport⟩,surveys⟩ := AliasSurvey.source_alias_run
+  obtain ⟨_,_,_,_,_,_,get,take,beginAt,solve,sel,rewrites,_,_,_,_,_,trace⟩ :=
+    Applied.receipt call room
+  cases Result.ok_injective (get.symm.trans read)
+  cases Result.ok_injective (take.symm.trans load)
+  obtain ⟨rfl,pair⟩ := Prod.mk.inj (Result.ok_injective (beginAt.symm.trans first))
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj pair
+  cases Result.ok_injective (solve.symm.trans step)
+  refine ⟨_,start,other,eqs,transport,?_,surveys⟩
+  exact source_root_queries _ _ _ _ _ _ fit room _ _ _ _ _ _ _ read root load call
+    (checks read fit load call (by rw [rewrites]; exact done)) first step sel
+    (trace done).1 (trace done).2 done
 
 end RustM4.Configured.SourceFinalSurvey
