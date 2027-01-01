@@ -51,7 +51,8 @@ theorem source_identity_above : IdentityInput.Above :=
 /-- The history of reports, from the cases of support and the shape of every run. -/
 theorem source_report_history
     (support : ∀ text keep errors links, Required.SupportCase text keep errors links →
-      ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ a,
+      ∀ (cap : Usize) (profile : reader.Profile), 13 ≤ RustM3.Grammar.ceiling profile →
+        ∃ t : RustM3.Units, ∃ a,
         t.val = RustM2.Encoding.units text ∧ analyze t cap profile = .ok a ∧
         Required.SupportDecision a keep errors links)
     (general : ∀ t cap profile ops policy inputs, CallerTables.Fits ops inputs → ∃ a,
@@ -60,7 +61,9 @@ theorem source_report_history
         ∃ early late, RustM3.Retains a.document.diagnostics early (min cap.val 1000) ∧
           Reporting.Summary a.reports early late (min cap.val 1000) ∧
           (∀ stop, a.meter.failure = some stop → stop ≠ .Cancelled →
-            ∃ notice ∈ late, notice.reason = .StaticLimit) ∧
+            ∃ notice ∈ late, notice.reason = (match stop with
+              | .Unconfirmed i => .Unconfirmed i
+              | _ => .StaticLimit)) ∧
           (a.document.diagnostics.errors.val > 0 →
             Loading.Skipped a.modules true ∧ a.admission = none))) :
     Completion.ReportHistory :=

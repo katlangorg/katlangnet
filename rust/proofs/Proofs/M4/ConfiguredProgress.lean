@@ -1,4 +1,5 @@
 import Proofs.M4.PendingSource
+import Proofs.M4.SourceSupportProfiles
 
 /-! Factor out the identical source computation demanded by the source
 and report obligations. The public analyzer and the configured caller
@@ -8,12 +9,6 @@ operation slice. A selected body requires a real request first. -/
 namespace RustM4.Configured
 
 open Aeneas.Std katlang_kernel
-
-def Supports : Prop :=
-  ∀ text keep errors links, Required.SupportCase text keep errors links →
-    ∀ (cap : Usize) (profile : reader.Profile), ∃ t : RustM3.Units, ∃ a,
-      t.val = RustM2.Encoding.units text ∧ analyze t cap profile = .ok a ∧
-        Required.SupportDecision a keep errors links
 
 def Total : Prop :=
   ∀ t cap profile ops policy inputs, CallerTables.Fits ops inputs →
@@ -26,15 +21,6 @@ def Requests : Prop :=
     ¬ Loading.Over t (some table) → ∀ a,
       with_modules t cap profile ops policy (some table) = .ok a →
       ∀ body, Clauses.Progress a body table
-
-theorem standard (t : RustM3.Units) (cap : Usize) (profile : reader.Profile)
-    {ops : Slice prelude.Operation} (empty : ops.val = []) :
-    analyze t cap profile = with_modules t cap profile ops ⟨1073741824#usize,none⟩ none := by
-  let blank : Slice prelude.Operation := Array.to_slice (Aeneas.Std.Array.empty prelude.Operation)
-  have eq : ops = blank := by apply Slice.ext; exact empty
-  rw [eq]
-  simp only [analyze,lift,bind_ok,katlang_kernel.process,with_policy,budget.Policy.standard,
-    budget.MAX_BYTES,blank]
 
 theorem native (total : Total) (t : RustM3.Units) (cap : Usize) (profile : reader.Profile) :
     ∃ a, analyze t cap profile = .ok a := by
@@ -61,8 +47,8 @@ theorem progress : Completion.SourceProgress ↔ Supports ∧ Total ∧ Requests
   constructor
   · rintro ⟨support,all⟩
     refine ⟨?_,?_,?_⟩
-    · intro text keep errors links family cap profile
-      obtain ⟨t,ops,a,source,empty,run,verdict⟩ := support text keep errors links family cap profile
+    · intro text keep errors links family cap profile room
+      obtain ⟨t,ops,a,source,empty,run,verdict⟩ := support text keep errors links family cap profile room
       exact ⟨t,a,source,(standard t cap profile empty).trans run,verdict⟩
     · intro t cap profile ops policy inputs fits
       obtain ⟨a,run,_⟩ := all t cap profile ops policy inputs fits
@@ -73,8 +59,8 @@ theorem progress : Completion.SourceProgress ↔ Supports ∧ Total ∧ Requests
     exact Clauses.required (bodies table rfl body)
   rintro ⟨support,total,requests⟩
   constructor
-  · intro text keep errors links family cap profile
-    obtain ⟨t,a,source,run,verdict⟩ := support text keep errors links family cap profile
+  · intro text keep errors links family cap profile room
+    obtain ⟨t,a,source,run,verdict⟩ := support text keep errors links family cap profile room
     let blank : Slice prelude.Operation := Array.to_slice (Aeneas.Std.Array.empty prelude.Operation)
     exact ⟨t,blank,a,source,rfl,(standard t cap profile (ops := blank) rfl).symm.trans run,verdict⟩
   intro t cap profile ops policy inputs fits

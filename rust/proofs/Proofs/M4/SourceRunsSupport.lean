@@ -2,7 +2,7 @@ import Proofs.M4.SourceRunsSupportLinks
 import Proofs.M4.SourceRunsSupportGuards
 import Proofs.M4.SourceRunsSupportLast
 import Proofs.M4.SourceRunsSupportGroups
-import Proofs.M4.ConfiguredProgress
+import Proofs.M4.SourceSupportProfiles
 
 /-! The smallest support programs of every kind. -/
 
