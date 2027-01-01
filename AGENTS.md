@@ -10,6 +10,8 @@ Shared instructions for AI coding agents (Codex, Claude Code and others) working
 - Do not introduce new AST shapes unless strongly justified by Lean or an existing architectural boundary, and preserve the current parser/evaluator/tooling boundaries.
 - Reuse the owning logic. Where a rule names THE ONE implementation of a decision, call it instead of re-encoding the rule in another layer, and never reintroduce deleted machinery (§ Deleted machinery).
 - Prefer small, reviewable changes that fix the root semantic issue; say so when a change is optimization-only.
+- **Generated commands.** Prefer native PowerShell for simple file operations on Windows. Never insert empty or placeholder Python invocations. For ad hoc Python, write a complete temporary `.py` file and run it by path (for example, `python -X utf8 "path/to/script.py"`). Never use `python -` or feed Python code through stdin, including via pipes, heredocs or null-device redirects.
+- Run independent commands separately. Keep stderr visible or logged and check each exit code. If a generated command hangs, avoid repeating that invocation pattern. The waiting rules in § Execution discipline still apply.
 - Local tests run only when the user asks for them (§ Validation). Generated artifacts are never edited by hand (§ Generated artifacts).
 - A subagent never edits code, tests, expectations or tracked artifacts, runs validation, or stages, commits, resets or discards files.
 - `AGENTS.md` is the one agent-instruction file. Do not add `CLAUDE.md`, `CLAUDE.local.md` or `.claude/CLAUDE.md` (Claude Code then stops reading this file), nor other per-tool copies that could drift.
