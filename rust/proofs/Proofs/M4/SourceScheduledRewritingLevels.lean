@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledRewritingDetect
+import Proofs.M4.SourceHolderTurns
 
 /-! Detect one level and then all ordered bodies. The expressions of a level
 are taken from the last to the first, its holders and the body itself are
@@ -301,17 +302,6 @@ theorem State.publish (p : State Q b x y m g i (r+2) c) (low : id.val < g.bodies
     ⟨one.trans_le next.under.rows.length_le,two,valid.2.2.1,valid.2.2.2.1,valid.2.2.2.2.1,
       valid.2.2.2.2.2⟩
   exact returns rfl ⟨last,all.trans under,next.patterns.trans move.patterns⟩
-
-/-- How often a list of rows enters another holder. -/
-def turns (id : graph.Instance) : graph.Instance → List scope.Row → Nat
-  | _,[] => 0
-  | prev,z :: zs => (if z.container ≠ id ∧ prev ≠ z.container then 1 else 0) + turns id z.container zs
-
-/-- The holders that one level enters. -/
-def entered (s : scope.Scopes) (id : graph.Instance) : Nat :=
-  match s.levels.val[id.val]? with
-  | some l => turns id id l.written.val
-  | none => 0
 
 private theorem holders_runs (id : graph.Instance) : ∀ (zs : List scope.Row)
     (it : core.slice.iter.Iter scope.Row) (g : graph.Graph) (prev : graph.Instance), Rest it zs →

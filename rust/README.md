@@ -356,7 +356,7 @@ bound](proofs/Relations/M4/CallerTables.lean) for configured inputs.
 
 [GoalSurface](scripts/GoalSurface.py) compares the 45 compiled M4
 propositions and their local dependencies with the [M4 table](proofs/M4-surfaces.tsv).
-It also compares the 6400 required theorem types and their dependencies
+It also compares the 6412 required theorem types and their dependencies
 with the [theorem table](proofs/M4-theorems.tsv). The historical table
 still pins 376 entries. The expanded inventory requires a new proposal
 and independent review before this gate can pass. The fresh run must
