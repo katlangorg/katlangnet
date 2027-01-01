@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceNoticePosition
 import Proofs.M4.SourceAliasRun
 import Proofs.M4.SourceAliasOrigin
 import Proofs.M4.SourceAliasMoved
@@ -1667,6 +1668,23 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Configured.EvidenceClock.source_closed_evidence
+#print axioms RustM4.Configured.EvidenceClock.source_closed_off
+#print axioms RustM4.Configured.EvidenceClock.source_enclosing_complete
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_both
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_off
+#print axioms RustM4.Configured.EvidenceClock.source_gate_complete
+#print axioms RustM4.Configured.EvidenceClock.source_gate_off
+#print axioms RustM4.Configured.EvidenceClock.source_marker_complete
+#print axioms RustM4.Configured.EvidenceClock.source_marker_off
+#print axioms RustM4.Configured.EvidenceClock.source_miss_off
+#print axioms RustM4.Configured.EvidenceClock.source_notice_position
+#print axioms RustM4.Configured.EvidenceClock.source_opened_complete
+#print axioms RustM4.Configured.EvidenceClock.source_order_off
+#print axioms RustM4.FixedMiss.stopped
+#print axioms RustM4.GraceReason.stopped
+#print axioms RustM4.Propagation.confirmed_iff
+#print axioms RustM4.Propagation.refused
 #print axioms RustM4.Configured.AliasSurvey.source_alias_origin
 #print axioms RustM4.Configured.AliasSurvey.source_alias_run
 #print axioms RustM4.Configured.AliasSurvey.source_alias_survey

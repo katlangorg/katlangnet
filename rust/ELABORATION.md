@@ -1093,8 +1093,10 @@ for either module and both fixed lexical errors across Grace spellings.
 
 The [lookup proof](proofs/Proofs/M4/FixedMiss.lean) checks the initial occurrence and open gates
 on the extracted scope walk given its level facts. The [owner walk](proofs/Proofs/M4/FixedGain.lean)
-proves both immediate outcomes and the exact list of remaining questions
-for each lookup given those facts, an aligned index and enough slots.
+starts with a clear evidence meter. Given the level facts, an aligned
+index and enough slots, it proves both immediate outcomes and the
+exact list of remaining questions. A stopped lookup returns false
+and preserves the cache even when the owner list is empty.
 It also checks the final conjunction of the stored answers and the
 ambiguity report site given participation and the receiver decision.
 The [propagation proof](proofs/Proofs/M4/GainDrain.lean) starts at a
@@ -1103,9 +1105,11 @@ work stack, edges and remaining counts. It proves that the extracted
 worklist terminates and establishes exactly the least consequences of
 those rules. [A repeated premise and a self-edge](proofs/Proofs/M4/GainExample.lean)
 exercise both a supported claim and a cycle without a seed. Given the
-lookup, participation and graph construction facts,
-[`Propagation.ambiguity`](proofs/Proofs/M4/GainAnswer.lean) connects the
-nonempty owner case to the actual report site for both spellings.
+lookup, participation and graph construction facts and a successful
+reservation for the questions, [`Propagation.ambiguity`](proofs/Proofs/M4/GainAnswer.lean)
+connects the nonempty owner case to the actual report site for both
+spellings. A refused reservation leaves the table unchanged. A positive
+answer requires both the least closure and a clear final evidence meter.
 It remains to show that construction from the source supplies these
 graphs and counts, including after reuse, and that their conclusions
 capture which owners can gain the name.
@@ -1335,10 +1339,15 @@ differences are resolved on these inputs.
 [GraceReason](proofs/Proofs/M4/GraceReason.lean) connects a stored
 bare occurrence of either weight to the extracted reporting path.
 The fixed case uses the owner walk and the open levels through the
-provider. The nonempty case follows propagation given the constructed
-graph, initial counts and ordered roots. The uncertain-open case
-also requires a surviving supply. The proof does not derive these
-inputs from text. [ReportHistory](proofs/Relations/M4/Completion.lean)
+provider. A stopped search cannot confirm that open. With a clear
+initial meter and room for the questions, the nonempty case follows
+propagation given the constructed graph, initial counts and ordered
+roots. The uncertain-open case also requires a surviving supply.
+[Evidence checks](proofs/Proofs/M4/SourceReasonClock.lean) prove that
+every positive answer from the table has clear meters on entry and
+return. A fixed enclosing binding or a retained input can decide
+its own check independently of that table. The proof does not derive
+these inputs from text. [ReportHistory](proofs/Relations/M4/Completion.lean)
 requires the initial and selected outcomes from source at every
 diagnostic capacity. This obligation is open.
 
@@ -1418,8 +1427,12 @@ ordered, duplicate-free list of missing names from each returned scan.
 Only a certain occurrence claims a position. [The report proof](proofs/Proofs/M4/FirstNotices.lean)
 counts the full list and computes the retained prefix and severity of
 omitted messages from the prior history. It requires room in the total
-counter. The scan records the actual answers to the receiver and owner
-queries. Proving their semantic correctness from the source remains open.
+counter. [Each report](proofs/Proofs/M4/SourceNoticePosition.lean),
+even beyond the retained prefix, comes from a distinct first claim
+with a clear meter before the receiver check, at the owner lookup
+and after it. [Entering the scan after a stop](proofs/Proofs/M4/SourceClosedClock.lean)
+preserves both the failure and the report sink. Proving the semantic
+correctness of the receiver and owner answers from source remains open.
 
 [The initial loader](proofs/Proofs/M4/PendingSource.lean) supplies a
 pending table free of earlier refusals. [Selection](proofs/Proofs/M4/ClauseResult.lean)
@@ -2153,7 +2166,8 @@ agree on the role of each position. The
 [transport proof](proofs/Proofs/M4/SourceWrittenSurveyTransfer.lean)
 uses the same role inputs before and after the rewrite.
 
-Those signatures and totality remain open.
+Those signatures and totality remain open. The concrete programs of
+these goals [are proved](#example-programs-run-in-the-lean-kernel).
 
 For `A=if` the solver records a callable read. The alias stores its
 target separately and has no physical output after rewriting.
@@ -2170,8 +2184,7 @@ route. The [dotted case](proofs/Proofs/M4/SourceAliasMoved.lean)
 starts at node 2, reaches node 7 during detection and finishes at
 node 8. The [runner](proofs/Proofs/M4/SourceRunsCopies.lean) proves
 the source clamp preserves the work limit in these examples on
-both word sizes. Its arithmetic covers the 64-bit vote weights. The concrete programs of these goals
-[are proved](#example-programs-run-in-the-lean-kernel).
+both word sizes. Its arithmetic covers the 64-bit vote weights.
 
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
 scope construction. [The settlement trace](proofs/Proofs/M4/SettlementActions.lean)
@@ -2927,7 +2940,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6354 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6371 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
