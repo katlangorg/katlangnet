@@ -2069,14 +2069,20 @@ length, even when recovery fills a missing argument after a comma.
 widths and bounds the extra storage for declarations, the prelude and
 the recovery body. Together these bounds [discharge the initial size
 check](proofs/Proofs/M4/SourceSheetBudget.lean) for a clean worksheet.
-On a returned analysis of such an input,
-[admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
-require resolution to preserve the worksheet within the stated
-bounds and to leave enough work for two walks and one lookup for a
-parameter use. [Exposure and read checking](proofs/Proofs/M4/SourceSheetExposure.lean)
-succeed given that reserve. Even without it, the returned read check
-preserves the validated report. The opening limits cover the walks,
-but consumption during resolution still needs a bound.
+[Admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
+also require the worksheet to survive resolution. The general
+`Resolving` premise permits erasing the auxiliary graph's spelling
+table. In [a checked example](proofs/Proofs/M4/SourceSheetResolutionExample.lean),
+`F(x)=x` followed by `F(true)` is admitted but the auxiliary graph
+then lacks the word for `x`. The [dictionary equivalence](proofs/Proofs/M4/SourceSheetResolutionDictionary.lean)
+separates this requirement from the result on the loaded graph.
+The original lowering supplies every parameter spelling. The
+[proof using that lowering](proofs/Proofs/M4/SourceSheetResolution.lean)
+keeps the original fragment goal. It still requires solver summaries
+and projection, detection, the single unit and replay, rewriting,
+the two diagnostic passes and bounds on the three stages of work.
+Those bounds also supply the reserve for [exposure and read checking](proofs/Proofs/M4/SourceSheetExposure.lean).
+Even without it, the returned read check preserves the validated report.
 [Validation](proofs/Proofs/M4/SourceSheetProgramsChecked.lean) and
 [the admission verdict](proofs/Proofs/M4/SourceSheetProgramsAccept.lean)
 are proved under those premises. Totality supplies the returned
@@ -2869,7 +2875,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6247 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6258 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

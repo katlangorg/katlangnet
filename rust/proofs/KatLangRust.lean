@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSheetResolution
 import Proofs.M4.SourceFinalSurvey
 import Proofs.M4.SourceSheetExposure
 import Proofs.M4.SourceEntering
@@ -1584,6 +1585,17 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Sheet.SourceSheetResolution.agreement_of
+#print axioms RustM4.Sheet.SourceSheetResolution.apart
+#print axioms RustM4.Sheet.SourceSheetResolution.counterexample
+#print axioms RustM4.Sheet.SourceSheetResolution.dictionary_iff
+#print axioms RustM4.Sheet.SourceSheetResolution.not_resolving
+#print axioms RustM4.Sheet.SourceSheetResolution.original
+#print axioms RustM4.Sheet.SourceSheetResolution.programs_of
+#print axioms RustM4.Sheet.SourceSheetResolution.solved_iff
+#print axioms RustM4.Sheet.SourceSheetResolution.source_dictionary
+#print axioms RustM4.Sheet.SourceSheetResolution.source_sheet_reserve_of
+#print axioms RustM4.Sheet.SourceSheetResolution.spine
 #print axioms RustM4.Configured.SourceFinalSurvey.no_source_root_survey
 #print axioms RustM4.Configured.SourceFinalSurvey.no_source_root_surveys
 #print axioms RustM4.Configured.SourceFinalSurvey.source_root_queries
