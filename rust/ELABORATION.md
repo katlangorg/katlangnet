@@ -1948,7 +1948,12 @@ clean path. On 32 bit two bounds are still premises. The first charge
 leaves room for the waits of agreement, and a scope has few dots that
 store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
 nine calls in turn. Each has a statement of its own on the values that
-the earlier calls returned. Signature selection is one of them. Its
+the earlier calls returned. [Detection and rewriting](proofs/Proofs/M4/SourceScheduledRewriting.lean)
+return. A detection adds at most two expressions for each recorded one
+and is proved under the same two bounds as settlement. The rewrite is
+proved on 64 bit. It needs a finished selection that holds valid
+addresses, adds a bounded number of parameter lists and orders only
+bodies of the scope order. Signature selection is the longest call. Its
 [two passes over the bodies](proofs/Proofs/M4/SourceChoosingClose.lean)
 and the [order of its units](proofs/Proofs/M4/SourceChoosingOrders.lean)
 return when the tables hold valid addresses and the detected rows are
@@ -2752,7 +2757,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6094 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6099 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
