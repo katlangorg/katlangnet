@@ -99,6 +99,8 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceGraphBounds
+import Proofs.M4.SourceSelectionGuard
 import Proofs.M4.SourceGaining
 import Proofs.M4.SourceAnswering
 import Proofs.M4.SourceCopyMargin
@@ -1576,6 +1578,24 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceGraphRoom.Refused.again
+#print axioms RustM4.Configured.SourceGraphRoom.copy_load_space
+#print axioms RustM4.Configured.SourceGraphRoom.copy_room
+#print axioms RustM4.Configured.SourceGraphRoom.empty_size
+#print axioms RustM4.Configured.SourceGraphRoom.load_reserve
+#print axioms RustM4.Configured.SourceGraphRoom.loader_prefix
+#print axioms RustM4.Configured.SourceGraphRoom.publications
+#print axioms RustM4.Configured.SourceGraphRoom.records_exact
+#print axioms RustM4.Configured.SourceGraphRoom.renewal_room
+#print axioms RustM4.Configured.SourceGraphRoom.sizes
+#print axioms RustM4.Configured.SourceGraphRoom.source_cap
+#print axioms RustM4.Configured.SourceGraphRoom.source_clause_excess
+#print axioms RustM4.Configured.SourceGraphRoom.source_compile_excess
+#print axioms RustM4.Configured.SourceGraphRoom.source_guard
+#print axioms RustM4.Configured.SourceGraphRoom.source_selection_cached
+#print axioms RustM4.Configured.SourceGraphRoom.source_selection_excess
+#print axioms RustM4.Configured.SourceGraphRoom.source_work
+#print axioms RustM4.Route.limits_frame
 #print axioms RustM4.Configured.SourceAnswering.source_access_total
 #print axioms RustM4.Configured.SourceAnswering.source_identity_above
 #print axioms RustM4.Configured.SourceAnswering.source_lookup_total
