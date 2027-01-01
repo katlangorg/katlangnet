@@ -2078,9 +2078,21 @@ then lacks the word for `x`. The [dictionary equivalence](proofs/Proofs/M4/Sourc
 separates this requirement from the result on the loaded graph.
 The original lowering supplies every parameter spelling. The
 [proof using that lowering](proofs/Proofs/M4/SourceSheetResolution.lean)
-keeps the original fragment goal. It still requires solver summaries
-and projection, detection, the single unit and replay, rewriting,
-the two diagnostic passes and bounds on the three stages of work.
+keeps the original fragment goal.
+
+For a worksheet, the [solver loop](proofs/Proofs/M4/SourceSheetAnswersRounds.lean)
+returns complete summaries for every entered level if the meter is clear.
+The first queue step visits the root. Cycles, rescheduling and marker
+retention preserve completion. The [parser](proofs/Proofs/M4/SourceSheetAnswersParser.lean)
+bounds the number of distinct call targets, including in recovery.
+[Lowering](proofs/Proofs/M4/SourceSheetAnswersLower.lean) preserves that
+bound for targets which read a name. The [visited targets](proofs/Proofs/M4/SourceSheetAnswersCoverage.lean)
+exhaust those reads. With the stated reserve, the [final table](proofs/Proofs/M4/SourceSheetAnswers.lean)
+resolves the callee to the root declaration and a captured parameter
+to its own body, even when both names have the same spelling.
+
+Resolution still requires detection, the single unit and replay,
+rewriting, the two diagnostic passes and bounds on the three stages of work.
 Those bounds also supply the reserve for [exposure and read checking](proofs/Proofs/M4/SourceSheetExposure.lean).
 Even without it, the returned read check preserves the validated report.
 [Validation](proofs/Proofs/M4/SourceSheetProgramsChecked.lean) and
@@ -2885,7 +2897,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6271 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6285 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
