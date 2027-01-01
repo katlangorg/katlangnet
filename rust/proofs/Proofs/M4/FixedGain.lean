@@ -4,7 +4,7 @@ import Relations.M4.Intrinsic
 
 /-! The extracted lookup at detection. The use site and the level
 of the deciding providers determine different ranges of owners.
-The raw occurrence index suffices for immediate answers. For a
+An active search can use the raw occurrence index directly. For a
 nonempty list we identify the exact questions and evidence cache
 passed to the dependency solver. -/
 
@@ -93,20 +93,35 @@ theorem Candidates.run (valid : Ownership.Aligned f.candidates)
     rw [gain.Facts.owners_loop]
     simp [scope.Scopes.level,fetch,get,inside,waiting,read,core.option.Option.is_some,check]
 
+private theorem runs {cache : «structure».gain.Gains}
+    (running : cache.uses.meter.failure = none) :
+    «structure».gain.Gains.stopped cache = .ok none := by
+  rw [«structure».gain.Gains.stopped,running]
+
+/-- A stopped search cannot consult an old answer, even for an
+otherwise immediate fixed lookup. The entire cache is returned intact. -/
+theorem stopped (cache : gain.Gains) (off : cache.uses.meter.failure ≠ none) :
+    gain.Gains.settled cache g s f site key through = .ok (false,cache) := by
+  rw [gain.Gains.settled.eq_def,gain.Gains.stopped,bind_ok]
+  cases failed : cache.uses.meter.failure with
+  | none => exact (off failed).elim
+  | some stop => rfl
+
 /-- An uncertain open defers immediately. With a clear open walk
-and no candidates the answer is fixed immediately. Neither result
-depends on the state of the earlier evidence calculations. -/
+and no candidates the answer is fixed immediately. Only the failure flag of
+the earlier evidence calculations is consulted. -/
 theorem immediate (valid : Ownership.Aligned f.candidates)
     (levels : Consulted s through (some site) visible)
     (owners : Asked s f key site through ids)
-    (early : visible = false ∨ ids = []) (cache : gain.Gains) (arena : graph.Graph) :
-    gain.Gains.settled cache arena s f site key through = .ok (visible,cache) := by
+    (early : visible = false ∨ ids = []) (cache : «structure».gain.Gains)
+    (running : cache.uses.meter.failure = none) (arena : graph.Graph) :
+    «structure».gain.Gains.settled cache arena s f site key through = .ok (visible,cache) := by
   have opened : scope.deferred.Scopes.fixed_opened s site through = .ok visible := levels.run
-  rw [gain.Gains.settled.eq_def,lookup valid levels owners.raw,bind_ok]
+  rw [«structure».gain.Gains.settled.eq_def,runs running,bind_ok,lookup valid levels owners.raw]
   rcases early with h|h
-  · simp [opened,h]
+  · simp [opened,h,core.option.Option.is_some]
   · subst ids
-    cases visible <;> simp [opened]
+    cases visible <;> simp [opened,core.option.Option.is_some]
 
 /-- Every residual question tests an owner for absence of exactly
 the queried name. An ambiguous lookup uses its separate provider
@@ -115,26 +130,27 @@ theorem residual (valid : Ownership.Aligned f.candidates)
     (levels : Consulted s through (some site) true)
     (owners : Asked s f key site through ids)
     (nonempty : ids ≠ []) (room : ids.length ≤ Usize.max)
-    (cache : gain.Gains) (arena : graph.Graph) :
+    (cache : «structure».gain.Gains) (running : cache.uses.meter.failure = none)
+    (arena : graph.Graph) :
     ∃ qs : Vec gain.Check, qs.val = ids.map (fun owner => gain.Check.Absent owner key) ∧
-      gain.Gains.settled cache arena s f site key through = (do
-        let (fixed,proof,uses) ← gain.Evidence.settle
+      «structure».gain.Gains.settled cache arena s f site key through = (do
+        let (fixed,proof,uses) ← «structure».gain.Evidence.settle
           (if through.isSome then cache.behind else cache.free)
           arena s f cache.uses through.isSome (alloc.vec.Vec.deref qs)
         .ok (fixed,if through.isSome then {cache with behind := proof, uses := uses}
                     else {cache with free := proof, uses := uses})) := by
   have opened : scope.deferred.Scopes.fixed_opened s site through = .ok true := levels.run
   have no : ids.isEmpty = false := by cases ids <;> simp_all
-  rw [gain.Gains.settled.eq_def,lookup valid levels owners.raw,bind_ok]
+  rw [«structure».gain.Gains.settled.eq_def,runs running,bind_ok,lookup valid levels owners.raw]
   cases owners with
   | missing chain =>
     obtain ⟨qs,run,eq⟩ := chain.run valid (alloc.vec.Vec.new _) (by simpa using room)
     refine ⟨qs,by simpa using eq,?_⟩
-    simp [no,opened,gain.Facts.owners,run]
+    simp [no,opened,gain.Facts.owners,run,core.option.Option.is_some]
   | providers get chain =>
     obtain ⟨qs,run,eq⟩ := chain.run valid (alloc.vec.Vec.new _) (by simpa using room)
     refine ⟨qs,by simpa using eq,?_⟩
-    simp [no,opened,scope.Scopes.level,fetch,get,gain.Facts.owners,run]
+    simp [no,opened,scope.Scopes.level,fetch,get,gain.Facts.owners,run,core.option.Option.is_some]
 
 /-- The answer after propagation needs every root, including the last.
 A missing slot or an unsupported cycle still marked false cannot pass. -/
@@ -185,14 +201,15 @@ theorem ambiguity {n : graph.Node} {expr : graph.Expression}
     (owners : Asked s f key occ.owner (some provider) ids)
     (early : visible = false ∨ ids = [])
     (miss : deferred.Facts.fixed_miss f g s occ.owner edge = .ok certain)
-    (cache : gain.Gains) (prior : reports.Reports) :
+    (cache : «structure».gain.Gains) (running : cache.uses.meter.failure = none)
+    (prior : reports.Reports) :
     reports.detection.read g s f map n prior cache =
       if visible && certain then (do
         let result ← reports.Reports.error prior .Detection expr.site
           (.Detection (.Ambiguous key provider))
         .ok (result,cache))
       else .ok (prior,cache) := by
-  have known := immediate valid levels owners early cache g
+  have known := immediate valid levels owners early cache running g
   cases visible <;> cases certain <;>
     simp [reports.detection.read,(Admit.expr_iff ..).mpr stored,spelling,scope.Scopes.site,
       fetch,position,useSite,participating,Roles.reference bound,two,known,miss,
