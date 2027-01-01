@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceAliasEquations
 import Proofs.M4.SourceNoticePosition
 import Proofs.M4.SourceAliasRun
 import Proofs.M4.SourceAliasOrigin
@@ -1668,6 +1669,20 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Configured.AliasTrace.source_alias_step
+#print axioms RustM4.Configured.AliasTrace.source_alias_trace
+#print axioms RustM4.Configured.AliasTrace.source_equation_survey
+#print axioms RustM4.Configured.AliasTrace.source_equation_writes
+#print axioms RustM4.Configured.AliasTrace.source_holder_rows
+#print axioms RustM4.Configured.AliasTrace.source_last_role
+#print axioms RustM4.Configured.AliasTrace.source_logged_slots
+#print axioms RustM4.Configured.AliasTrace.source_other_rows
+#print axioms RustM4.Configured.AliasTrace.source_publish_rows
+#print axioms RustM4.Configured.AliasTrace.source_role_slots
+#print axioms RustM4.Configured.AliasTrace.source_roles_callee
+#print axioms RustM4.Configured.AliasTrace.source_roles_length
+#print axioms RustM4.Configured.AliasTrace.source_single_output
+#print axioms RustM4.Configured.AliasTrace.source_written_outputs
 #print axioms RustM4.Configured.EvidenceClock.source_closed_evidence
 #print axioms RustM4.Configured.EvidenceClock.source_closed_off
 #print axioms RustM4.Configured.EvidenceClock.source_enclosing_complete

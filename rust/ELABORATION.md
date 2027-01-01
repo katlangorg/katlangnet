@@ -2186,6 +2186,22 @@ node 8. The [runner](proofs/Proofs/M4/SourceRunsCopies.lean) proves
 the source clamp preserves the work limit in these examples on
 both word sizes. Its arithmetic covers the 64-bit vote weights.
 
+[An alias trace](proofs/Proofs/M4/SourceAliasTrace.lean) follows both
+publications and the alias step. It recovers the single original
+output even when [assignments](proofs/Proofs/M4/SourceAliasOutputs.lean)
+separate written rows. [Both passes](proofs/Proofs/M4/SourceAliasHolders.lean)
+can replace a holder's rows without changing the owner's output.
+The [role pass](proofs/Proofs/M4/SourceAliasLoop.lean)
+supplies the recorded row and its writes under the reading, answer
+and budget premises. When a node occurs more than once, the last
+write supplies its role and callee if all visits agree on the role
+and the lookup inputs survive.
+
+[The equation survey](proofs/Proofs/M4/SourceAliasEquations.lean)
+follows from these traces together with the empty row, the address
+bounds, the consumer walks and the assembled eager reads. Constructing
+these inputs for every resolution remains open.
+
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
 scope construction. [The settlement trace](proofs/Proofs/M4/SettlementActions.lean)
 distinguishes exclusions from promotions. [Publication](proofs/Proofs/M4/RankedScope.lean)
@@ -2940,7 +2956,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6371 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6385 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
