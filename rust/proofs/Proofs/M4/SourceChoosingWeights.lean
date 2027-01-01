@@ -9,9 +9,10 @@ namespace RustM4.Configured.SourceChoosing
 
 open Aeneas Aeneas.Std Result katlang_kernel RustM2 SourceScheduledSettlement
 
-/-- Both patterns lead to the same list and bind the same name. -/
+/-- Both patterns lead to the same list, hold the same word and have the same
+source place. -/
 def Twin (p q : graph.Pattern) : Prop :=
-  Patterns.child p = Patterns.child q ∧ Patterns.capture p = Patterns.capture q
+  Patterns.child p = Patterns.child q ∧ spelled p = spelled q ∧ p.written = q.written
 
 /-- `k` still has every list of `g` outside `o`. -/
 def Keeps (g k : graph.Graph) (o : Nat → Prop) : Prop :=
@@ -131,16 +132,17 @@ theorem Shelf.sure (s : Shelf g M N) (keep : Keeps g h fun _ => False) (late : �
   have low := (List.getElem?_eq_some_iff.mp read).1
   exact later i v (fun x => by have := late i x; omega) (keep i v (by simp) read)
 
-theorem Twin.refl (p : graph.Pattern) : Twin p p := ⟨rfl,rfl⟩
+theorem Twin.refl (p : graph.Pattern) : Twin p p := ⟨rfl,rfl,rfl⟩
 
 theorem Listed.twin {ns : List Nat} (a : Listed ns ps) (t : List.Forall₂ Twin ps qs) : Listed ns qs := by
   induction t with
   | nil => exact a
   | cons same _ ih =>
-    intro r mem x eq
+    intro r mem
     rcases List.mem_cons.mp mem with rfl | old
-    · exact a _ List.mem_cons_self x (same.2.trans eq)
-    · exact ih (fun s hit => a s (List.mem_cons_of_mem _ hit)) r old x eq
+    · have first := a _ List.mem_cons_self
+      exact ⟨fun x eq => first.1 x (same.2.1.trans eq),same.2.2 ▸ first.2⟩
+    · exact ih (fun s hit => a s (List.mem_cons_of_mem _ hit)) r old
 
 theorem Listed.append {ns : List Nat} (a : Listed ns ps) (b : Listed ns qs) : Listed ns (ps ++ qs) := by
   intro r mem

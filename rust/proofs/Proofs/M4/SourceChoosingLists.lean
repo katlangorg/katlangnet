@@ -13,15 +13,25 @@ structure Adds (g h : graph.Graph) : Prop where
   program : h = {g with patterns := h.patterns}
   patterns : g.patterns.val <+: h.patterns.val
 
-/-- The names that a list binds itself are in `ns`, and a table can count them. -/
+/-- The word that a pattern holds itself: the name it binds, or its text. -/
+def spelled (p : graph.Pattern) : Option graph.Name :=
+  match p.kind with
+  | .Bind b => some b.name
+  | .Text n => some n
+  | _ => none
+
+/-- The words that a list holds itself are in `ns`, and a table can count
+them. The source places of its patterns are in order. -/
 def Listed (ns : List Nat) (ps : List graph.Pattern) : Prop :=
-  ∀ p ∈ ps, ∀ x, Patterns.capture p = some x → x.val ∈ ns ∧ x.val + 1 < Usize.max
+  ∀ p ∈ ps, (∀ x, spelled p = some x → x.val ∈ ns ∧ x.val + 1 < Usize.max) ∧
+    Host.Bounds.Located p.written
 
 /-- The walk of a stored parameter list has at most `M` patterns, and all
-stored lists together bind at most `N` names. -/
+stored lists together hold at most `N` words of the program. -/
 structure Shelf (g : graph.Graph) (M N : Nat) : Prop where
   finite : ∀ v ∈ g.patterns.val, ∃ xs, Patterns.Expansion g v.val xs ∧ xs.length ≤ M
-  names : ∃ ns : List Nat, ns.length ≤ N ∧ ∀ v ∈ g.patterns.val, Listed ns v.val
+  names : ∃ ns : List Nat, ns.length ≤ N ∧ (∀ x ∈ ns, x < g.names.words.val.length) ∧
+    ∀ v ∈ g.patterns.val, Listed ns v.val
 
 /-- Room for the search. A composition starts with the own list of its
 equation. It adds each name and each stored group at most once, and `P` bounds
@@ -79,6 +89,33 @@ def Comparing : Prop := ∀ (g : graph.Graph) (M N : Nat) (a b : signature.Answe
 
 variable {g h k : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {t : overlay.Map}
   {R : graph.Node → Prop} {y : signature.System} {M N P : Nat}
+
+/-- A walk opens only stored lists. -/
+theorem child_stored {ps xs : List graph.Pattern} (e : Patterns.Expansion g ps xs) {d : graph.Patterns} :
+    ∀ p ∈ ps, Patterns.child p = some d → ∃ v, g.patterns.val[d.val]? = some v := by
+  induction e with
+  | empty => simp
+  | node here _ _ _ rest =>
+    intro p mem down
+    rcases List.mem_cons.mp mem with rfl | old
+    · rw [down] at here
+      obtain ⟨v,read,_⟩ := here
+      exact ⟨v,read⟩
+    · exact rest p old down
+
+/-- Every pattern on a shelf names a word and a list of the program. -/
+theorem Shelf.bounds (h : Shelf g M N) : ∀ ps ∈ g.patterns.val, ∀ p ∈ ps.val, Host.Bounds.Pattern g p := by
+  intro ps mem p hit
+  obtain ⟨ns,_,low,all⟩ := h.names
+  obtain ⟨word,place⟩ := all ps mem p hit
+  obtain ⟨xs,walk,_⟩ := h.finite ps mem
+  have below : ∀ d, Patterns.child p = some d → d.val < g.patterns.val.length := fun d down =>
+    (List.getElem?_eq_some_iff.mp (child_stored walk p hit down).choose_spec).1
+  refine ⟨?_,place⟩
+  cases kind : p.kind
+  case Bind b => exact low _ (word b.name (by simp [spelled,kind])).1
+  case Text n => exact low _ (word n (by simp [spelled,kind])).1
+  all_goals first | trivial | exact below _ (by simp [Patterns.child,kind])
 
 theorem Adds.refl (g : graph.Graph) : Adds g g := ⟨rfl,List.prefix_refl _⟩
 
