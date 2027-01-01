@@ -1,0 +1,322 @@
+import Proofs.M4.SourceRenewingTables
+
+/-! The walks of a forwarded call. Each walk ends, and it stores at most one name for a pattern. -/
+
+namespace RustM4.Configured.SourceRenewing
+
+open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership SourceScheduledSettlement
+open SourceScheduledRewriting
+open SourceChoosing (Later)
+open Patterns (Expansion Contents child Ready)
+
+variable {b g h k g0 p : graph.Graph} {m u v m0 : overlay.Map} {n : graph.Node}
+  {x y i r c j d z e : Nat} {t : rewrite.Rewrites} {w : planned.rewrite.Builder}
+  {ps : graph.Patterns} {s : signature.Selection} {sc : scope.Scopes}
+  {used : graph.Instance → Prop} {id : graph.Instance} {a : graph.Pattern}
+
+/-- What a rewrite looks up in the scopes. The signature of a used body has a short walk. -/
+structure Reached (h : graph.Graph) (sc : scope.Scopes) (used : graph.Instance → Prop) : Prop
+    extends Reaches h sc used where
+  tight : ∀ i : graph.Instance, used i → ∀ l, sc.levels.val[i.val]? = some l → Tight h l.signature
+
+theorem spends (m : budget.Meter) (k : Usize) : budget.Meter.spend m k ⦃ _b t => Later m t ⦄ := by
+  obtain ⟨⟨b,t⟩,run,later,_⟩ := finishes (SourceChoosing.spend_runs m k)
+  exact returns run later
+
+/-! ## Builders -/
+
+theorem Supplied.new (own : Bool) : planned.rewrite.Builder.new own ⦃ w => Supplied w 0 ⦄ := by
+  unfold planned.rewrite.Builder.new catalog.Key.new
+  obtain ⟨i,run,few⟩ := finishes (Short.new rewrite.Source)
+  obtain ⟨i1,run1,few1⟩ := finishes (Short.new Unit)
+  obtain ⟨q,start,stack⟩ := Stack.fresh rewrite.Step
+  simp only [bind_ok]
+  rw [run,bind_ok,run1,bind_ok,start,bind_ok]
+  exact returns rfl ⟨few.aligned,few1.aligned,stack,few.size,few1.size,by simp⟩
+
+/-- A name goes into the key only the first time. -/
+theorem supply_runs (a : Supplied w e) (room : e < Usize.max) (b : graph.Capture)
+    (src : rewrite.Source) (slot : Usize) :
+    planned.rewrite.forward.Builder.supply w b src slot ⦃ w' => Supplied w' (e+1) ⦄ := by
+  unfold planned.rewrite.forward.Builder.supply
+  obtain ⟨⟨f,i⟩,run,few,_⟩ := finishes ((Short.mk a.source a.entries).insert b.name slot src room)
+  dsimp only
+  rw [run,bind_ok]
+  simp only [uncurry_apply_pair]
+  have plain : Supplied {w with source := i} (e+1) :=
+    ⟨few.aligned,a.ordinary,a.work,few.size,a.names.trans (Nat.le_succ e),
+      a.symbols.trans (Nat.le_succ e)⟩
+  refine via (fun _ => True) (by cases b.mode <;> exact returns rfl trivial) fun c _ => ?_
+  split
+  · refine via (fun _ => True) (by cases src.mode <;> exact returns rfl trivial) fun d _ => ?_
+    split
+    · exact returns rfl plain
+    · obtain ⟨⟨f2,i2⟩,run,few2,_⟩ := finishes ((Short.mk a.ordinary a.names).insert b.name 0#usize ()
+        room)
+      rw [run,bind_ok]
+      simp only [uncurry_apply_pair]
+      split
+      · have := a.symbols
+        obtain ⟨v,push,eq⟩ := RustM2.push w.key.symbols b.name (by omega)
+        rw [push,bind_ok]
+        exact returns rfl ⟨few.aligned,few2.aligned,a.work,few.size,few2.size,by
+          change v.val.length ≤ _
+          simp [eq]
+          omega⟩
+      · exact returns rfl ⟨few.aligned,few2.aligned,a.work,few.size,few2.size,
+          a.symbols.trans (Nat.le_succ e)⟩
+  · exact returns rfl plain
+
+private theorem sources_loop (note : Noted p t z) (q : Reaches h sc used)
+    (low : id.val < h.bodies.val.length) {L : Nat} (fit : L ≤ Usize.max) :
+    ∀ (ys : List graph.Pattern) (c : walk.PatternWalk) (w : planned.rewrite.Builder)
+      (m : budget.Meter) (e : Nat), Ready g c ys → Supplied w e → e + ys.length ≤ L →
+      planned.rewrite.forward.Rewrites.sources_loop g t sc id m w c ⦃ o m' => Later m m' ∧
+        ∀ w', o = some w' → Supplied w' L ⦄ := by
+  intro ys
+  induction ys with
+  | nil =>
+    intro c w m e ready sound room
+    obtain ⟨d,get,_⟩ := Patterns.advance ready
+    rw [planned.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_nil]
+    split
+    · exact returns rfl ⟨.refl m,by simp⟩
+    · refine returns rfl ⟨.refl m,?_⟩
+      rintro _ ⟨⟩
+      exact sound.more (by simpa using room)
+  | cons a ys ih =>
+    intro c w m e ready sound room
+    obtain ⟨d,get,next⟩ := Patterns.advance ready
+    simp only [List.length_cons] at room
+    rw [planned.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
+    obtain ⟨⟨b,m1⟩,run,later⟩ := finishes (spends m 1#usize)
+    rw [run,bind_ok]
+    simp only [uncurry_apply_pair]
+    have on : ∀ w' e', Supplied w' e' → e' + ys.length ≤ L →
+        planned.rewrite.forward.Rewrites.sources_loop g t sc id m1 w' d ⦃ o m' => Later m m' ∧
+          ∀ w', o = some w' → Supplied w' L ⦄ := by
+      intro w' e' good fit'
+      obtain ⟨⟨o,m'⟩,run,after,known⟩ := finishes (ih d w' m1 e' next good fit')
+      exact returns run ⟨later.trans after,known⟩
+    have skip := on w e sound (by omega)
+    split
+    · cases kind : a.kind with
+      | Bind b1 =>
+        dsimp only
+        obtain ⟨o,run,_⟩ := finishes (binding_ends note q low b1.name)
+        rw [run,bind_ok]
+        cases o with
+        | none => exact returns rfl ⟨later,by simp⟩
+        | some src =>
+          dsimp only
+          obtain ⟨w1,run,good⟩ := finishes (supply_runs sound (by omega) b1 src 0#usize)
+          rw [run,bind_ok]
+          exact on w1 (e+1) good (by omega)
+      | _ => exact skip
+    · exact skip
+
+theorem sources_runs (note : Noted p t z) (q : Reaches h sc used) (lists : Views h g)
+    (low : id.val < h.bodies.val.length) {d : signature.seal.Demand} (tight : Tight h d.patterns)
+    (m : budget.Meter) :
+    planned.rewrite.forward.Rewrites.sources t g sc id d m ⦃ o m' => Later m m' ∧
+      ∀ w', o = some w' → Supplied w' 402653184 ⦄ := by
+  unfold planned.rewrite.forward.Rewrites.sources
+  obtain ⟨w,run,sound⟩ := finishes (Supplied.new false)
+  obtain ⟨ys,c,few,start,ready,_⟩ := lists.walk tight
+  rw [run,bind_ok,start,bind_ok]
+  exact sources_loop note q low (by have := RustM3.Driver.platform; omega) ys c w m 0 ready sound
+    (by omega)
+
+private theorem group_loop {L : Nat} (fit : L ≤ Usize.max) : ∀ (ys : List graph.Pattern)
+    (c : walk.PatternWalk) (w : planned.rewrite.Builder) (e : Nat), Ready g c ys → Supplied w e →
+    e + ys.length ≤ L →
+    planned.rewrite.forward.Builder.group_loop g w id c ⦃ w' => Supplied w' L ⦄ := by
+  intro ys
+  induction ys with
+  | nil =>
+    intro c w e ready sound room
+    obtain ⟨d,get,_⟩ := Patterns.advance ready
+    rw [planned.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_nil]
+    exact returns rfl (sound.more (by simpa using room))
+  | cons a ys ih =>
+    intro c w e ready sound room
+    obtain ⟨d,get,next⟩ := Patterns.advance ready
+    simp only [List.length_cons] at room
+    rw [planned.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
+    cases kind : a.kind with
+    | Bind b1 =>
+      dsimp only
+      obtain ⟨w1,run,good⟩ := finishes (supply_runs sound (by omega) b1 ⟨id,b1.mode⟩ 1#usize)
+      rw [run,bind_ok]
+      exact ih d w1 (e+1) next good (by omega)
+    | _ => exact ih d w e next sound (by omega)
+
+/-- A group of names costs one entry for each pattern of its walk. -/
+theorem group_runs (lists : Views h g) {v : alloc.vec.Vec graph.Pattern} {ys : List graph.Pattern}
+    (read : h.patterns.val[ps.val]? = some v) (full : Expansion h v.val ys) (sound : Supplied w e)
+    (fit : e + ys.length ≤ Usize.max) :
+    planned.rewrite.forward.Builder.group w g id ps ⦃ w' => Supplied w' (e + ys.length) ⦄ := by
+  unfold planned.rewrite.forward.Builder.group
+  obtain ⟨c,run,ready⟩ := Patterns.start (g := g) (by rw [lists.patterns]; exact read)
+    (expansion_same lists.patterns full)
+  rw [run,bind_ok]
+  exact group_loop fit ys c w e ready sound le_rfl
+
+/-! ## Shapes -/
+
+private theorem any_loop (note : Noted p t z) (q : Reaches h sc used)
+    (low : id.val < h.bodies.val.length) : ∀ (ys : List graph.Pattern) (c : walk.PatternWalk)
+      (found : Bool), Ready g c ys →
+      rewrite.forward.Rewrites.any_bound_loop g t sc id found c ⦃ _o => True ⦄ := by
+  intro ys
+  induction ys with
+  | nil =>
+    intro c found ready
+    obtain ⟨d,get,_⟩ := Patterns.advance ready
+    rw [rewrite.forward.Rewrites.any_bound_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_nil]
+    exact returns rfl trivial
+  | cons a ys ih =>
+    intro c found ready
+    obtain ⟨d,get,next⟩ := Patterns.advance ready
+    rw [rewrite.forward.Rewrites.any_bound_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
+    cases kind : a.kind with
+    | Bind b1 =>
+      dsimp only
+      obtain ⟨o,run,_⟩ := finishes (binding_ends note q low b1.name)
+      rw [run,bind_ok]
+      split
+      · exact ih d true next
+      · exact ih d found next
+    | _ => exact ih d found next
+
+theorem any_runs (note : Noted p t z) (q : Reaches h sc used) (lists : Views h g)
+    (low : id.val < h.bodies.val.length) (snug : Snug h a) :
+    rewrite.forward.Rewrites.any_bound t g sc id a ⦃ _o => True ⦄ := by
+  unfold rewrite.forward.Rewrites.any_bound
+  rw [children_is,bind_ok]
+  cases inner : child a with
+  | none => exact returns rfl trivial
+  | some items =>
+    obtain ⟨ys,c,_,start,ready,_⟩ := lists.walk (snug items inner)
+    dsimp only
+    rw [start,bind_ok]
+    exact any_loop note q low ys c false ready
+
+private theorem group_key (lists : Views h g) {items : graph.Patterns}
+    (low : items.val < h.patterns.val.length) (key : catalog.Key) (tag : Usize)
+    (room : key.symbols.val.length + 2 ≤ Usize.max) :
+    rewrite.forward.group g key tag items ⦃ o k => o = items ∧ k.symbols.val.length ≤
+      key.symbols.val.length + 2 ⦄ := by
+  unfold rewrite.forward.group
+  obtain ⟨v,push,eq⟩ := RustM2.push key.symbols tag (by omega)
+  obtain ⟨w,_,_,run⟩ := lists.items low
+  rw [push,bind_ok,run,bind_ok]
+  obtain ⟨v1,push,eq1⟩ := RustM2.push v (Slice.len (alloc.vec.Vec.deref w)) (by simp [eq]; omega)
+  dsimp only
+  rw [push,bind_ok]
+  exact returns rfl ⟨rfl,by change v1.val.length ≤ _; simp [eq1,eq]⟩
+
+private theorem encode_runs (lists : Views h g) (snug : Snug h a) (key : catalog.Key)
+    (room : key.symbols.val.length + 2 ≤ Usize.max) :
+    rewrite.forward.encode g a key ⦃ o k => o = child a ∧ k.symbols.val.length ≤
+      key.symbols.val.length + 2 ⦄ := by
+  have two : ∀ i j : Usize, (do
+      let v ← alloc.vec.Vec.push key.symbols i
+      let v1 ← alloc.vec.Vec.push v j
+      Result.ok ((none : Option graph.Patterns),{key with symbols := v1})) ⦃ o k => o = none ∧
+        k.symbols.val.length ≤ key.symbols.val.length + 2 ⦄ := by
+    intro i j
+    obtain ⟨v,push,eq⟩ := RustM2.push key.symbols i (by omega)
+    rw [push,bind_ok]
+    obtain ⟨v1,push,eq1⟩ := RustM2.push v j (by simp [eq]; omega)
+    rw [push,bind_ok]
+    exact returns rfl ⟨rfl,by change v1.val.length ≤ _; simp [eq1,eq]⟩
+  have one : (do
+      let v ← alloc.vec.Vec.push key.symbols 6#usize
+      Result.ok ((none : Option graph.Patterns),{key with symbols := v})) ⦃ o k => o = none ∧
+        k.symbols.val.length ≤ key.symbols.val.length + 2 ⦄ := by
+    obtain ⟨v,push,eq⟩ := RustM2.push key.symbols 6#usize (by omega)
+    rw [push,bind_ok]
+    exact returns rfl ⟨rfl,by change v.val.length ≤ _; simp [eq]⟩
+  have deep : ∀ (tag : Usize) (items : graph.Patterns), child a = some items → (do
+      let (p1,key1) ← rewrite.forward.group g key tag items
+      Result.ok (some p1,key1)) ⦃ o k => o = some items ∧ k.symbols.val.length ≤
+        key.symbols.val.length + 2 ⦄ := by
+    intro tag items inner
+    obtain ⟨⟨o,k⟩,run,rfl,le⟩ := finishes (group_key lists (snug items inner).low key tag room)
+    rw [run,bind_ok]
+    simp only [uncurry_apply_pair]
+    exact returns rfl ⟨rfl,le⟩
+  unfold rewrite.forward.encode
+  cases kind : a.kind with
+  | Bind b =>
+    have none_ : child a = none := by simp [child,kind]
+    rw [none_]
+    dsimp only
+    cases b.mode <;> exact two _ _
+  | Sequence l =>
+    have some_ : child a = some l := by simp [child,kind]
+    rw [some_]
+    exact deep _ l some_
+  | List l =>
+    have some_ : child a = some l := by simp [child,kind]
+    rw [some_]
+    exact deep _ l some_
+  | Unpack l =>
+    have some_ : child a = some l := by simp [child,kind]
+    rw [some_]
+    exact deep _ l some_
+  | Number _ | Text _ | Boolean _ =>
+    have none_ : child a = none := by simp [child,kind]
+    rw [none_]
+    exact one
+
+private theorem describe_loop (lists : Views h g) : ∀ (ys : List graph.Pattern)
+    (c : walk.PatternWalk) (key : catalog.Key), Ready g c ys → (∀ p ∈ ys, Snug h p) →
+    key.symbols.val.length + 2 * ys.length ≤ Usize.max →
+    rewrite.forward.describe_loop g key c ⦃ _k => True ⦄ := by
+  intro ys
+  induction ys with
+  | nil =>
+    intro c key ready _ _
+    obtain ⟨d,get,_⟩ := Patterns.advance ready
+    rw [rewrite.forward.describe_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_nil]
+    exact returns rfl trivial
+  | cons a ys ih =>
+    intro c key ready kids room
+    obtain ⟨d,get,next⟩ := Patterns.advance ready
+    simp only [List.length_cons] at room
+    rw [rewrite.forward.describe_loop.eq_def,get,bind_ok]
+    simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
+    obtain ⟨⟨o,k⟩,run,_,le⟩ := finishes (encode_runs lists (kids a List.mem_cons_self) key (by omega))
+    rw [run,bind_ok]
+    simp only [uncurry_apply_pair]
+    exact ih d k next (fun p hit => kids p (List.mem_cons_of_mem _ hit)) (by omega)
+
+theorem describe_runs (lists : Views h g) (snug : Snug h a) :
+    rewrite.forward.describe g a ⦃ _k => True ⦄ := by
+  have fit := RustM3.Driver.platform
+  unfold rewrite.forward.describe catalog.Key.new
+  simp only [bind_ok]
+  obtain ⟨⟨o,k⟩,run,rfl,le⟩ := finishes (encode_runs lists snug
+    ⟨alloc.vec.Vec.new Usize,alloc.vec.Vec.new _⟩ (by simp; omega))
+  rw [run,bind_ok]
+  simp only [uncurry_apply_pair]
+  cases inner : child a with
+  | none => exact returns rfl trivial
+  | some items =>
+    obtain ⟨ys,c,few,start,ready,kids⟩ := lists.walk (snug items inner)
+    dsimp only
+    rw [start,bind_ok]
+    refine describe_loop lists ys c k ready kids ?_
+    simp at le
+    omega
+
+end RustM4.Configured.SourceRenewing
