@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSelecting
 import Proofs.M4.SourceSettling
 import Proofs.M4.SourceScheduledReports
 import Proofs.M4.SourceChoosingComparing
@@ -1557,6 +1558,11 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceSelecting.counted_first
+#print axioms RustM4.Configured.SourceSelecting.source_scope_tree
+#print axioms RustM4.Configured.SourceSelecting.source_selected
+#print axioms RustM4.Configured.SourceSelecting.source_selection_begins
+#print axioms RustM4.Configured.SourceSelecting.source_selection_rested
 #print axioms RustM4.Configured.SourceSettling.detected_arena_of
 #print axioms RustM4.Configured.SourceSettling.source_detected_lists
 #print axioms RustM4.Configured.SourceSettling.source_detected_trees
