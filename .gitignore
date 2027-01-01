@@ -479,3 +479,4 @@ $RECYCLE.BIN/
 # Lake build output
 lean/.lake/
 /experimental/
+/rust/
