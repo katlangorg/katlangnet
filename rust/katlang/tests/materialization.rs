@@ -464,7 +464,9 @@ fn mod10_a_fallback_can_establish_the_receivers_own_input() {
             let p = read(&source, vec![unit("m", "public Other = 5")]);
             assert!(p.requests().is_empty());
             let list = p.diagnostics().unwrap();
-            if pending || row == "D.q" {
+            // `D.q` shows before selection that `foo` is missing. The checks of
+            // the two other names wait for the signature of `A`, as in C#.
+            if pending || (row == "D.q" && code != UndeclaredIdentifier) {
                 assert_eq!(p.status(), Status::Admitted, "{source} {list:?}");
                 assert!(list.is_empty());
             } else {
