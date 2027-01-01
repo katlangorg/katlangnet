@@ -2004,7 +2004,10 @@ selection are still open for the present kernel. [Classification](proofs/Proofs/
 reads the clauses, collects the requirements and checks the reads. On 64
 bit each of these steps returns, if the selection holds valid addresses and
 every stored list of the resolved program is short. The bound on the lists
-is still open.
+is still open. A further change of the kernel is proposed: the stage would
+pay for every entry before it stores it, and would need no such bound.
+[One file](proofs/Proofs/M4/PlannedExposure.lean) holds the declarations
+that this change gives.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2787,7 +2790,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6164 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6166 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
