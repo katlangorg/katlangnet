@@ -244,6 +244,7 @@ fn process(input: &Json) -> Json {
         Some(Stop::Entries(_)) => "entries",
         Some(Stop::Storage(_)) => "storage",
         Some(Stop::Alternatives(_)) => "alternatives",
+        Some(Stop::Unconfirmed(_)) => "unconfirmed",
     };
     let raw = &analysis.document.diagnostics;
     let (syntax, raw_phases) = reports(

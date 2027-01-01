@@ -20,6 +20,8 @@ mod published;
 mod refused;
 mod rows;
 mod settle;
+#[cfg(test)]
+mod tests;
 
 use crate::budget::Meter;
 use crate::graph::{Definition, Graph, Instance, Member, Name, Node, Rows, Term};
@@ -185,8 +187,11 @@ impl Flow {
         v
     }
 
+    /// Each stored edge costs one unit of work.
     fn edge(&mut self, from: Slot, reader: Slot) {
-        if let Some(v) = self.sets.get_mut(from.0) {
+        if self.clock.spend(1)
+            && let Some(v) = self.sets.get_mut(from.0)
+        {
             v.readers.push(reader);
         }
     }

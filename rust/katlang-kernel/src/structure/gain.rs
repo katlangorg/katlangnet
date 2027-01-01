@@ -8,6 +8,7 @@ use super::{
     Facts, Graph, Index, Instance, Name, Node, Open, Resolution, Route, Scopes, Term, fallback,
     plain, unbraced,
 };
+use crate::budget::{Meter, Stop};
 use crate::walk::{Pending, Position};
 
 #[derive(Clone, Copy)]
@@ -88,7 +89,10 @@ impl Evidence {
         }
     }
 
-    fn support(&mut self, id: usize, needs: &[Check]) {
+    fn support(&mut self, id: usize, needs: &[Check], meter: &mut Meter) {
+        if !meter.allocate(needs.len().saturating_add(1)) {
+            return;
+        }
         let reason = self.reasons.len();
         let mut remaining = 0usize;
         for &check in needs.iter() {
@@ -140,6 +144,7 @@ fn intern(table: &mut Index<usize>, first: usize, second: usize, next: usize) ->
 
 /// Index a level the first time a question actually reaches it. An
 /// unrelated name never causes another scan of the same output rows.
+/// Both kinds of evidence share the index and its budget.
 struct Uses {
     seen: Index<()>,
     by_name: Index<usize>,
@@ -148,16 +153,20 @@ struct Uses {
     /// spelling that may stay valid when the first one changes.
     by_provider: Index<usize>,
     targets: Vec<(Node, Option<usize>)>,
+    /// Each name that an open supplies asks about each target of its
+    /// provider. A short program can multiply the two.
+    meter: Meter,
 }
 
 impl Uses {
-    fn new() -> Self {
+    fn new(meter: Meter) -> Self {
         Self {
             seen: Index::new(),
             by_name: Index::new(),
             edges: Vec::new(),
             by_provider: Index::new(),
             targets: Vec::new(),
+            meter,
         }
     }
 
@@ -220,12 +229,20 @@ pub(crate) struct Gains {
 }
 
 impl Gains {
-    pub(crate) fn new() -> Self {
+    /// Evidence for the reports of one operation. Its bounds are those of
+    /// the operation, also for the reports that follow a stop.
+    pub(crate) fn new(meter: &Meter) -> Self {
         Self {
             free: Evidence::new(),
             behind: Evidence::new(),
-            uses: Uses::new(),
+            uses: Uses::new(meter.apart()),
         }
+    }
+
+    /// The first limit that the evidence reached. What it could not
+    /// establish then is no reason to report and no reason to wait.
+    pub(crate) fn stopped(&self) -> Option<Stop> {
+        self.uses.meter.failure
     }
 }
 
@@ -397,7 +414,7 @@ impl Facts {
         let mut supplied = false;
         let mut i = 0usize;
         let end = self.breadth(at, name);
-        while !proof.known(claim) && i < end {
+        while !proof.known(claim) && i < end && uses.meter.spend(1) {
             if let Some(provider) = self.candidate(at, name, i)
                 && self.public_member(arena, scopes, provider, name).is_some()
             {
@@ -406,6 +423,7 @@ impl Facts {
                 while !proof.known(claim)
                     && let Some(index) = next
                     && let Some(&(target, following)) = uses.targets.get(index)
+                    && uses.meter.spend(1)
                 {
                     next = following;
                     supplied = true;
@@ -413,7 +431,7 @@ impl Facts {
                     if scopes.level(at).region == 0
                         || self.fixed_route(arena, scopes, at, target, false, &mut needs)
                     {
-                        proof.support(claim, &needs);
+                        proof.support(claim, &needs, &mut uses.meter);
                     }
                 }
             }
@@ -438,6 +456,7 @@ impl Facts {
         let mut supplied = false;
         while !proof.known(claim)
             && let Some(at) = cursor
+            && uses.meter.spend(1)
         {
             if self.offers_at(arena, scopes, uses, proof, (claim, at, name)) {
                 supplied = true;
@@ -478,6 +497,7 @@ impl Evidence {
         let mut stable = behind || scopes.fixed_opened(id, None);
         while let Some(index) = next
             && let Some(&(edge, following)) = uses.edges.get(index)
+            && uses.meter.spend(1)
         {
             next = following;
             if let Some(n) = edge
@@ -492,7 +512,9 @@ impl Evidence {
                     certain = true;
                     next = None;
                 } else if stable {
-                    stable = facts.fixed_route(arena, scopes, id, receiver, false, &mut needs);
+                    let known = needs.len();
+                    stable = facts.fixed_route(arena, scopes, id, receiver, false, &mut needs)
+                        && uses.meter.allocate(needs.len().saturating_sub(known));
                 }
             } else {
                 certain = bound;
@@ -503,7 +525,7 @@ impl Evidence {
         if certain {
             self.establish(claim);
         } else if stable {
-            self.support(claim, &needs);
+            self.support(claim, &needs, &mut uses.meter);
         }
     }
 
@@ -516,6 +538,9 @@ impl Evidence {
         behind: bool,
         needs: &[Check],
     ) -> bool {
+        if !uses.meter.allocate(needs.len()) {
+            return false;
+        }
         let mut roots = Vec::new();
         for &check in needs.iter() {
             roots.push(self.ask(check));
@@ -530,7 +555,7 @@ impl Evidence {
                     if let Some(row) = facts.lone(id)
                         && facts.fixed_route(arena, scopes, id, row, true, &mut dependencies)
                     {
-                        self.support(claim, &dependencies);
+                        self.support(claim, &dependencies, &mut uses.meter);
                     }
                 }
                 Check::Absent(id, name) | Check::Bound(id, name) => {
@@ -551,7 +576,10 @@ impl Evidence {
         for &root in roots.iter() {
             fixed = fixed && self.known(root);
         }
-        fixed
+        // One alternative can succeed while the search for another
+        // exhausts the shared evidence budget. Do not conclude from
+        // an interrupted search, even if propagation reached every root.
+        fixed && uses.meter.failure.is_none()
     }
 }
 
@@ -664,7 +692,9 @@ impl Gains {
 
     /// A positive answer from the raw occurrence index is conclusive.
     /// A negative one requires either an intervening module open or a
-    /// particular use whose route or supply is still uncertain.
+    /// particular use whose route or supply is still uncertain. After a
+    /// stop nothing is settled. A later use must not take the place of one
+    /// that the evidence did not reach.
     pub(crate) fn settled(
         &mut self,
         arena: &Graph,
@@ -674,6 +704,9 @@ impl Gains {
         name: Name,
         through: Option<Instance>,
     ) -> bool {
+        if self.stopped().is_some() {
+            return false;
+        }
         if facts.fixed_lookup(scopes, site, name, through) {
             return true;
         }

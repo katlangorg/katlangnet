@@ -48,7 +48,8 @@ impl Flow {
         rows: Rows,
         work: &mut Work,
     ) {
-        if arena.bundle_items(rows).is_empty() {
+        let items = arena.bundle_items(rows);
+        if items.is_empty() {
             return;
         }
         if let Some(&known) = self.bundles.get(site.0, rows.0) {
@@ -57,10 +58,14 @@ impl Flow {
             }
             return;
         }
+        // A list pays for its items before they wait.
+        if !self.clock.spend(items.len()) {
+            return;
+        }
         let from = self.slot(Filter::At(site));
         self.bundles.insert(site.0, rows.0, from);
         self.edge(from, reader);
-        for &n in arena.bundle_items(rows) {
+        for &n in items {
             work.push((n, from));
         }
     }
@@ -86,7 +91,9 @@ impl Flow {
             Term::Block(id) => self.edge(Slot(id.0), reader),
             _ => {
                 let mut i = 0usize;
-                while let Some((node, _)) = child(arena, term, i) {
+                while let Some((node, _)) = child(arena, term, i)
+                    && self.clock.spend(1)
+                {
                     work.push((node, reader));
                     i = i.saturating_add(1);
                 }
@@ -191,7 +198,8 @@ impl Flow {
             }
         } else {
             for &n in arena.bundle_items(body.output) {
-                let row = if matches!(root,Some(r) if r.0==id.0) {
+                // Each row of the root pays for a slot of its own.
+                let row = if matches!(root,Some(r) if r.0==id.0) && self.clock.spend(1) {
                     let slot = self.slot(Filter::At(id));
                     self.row_slots.push(slot);
                     self.edge(slot, reader);

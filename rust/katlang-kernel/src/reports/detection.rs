@@ -9,6 +9,7 @@
 #![warn(clippy::arithmetic_side_effects)]
 
 use super::{Graph, Phase, Reason, Reports};
+use crate::budget::Meter;
 use crate::graph::{Definition, Instance, Name, Node, Rows, Term};
 use crate::overlay::Map;
 use crate::scope::{Chain, Declaration, Index, Ingress, Inner, Scopes, declared};
@@ -612,20 +613,28 @@ impl Reports {
         scopes: &Scopes,
         facts: &Facts,
         map: &Map,
-        root: Option<Instance>,
-        decided: bool,
+        start: (Option<Instance>, bool),
+        meter: &mut Meter,
     ) {
+        let (root, decided) = start;
         let mut state = State {
             work: Pending::new(),
             seen: Index::new(),
-            gains: structure::Gains::new(),
+            gains: structure::Gains::new(meter),
             decided,
         };
         if let Some(body) = root {
             state.work.push(Step::Enter(Inner { body, site: None }));
         }
-        while let Some(&step) = state.work.pop() {
+        // The reports end where the evidence does. Each of them is one that
+        // a larger budget gives at the same place.
+        while state.gains.stopped().is_none()
+            && let Some(&step) = state.work.pop()
+        {
             state.step(arena, scopes, facts, map, step, self);
+        }
+        if let Some(stop) = state.gains.stopped() {
+            meter.stop(stop);
         }
     }
 }

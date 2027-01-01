@@ -360,7 +360,9 @@ def ReportHistory : Prop :=
       ∃ early late, RustM3.Retains a.document.diagnostics early (min cap.val 1000) ∧
         Reporting.Summary a.reports early late (min cap.val 1000) ∧
         (∀ stop, a.meter.failure = some stop → stop ≠ .Cancelled →
-          ∃ notice ∈ late, notice.reason = .StaticLimit) ∧
+          ∃ notice ∈ late, notice.reason = (match stop with
+            | .Unconfirmed i => .Unconfirmed i
+            | _ => .StaticLimit)) ∧
         (a.document.diagnostics.errors.val > 0 →
           Loading.Skipped a.modules true ∧ a.admission = none))
 

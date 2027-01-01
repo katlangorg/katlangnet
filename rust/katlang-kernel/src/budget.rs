@@ -42,6 +42,10 @@ pub enum Stop {
     Storage(usize),
     /// The number of links that would have to be classified together.
     Alternatives(usize),
+    /// An equation whose final signature its callees do not confirm. This
+    /// is no limit. It reports a broken invariant, and no source is known
+    /// to reach it.
+    Unconfirmed(usize),
 }
 
 pub struct Meter {
@@ -69,6 +73,12 @@ pub(crate) fn scale(n: usize, multiplier: usize) -> usize {
 fn min(a: usize, b: usize) -> usize {
     if a < b { a } else { b }
 }
+
+/// The most work of one source operation, whatever its size. This is a resource
+/// policy. A counter that adds up all work, a few units for each charge,
+/// then fits into a word on every platform. Only a 32-bit platform ever
+/// reaches it, with a program of more than 260,000 nodes and edges.
+const MAX_WORK: usize = usize::MAX / 16;
 
 /// How much source an operation works on. Its limits follow from this.
 #[derive(Clone, Copy)]
@@ -118,6 +128,25 @@ impl Size {
     }
 }
 
+/// Whether a graph is too large for one more operation on a source. The
+/// limits for nodes and edges see neither the lists that no expression
+/// uses nor what earlier operations left. Here each of them counts, and a
+/// list counts twice. Renewing a module can copy many properties that
+/// all refer to one shared body, so members have a separate allowance.
+/// The submission of a host has no such limit.
+pub(crate) fn overgrown(arena: &Graph, policy: Policy) -> bool {
+    let lists = arena.rows.len().saturating_add(arena.patterns.len());
+    let entries = arena
+        .nodes
+        .len()
+        .saturating_add(arena.bodies.len())
+        .saturating_add(arena.levels.len())
+        .saturating_add(lists)
+        .saturating_add(lists);
+    let limit = min(policy.envelope, MAX_BYTES) / 4;
+    entries > limit || arena.members.len() > limit
+}
+
 impl Meter {
     /// A fresh budget for an operation on this graph.
     pub fn new(arena: &Graph, policy: Policy) -> Self {
@@ -147,6 +176,13 @@ impl Meter {
             failure,
             cancel_at: policy.cancel_at,
         }
+    }
+
+    /// Apply the work bound for source elaboration. Admission of a
+    /// submitted graph retains the full work allowance of Meter::new.
+    pub(crate) fn for_source(mut self) -> Self {
+        self.max_work = min(self.max_work, MAX_WORK);
+        self
     }
 
     /// The same bounds for a separate piece of work. Reaching one does not

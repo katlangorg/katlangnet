@@ -89,6 +89,8 @@ enum Step {
 struct Builder {
     source: Index<Source>,
     key: Key,
+    /// The names that the key has already.
+    ordinary: Index<()>,
     work: Pending<Step>,
     /// Forwarding rebuilds a nested pattern of the body itself. Each
     /// binder there supplies its own occurrence.
@@ -101,6 +103,7 @@ impl Builder {
         Self {
             key,
             source: Index::new(),
+            ordinary: Index::new(),
             work: Pending::new(),
             own,
         }
@@ -181,6 +184,11 @@ impl Builder {
     }
 }
 
+/// The expressions and argument rows of a program.
+fn records(arena: &Graph) -> usize {
+    arena.nodes.len().saturating_add(arena.rows.len())
+}
+
 fn invoke(arena: &mut Graph, map: &mut Map, n: Node, arguments: Rows) -> Node {
     #[expect(
         clippy::wildcard_enum_match_arm,
@@ -221,7 +229,8 @@ impl Rewrites {
         }
     }
 
-    fn install(&mut self, arena: &mut Graph, choices: &Selection, id: Instance) {
+    /// Each name of a lifted list counts once for each body with that list.
+    fn install(&mut self, arena: &mut Graph, choices: &Selection, id: Instance, meter: &mut Meter) {
         if let Some(k) = choices.system.key(id)
             && let Some(plan) = choices.plans.get(k.0)
         {
@@ -230,7 +239,10 @@ impl Rewrites {
             if plan.own.0 != ps.0 {
                 let mut cursor = PatternWalk::start(ps);
                 while let Some(p) = cursor.next(arena) {
-                    if let PatternKind::Bind(b) = p.kind {
+                    if let PatternKind::Bind(b) = p.kind
+                        && self.lifted.get(id.0, b.name.0).is_none()
+                        && meter.allocate(1)
+                    {
                         self.lifted.insert(
                             id.0,
                             b.name.0,
@@ -496,6 +508,7 @@ impl Rewrites {
         meter: &mut Meter,
     ) {
         let (owner, n) = at;
+        let before = records(arena);
         let usage = choices.system.usage(n);
         let mut certain = false;
         if let Some(k) = usage.miss_guard
@@ -544,6 +557,8 @@ impl Rewrites {
             out = map.spread(arena, out, marker);
         }
         map.replace(n, out);
+        // Each new expression and argument row counts. A shared one is free.
+        meter.allocate(records(arena).saturating_sub(before));
     }
 
     fn body(
@@ -555,9 +570,12 @@ impl Rewrites {
         id: Instance,
         meter: &mut Meter,
     ) {
-        self.install(arena, choices, id);
+        self.install(arena, choices, id, meter);
         if let Some(order) = choices.system.rows.get(id.0) {
             let mut j = order.len();
+            if meter.failure.is_some() {
+                self.stopped = Some((id, Some(j)));
+            }
             while j > 0 && meter.failure.is_none() {
                 j = j.saturating_sub(1);
                 if let Some(&n) = order.get(j) {

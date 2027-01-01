@@ -64,7 +64,7 @@ pub(super) fn explain(m: &Meter) -> Result<String, Limit> {
             ),
             FIXED.to_owned(),
         ),
-        Some(Stop::Cancelled) | None => return Err(Limit::Invariant),
+        Some(Stop::Cancelled | Stop::Unconfirmed(_)) | None => return Err(Limit::Invariant),
     };
     Ok(format!(
         "Static structure analysis exceeded its resource bound. {cause} {remedy}"

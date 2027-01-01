@@ -14,6 +14,7 @@ use super::{
     Answer, Graph, Index, Instance, Key, Meter, Mode, Name, Pattern, PatternKind, Patterns,
     Pending, System, shapes,
 };
+use crate::budget::Stop;
 use crate::catalog::{self, Table};
 use crate::graph::{Capture, Record};
 use crate::walk::PatternWalk;
@@ -22,6 +23,7 @@ use crate::walk::PatternWalk;
 pub struct Root {
     pub provider: Instance,
     pub parameter: Pattern,
+    at: Address,
 }
 
 pub struct Cycle {
@@ -34,10 +36,21 @@ pub struct Cycle {
 struct Address(Patterns, usize);
 
 impl Address {
+    /// The entry at this place. A parameter that is still new there is the
+    /// formal parameter of the place, as `Graph::signature` records it.
     fn read(self, arena: &Graph) -> Pattern {
         let Some(&p) = arena.items(self.0).get(self.1) else {
             unreachable!("invariant: selected capture belongs to the indexed list")
         };
+        if let PatternKind::Bind(mut b) = p.kind
+            && matches!(b.record, Record::New)
+        {
+            b.record = Record::Formal(self.0, self.1);
+            return Pattern {
+                kind: PatternKind::Bind(b),
+                ..p
+            };
+        }
         p
     }
 }
@@ -104,8 +117,11 @@ struct Roots {
     items: Vec<Root>,
 }
 
-fn root_key(p: Pattern) -> catalog::Key {
+/// The identity of a root. What has no source site and no record is known
+/// by the place that showed it.
+fn root_key(root: Root) -> catalog::Key {
     let mut key = catalog::Key::new();
+    let p = root.parameter;
     if let Some(s) = p.origin {
         key.symbols.push(0);
         key.symbols.push(s.unit.0);
@@ -135,15 +151,23 @@ fn root_key(p: Pattern) -> catalog::Key {
                 key.symbols.push(3);
                 key.symbols.push(i);
             }
-            Record::New => unreachable!("invariant: registered origin"),
+            Record::New => {
+                key.symbols.push(1);
+                key.symbols.push(root.at.0.0);
+                key.symbols.push(root.at.1);
+            }
         }
+    } else {
+        key.symbols.push(5);
+        key.symbols.push(root.at.0.0);
+        key.symbols.push(root.at.1);
     }
     key
 }
 
 impl Roots {
     fn add(&mut self, root: Root, meter: &mut Meter) {
-        if meter.spend(1) && self.seen.intern(root_key(root.parameter)).1 {
+        if meter.spend(1) && self.seen.intern(root_key(root)).1 {
             self.items.push(root);
         }
     }
@@ -177,14 +201,16 @@ fn tag(mode: Mode) -> usize {
 
 /// The entry that shows an origin in the kind its list needs. One group
 /// writes one entry for each origin and kind. Absent if the list shows
-/// the origin already.
+/// the origin already at this place.
 fn leaf(
     settled: Pattern,
     origin: Pattern,
+    at: Address,
     token: Patterns,
     known: &mut Table<Pattern>,
 ) -> Option<Pattern> {
-    if lists::same_declaration(settled, origin) {
+    let place = (at.0, at.1);
+    if lists::same_declaration(settled, origin, place) {
         return None;
     }
     let PatternKind::Bind(old) = settled.kind else {
@@ -194,7 +220,7 @@ fn leaf(
         return None;
     };
     let mut key = catalog::Key::new();
-    lists::declare(origin, &mut key);
+    lists::declare(origin, place, &mut key);
     key.symbols.push(tag(old.mode));
     if let Some(&leaf) = known.get(&key) {
         return Some(leaf);
@@ -225,10 +251,6 @@ impl Component {
             nodes: Vec::new(),
             lifts: Vec::new(),
         }
-    }
-
-    pub(super) fn len(&self) -> usize {
-        self.nodes.len()
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -264,8 +286,10 @@ impl Component {
         while let Some((list, i, p)) = work.located(arena) {
             if let PatternKind::Bind(b) = p.kind
                 && dir.lookup(own, b.name).is_none()
-                && self.addresses.insert(k.0, b.name.0, self.nodes.len())
+                && self.addresses.get(k.0, b.name.0).is_none()
+                && meter.allocate(1)
             {
+                self.addresses.insert(k.0, b.name.0, self.nodes.len());
                 self.nodes.push(Vertex {
                     at: Address(list, i),
                     member: position,
@@ -303,6 +327,7 @@ impl Component {
                     edges.push(Edge::Leaf(Root {
                         provider: d.callee,
                         parameter: at.read(arena),
+                        at,
                     }));
                 }
             }
@@ -420,6 +445,8 @@ impl Component {
         }
     }
 
+    /// The origin that the first providers lead to. A lifted parameter
+    /// without a provider stops the operation at its own equation.
     #[expect(clippy::get_first, reason = "K2: pinned extraction models slice.get")]
     fn trace(
         &self,
@@ -427,22 +454,25 @@ impl Component {
         path: &mut Vec<usize>,
         cycles: &mut Vec<Cycle>,
         meter: &mut Meter,
-    ) -> Pattern {
+    ) -> Option<Pattern> {
         let mut visited = Index::new();
         let mut i = start;
         loop {
             if let Some(known) = self.at(i).resolved {
-                return known;
+                return Some(known);
             }
             if let Some(&offset) = visited.get(i, 0) {
-                return self.cycle(i, path, offset, cycles, meter);
+                return Some(self.cycle(i, path, offset, cycles, meter));
             }
             visited.insert(i, 0, path.len());
             path.push(i);
             match self.at(i).edges.get(0) {
-                Some(Edge::Leaf(r)) => return r.parameter,
+                Some(Edge::Leaf(r)) => return Some(r.parameter),
                 Some(Edge::Via(next)) => i = *next,
-                None => unreachable!("invariant: a lifted parameter has a selected provider"),
+                None => {
+                    meter.stop(Stop::Unconfirmed(self.at(i).equation.0));
+                    return None;
+                }
             }
         }
     }
@@ -460,8 +490,9 @@ impl Component {
         while i < self.nodes.len() && meter.failure.is_none() {
             if self.at(i).resolved.is_none() {
                 let mut path = Vec::new();
-                let origin = self.trace(i, &mut path, cycles, meter);
-                self.fill(&path, origin);
+                if let Some(origin) = self.trace(i, &mut path, cycles, meter) {
+                    self.fill(&path, origin);
+                }
             }
             i = i.saturating_add(1);
         }
@@ -477,7 +508,7 @@ impl Component {
         }
         for node in self.nodes.iter() {
             if let Some(origin) = node.resolved
-                && let Some(p) = leaf(node.at.read(arena), origin, token, &mut known)
+                && let Some(p) = leaf(node.at.read(arena), origin, node.at, token, &mut known)
                 && let Some(change) = out.get_mut(node.member)
             {
                 change.insert(node.name.0, 0, p);

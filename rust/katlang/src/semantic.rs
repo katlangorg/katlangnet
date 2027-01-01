@@ -18,6 +18,7 @@ mod validation;
 use crate::{DiagnosticCode as Code, Notice, Phase, Severity, diagnostic, frontend};
 use katlang_kernel::{
     Analysis,
+    budget::Stop,
     graph::{Name, Node, Spelling, Term, Unit},
     reports::{Reason, detection::Issue, validation::Problem},
     scope::Ingress,
@@ -210,6 +211,7 @@ fn author(a: &Analysis, reason: Reason) -> Option<Unit> {
             | Reason::Unavailable
             | Reason::Structure(_)
             | Reason::StaticLimit
+            | Reason::Unconfirmed(_)
     ) {
         return None;
     }
@@ -221,6 +223,11 @@ fn author(a: &Analysis, reason: Reason) -> Option<Unit> {
 }
 
 pub(crate) fn notices(a: &Analysis, text: &[u16]) -> Result<Vec<Notice>, Limit> {
+    // A broken invariant comes before every notice, so that no full list
+    // and no earlier limit can hide it.
+    if matches!(a.meter.failure, Some(Stop::Unconfirmed(_))) {
+        return Err(Limit::Invariant);
+    }
     // A selection lists what it found itself. The syntax of the document
     // was reported before.
     let mut raw = Vec::new();
@@ -283,6 +290,7 @@ pub(crate) fn notices(a: &Analysis, text: &[u16]) -> Result<Vec<Notice>, Limit> 
                 "Program structure contains a reference cycle and cannot be processed safely. \
                  KatLang ASTs may share acyclic subtrees, but no node may reach itself through its own children.".to_owned(),
             ),
+            Reason::Unconfirmed(_) => return Err(Limit::Invariant),
             Reason::StaticLimit => (
                 Phase::Analysis,
                 Code::StaticStructureLimitExceeded,
