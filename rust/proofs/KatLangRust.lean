@@ -99,6 +99,9 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceAliasRun
+import Proofs.M4.SourceAliasOrigin
+import Proofs.M4.SourceAliasMoved
 import Proofs.M4.SourcePendingClock
 import Proofs.M4.SourceEvidenceClock
 import Proofs.M4.SourceUnpaidRow
@@ -1588,6 +1591,15 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.AliasSurvey.source_alias_origin
+#print axioms RustM4.Configured.AliasSurvey.source_alias_run
+#print axioms RustM4.Configured.AliasSurvey.source_alias_survey
+#print axioms RustM4.SourceRuns.Alias.source_alias_moved
+#print axioms RustM4.SourceRuns.cast_u64
+#print axioms RustM4.SourceRuns.lit_u64
+#print axioms RustM4.SourceRuns.portable_same
+#print axioms RustM4.SourceRuns.u64_checkedAdd
+#print axioms RustM4.SourceRuns.u64_satSub
 #print axioms RustM4.Access.Ports.body
 #print axioms RustM4.Access.Ports.descend
 #print axioms RustM4.Access.Root.connected

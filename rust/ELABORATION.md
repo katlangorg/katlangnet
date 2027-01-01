@@ -2104,7 +2104,24 @@ suffices under the table and lexical rank invariants.
 from the actual solver and the publication of its answers. Lookup and
 access construction now follow from totality. Signature construction also
 requires [rooted signatures](proofs/Proofs/M4/RootedSignatures.lean).
-Those signatures and totality remain open. The concrete programs of these goals
+Those signatures and totality remain open.
+
+For `A=if` the solver records a callable read. The alias stores its
+target separately and has no physical output after rewriting.
+Computing the role with the empty list would yield a value read.
+The [survey](proofs/Relations/M4/Completion.lean) checks the empty
+list and the target address. It traces the sole original output
+through detection and rewriting, then passes the singleton target to
+the same role calculation. Assignment rows stay in their written
+order. Other definitions keep using the physical list.
+
+[Running the source](proofs/Proofs/M4/SourceAliasRun.lean) proves
+both surveys on its resolved graph and admission on the public
+route. The [dotted case](proofs/Proofs/M4/SourceAliasMoved.lean)
+starts at node 2, reaches node 7 during detection and finishes at
+node 8. The [runner](proofs/Proofs/M4/SourceRunsCopies.lean) proves
+the source clamp preserves the work limit in these examples on
+both word sizes. Its arithmetic covers the 64-bit vote weights. The concrete programs of these goals
 [are proved](#example-programs-run-in-the-lean-kernel).
 
 [Lexical rank](proofs/Proofs/M4/OriginRank.lean) now follows from
@@ -2842,7 +2859,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6280 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6289 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
