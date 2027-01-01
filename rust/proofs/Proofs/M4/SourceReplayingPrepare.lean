@@ -1,6 +1,7 @@
 import Proofs.M4.SourceReplayingArrange
 import Proofs.M4.SourceReplayingResolve
-import Proofs.M4.SourceReplayingSealing
+import Proofs.M4.SourceSealingConcluded
+import Proofs.M4.SourceSealingDemands
 
 /-! The preparation of a rewrite: the replay, the plans and the bundles. It returns for every
 meter, after a choice and after an interrupted one. -/
@@ -28,12 +29,6 @@ theorem neat_adds {q : signature.Use} (x : Neat g q) (e : Adds g h) : Neat h q :
 theorem plan_adds {q : signature.seal.Plan} (x : Planned g q) (e : Adds g h) : Planned h q :=
   ⟨lt_of_lt_of_le x.1 e.count,lt_of_lt_of_le x.2.1 e.count,fun d mem => asked_adds (x.2.2 d mem) e⟩
 
-/-- Where the list of a demand comes from when the closing steps write one. -/
-def Demanding : Prop := ∀ (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map)
-  (c d : signature.Selection) (m u : budget.Meter), sealing c g s f t m = .ok (d,u) →
-    ∀ x ∈ d.system.uses.val, ∀ q, x.demand = some q → (∃ z ∈ c.system.uses.val, z.demand = some q) ∨
-      .Known (.External q.patterns) ∈ c.system.signatures.val ∨ ∃ y, some y ∈ c.answers.val ∧ q.patterns = y.patterns
-
 /-- What the preparation needs of the choice `c`. `n` bounds its forms, `a` its gates and `b` its reads. -/
 structure Poised (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map) (R : graph.Node → Prop)
     (W D : graph.Instance → Nat) (T L M N H P E B n a b : Nat) (ns : List Nat)
@@ -45,6 +40,7 @@ structure Poised (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) 
   furnished : Furnished g s t R D T
   steps : T + 1 < Usize.max
   first : ∀ i, s.order.val[0]? = some i → i.val < g.bodies.val.length
+  listed : ∀ i ∈ s.order.val, i.val < s.levels.val.length
   good : Good g c
   sole : Inferring g c.system
   filed : Filed g t R W c.system
@@ -100,8 +96,7 @@ structure Rendered (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop)
   bundles : d.bundles = c.bundles ∨ Filled d.bundles (fun _ _ => True) (1+T)
 
 /-- **The preparation of a rewrite returns for every meter.** -/
-theorem prepare_runs (conclude : Concluding) (demand : Demanding)
-    (x : Poised g s f t R W D T L M N H P E B n a b ns K c m) :
+theorem prepare_runs (x : Poised g s f t R W D T L M N H P E B n a b ns K c m) :
     planned.signature.prepare_rewrite g s f t c m ⦃ h d u => Rendered g t R W T M N H P E B a b ns c m h d u ⦄ := by
   unfold planned.signature.prepare_rewrite
   refine WP.spec_bind (resolve_runs x.world x.titled x.good x.scale x.home x.answers x.forms x.units x.inside x.lists
@@ -117,7 +112,7 @@ theorem prepare_runs (conclude : Concluding) (demand : Demanding)
   have ready : Replayed h s f t R W a b c1 := by
     refine ⟨world,shelf_lists r.home.shelf,planted_adds r.adds x.planted,good,system ▸ inferring_adds r.adds x.sole,
       system ▸ filed_adds r.adds x.filed,system ▸ x.once,?_,⟨gates ▸ x.room.gates,system ▸ x.room.reads⟩,x.fit,x.space,
-      system ▸ x.alone,by rw [r.count,system]; exact x.answers,?_,?_⟩
+      system ▸ x.alone,by rw [r.count,system]; exact x.answers,?_,?_,x.listed⟩
     · rw [system]
       intro i mem
       have := x.stored i mem
@@ -127,9 +122,9 @@ theorem prepare_runs (conclude : Concluding) (demand : Demanding)
       exact fun q mem => plan_adds (x.plans q mem) r.adds
     · rw [system]
       exact fun q mem => neat_adds (x.neat q mem) r.adds
-  obtain ⟨⟨d,u⟩,run,done⟩ := finishes (conclude h s f t R W a b c1 m1 ready)
+  obtain ⟨⟨d,u⟩,run,done⟩ := finishes (source_concluded ready ready.listed m1)
   change Concluded h t R W a b c1 m1 d u at done
-  have asked := demand h s f t c1 d m1 u run
+  have asked := source_sealed_demands run
   unfold sealing at run
   obtain ⟨⟨c2,m2⟩,one,run⟩ := returned run
   simp only [uncurry_apply_pair] at run

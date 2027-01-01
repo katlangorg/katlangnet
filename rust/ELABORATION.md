@@ -1981,8 +1981,10 @@ changes of the kernel also change the next steps. Until the extraction is
 renewed, [one file](proofs/Proofs/M4/PlannedKernel.lean) holds their new
 declarations. With these, the replay of the chosen lists, the plans and the
 recovery of a stopped selection [return for every meter](proofs/Proofs/M4/SourceReplayingStages.lean).
-Some premises of this result have no proof yet. One of them is the sealing
-of a recursive group. The selection and its recovery also keep
+After the replay, [the closing steps, the plans and the marks](proofs/Proofs/M4/SourceSealing.lean)
+return for every meter. Some premises of the whole result have no proof yet.
+One of them is the sealing of a recursive group. The selection and its
+recovery also keep
 [the limits that the new rewrite needs](proofs/Proofs/M4/SourceReplayingSuffices.lean).
 [The new rewrite](proofs/Proofs/M4/SourceRenewing.lean) returns for every
 meter and on both word sizes. Within its limits it leaves a program with
@@ -2792,7 +2794,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6173 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6180 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

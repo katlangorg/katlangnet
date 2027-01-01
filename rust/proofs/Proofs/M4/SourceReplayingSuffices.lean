@@ -55,7 +55,7 @@ theorem source_choice_revives (q : Assured) : Reviving := by
   have limit : b.max_storage.val ≤ 16777216 := by rw [←fresh]; dsimp only; rw [later.max_storage]; exact x.limit
   have work : 7 * b.max_work.val < Usize.max := by rw [←fresh]; dsimp only; rw [later.max_work]; exact x.work
   obtain ⟨ns,Q,ready⟩ := y.poised q.grouping b limit work
-  obtain ⟨⟨p',d',z'⟩,again,r⟩ := finishes (prepare_runs q.conclude q.demand ready)
+  obtain ⟨⟨p',d',z'⟩,again,r⟩ := finishes (prepare_runs ready)
   cases Result.ok_injective (again.symm.trans run)
   change Rendered h t (Placed s) W _ _ _ _ _ _ _ _ _ ns c b p d z at r
   obtain ⟨⟨p',d',z'⟩,again,wide,rest⟩ := finishes (source_choice_recovers q state stop (b := b)

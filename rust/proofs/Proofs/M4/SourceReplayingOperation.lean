@@ -1,4 +1,6 @@
 import Proofs.M4.SourceReplayingTaken
+import Proofs.M4.SourceSealingBegun
+import Proofs.M4.SourceSealingSelected
 import Proofs.M4.PlannedKernel
 import Proofs.M4.SourceReplayingGroup
 
@@ -123,7 +125,7 @@ theorem shelf_brief {M N B : Nat} (q : Shelf g M N) (less : M ≤ B) (l : graph.
 
 theorem Taken.wider {T L M N a b a' b' : Nat} (x : Taken g s f t R W D T L M N a b c) (one : a ≤ a') (two : b ≤ b') :
     Taken g s f t R W D T L M N a' b' c :=
-  ⟨x.world,x.titled,x.planted,x.furnished,x.steps,x.first,x.good,x.sole,x.filed,x.shelf,x.filled,x.units,x.inside,
+  ⟨x.world,x.titled,x.planted,x.furnished,x.steps,x.first,x.listed,x.good,x.sole,x.filed,x.shelf,x.filled,x.units,x.inside,
     x.once,x.order,⟨x.room.gates.trans one,x.room.reads.trans two⟩,x.registered,x.flat,x.answers,x.plans,x.neat,
     x.refusals⟩
 
@@ -185,7 +187,7 @@ theorem Rendered.lasting {T M N H P E a b : Nat} {ns : List Nat} (x : Waiting g 
     · exact ⟨_,full⟩
 
 /-- **The operation up to its choice.** -/
-theorem waiting_runs (beginning : Beginning) (keeping : Keeping) (x : Awaited g s f t R W D T m)
+theorem waiting_runs (x : Awaited g s f t R W D T m)
     (start : signature.Selection.empty = .ok c) (clean : m.failure = none) {c1 : signature.Selection} {y : signature.System}
     (one : signature.Selection.reopen c g = .ok c1)
     (two : signature.equations.System.analyze c1.system g s f m = .ok (y,h,u))
@@ -219,11 +221,11 @@ theorem waiting_runs (beginning : Beginning) (keeping : Keeping) (x : Awaited g 
   obtain ⟨⟨e,k,v⟩,choose,picked⟩ := finishes (source_selected begun)
   change Picked h t R W 402653184 150994944 52428800 0 0 own d u e k v at picked
   have sum := total own begun.units.alone
-  obtain ⟨neat,planned,registered⟩ := beginning g h s f c c1 d y m u one two three
+  obtain ⟨neat,planned,registered⟩ := source_begun_uses one two three
     (fun q mem => by rw [uses] at mem; simp at mem) (fun q mem => by rw [plans] at mem; simp at mem)
     ⟨by rw [equations]; simp,fun q mem => by rw [equations] at mem; simp at mem⟩ begun.once
     (fun i _ q mem => by rw [equations] at mem; simp at mem) begun.good
-  have neat' := keeping h k s f t d e u v choose neat
+  have neat' := source_selected_uses choose neat
   obtain ⟨c2,again,opened⟩ := finishes (reopen_runs rest x.bodies)
   cases Result.ok_injective (again.symm.trans one)
   obtain ⟨⟨y',h',u'⟩,again',_,opening,_⟩ := finishes (analyze_runs x.world x.bodies x.arms opened.fit opened.sole x.shelf
@@ -256,7 +258,7 @@ theorem waiting_runs (beginning : Beginning) (keeping : Keeping) (x : Awaited g 
     rw [List.length_map] at less
     simp
     omega
-  have taken := taken_of begun picked (titled_more x.titled adds) (naming_adds x.names adds) opening.shelf
+  have taken := taken_of begun picked x.tree.stored (titled_more x.titled adds) (naming_adds x.names adds) opening.shelf
     (lt_of_lt_of_le x.filled adds.count) registered planned neat'
   have room := picked.cap
   obtain ⟨frame',same⟩ := picked.chose
@@ -321,8 +323,7 @@ theorem Lasting.flag (x : Lasting g s t R W c) (b : Bool) : Lasting g s t R W {c
     x.answers,x.plans,x.neat,x.refusals,x.brief,x.short,x.external,x.asked,x.forms,x.bundles⟩
 
 /-- **The first operation returns for every meter.** -/
-theorem source_operation_runs (conclude : Concluding) (demand : Demanding) (beginning : Beginning) (keeping : Keeping)
-    (grouping : Grouping) (x : Awaited g s f t R W D T m) (start : signature.Selection.empty = .ok c) :
+theorem source_operation_runs (grouping : Grouping) (x : Awaited g s f t R W D T m) (start : signature.Selection.empty = .ok c) :
     planned.signature.complete g s f t c m ⦃ h d u => Operated g s f t R W D T m h d u ⦄ := by
   have big := RustM3.spaceForSource
   have first := x.few
@@ -375,7 +376,7 @@ theorem source_operation_runs (conclude : Concluding) (demand : Demanding) (begi
         z.2.2) ?_ (by rintro ⟨o,e,v⟩ done; exact returns rfl done)
       by_cases paid : u.failure = none
       · rw [ite_eq_left ((clean_iff _).mpr paid)]
-        obtain ⟨⟨e,k,v⟩,choose,adds2,later2,wait,room,stop⟩ := finishes (waiting_runs beginning keeping x start clean
+        obtain ⟨⟨e,k,v⟩,choose,adds2,later2,wait,room,stop⟩ := finishes (waiting_runs x start clean
           one two three paid)
         rw [choose,bind_ok]
         simp only [uncurry_apply_pair]
@@ -408,7 +409,7 @@ theorem source_operation_runs (conclude : Concluding) (demand : Demanding) (begi
           · rw [ite_eq_left ((clean_iff _).mpr clear)]
             obtain ⟨ns,Q,ready⟩ := wait.poised grouping v (by rw [later2.max_storage]; exact limit)
               (by rw [later2.max_work]; exact x.work)
-            refine WP.spec_mono (prepare_runs conclude demand ready) ?_
+            refine WP.spec_mono (prepare_runs ready) ?_
             rintro ⟨o,e2,w⟩ r
             change Rendered k t R W _ _ _ _ _ _ _ _ _ ns e v o e2 w at r
             change Operated g s f t R W D T m o {e2 with finished := core.option.Option.is_none w.failure} w

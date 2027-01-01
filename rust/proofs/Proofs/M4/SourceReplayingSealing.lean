@@ -76,6 +76,7 @@ structure Replayed (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts
   answers : c.answers.val.length = c.system.equations.val.length
   plans : ∀ x ∈ c.plans.val, Planned g x
   neat : ∀ x ∈ c.system.uses.val, Neat g x
+  listed : ∀ i ∈ s.order.val, i.val < s.levels.val.length
 
 /-- What it leaves, whether it ends or stops at a limit. -/
 structure Concluded (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop) (W : graph.Instance → Nat)
@@ -94,25 +95,5 @@ structure Concluded (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop
   plans : ∀ x ∈ d.plans.val, Planned g x
   neat : ∀ x ∈ d.system.uses.val, Neat g x
   later : Later m u
-
-/-- After a replay, the closing steps return and make the plans. -/
-def Concluding : Prop := ∀ (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map)
-  (R : graph.Node → Prop) (W : graph.Instance → Nat) (n b : Nat) (c : signature.Selection) (m : budget.Meter),
-  Replayed g s f t R W n b c → sealing c g s f t m ⦃ d u => Concluded g t R W n b c m d u ⦄
-
-/-- The start of an operation leaves stored markers, demands and plans, and it registers each
-equation with its own body. -/
-def Beginning : Prop := ∀ (g h : graph.Graph) (s : scope.Scopes) (f : «structure».Facts)
-  (c c1 d : signature.Selection) (y : signature.System) (m u : budget.Meter),
-  signature.Selection.reopen c g = .ok c1 → signature.equations.System.analyze c1.system g s f m = .ok (y,h,u) →
-  signature.Selection.prepare {c1 with system := y} = .ok d → (∀ x ∈ c.system.uses.val, Neat g x) →
-  (∀ x ∈ c.plans.val, Planned g x) → Registered g c.system → d.system.order.val.Nodup →
-  (∀ i ∈ d.system.order.val, ∀ e ∈ c.system.equations.val, e.owner ≠ i) → Good h d →
-    (∀ x ∈ d.system.uses.val, Neat h x) ∧ (∀ x ∈ d.plans.val, Planned h x) ∧ Registered h d.system
-
-/-- The choice leaves the markers and the demands of the uses stored. -/
-def Keeping : Prop := ∀ (g h : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map)
-  (c d : signature.Selection) (m u : budget.Meter), signature.select.Selection.select c g s f t m = .ok (d,h,u) →
-  (∀ x ∈ c.system.uses.val, Neat g x) → ∀ x ∈ d.system.uses.val, Neat h x
 
 end RustM4.Configured.SourceSealing

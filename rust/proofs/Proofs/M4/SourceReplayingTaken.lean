@@ -26,6 +26,7 @@ structure Taken (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (
   furnished : Furnished g s t R D T
   steps : T + 1 < Usize.max
   first : ∀ i, s.order.val[0]? = some i → i.val < g.bodies.val.length
+  listed : ∀ i ∈ s.order.val, i.val < s.levels.val.length
   good : Good g c
   sole : Inferring g c.system
   filed : Filed g t R W c.system
@@ -83,7 +84,7 @@ theorem registered_same {y z : signature.System} (x : Registered g y)
 
 /-- **The state after the choice.** -/
 theorem taken_of (begun : Begun h s f t R W D T M N P a b own c m) (picked : Picked h t R W M N P a b own c m d k u)
-    (titled : Titled t h) (names : Naming h) (short : Shelf h L N) (filled : 0 < h.patterns.val.length)
+    (listed : ∀ i ∈ s.order.val, i.val < s.levels.val.length) (titled : Titled t h) (names : Naming h) (short : Shelf h L N) (filled : 0 < h.patterns.val.length)
     (registered : Registered h c.system) (plans : ∀ x ∈ c.plans.val, Planned h x) (neat : ∀ x ∈ d.system.uses.val, Neat k x) :
     Taken k s f t R W D T L M N (a + 4 * (own.map W).sum) (b + 4 * (own.map W).sum) d := by
   have adds := picked.adds
@@ -98,7 +99,7 @@ theorem taken_of (begun : Begun h s f t R W D T M N P a b own c m) (picked : Pic
   have bodies : k.bodies = h.bodies := by rw [adds.program]
   have known := registered_same (registered_adds registered adds) same
   refine ⟨begun.world.adds adds,titled_more titled adds,planted_adds adds begun.planted,furnished_adds adds begun.furnished,
-    begun.steps,by rw [bodies]; exact begun.first,picked.good,?_,picked.filed,picked.shelf,lt_of_lt_of_le filled adds.count,?_,?_,
+    begun.steps,by rw [bodies]; exact begun.first,listed,picked.good,?_,picked.filed,picked.shelf,lt_of_lt_of_le filled adds.count,?_,?_,
     by rw [order]; exact begun.once,by rw [order,bodies]; exact begun.order,picked.room,known,?_,?_,?_,neat,picked.refusals⟩
   · intro i ⟨j,key⟩
     rw [signatures] at key
@@ -144,7 +145,7 @@ theorem Taken.poised (x : Taken g s f t R W D T L M N a b c) (scale : Scale g c.
     (seals : ∀ cs, Sealing g t c.system cs K N H P E B ns Q)
     (start : signature.origins.Directory.new ⦃ i => Q g m i c.cycles ⦄) :
     Poised g s f t R W D T L K N H P E B n a b ns Q c m := by
-  exact ⟨x.world,x.titled,x.planted,x.furnished,x.steps,x.first,x.good,x.sole,x.filed,scale,home,x.units,x.inside,x.once,
+  exact ⟨x.world,x.titled,x.planted,x.furnished,x.steps,x.first,x.listed,x.good,x.sole,x.filed,scale,home,x.units,x.inside,x.once,
     fun i mem => (x.order i mem).1,x.room,gates,reads,x.registered.alone,x.answers,forms,x.plans,x.neat,lists,cap,entries,
     limit,seals,start⟩
 

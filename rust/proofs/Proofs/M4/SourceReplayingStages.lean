@@ -28,10 +28,6 @@ structure Assured : Prop where
   narrow : NarrowRoom
   few : FallbackRoom
   supplied : Supplied
-  conclude : Concluding
-  demand : Demanding
-  beginning : Beginning
-  keeping : Keeping
   grouping : Grouping
 
 variable {l : Loaded} {a : Analysis} {s : scope.Scopes} {f : «structure».Facts} {k : «structure».solve.Layers}
@@ -90,7 +86,7 @@ theorem source_choice_runs (q : Assured) (state : Schedule.Mapped l a s f k m g 
   obtain ⟨empty,_⟩ := starts_empty state.input start
   by_cases clean : m.failure = none
   · obtain ⟨_,_,x⟩ := awaited q.narrow q.few q.supplied state clean
-    obtain ⟨y,run,_⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping x empty)
+    obtain ⟨y,run,_⟩ := finishes (source_operation_runs q.grouping x empty)
     exact ⟨y,run⟩
   · obtain ⟨y,run,_⟩ := finishes (failed_runs (s := s) (f := f) (t := t) (mapped_firm q state) empty clean)
     exact ⟨y,run⟩
@@ -100,8 +96,7 @@ theorem decided_clean (q : Assured) (state : Decided l a s f k m g t h c n) (cle
     ∃ W D, Awaited g s f t (Placed s) W D 1342177280 m ∧ Operated g s f t (Placed s) W D 1342177280 m h c n := by
   obtain ⟨empty,run⟩ := state.selects
   obtain ⟨W,D,x⟩ := awaited q.narrow q.few q.supplied state.toMapped clean
-  obtain ⟨⟨h',c',n'⟩,again,done⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping
-    x empty)
+  obtain ⟨⟨h',c',n'⟩,again,done⟩ := finishes (source_operation_runs q.grouping x empty)
   cases Result.ok_injective (again.symm.trans run)
   exact ⟨W,D,x,done⟩
 
@@ -301,7 +296,7 @@ theorem source_choice_recovers (q : Assured) (state : Decided l a s f k m g t h 
   have limit : b.max_storage.val ≤ 16777216 := by rw [←fresh]; dsimp only; rw [later.max_storage]; exact x.limit
   have work : 7 * b.max_work.val < Usize.max := by rw [←fresh]; dsimp only; rw [later.max_work]; exact x.work
   obtain ⟨ns,Q,ready⟩ := y.poised q.grouping b limit work
-  refine WP.spec_mono (prepare_runs q.conclude q.demand ready) ?_
+  refine WP.spec_mono (prepare_runs ready) ?_
   rintro ⟨p,d,z⟩ r
   change Rendered h t (Placed s) W _ _ _ _ _ _ _ _ _ ns c b p d z at r
   have most := r.most
@@ -322,8 +317,7 @@ theorem source_choice_rows (q : Assured) (state : Decided l a s f k m g t h c n)
   obtain ⟨empty,run⟩ := state.selects
   obtain ⟨_,_,x⟩ := awaited q.narrow q.few q.supplied state.toMapped clean
   have y : Awaited g s f t R W D T m := {x with world, planted, furnished, steps}
-  obtain ⟨⟨h',c',n'⟩,again,z⟩ := finishes (source_operation_runs q.conclude q.demand q.beginning q.keeping q.grouping
-    y empty)
+  obtain ⟨⟨h',c',n'⟩,again,z⟩ := finishes (source_operation_runs q.grouping y empty)
   cases Result.ok_injective (again.symm.trans run)
   obtain ⟨_,_,_,lasting⟩ := z.finished done
   intro v mem
