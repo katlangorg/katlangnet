@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceRewriteCharge
 import Proofs.M4.SourceAliasEquations
 import Proofs.M4.SourceNoticePosition
 import Proofs.M4.SourceAliasRun
@@ -1593,6 +1594,18 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceGraphRoom.Price.bound
+#print axioms RustM4.Configured.SourceGraphRoom.source_built_charge
+#print axioms RustM4.Configured.SourceGraphRoom.source_built_space
+#print axioms RustM4.Configured.SourceGraphRoom.source_bundle_price
+#print axioms RustM4.Configured.SourceGraphRoom.source_occurrence_charge
+#print axioms RustM4.Configured.SourceGraphRoom.source_occurrence_request
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_extent
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_inputs
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_price
+#print axioms RustM4.Configured.SourceGraphRoom.source_records
+#print axioms RustM4.Configured.SourceGraphRoom.source_storage_stop
+#print axioms RustM4.Configured.SourceGraphRoom.source_two_rows
 #print axioms RustM4.Configured.AliasTrace.source_alias_step
 #print axioms RustM4.Configured.AliasTrace.source_alias_trace
 #print axioms RustM4.Configured.AliasTrace.source_equation_survey
