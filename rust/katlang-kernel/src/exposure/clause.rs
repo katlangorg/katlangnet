@@ -198,7 +198,11 @@ impl Clause {
     fn declare(&mut self, arena: &Graph, scopes: &Scopes, id: Instance) {
         let own = self.enter(scopes, id);
         self.pieces.insert(id.0, 0, own);
-        for &source in holders(arena, id).iter() {
+        let sources = holders(arena, id);
+        if !self.paths.clock.spend(sources.len()) {
+            return;
+        }
+        for &source in sources.iter() {
             // Its rows are rows of the body, which infers from them too.
             let hoisted = self.piece();
             self.edge(hoisted.text, own.text);
@@ -255,7 +259,11 @@ impl Clause {
         id: Instance,
         targets: Piece,
     ) {
-        for &n in arena.bundle_items(arena.body(id).opens) {
+        let items = arena.bundle_items(arena.body(id).opens);
+        if !self.paths.clock.spend(items.len()) {
+            return;
+        }
+        for &n in items {
             let i = self
                 .paths
                 .follow(arena, around, access, n, View::Written, false);
@@ -383,7 +391,11 @@ struct Text {
 
 impl Clause {
     fn slots(&mut self, arena: &Graph, rows: Rows, work: &mut Pending<Node>) {
-        for &n in arena.bundle_items(rows) {
+        let items = arena.bundle_items(rows);
+        if !self.paths.clock.spend(items.len()) {
+            return;
+        }
+        for &n in items {
             work.push(n);
         }
     }
@@ -447,7 +459,9 @@ impl Clause {
                     return;
                 }
                 let mut i = 0usize;
-                while let Some((next, _)) = child(arena, term, i) {
+                while let Some((next, _)) = child(arena, term, i)
+                    && self.paths.clock.spend(1)
+                {
                     work.push(next);
                     i = i.saturating_add(1);
                 }
@@ -542,13 +556,14 @@ impl Clause {
 }
 
 /// Read every clause that waits for a module. The work has a bound of its
-/// own. Beyond it, every check on what the clauses declare waits.
+/// own. Beyond it nobody knows which checks a clause already needs, so the
+/// operation stops.
 pub(super) fn read(
     arena: &Graph,
     around: References<'_>,
     access: &Exposure,
     choices: &Selection,
-    clock: &Meter,
+    clock: &mut Meter,
 ) -> Reads {
     let mut clause = Clause {
         changes: Vec::new(),
@@ -582,6 +597,9 @@ pub(super) fn read(
         }
     }
     clause.propagate();
+    if let Some(stop) = clause.paths.clock.failure {
+        clock.stop(stop);
+    }
     Reads {
         changes: clause.changes,
         pieces: clause.pieces,

@@ -107,10 +107,15 @@ impl Prepared {
 
     pub fn status(&self) -> Status {
         if let Some(reason) = self.input.meter.failure {
-            return if matches!(reason, Stop::Cancelled) {
-                Status::Cancelled
-            } else {
-                Status::StaticLimit
+            return match reason {
+                Stop::Cancelled => Status::Cancelled,
+                Stop::Unconfirmed(_) => Status::InternalFailure,
+                Stop::Source
+                | Stop::Work(_)
+                | Stop::Reads(_)
+                | Stop::Entries(_)
+                | Stop::Storage(_)
+                | Stop::Alternatives(_) => Status::StaticLimit,
             };
         }
         if self.input.provisional {

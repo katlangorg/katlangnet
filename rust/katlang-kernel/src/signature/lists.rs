@@ -40,48 +40,51 @@ pub(super) struct Lists {
     facts: Table<Answer>,
 }
 
-/// The declaration of a capture. A group is known by its own list.
-fn declaration(p: Pattern) -> (usize, usize, usize) {
+/// The declaration of the entry at a place of a list. A group is known by
+/// its own list. A new parameter is the formal parameter of its place, and
+/// a literal is known by its place alone.
+fn declaration(p: Pattern, at: (Patterns, usize)) -> (usize, usize, usize) {
     match p.kind {
         PatternKind::Bind(b) => match b.record {
+            Record::New => (0, at.0.0, at.1),
             Record::Formal(ps, j) => (0, ps.0, j),
             Record::Adapted(ps, j) => (1, ps.0, j),
             Record::Qualified(ps, j) => (7, ps.0, j),
             Record::Cycle(i) => (2, i, 0),
             Record::Detected(n) => (3, n.0, 0),
-            Record::New => unreachable!("invariant: selected parameter has an origin"),
         },
         PatternKind::Sequence(v) => (4, v.0, 0),
         PatternKind::List(v) => (5, v.0, 0),
         PatternKind::Unpack(v) => (6, v.0, 0),
         PatternKind::Number(_) | PatternKind::Text(_) | PatternKind::Boolean(_) => {
-            unreachable!("invariant: lifting signature contains no literals")
+            (8, at.0.0, at.1)
         }
     }
 }
 
-pub(super) fn declare(p: Pattern, key: &mut Contents) {
-    let (kind, id, i) = declaration(p);
+pub(super) fn declare(p: Pattern, at: (Patterns, usize), key: &mut Contents) {
+    let (kind, id, i) = declaration(p, at);
     key.symbols.push(kind);
     key.symbols.push(id);
     key.symbols.push(i);
 }
 
-pub(super) fn same_declaration(p: Pattern, q: Pattern) -> bool {
-    let (a, b, c) = declaration(p);
-    let (x, y, z) = declaration(q);
+/// Whether two entries that one place can show have one declaration.
+pub(super) fn same_declaration(p: Pattern, q: Pattern, at: (Patterns, usize)) -> bool {
+    let (a, b, c) = declaration(p, at);
+    let (x, y, z) = declaration(q, at);
     a == x && b == y && c == z
 }
 
 /// The identity of one entry of a list.
-fn mark(p: Pattern, key: &mut Contents) {
-    declare(p, key);
+fn mark(p: Pattern, at: (Patterns, usize), key: &mut Contents) {
+    declare(p, at, key);
     if let PatternKind::Bind(b) = p.kind {
         key.symbols.push(b.entry);
     }
 }
 
-/// The names of the first entries that the body itself binds.
+/// The names of the first entries that the body itself binds, each once.
 fn bound(
     arena: &Graph,
     scopes: &Scopes,
@@ -91,6 +94,7 @@ fn bound(
     end: usize,
 ) -> Vec<Name> {
     let mut names = Vec::new();
+    let mut seen = Index::new();
     let mut within = true;
     let mut patterns = PatternWalk::start(list);
     while let Some((at, i, p)) = patterns.located(arena) {
@@ -101,6 +105,7 @@ fn bound(
             && let PatternKind::Bind(b) = p.kind
             && (own.get(b.name.0, 0).is_some()
                 || System::forwardable(scopes, eq.owner, b.name).is_some())
+            && seen.insert(b.name.0, 0, ())
         {
             names.push(b.name);
         }
@@ -142,8 +147,8 @@ impl Lists {
     /// The one shared list with exactly these entries.
     pub(super) fn flat(&mut self, arena: &Graph, list: Patterns) -> Patterns {
         let mut key = Contents::new();
-        for &p in arena.items(list) {
-            mark(p, &mut key);
+        for (i, &p) in arena.items(list).iter().enumerate() {
+            mark(p, (list, i), &mut key);
         }
         if let Some(&known) = self.contents.get(&key) {
             return known;

@@ -14,6 +14,7 @@ use super::{
     Answer, Cycle, Graph, Index, Key, Meter, Patterns, Read, Scopes, Selection, System, Target,
     rounds, shapes,
 };
+use crate::budget::Stop;
 use crate::overlay::Map;
 
 struct Replay {
@@ -89,8 +90,11 @@ impl Replay {
         for &k in keys {
             let eq = system.equation(k);
             if meter.spend(eq.reads.len().saturating_add(1)) {
+                let count = arena.patterns.len();
                 let lifts = self.lifts(arena, map, system, k, meter);
                 next.push(self.lists.complete(arena, scopes, eq, &lifts, meter));
+                // Every list of this step counts, also one inside another.
+                meter.allocate(arena.patterns.len().saturating_sub(count));
             }
         }
         next
@@ -198,7 +202,7 @@ impl Replay {
             let own = system.equation(k).own;
             work.add(arena, &mut self.first, (k, own, answer), lifts, meter);
         }
-        if work.is_empty() || !meter.allocate(work.len()) {
+        if work.is_empty() || meter.failure.is_some() {
             return;
         }
         work.link(arena, &self.first, system, meter);
@@ -218,17 +222,32 @@ impl Replay {
         }
     }
 
-    fn publish(&self, arena: &Graph, selection: &mut Selection) {
+    /// The first equation whose exact list has another shape than the
+    /// selected one.
+    fn differing(&self, arena: &Graph, selection: &Selection) -> Option<usize> {
         for (i, &answer) in self.cells.iter().enumerate() {
-            if let Some(slot) = selection.answers.get_mut(i)
-                && let Some(selected) = *slot
+            if let Some(&Some(selected)) = selection.answers.get(i)
+                && !shapes::same(arena, selected, answer)
             {
-                if !shapes::same(arena, selected, answer) {
-                    unreachable!("invariant: exact lists keep the selected shape")
-                }
-                if answer.lifted {
-                    *slot = Some(answer);
-                }
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    /// Every exact list must have the shape that was selected. One that
+    /// differs stops the operation, and then no answer changes.
+    fn publish(&self, arena: &Graph, selection: &mut Selection, meter: &mut Meter) {
+        if let Some(i) = self.differing(arena, selection) {
+            meter.stop(Stop::Unconfirmed(i));
+            return;
+        }
+        for (i, &answer) in self.cells.iter().enumerate() {
+            if answer.lifted
+                && let Some(slot) = selection.answers.get_mut(i)
+                && slot.is_some()
+            {
+                *slot = Some(answer);
             }
         }
     }
@@ -280,7 +299,7 @@ pub(super) fn resolve(
         }
     }
     if meter.failure.is_none() {
-        replay.publish(arena, selection);
+        replay.publish(arena, selection, meter);
     }
     selection.cycles = replay.cycles;
     selection.forms = replay.lists.forms;

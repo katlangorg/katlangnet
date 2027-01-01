@@ -962,7 +962,7 @@ def scope.Index.insert
   else ok (fresh, { self with keys := c })
 
 /-- [katlang_kernel::budget::Stop]
-    Source: 'katlang-kernel/src/budget.rs', lines 36:0-45:1
+    Source: 'katlang-kernel/src/budget.rs', lines 36:0-49:1
     Visibility: public -/
 @[discriminant isize]
 inductive budget.Stop where
@@ -973,9 +973,10 @@ inductive budget.Stop where
 | Entries : Std.Usize → budget.Stop
 | Storage : Std.Usize → budget.Stop
 | Alternatives : Std.Usize → budget.Stop
+| Unconfirmed : Std.Usize → budget.Stop
 
 /-- [katlang_kernel::budget::Meter]
-    Source: 'katlang-kernel/src/budget.rs', lines 47:0-58:1
+    Source: 'katlang-kernel/src/budget.rs', lines 51:0-62:1
     Visibility: public -/
 structure budget.Meter where
   work : Std.Usize
@@ -990,7 +991,7 @@ structure budget.Meter where
   cancel_at : Option Std.Usize
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::stop]:
-    Source: 'katlang-kernel/src/budget.rs', lines 169:4-173:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 205:4-209:5 -/
 def budget.Meter.stop
   (self : budget.Meter) (reason : budget.Stop) : Result budget.Meter := do
   let b := core.option.Option.is_none self.failure
@@ -999,7 +1000,7 @@ def budget.Meter.stop
   else ok self
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::allocate]:
-    Source: 'katlang-kernel/src/budget.rs', lines 214:4-221:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 250:4-257:5 -/
 def budget.Meter.allocate
   (self : budget.Meter) (amount : Std.Usize) :
   Result (Bool × budget.Meter)
@@ -1112,7 +1113,7 @@ def graph.Graph.level
   | some level => ok level
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::spend]:
-    Source: 'katlang-kernel/src/budget.rs', lines 175:4-187:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 211:4-223:5 -/
 def budget.Meter.spend
   (self : budget.Meter) (amount : Std.Usize) :
   Result (Bool × budget.Meter)
@@ -1424,7 +1425,7 @@ def admission.aliases.Chains.step
     else ok (here1, self1, clock3)
 
 /-- [katlang_kernel::budget::scale]:
-    Source: 'katlang-kernel/src/budget.rs', lines 62:0-67:1 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 66:0-71:1 -/
 def budget.scale
   (n : Std.Usize) (multiplier : Std.Usize) : Result Std.Usize := do
   let o ← lift (Usize.checked_mul n multiplier)
@@ -3246,7 +3247,7 @@ structure admission.history.History where
   unloaded : scope.Index Unit
 
 /-- [katlang_kernel::exposure::Requirement]
-    Source: 'katlang-kernel/src/exposure.rs', lines 38:0-42:1
+    Source: 'katlang-kernel/src/exposure.rs', lines 40:0-44:1
     Visibility: public -/
 structure exposure.Requirement where
   «name» : graph.Name
@@ -3391,7 +3392,7 @@ structure exposure.rows.RowInputs where
   first : Std.Usize
 
 /-- [katlang_kernel::exposure::Need]
-    Source: 'katlang-kernel/src/exposure.rs', lines 100:0-103:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 102:0-105:1 -/
 structure exposure.Need where
   «name» : graph.Name
   owner : graph.Instance
@@ -3416,7 +3417,7 @@ structure exposure.levels.Levels where
   links : alloc.vec.Vec exposure.levels.Level
 
 /-- [katlang_kernel::exposure::Exposure]
-    Source: 'katlang-kernel/src/exposure.rs', lines 44:0-52:1
+    Source: 'katlang-kernel/src/exposure.rs', lines 46:0-54:1
     Visibility: public -/
 structure exposure.Exposure where
   complete : Bool
@@ -3427,7 +3428,7 @@ structure exposure.Exposure where
   solved : alloc.vec.Vec (Option exposure.published.Needs)
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Exposure}::pending]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 55:4-57:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 57:4-59:5 -/
 def exposure.Exposure.pending
   (self : exposure.Exposure) (m : graph.Member) : Result Bool := do
   let s := alloc.vec.Vec.deref self.provisional
@@ -3440,7 +3441,7 @@ def exposure.Exposure.pending
               else ok false
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Exposure}::requirements]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 60:4-66:5
+    Source: 'katlang-kernel/src/exposure.rs', lines 62:4-68:5
     Visibility: public -/
 def exposure.Exposure.requirements
   (self : exposure.Exposure) (m : graph.Member) :
@@ -6083,15 +6084,20 @@ structure signature.seal.Plan where
   parameters : graph.Patterns
   dependencies : alloc.vec.Vec signature.seal.Demand
 
+/-- [katlang_kernel::signature::origins::Address]
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 36:0-36:32 -/
+def signature.origins.Address := graph.Patterns × Std.Usize
+
 /-- [katlang_kernel::signature::origins::Root]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 22:0-25:1
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 23:0-27:1
     Visibility: public -/
 structure signature.origins.Root where
   provider : graph.Instance
   parameter : graph.Pattern
+  «at» : signature.origins.Address
 
 /-- [katlang_kernel::signature::origins::Cycle]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 27:0-31:1
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 29:0-33:1
     Visibility: public -/
 structure signature.origins.Cycle where
   «name» : graph.Name
@@ -6256,7 +6262,7 @@ inductive reports.formation.Fault where
 | Bare : graph.Node → graph.Member → reports.formation.Fault
 
 /-- [katlang_kernel::reports::detection::Ineffective]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 19:0-31:1
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 20:0-32:1
     Visibility: public -/
 @[discriminant isize]
 inductive reports.detection.Ineffective where
@@ -6273,7 +6279,7 @@ inductive reports.detection.Ineffective where
 | Intrinsic : structure.Miss → reports.detection.Ineffective
 
 /-- [katlang_kernel::reports::detection::Issue]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 34:0-41:1
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 35:0-42:1
     Visibility: public -/
 @[discriminant isize]
 inductive reports.detection.Issue where
@@ -6328,12 +6334,13 @@ structure exposure.checks.Denied where
   opening : Bool
 
 /-- [katlang_kernel::reports::Reason]
-    Source: 'katlang-kernel/src/reports.rs', lines 30:0-43:1
+    Source: 'katlang-kernel/src/reports.rs', lines 32:0-47:1
     Visibility: public -/
 @[discriminant isize]
 inductive reports.Reason where
 | Selection : Std.Usize → signature.Key → reports.Reason
 | StaticLimit : reports.Reason
+| Unconfirmed : Std.Usize → reports.Reason
 | Structure : preflight.Rejection → reports.Reason
 | AggregateRoot : Std.Usize → Std.Usize → reports.Reason
 | Unavailable : reports.Reason
@@ -6346,7 +6353,7 @@ inductive reports.Reason where
 | Forwarded : reports.forwarded.Forwarded → reports.Reason
 
 /-- [katlang_kernel::reports::Phase]
-    Source: 'katlang-kernel/src/reports.rs', lines 19:0-27:1
+    Source: 'katlang-kernel/src/reports.rs', lines 21:0-29:1
     Visibility: public -/
 @[discriminant isize]
 inductive reports.Phase where
@@ -6367,7 +6374,7 @@ inductive diagnostics.Severity where
 | Error : diagnostics.Severity
 
 /-- [katlang_kernel::reports::Notice]
-    Source: 'katlang-kernel/src/reports.rs', lines 46:0-51:1
+    Source: 'katlang-kernel/src/reports.rs', lines 50:0-55:1
     Visibility: public -/
 structure reports.Notice where
   phase : reports.Phase
@@ -6376,7 +6383,7 @@ structure reports.Notice where
   severity : diagnostics.Severity
 
 /-- [katlang_kernel::reports::Reports]
-    Source: 'katlang-kernel/src/reports.rs', lines 55:0-67:1
+    Source: 'katlang-kernel/src/reports.rs', lines 59:0-71:1
     Visibility: public -/
 structure reports.Reports where
   syntax_errors : Std.Usize
@@ -6897,7 +6904,7 @@ structure modules.acquire.Settings where
   profile : reader.Profile
 
 /-- [katlang_kernel::materialization::Original]
-    Source: 'katlang-kernel/src/materialization.rs', lines 32:0-37:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 34:0-39:1 -/
 structure materialization.Original where
   kind : graph.Definition
   opens : graph.Rows
@@ -6911,7 +6918,7 @@ structure materialization.copy.Origins where
   latest : scope.Index graph.Node
 
 /-- [katlang_kernel::budget::Size]
-    Source: 'katlang-kernel/src/budget.rs', lines 75:0-78:1 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 85:0-88:1 -/
 structure budget.Size where
   nodes : Std.Usize
   edges : Std.Usize
@@ -6924,7 +6931,7 @@ structure budget.Policy where
   cancel_at : Option Std.Usize
 
 /-- [katlang_kernel::materialization::Deferred]
-    Source: 'katlang-kernel/src/materialization.rs', lines 40:0-54:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 42:0-56:1 -/
 structure materialization.Deferred where
   policy : budget.Policy
   recovery : graph.Instance
@@ -7038,7 +7045,7 @@ def admission.joining.user («def» : graph.Definition) : Result Bool := do
   | graph.Definition.Native _ => ok false
 
 /-- [katlang_kernel::materialization::prefix]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 59:8-61:9 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 61:8-63:9 -/
 @[rust_loop]
 def materialization.prefix_loop
   {T : Type _} (iter : core.slice.iter.Iter T) (out : alloc.vec.Vec T) :
@@ -7053,7 +7060,7 @@ def materialization.prefix_loop
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::prefix]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 56:0-64:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 58:0-66:1 -/
 def materialization.prefix
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T) (v : Slice T)
   (len : Std.Usize) :
@@ -8054,7 +8061,7 @@ def admission.refuse
   ok (admission.Verdict.Refused { violation, site := none })
 
 /-- [katlang_kernel::budget::min]:
-    Source: 'katlang-kernel/src/budget.rs', lines 69:0-71:1 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 73:0-75:1 -/
 def budget.min (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do
   if a < b
   then ok a
@@ -8067,7 +8074,7 @@ def budget.min (a : Std.Usize) (b : Std.Usize) : Result Std.Usize := do
 def budget.MAX_BYTES : Std.Usize := 1073741824#usize
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::sized]:
-    Source: 'katlang-kernel/src/budget.rs', lines 127:4-150:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 156:4-179:5 -/
 def budget.Meter.sized
   (source : budget.Size) (policy : budget.Policy) : Result budget.Meter := do
   let bytes ← budget.min policy.envelope budget.MAX_BYTES
@@ -8127,7 +8134,7 @@ def budget.Meter.sized
     }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::of]: loop 0:
-    Source: 'katlang-kernel/src/budget.rs', lines 94:8-96:9 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 104:8-106:9 -/
 @[rust_loop]
 def budget.Size.of_loop0
   (iter : core.slice.iter.Iter (alloc.vec.Vec graph.Node)) (edges : Std.Usize)
@@ -8144,7 +8151,7 @@ def budget.Size.of_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::of]: loop 1:
-    Source: 'katlang-kernel/src/budget.rs', lines 97:8-99:9 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 107:8-109:9 -/
 @[rust_loop]
 def budget.Size.of_loop1
   (iter : core.slice.iter.Iter (alloc.vec.Vec graph.Pattern))
@@ -8161,7 +8168,7 @@ def budget.Size.of_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::of]: loop 2:
-    Source: 'katlang-kernel/src/budget.rs', lines 100:8-102:9 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 110:8-112:9 -/
 @[rust_loop]
 def budget.Size.of_loop2
   (iter : core.slice.iter.Iter (alloc.vec.Vec graph.Link)) (edges : Std.Usize)
@@ -8178,7 +8185,7 @@ def budget.Size.of_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::of]:
-    Source: 'katlang-kernel/src/budget.rs', lines 86:4-104:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 96:4-114:5 -/
 def budget.Size.of (arena : graph.Graph) : Result budget.Size := do
   let i := alloc.vec.Vec.len arena.nodes
   let i1 := alloc.vec.Vec.len arena.bodies
@@ -8202,7 +8209,7 @@ def budget.Size.of (arena : graph.Graph) : Result budget.Size := do
   ok { nodes, edges := edges3 }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::new]:
-    Source: 'katlang-kernel/src/budget.rs', lines 123:4-125:5
+    Source: 'katlang-kernel/src/budget.rs', lines 152:4-154:5
     Visibility: public -/
 def budget.Meter.new
   (arena : graph.Graph) (policy : budget.Policy) : Result budget.Meter := do
@@ -9659,7 +9666,7 @@ def admission.joining.start
     else ok (admission.Verdict.Malformed, g, compared)
 
 /-- [katlang_kernel::materialization::table]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 69:8-71:9 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 71:8-73:9 -/
 @[rust_loop]
 def materialization.table_loop
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
@@ -9679,7 +9686,7 @@ def materialization.table_loop
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::table]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 66:0-74:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 68:0-76:1 -/
 def materialization.table
   {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
   (v : Slice (alloc.vec.Vec T)) (len : Std.Usize) :
@@ -10753,34 +10760,39 @@ def budget.Stop.Insts.CoreMarkerCopy : core.marker.Copy budget.Stop := {
   cloneInst := budget.Stop.Insts.CoreCloneClone
 }
 
+/-- [katlang_kernel::budget::MAX_WORK]
+    Source: 'katlang-kernel/src/budget.rs', lines 81:0-81:40 -/
+@[global_simps, irreducible]
+def budget.MAX_WORK : Result Std.Usize := core.num.Usize.MAX / 16#usize
+
 /-- [katlang_kernel::budget::{impl core::clone::Clone for katlang_kernel::budget::Size}::clone]:
-    Source: 'katlang-kernel/src/budget.rs', lines 74:9-74:14
+    Source: 'katlang-kernel/src/budget.rs', lines 84:9-84:14
     Visibility: public -/
 def budget.Size.Insts.CoreCloneClone.clone
   (self : budget.Size) : Result budget.Size := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::budget::{impl core::clone::Clone for katlang_kernel::budget::Size}]
-    Source: 'katlang-kernel/src/budget.rs', lines 74:9-74:14 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 84:9-84:14 -/
 @[reducible]
 def budget.Size.Insts.CoreCloneClone : core.clone.Clone budget.Size := {
   clone := budget.Size.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::budget::{impl core::marker::Copy for katlang_kernel::budget::Size}]
-    Source: 'katlang-kernel/src/budget.rs', lines 74:16-74:20 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 84:16-84:20 -/
 @[reducible]
 def budget.Size.Insts.CoreMarkerCopy : core.marker.Copy budget.Size := {
   cloneInst := budget.Size.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::none]:
-    Source: 'katlang-kernel/src/budget.rs', lines 81:4-83:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 91:4-93:5 -/
 def budget.Size.none : Result budget.Size := do
   ok { nodes := 0#usize, edges := 0#usize }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::with]:
-    Source: 'katlang-kernel/src/budget.rs', lines 106:4-111:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 116:4-121:5 -/
 def budget.Size.with
   (self : budget.Size) (other : budget.Size) : Result budget.Size := do
   let i ← lift (core.num.Usize.saturating_add self.nodes other.nodes)
@@ -10788,15 +10800,43 @@ def budget.Size.with
   ok { nodes := i, edges := i1 }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Size}::without]:
-    Source: 'katlang-kernel/src/budget.rs', lines 113:4-118:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 123:4-128:5 -/
 def budget.Size.without
   (self : budget.Size) (part : budget.Size) : Result budget.Size := do
   let i ← lift (core.num.Usize.saturating_sub self.nodes part.nodes)
   let i1 ← lift (core.num.Usize.saturating_sub self.edges part.edges)
   ok { nodes := i, edges := i1 }
 
+/-- [katlang_kernel::budget::overgrown]:
+    Source: 'katlang-kernel/src/budget.rs', lines 137:0-148:1 -/
+def budget.overgrown
+  (arena : graph.Graph) (policy : budget.Policy) : Result Bool := do
+  let i := alloc.vec.Vec.len arena.rows
+  let i1 := alloc.vec.Vec.len arena.patterns
+  let lists ← lift (core.num.Usize.saturating_add i i1)
+  let i2 := alloc.vec.Vec.len arena.nodes
+  let i3 := alloc.vec.Vec.len arena.bodies
+  let i4 ← lift (core.num.Usize.saturating_add i2 i3)
+  let i5 := alloc.vec.Vec.len arena.levels
+  let i6 ← lift (core.num.Usize.saturating_add i4 i5)
+  let i7 ← lift (core.num.Usize.saturating_add i6 lists)
+  let entries ← lift (core.num.Usize.saturating_add i7 lists)
+  let i8 ← budget.min policy.envelope budget.MAX_BYTES
+  let limit ← i8 / 4#usize
+  if entries > limit
+  then ok true
+  else let i9 := alloc.vec.Vec.len arena.members
+       ok (i9 > limit)
+
+/-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::for_source]:
+    Source: 'katlang-kernel/src/budget.rs', lines 183:4-186:5 -/
+def budget.Meter.for_source (self : budget.Meter) : Result budget.Meter := do
+  let i ← budget.MAX_WORK
+  let i1 ← budget.min self.max_work i
+  ok { self with max_work := i1 }
+
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::apart]:
-    Source: 'katlang-kernel/src/budget.rs', lines 154:4-167:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 190:4-203:5 -/
 def budget.Meter.apart (self : budget.Meter) : Result budget.Meter := do
   ok
     {
@@ -10811,7 +10851,7 @@ def budget.Meter.apart (self : budget.Meter) : Result budget.Meter := do
     }
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::unspent]:
-    Source: 'katlang-kernel/src/budget.rs', lines 190:4-195:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 226:4-231:5 -/
 def budget.Meter.unspent (self : budget.Meter) : Result Std.Usize := do
   let b := core.option.Option.is_some self.failure
   if b
@@ -10819,7 +10859,7 @@ def budget.Meter.unspent (self : budget.Meter) : Result Std.Usize := do
   else ok (core.num.Usize.saturating_sub self.max_work self.work)
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::unread]:
-    Source: 'katlang-kernel/src/budget.rs', lines 198:4-203:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 234:4-239:5 -/
 def budget.Meter.unread (self : budget.Meter) : Result Std.Usize := do
   let b := core.option.Option.is_some self.failure
   if b
@@ -10827,7 +10867,7 @@ def budget.Meter.unread (self : budget.Meter) : Result Std.Usize := do
   else ok (core.num.Usize.saturating_sub self.max_reads self.reads)
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::read]:
-    Source: 'katlang-kernel/src/budget.rs', lines 205:4-212:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 241:4-248:5 -/
 def budget.Meter.read
   (self : budget.Meter) (amount : Std.Usize) :
   Result (Bool × budget.Meter)
@@ -10844,7 +10884,7 @@ def budget.Meter.read
   ok (b, self1)
 
 /-- [katlang_kernel::budget::{katlang_kernel::budget::Meter}::record]:
-    Source: 'katlang-kernel/src/budget.rs', lines 223:4-230:5 -/
+    Source: 'katlang-kernel/src/budget.rs', lines 259:4-266:5 -/
 def budget.Meter.record
   (self : budget.Meter) (amount : Std.Usize) :
   Result (Bool × budget.Meter)
@@ -15206,7 +15246,7 @@ def exposure.levels.Levels.depth
   exposure.levels.Levels.depth_loop (some site) self owner 0#usize
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Exposure}::reachable]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 68:4-70:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 70:4-72:5 -/
 def exposure.Exposure.reachable
   (self : exposure.Exposure) (site : graph.Instance) (owner : graph.Instance) :
   Result Bool
@@ -15496,7 +15536,7 @@ structure exposure.checks.Walk where
   paths : exposure.crossing.Crossings
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::rows]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 195:8-200:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 198:8-203:9 -/
 @[rust_loop]
 def exposure.checks.Walk.rows_loop
   (p : walk.Pending exposure.checks.Task) (i : Std.Usize)
@@ -15518,7 +15558,7 @@ def exposure.checks.Walk.rows_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::rows]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 189:4-201:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 189:4-204:5 -/
 def exposure.checks.Walk.rows
   (self : exposure.checks.Walk) (arena : graph.Graph) (site : graph.Instance)
   (rows : graph.Rows) :
@@ -15529,16 +15569,27 @@ def exposure.checks.Walk.rows
   then
     let items ← graph.Graph.bundle_items arena rows
     let i1 := Slice.len items
-    let p ← exposure.checks.Walk.rows_loop self.work site items i1
-    ok { self with work := p, bundles := i }
+    let (b1, m) ← budget.Meter.spend self.paths.clock i1
+    if b1
+    then
+      let i2 := Slice.len items
+      let p ← exposure.checks.Walk.rows_loop self.work site items i2
+      ok
+        {
+          self
+            with
+            work := p, bundles := i, paths := { self.paths with clock := m }
+        }
+    else ok { self with bundles := i, paths := { self.paths with clock := m } }
   else ok { self with bundles := i }
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::contents]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 209:12-214:13 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 215:12-220:13 -/
 @[rust_loop]
 def exposure.checks.Walk.contents_loop
-  (self : exposure.checks.Walk) (v : alloc.vec.Vec graph.Arm) (i : Std.Usize) :
-  Result exposure.checks.Walk
+  (p : walk.Pending exposure.checks.Task) (v : alloc.vec.Vec graph.Arm)
+  (i : Std.Usize) :
+  Result (walk.Pending exposure.checks.Task)
   := do
   if i > 0#usize
   then
@@ -15548,16 +15599,15 @@ def exposure.checks.Walk.contents_loop
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice graph.Arm) s
         i1
     match o with
-    | none => exposure.checks.Walk.contents_loop self v i1
+    | none => exposure.checks.Walk.contents_loop p v i1
     | some arm =>
-      let p ←
-        walk.Pending.push self.work (exposure.checks.Task.Body arm.body)
-      exposure.checks.Walk.contents_loop { self with work := p } v i1
-  else ok self
+      let p1 ← walk.Pending.push p (exposure.checks.Task.Body arm.body)
+      exposure.checks.Walk.contents_loop p1 v i1
+  else ok p
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::contents]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 203:4-218:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 206:4-224:5 -/
 def exposure.checks.Walk.contents
   (self : exposure.checks.Walk) (arena : graph.Graph) (id : graph.Instance) :
   Result exposure.checks.Walk
@@ -15571,7 +15621,13 @@ def exposure.checks.Walk.contents
   | graph.Definition.Branch => exposure.checks.Walk.rows self arena id a.output
   | graph.Definition.Family =>
     let i := alloc.vec.Vec.len a.arms
-    exposure.checks.Walk.contents_loop self a.arms i
+    let (b, m) ← budget.Meter.spend self.paths.clock i
+    if b
+    then
+      let i1 := alloc.vec.Vec.len a.arms
+      let p ← exposure.checks.Walk.contents_loop self.work a.arms i1
+      ok { self with work := p, paths := { self.paths with clock := m } }
+    else ok { self with paths := { self.paths with clock := m } }
   | graph.Definition.Alias target _ _ =>
     let p ←
       walk.Pending.push self.work (exposure.checks.Task.Expression id target)
@@ -15580,7 +15636,7 @@ def exposure.checks.Walk.contents
     exposure.checks.Walk.rows self arena id a.output
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::declaration]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 222:4-229:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 228:4-235:5 -/
 def exposure.checks.Walk.declaration
   (self : exposure.checks.Walk) (arena : graph.Graph) (owner : graph.Instance)
   (id : graph.Instance) :
@@ -15639,7 +15695,7 @@ def exposure.crossing.head
   exposure.crossing.head_loop arena n
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::enter]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 238:8-243:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 248:8-253:9 -/
 @[rust_loop]
 def exposure.checks.Walk.enter_loop0
   (self : exposure.checks.Walk) (arena : graph.Graph) (i : Std.Usize)
@@ -15663,7 +15719,7 @@ def exposure.checks.Walk.enter_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::enter]: loop 1:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 246:8-253:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 255:8-262:9 -/
 @[rust_loop]
 def exposure.checks.Walk.enter_loop1
   (self : exposure.checks.Walk) (arena : graph.Graph)
@@ -15722,7 +15778,7 @@ def exposure.checks.Walk.enter_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::enter]: loop 2:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 255:8-260:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 264:8-269:9 -/
 @[rust_loop]
 def exposure.checks.Walk.enter_loop2
   (self : exposure.checks.Walk) (i : Std.Usize) (opens : Slice graph.Node)
@@ -15744,7 +15800,7 @@ def exposure.checks.Walk.enter_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::enter]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 231:4-261:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 237:4-270:5 -/
 def exposure.checks.Walk.enter
   (self : exposure.checks.Walk) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -15760,18 +15816,30 @@ def exposure.checks.Walk.enter
       let self1 ←
         exposure.checks.Walk.contents { self with bodies := i } arena id
       let body ← graph.Graph.body arena id
-      let j := alloc.vec.Vec.len body.properties
-      let self2 ←
-        exposure.checks.Walk.enter_loop0 self1 arena id body.properties j
       let opens ← graph.Graph.bundle_items arena body.opens
-      let i1 := Slice.len opens
-      let self3 ← exposure.checks.Walk.enter_loop1 self2 arena opens i1
-      let i2 := Slice.len opens
-      exposure.checks.Walk.enter_loop2 self3 id opens i2
+      let i1 := alloc.vec.Vec.len body.properties
+      let (b2, m) ← budget.Meter.spend self1.paths.clock i1
+      if b2
+      then
+        let i2 := Slice.len opens
+        let (b3, m1) ← budget.Meter.spend m i2
+        if b3
+        then
+          let j := alloc.vec.Vec.len body.properties
+          let self2 ←
+            exposure.checks.Walk.enter_loop0
+              { self1 with paths := { self1.paths with clock := m1 } } arena id
+              body.properties j
+          let i3 := Slice.len opens
+          let self3 ← exposure.checks.Walk.enter_loop1 self2 arena opens i3
+          let i4 := Slice.len opens
+          exposure.checks.Walk.enter_loop2 self3 id opens i4
+        else ok { self1 with paths := { self1.paths with clock := m1 } }
+      else ok { self1 with paths := { self1.paths with clock := m } }
     else ok { self with bodies := i }
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::note]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 263:4-267:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 272:4-276:5 -/
 def exposure.checks.Walk.note
   (self : exposure.checks.Walk) (issue : Option exposure.checks.Denied) :
   Result exposure.checks.Walk
@@ -15834,7 +15902,7 @@ def exposure.clause.Reads.fixed
   else ok false
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::usable]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 285:4-297:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 287:4-299:5 -/
 def exposure.crossing.Crossings.usable
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (m : graph.Member)
@@ -15866,7 +15934,7 @@ def exposure.crossing.Crossings.path
   | some p => ok p
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::select]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 252:4-282:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 254:4-284:5 -/
 def exposure.crossing.Crossings.select
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (i : Std.Usize)
@@ -16231,7 +16299,7 @@ def exposure.crossing.Crossings.end
   else ok none
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::structure]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 223:4-250:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 225:4-252:5 -/
 def exposure.crossing.Crossings.structure
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (id : graph.Instance)
@@ -16300,7 +16368,7 @@ def exposure.crossing.Crossings.edit
     ok (p, back)
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::record]: loop 0:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 197:12-201:13 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 199:12-203:13 -/
 @[rust_loop]
 def exposure.crossing.Crossings.record_loop
   (iter : core.slice.iter.Iter exposure.Requirement) (i : scope.Index Unit)
@@ -16319,7 +16387,7 @@ def exposure.crossing.Crossings.record_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::record]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 191:4-206:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 191:4-208:5 -/
 def exposure.crossing.Crossings.record
   (self : exposure.crossing.Crossings) (access : exposure.Exposure)
   (i : Std.Usize) (c : exposure.crossing.Selected) :
@@ -16338,17 +16406,23 @@ def exposure.crossing.Crossings.record
     match o with
     | none => ok self
     | some list =>
-      let s1 := alloc.vec.Vec.deref list
-      let iter ← core.slice.Slice.iter s1
-      let (i3, fresh) ←
-        exposure.crossing.Crossings.record_loop iter self.owners i false
-      if fresh
+      let i3 := alloc.vec.Vec.len list
+      let (b, m) ← budget.Meter.spend self.clock i3
+      if b
       then
-        let (p1, edit_back) ←
-          exposure.crossing.Crossings.edit { self with owners := i3 } i
-        let v ← alloc.vec.Vec.push p1.checks c
-        ok (edit_back { p1 with checks := v })
-      else ok { self with owners := i3 }
+        let s1 := alloc.vec.Vec.deref list
+        let iter ← core.slice.Slice.iter s1
+        let (i4, fresh) ←
+          exposure.crossing.Crossings.record_loop iter self.owners i false
+        if fresh
+        then
+          let (p1, edit_back) ←
+            exposure.crossing.Crossings.edit
+              { self with clock := m, owners := i4 } i
+          let v ← alloc.vec.Vec.push p1.checks c
+          ok (edit_back { p1 with checks := v })
+        else ok { self with clock := m, owners := i4 }
+      else ok { self with clock := m }
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::check]:
     Source: 'katlang-kernel/src/exposure/crossing.rs', lines 142:4-147:5 -/
@@ -16366,7 +16440,7 @@ def exposure.crossing.Crossings.check
   | some _ => ok o
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::cross]: loop 0:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 213:8-220:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 215:8-222:5 -/
 @[rust_loop]
 def exposure.crossing.Crossings.cross_loop
   (k : Std.Usize) (self : exposure.crossing.Crossings)
@@ -16388,7 +16462,7 @@ def exposure.crossing.Crossings.cross_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::cross]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 208:4-220:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 210:4-222:5 -/
 def exposure.crossing.Crossings.cross
   (self : exposure.crossing.Crossings) (access : exposure.Exposure)
   (i : Std.Usize) («from» : Std.Usize) :
@@ -16400,7 +16474,7 @@ def exposure.crossing.Crossings.cross
   else ok self
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::advance]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 300:4-327:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 302:4-329:5 -/
 def exposure.crossing.Crossings.advance
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17148,7 +17222,7 @@ def exposure.crossing.referred
   | graph.Definition.Native _ => ok none
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::run]: loop 0:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 333:8-353:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 335:8-355:5 -/
 @[rust_loop]
 def exposure.crossing.Crossings.run_loop
   (work : walk.Pending Std.Usize) (self : exposure.crossing.Crossings)
@@ -17221,7 +17295,7 @@ def exposure.crossing.Crossings.run_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::run]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 330:4-353:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 332:4-355:5 -/
 def exposure.crossing.Crossings.run
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17234,7 +17308,7 @@ def exposure.crossing.Crossings.run
     around.facts around.map access
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::place]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 370:4-386:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 372:4-388:5 -/
 def exposure.crossing.Crossings.place
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17264,7 +17338,7 @@ def exposure.crossing.Crossings.place
   ok (o1, self1)
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::stride]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 271:4-306:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 280:4-315:5 -/
 def exposure.checks.Walk.stride
   (self : exposure.checks.Walk) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17330,7 +17404,7 @@ def exposure.checks.Walk.stride
     | graph.Term.Comparison _ _ => ok ((none, none), self, edges1)
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::waiting]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 319:8-323:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 328:8-332:9 -/
 @[rust_loop]
 def exposure.checks.Walk.waiting_loop
   («at» : Option graph.Instance) (self : exposure.checks.Walk)
@@ -17351,7 +17425,7 @@ def exposure.checks.Walk.waiting_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::waiting]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 308:4-325:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 317:4-334:5 -/
 def exposure.checks.Walk.waiting
   (self : exposure.checks.Walk) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17367,7 +17441,7 @@ def exposure.checks.Walk.waiting
   ok (self2, edges1)
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::dotted]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 327:4-352:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 336:4-361:5 -/
 def exposure.checks.Walk.dotted
   (self : exposure.checks.Walk) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17454,7 +17528,7 @@ def exposure.checks.Walk.dotted
     ok { self with work := p }
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::visit]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 354:4-391:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 363:4-400:5 -/
 def exposure.checks.Walk.visit
   (self : exposure.checks.Walk) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17560,7 +17634,7 @@ def exposure.checks.Walk.visit
   else ok { self with nodes := i }
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::refused]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 402:8-409:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 411:8-418:5 -/
 @[rust_loop]
 def exposure.checks.Walk.refused_loop
   (i : Std.Usize) (self : exposure.checks.Walk) (arena : graph.Graph)
@@ -17583,7 +17657,7 @@ def exposure.checks.Walk.refused_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::refused]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 393:4-409:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 402:4-418:5 -/
 @[reducible]
 def exposure.checks.Walk.refused
   (self : exposure.checks.Walk) (arena : graph.Graph)
@@ -17594,7 +17668,7 @@ def exposure.checks.Walk.refused
   exposure.checks.Walk.refused_loop 0#usize self arena access site n path
 
 /-- [katlang_kernel::exposure::crossing::{katlang_kernel::exposure::crossing::Crossings}::follow]:
-    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 355:4-367:5 -/
+    Source: 'katlang-kernel/src/exposure/crossing.rs', lines 357:4-369:5 -/
 def exposure.crossing.Crossings.follow
   (self : exposure.crossing.Crossings) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17607,7 +17681,7 @@ def exposure.crossing.Crossings.follow
   ok (i, self2)
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::checks::Walk}::step]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 411:4-431:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 420:4-440:5 -/
 def exposure.checks.Walk.step
   (self : exposure.checks.Walk) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -17911,7 +17985,7 @@ def exposure.clause.Clause.change
       ok { self with changes := v, work := p }
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::propagate]: loop 1:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 534:12-539:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 548:12-553:13 -/
 @[rust_loop]
 def exposure.clause.Clause.propagate_loop0_loop0
   (self : exposure.clause.Clause) («from» : exposure.clause.Part)
@@ -17949,7 +18023,7 @@ def exposure.clause.Clause.propagate_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::propagate]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 532:8-540:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 546:8-554:9 -/
 @[rust_loop]
 def exposure.clause.Clause.propagate_loop0
   (self : exposure.clause.Clause) :
@@ -17988,7 +18062,7 @@ def exposure.clause.Clause.propagate_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::propagate]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 531:4-541:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 545:4-555:5 -/
 def exposure.clause.Clause.propagate
   (self : exposure.clause.Clause) : Result exposure.clause.Clause := do
   let (v, v1, i, i1, i2, i3, i4, i5, i6, i7, p, c) ←
@@ -18021,7 +18095,7 @@ def exposure.clause.Clause.known
   | some _ => ok o
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::lose]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 516:4-529:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 530:4-543:5 -/
 def exposure.clause.Clause.lose
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (id : graph.Instance) :
@@ -18100,7 +18174,7 @@ def exposure.collect.reads_fallback
   | structure.Route.Extension _ => ok true
 
 /-- [katlang_kernel::exposure::clause::Text]
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 376:0-382:1 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 384:0-390:1 -/
 structure exposure.clause.Text where
   site : graph.Instance
   container : graph.Instance
@@ -18156,7 +18230,7 @@ def exposure.clause.Clause.read
     exposure.clause.Clause.edge self1 «from».text reader.text
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::lookup]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 280:8-299:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 288:8-307:5 -/
 @[rust_loop]
 def exposure.clause.Clause.lookup_loop
   («at» : Option graph.Instance) (self : exposure.clause.Clause)
@@ -18214,7 +18288,7 @@ def exposure.clause.Clause.lookup_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::lookup]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 278:4-299:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 286:4-307:5 -/
 @[reducible]
 def exposure.clause.Clause.lookup
   (self : exposure.clause.Clause) (scopes : scope.Scopes)
@@ -18249,7 +18323,7 @@ def exposure.clause.infers
   | graph.Definition.Native _ => ok false
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::name]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 334:4-371:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 342:4-379:5 -/
 def exposure.clause.Clause.name
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (site : graph.Instance)
@@ -18356,7 +18430,7 @@ def exposure.clause.Clause.name
   | graph.Term.Comparison _ _ => ok self
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::reading]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 391:4-403:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 403:4-415:5 -/
 def exposure.clause.Clause.reading
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (text : exposure.clause.Text)
@@ -18373,7 +18447,7 @@ def exposure.clause.Clause.reading
   exposure.clause.Clause.name self1 arena around text.site n p through
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::slots]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 386:8-388:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 398:8-400:9 -/
 @[rust_loop]
 def exposure.clause.Clause.slots_loop
   (iter : core.slice.iter.Iter graph.Node) (work : walk.Pending graph.Node) :
@@ -18388,17 +18462,23 @@ def exposure.clause.Clause.slots_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::slots]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 385:4-389:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 393:4-401:5 -/
 def exposure.clause.Clause.slots
   (self : exposure.clause.Clause) (arena : graph.Graph) (rows : graph.Rows)
   (work : walk.Pending graph.Node) :
   Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
-  let s ← graph.Graph.bundle_items arena rows
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter s
-  let work1 ← exposure.clause.Clause.slots_loop iter work
-  ok (self, work1)
+  let items ← graph.Graph.bundle_items arena rows
+  let i := Slice.len items
+  let (b, m) ← budget.Meter.spend self.paths.clock i
+  if b
+  then
+    let iter ←
+      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+        items
+    let work1 ← exposure.clause.Clause.slots_loop iter work
+    ok ({ self with paths := { self.paths with clock := m } }, work1)
+  else ok ({ self with paths := { self.paths with clock := m } }, work)
 
 /-- [katlang_kernel::scope::{katlang_kernel::scope::Scopes}::binding]:
     Source: 'katlang-kernel/src/scope.rs', lines 531:4-540:5
@@ -18419,7 +18499,7 @@ def scope.Scopes.binding
   | some _ => ok o
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::parameter]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 313:8-332:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 321:8-340:5 -/
 @[rust_loop]
 def exposure.clause.Clause.parameter_loop
   («at» : Option graph.Instance) (self : exposure.clause.Clause)
@@ -18468,7 +18548,7 @@ def exposure.clause.Clause.parameter_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::parameter]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 303:4-332:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 311:4-340:5 -/
 def exposure.clause.Clause.parameter
   (self : exposure.clause.Clause) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) («name» : graph.Name)
@@ -18480,257 +18560,333 @@ def exposure.clause.Clause.parameter
     reader «from»
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop0
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Number) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Number) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Number n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop0 i1 arena work1 n
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop0 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 1:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop1
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Name) (b : Bool) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Name) (b : Bool) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Text n b) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop1 i1 arena work1 n b
+    let (b1, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b1
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop1 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n b
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 2:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop2
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (b : Bool) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (b : Bool) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Boolean b) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop2 i1 arena work1 b
+    let (b1, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b1
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop2 i1
+        { self with paths := { self.paths with clock := m } } arena work1 b
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 3:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop3
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena graph.Term.Empty i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop3 i1 arena work1
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop3 i1
+        { self with paths := { self.paths with clock := m } } arena work1
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 4:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop4
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena graph.Term.Hole i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop4 i1 arena work1
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop4 i1
+        { self with paths := { self.paths with clock := m } } arena work1
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 5:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop5
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Node) (i1 : Std.Usize) (i2 : Std.Usize) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Node) (i1 : Std.Usize)
+  (i2 : Std.Usize) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Grace n i1 i2) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i3 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop5 i3 arena work1 n i1 i2
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i3 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop5 i3
+        { self with paths := { self.paths with clock := m } } arena work1 n i1
+        i2
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 6:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop6
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (r : graph.Rows) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (r : graph.Rows) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Capture r) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop6 i1 arena work1 r
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop6 i1
+        { self with paths := { self.paths with clock := m } } arena work1 r
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 7:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop7
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (r : graph.Rows) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (r : graph.Rows) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.List r) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop7 i1 arena work1 r
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop7 i1
+        { self with paths := { self.paths with clock := m } } arena work1 r
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 8:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop8
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Node) (r : graph.Rows) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Node) (r : graph.Rows) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Call n r) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop8 i1 arena work1 n r
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop8 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n r
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 9:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop9
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Node) (r : graph.Rows) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Node) (r : graph.Rows) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Select n r) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop9 i1 arena work1 n r
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop9 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n r
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 10:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop10
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Node) (o : Option graph.Site) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Node) (o : Option graph.Site) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o1 ← walk.child arena (graph.Term.Spread n o) i
   match o1 with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop10 i1 arena work1 n o
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop10 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n o
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 11:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop11
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (k : lexer.Kind) (n : graph.Node) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (k : lexer.Kind) (n : graph.Node) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Unary k n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop11 i1 arena work1 k n
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop11 i1
+        { self with paths := { self.paths with clock := m } } arena work1 k n
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 12:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop12
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (k : lexer.Kind) (n : graph.Node) (n1 : graph.Node) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (k : lexer.Kind) (n : graph.Node)
+  (n1 : graph.Node) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Binary k n n1) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop12 i1 arena work1 k n n1
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop12 i1
+        { self with paths := { self.paths with clock := m } } arena work1 k n
+        n1
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]: loop 13:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 450:16-453:17 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 462:16-467:17 -/
 @[rust_loop]
 def exposure.clause.Clause.expression_loop13
-  (i : Std.Usize) (arena : graph.Graph) (work : walk.Pending graph.Node)
-  (n : graph.Node) (c : graph.Chain) :
-  Result (walk.Pending graph.Node)
+  (i : Std.Usize) (self : exposure.clause.Clause) (arena : graph.Graph)
+  (work : walk.Pending graph.Node) (n : graph.Node) (c : graph.Chain) :
+  Result (exposure.clause.Clause × (walk.Pending graph.Node))
   := do
   let o ← walk.child arena (graph.Term.Comparison n c) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (next, _) := p
-    let work1 ← walk.Pending.push work next
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.clause.Clause.expression_loop13 i1 arena work1 n c
+    let (b, m) ← budget.Meter.spend self.paths.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work next
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.clause.Clause.expression_loop13 i1
+        { self with paths := { self.paths with clock := m } } arena work1 n c
+    else ok ({ self with paths := { self.paths with clock := m } }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::expression]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 405:4-456:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 417:4-470:5 -/
 def exposure.clause.Clause.expression
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (text : exposure.clause.Text)
@@ -18747,10 +18903,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop0 0#usize arena work n1
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop0 0#usize self arena work n1
   | graph.Term.Text n1 b =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18759,10 +18912,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop1 0#usize arena work n1 b
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop1 0#usize self arena work n1 b
   | graph.Term.Boolean b =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18771,10 +18921,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop2 0#usize arena work b
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop2 0#usize self arena work b
   | graph.Term.Empty =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18783,9 +18930,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ← exposure.clause.Clause.expression_loop3 0#usize arena work
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop3 0#usize self arena work
   | graph.Term.Read _ =>
     let self1 ← exposure.clause.Clause.reading self arena around text n false
     ok (self1, work)
@@ -18802,9 +18947,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ← exposure.clause.Clause.expression_loop4 0#usize arena work
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop4 0#usize self arena work
   | graph.Term.Grace n1 i i1 =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18814,9 +18957,7 @@ def exposure.clause.Clause.expression
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
     else
-      let work1 ←
-        exposure.clause.Clause.expression_loop5 0#usize arena work n1 i i1
-      ok (self, work1)
+      exposure.clause.Clause.expression_loop5 0#usize self arena work n1 i i1
   | graph.Term.Block _ => ok (self, work)
   | graph.Term.Capture r =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
@@ -18826,10 +18967,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop6 0#usize arena work r
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop6 0#usize self arena work r
   | graph.Term.List r =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18838,10 +18976,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop7 0#usize arena work r
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop7 0#usize self arena work r
   | graph.Term.Call n1 r =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18850,10 +18985,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop8 0#usize arena work n1 r
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop8 0#usize self arena work n1 r
   | graph.Term.Dot receiver _ _ arguments fallback =>
     let e1 ← graph.Graph.expr arena receiver
     let b ←
@@ -18902,10 +19034,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop9 0#usize arena work n1 r
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop9 0#usize self arena work n1 r
   | graph.Term.Spread n1 o =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o1 ← modules.directive arena p.name n
@@ -18914,10 +19043,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop10 0#usize arena work n1 o
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop10 0#usize self arena work n1 o
   | graph.Term.Unary k n1 =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18926,10 +19052,7 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop11 0#usize arena work k n1
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop11 0#usize self arena work k n1
   | graph.Term.Binary k n1 n2 =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18939,9 +19062,7 @@ def exposure.clause.Clause.expression
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
     else
-      let work1 ←
-        exposure.clause.Clause.expression_loop12 0#usize arena work k n1 n2
-      ok (self, work1)
+      exposure.clause.Clause.expression_loop12 0#usize self arena work k n1 n2
   | graph.Term.Comparison n1 c =>
     let p ← graph.Graph.property arena around.facts.prelude.directive
     let o ← modules.directive arena p.name n
@@ -18950,13 +19071,10 @@ def exposure.clause.Clause.expression
     then
       let self1 ← exposure.clause.Clause.change self text.reader.value
       ok (self1, work)
-    else
-      let work1 ←
-        exposure.clause.Clause.expression_loop13 0#usize arena work n1 c
-      ok (self, work1)
+    else exposure.clause.Clause.expression_loop13 0#usize self arena work n1 c
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::rows]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 461:8-469:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 475:8-483:5 -/
 @[rust_loop]
 def exposure.clause.Clause.rows_loop
   (work : walk.Pending graph.Node) (self : exposure.clause.Clause)
@@ -18988,7 +19106,7 @@ def exposure.clause.Clause.rows_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::rows]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 458:4-469:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 472:4-483:5 -/
 def exposure.clause.Clause.rows
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (text : exposure.clause.Text)
@@ -19001,7 +19119,7 @@ def exposure.clause.Clause.rows
     around.map text
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 479:12-481:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 493:12-495:13 -/
 @[rust_loop]
 def exposure.clause.Clause.written_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19054,7 +19172,7 @@ def exposure.clause.Clause.written_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]: loop 1:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 479:12-481:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 493:12-495:13 -/
 @[rust_loop]
 def exposure.clause.Clause.written_loop1
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19107,7 +19225,7 @@ def exposure.clause.Clause.written_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]: loop 2:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 479:12-481:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 493:12-495:13 -/
 @[rust_loop]
 def exposure.clause.Clause.written_loop2
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19160,7 +19278,7 @@ def exposure.clause.Clause.written_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]: loop 3:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 479:12-481:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 493:12-495:13 -/
 @[rust_loop]
 def exposure.clause.Clause.written_loop3
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19213,7 +19331,7 @@ def exposure.clause.Clause.written_loop3
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]: loop 4:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 479:12-481:13 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 493:12-495:13 -/
 @[rust_loop]
 def exposure.clause.Clause.written_loop4
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19266,7 +19384,7 @@ def exposure.clause.Clause.written_loop4
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::written]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 471:4-483:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 485:4-497:5 -/
 def exposure.clause.Clause.written
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (text : exposure.clause.Text) :
@@ -19396,7 +19514,7 @@ def exposure.clause.holders
   exposure.clause.holders_loop iter arena (alloc.vec.Vec.new graph.Instance)
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::body]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 498:8-511:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 512:8-525:9 -/
 @[rust_loop]
 def exposure.clause.Clause.body_loop
   (iter : core.slice.iter.Iter graph.Instance) (self : exposure.clause.Clause)
@@ -19421,7 +19539,7 @@ def exposure.clause.Clause.body_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::body]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 485:4-512:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 499:4-526:5 -/
 def exposure.clause.Clause.body
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (id : graph.Instance) (refused : Bool)
@@ -19442,7 +19560,7 @@ def exposure.clause.Clause.body
     around.map id refused
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::provide]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 242:8-247:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 246:8-251:9 -/
 @[rust_loop]
 def exposure.clause.Clause.provide_loop
   (iter : core.slice.iter.Iter graph.Member) (i : scope.Index Unit)
@@ -19463,7 +19581,7 @@ def exposure.clause.Clause.provide_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::provide]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 237:4-248:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 241:4-252:5 -/
 def exposure.clause.Clause.provide
   (self : exposure.clause.Clause) (arena : graph.Graph) (id : graph.Instance)
   (provider : graph.Instance) :
@@ -19481,7 +19599,7 @@ def exposure.clause.Clause.provide
   else ok { self with paths := { self.paths with clock := m } }
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::module]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 228:8-234:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 232:8-238:9 -/
 @[rust_loop]
 def exposure.clause.Clause.module_loop
   («at» : Option graph.Instance) (i : scope.Index Unit)
@@ -19504,7 +19622,7 @@ def exposure.clause.Clause.module_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::module]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 225:4-235:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 229:4-239:5 -/
 def exposure.clause.Clause.module
   (self : exposure.clause.Clause) (scopes : scope.Scopes) (id : graph.Instance)
   :
@@ -19515,7 +19633,7 @@ def exposure.clause.Clause.module
   ok { self with modules := i, inside := i1 }
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::opens]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 258:8-273:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 266:8-281:9 -/
 @[rust_loop]
 def exposure.clause.Clause.opens_loop
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.clause.Clause)
@@ -19586,7 +19704,7 @@ def exposure.clause.Clause.opens_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::opens]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 250:4-274:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 254:4-282:5 -/
 def exposure.clause.Clause.opens
   (self : exposure.clause.Clause) (arena : graph.Graph)
   (around : signature.roles.References) (access : exposure.Exposure)
@@ -19594,11 +19712,18 @@ def exposure.clause.Clause.opens
   Result exposure.clause.Clause
   := do
   let a ← graph.Graph.body arena id
-  let s ← graph.Graph.bundle_items arena a.opens
-  let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter s
-  exposure.clause.Clause.opens_loop iter self arena around.scopes around.facts
-    around.map access id targets
+  let items ← graph.Graph.bundle_items arena a.opens
+  let i := Slice.len items
+  let (b, m) ← budget.Meter.spend self.paths.clock i
+  if b
+  then
+    let iter ←
+      SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+        items
+    exposure.clause.Clause.opens_loop iter
+      { self with paths := { self.paths with clock := m } } arena around.scopes
+      around.facts around.map access id targets
+  else ok { self with paths := { self.paths with clock := m } }
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::part]:
     Source: 'katlang-kernel/src/exposure/clause.rs', lines 98:4-103:5 -/
@@ -19680,7 +19805,7 @@ def exposure.clause.Clause.enter
           ok (own, self2)
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::declare]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 201:8-207:9 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 205:8-211:9 -/
 @[rust_loop]
 def exposure.clause.Clause.declare_loop
   (iter : core.slice.iter.Iter graph.Instance) (v : alloc.vec.Vec Bool)
@@ -19728,7 +19853,7 @@ def exposure.clause.Clause.declare_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Clause}::declare]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 198:4-223:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 198:4-227:5 -/
 def exposure.clause.Clause.declare
   (self : exposure.clause.Clause) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -19736,75 +19861,80 @@ def exposure.clause.Clause.declare
   := do
   let (own, self1) ← exposure.clause.Clause.enter self scopes id
   let (_, i) ← scope.Index.insert self1.pieces id 0#usize own
-  let v ← exposure.clause.holders arena id
-  let s := alloc.vec.Vec.deref v
-  let iter ← core.slice.Slice.iter s
-  let (v1, v2, i1, i2, i3, i4, i5, i6, i7, i8, p, c, own1) ←
-    exposure.clause.Clause.declare_loop iter self1.changes self1.readers i
-      self1.targets self1.lists self1.provided self1.modules self1.inside
-      self1.under self1.seen self1.work self1.paths own
-  let a ← graph.Graph.body arena id
-  let s1 ← graph.Graph.bundle_items arena a.opens
-  let b ← core.slice.Slice.is_empty s1
-  let (v3, v4, i9, i10, i11, i12, i13, i14, i15, i16, p1, c1) ←
-    if b
-    then ok (v1, v2, i1, i2, i3, i4, i5, i6, i7, i8, p, c)
-    else
-      do
-      let (targets, self2) ←
-        exposure.clause.Clause.piece
-          {
-            changes := v1,
-            readers := v2,
-            pieces := i1,
-            targets := i2,
-            lists := i3,
-            provided := i4,
-            modules := i5,
-            inside := i6,
-            under := i7,
-            seen := i8,
-            work := p,
-            paths := c
-          }
-      let self3 ← exposure.clause.Clause.read self2 targets own1 true
-      let (_, i17) ← scope.Index.insert self3.targets id 0#usize targets
-      ok (self3.changes, self3.readers, self3.pieces, i17, self3.lists,
-        self3.provided, self3.modules, self3.inside, self3.under, self3.seen,
-        self3.work, self3.paths)
-  let (around, self2) ←
-    exposure.clause.Clause.part
-      {
-        changes := v3,
-        readers := v4,
-        pieces := i9,
-        targets := i10,
-        lists := i11,
-        provided := i12,
-        modules := i13,
-        inside := i14,
-        under := i15,
-        seen := i16,
-        work := p1,
-        paths := c1
-      }
-  let b1 ← exposure.clause.infers arena id
-  let self3 ←
-    if b1
-    then exposure.clause.Clause.edge self2 own1.value around
-    else ok self2
-  let l ← scope.Scopes.level scopes id
-  let self4 ←
-    match l.parent with
-    | none => ok self3
-    | some parent =>
-      do
-      let o ← exposure.clause.Clause.list self3 parent
-      match o with
+  let sources ← exposure.clause.holders arena id
+  let i1 := alloc.vec.Vec.len sources
+  let (b, m) ← budget.Meter.spend self1.paths.clock i1
+  if b
+  then
+    let s := alloc.vec.Vec.deref sources
+    let iter ← core.slice.Slice.iter s
+    let (v, v1, i2, i3, i4, i5, i6, i7, i8, i9, p, c, own1) ←
+      exposure.clause.Clause.declare_loop iter self1.changes self1.readers i
+        self1.targets self1.lists self1.provided self1.modules self1.inside
+        self1.under self1.seen self1.work { self1.paths with clock := m } own
+    let a ← graph.Graph.body arena id
+    let s1 ← graph.Graph.bundle_items arena a.opens
+    let b1 ← core.slice.Slice.is_empty s1
+    let (v2, v3, i10, i11, i12, i13, i14, i15, i16, i17, p1, c1) ←
+      if b1
+      then ok (v, v1, i2, i3, i4, i5, i6, i7, i8, i9, p, c)
+      else
+        do
+        let (targets, self2) ←
+          exposure.clause.Clause.piece
+            {
+              changes := v,
+              readers := v1,
+              pieces := i2,
+              targets := i3,
+              lists := i4,
+              provided := i5,
+              modules := i6,
+              inside := i7,
+              under := i8,
+              seen := i9,
+              work := p,
+              paths := c
+            }
+        let self3 ← exposure.clause.Clause.read self2 targets own1 true
+        let (_, i18) ← scope.Index.insert self3.targets id 0#usize targets
+        ok (self3.changes, self3.readers, self3.pieces, i18, self3.lists,
+          self3.provided, self3.modules, self3.inside, self3.under, self3.seen,
+          self3.work, self3.paths)
+    let (around, self2) ←
+      exposure.clause.Clause.part
+        {
+          changes := v2,
+          readers := v3,
+          pieces := i10,
+          targets := i11,
+          lists := i12,
+          provided := i13,
+          modules := i14,
+          inside := i15,
+          under := i16,
+          seen := i17,
+          work := p1,
+          paths := c1
+        }
+    let b2 ← exposure.clause.infers arena id
+    let self3 ←
+      if b2
+      then exposure.clause.Clause.edge self2 own1.value around
+      else ok self2
+    let l ← scope.Scopes.level scopes id
+    let self4 ←
+      match l.parent with
       | none => ok self3
-      | some outer => exposure.clause.Clause.edge self3 outer around
-  let (_, i17) ← scope.Index.insert self4.lists id 0#usize around
-  ok { self4 with lists := i17 }
+      | some parent =>
+        do
+        let o ← exposure.clause.Clause.list self3 parent
+        match o with
+        | none => ok self3
+        | some outer => exposure.clause.Clause.edge self3 outer around
+    let (_, i18) ← scope.Index.insert self4.lists id 0#usize around
+    ok { self4 with lists := i18 }
+  else ok { self1 with pieces := i, paths := { self1.paths with clock := m } }
 
 /-- [katlang_kernel::exposure::clause::{katlang_kernel::exposure::clause::Reads}::none]:
     Source: 'katlang-kernel/src/exposure/clause.rs', lines 40:4-46:5 -/
@@ -19813,7 +19943,7 @@ def exposure.clause.Reads.none : Result exposure.clause.Reads := do
   ok { changes := (alloc.vec.Vec.new Bool), pieces := i, complete := false }
 
 /-- [katlang_kernel::exposure::clause::read]: loop 0:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 567:4-571:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 582:4-586:5 -/
 @[rust_loop]
 def exposure.clause.read_loop0
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -19874,7 +20004,7 @@ def exposure.clause.read_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]: loop 1:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 572:4-576:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 587:4-591:5 -/
 @[rust_loop]
 def exposure.clause.read_loop1
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -19925,7 +20055,7 @@ def exposure.clause.read_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]: loop 2:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 577:4-583:5 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 592:4-598:5 -/
 @[rust_loop]
 def exposure.clause.read_loop2
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -20015,12 +20145,12 @@ def exposure.clause.read_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::clause::read]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 546:0-590:1 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 561:0-608:1 -/
 def exposure.clause.read
   (arena : graph.Graph) (around : signature.roles.References)
   (access : exposure.Exposure) (choices : signature.Selection)
   (clock : budget.Meter) :
-  Result exposure.clause.Reads
+  Result (exposure.clause.Reads × budget.Meter)
   := do
   let i ← scope.Index.new exposure.clause.Piece
   let i1 ← scope.Index.new exposure.clause.Part
@@ -20070,11 +20200,19 @@ def exposure.clause.read
       around.scopes.excluded around.scopes.indexed around.scopes.module_reads
       around.facts around.map choices clause1
   let clause3 ← exposure.clause.Clause.propagate clause2
-  let b := core.option.Option.is_none clause3.paths.clock.failure
-  ok { changes := clause3.changes, pieces := clause3.pieces, complete := b }
+  let (clock1, o) ←
+    match clause3.paths.clock.failure with
+    | none => ok (clock, none)
+    | some stop =>
+      do
+      let clock2 ← budget.Meter.stop clock stop
+      ok (clock2, clause3.paths.clock.failure)
+  let b := core.option.Option.is_none o
+  ok ({ changes := clause3.changes, pieces := clause3.pieces, complete := b },
+    clock1)
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::Exposure}::check]: loop 0:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 460:8-465:9 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 469:8-474:9 -/
 @[rust_loop]
 def exposure.checks.Exposure.check_loop
   (b : Bool) (v : alloc.vec.Vec (alloc.vec.Vec exposure.Requirement))
@@ -20136,7 +20274,7 @@ def exposure.checks.Exposure.check_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::checks::{katlang_kernel::exposure::Exposure}::check]:
-    Source: 'katlang-kernel/src/exposure/checks.rs', lines 436:4-467:5 -/
+    Source: 'katlang-kernel/src/exposure/checks.rs', lines 445:4-476:5 -/
 def exposure.checks.Exposure.check
   (self : exposure.Exposure) (arena : graph.Graph)
   (around : signature.roles.References) (choices : signature.Selection)
@@ -20144,16 +20282,22 @@ def exposure.checks.Exposure.check
   Result ((alloc.vec.Vec exposure.checks.Denied) × budget.Meter)
   := do
   let b ← alloc.vec.Vec.is_empty around.scopes.regions
-  let reads ←
+  let (clock1, reads) ←
     if b
-    then exposure.clause.Reads.none
-    else exposure.clause.read arena around self choices clock
+    then do
+         let reads1 ← exposure.clause.Reads.none
+         ok (clock, reads1)
+    else
+      do
+      let (reads1, clock2) ←
+        exposure.clause.read arena around self choices clock
+      ok (clock2, reads1)
   let i ← exposure.levels.Levels.height self.levels around.scopes
   let limit ← lift (core.num.Usize.saturating_add i 1#usize)
   let p ← walk.Pending.new exposure.checks.Task
   let i1 ← scope.Index.new Unit
   let i2 ← exposure.checks.targets around.scopes around.facts
-  let c ← exposure.crossing.Crossings.new reads limit clock
+  let c ← exposure.crossing.Crossings.new reads limit clock1
   let p1 ← walk.Pending.push p (exposure.checks.Task.Body root)
   let (v, c1) ←
     exposure.checks.Exposure.check_loop self.complete self.members
@@ -20221,14 +20365,14 @@ def exposure.clause.Piece.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::exposure::clause::{impl core::clone::Clone for katlang_kernel::exposure::clause::Text}::clone]:
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 375:9-375:14
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 383:9-383:14
     Visibility: public -/
 def exposure.clause.Text.Insts.CoreCloneClone.clone
   (self : exposure.clause.Text) : Result exposure.clause.Text := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::clause::{impl core::clone::Clone for katlang_kernel::exposure::clause::Text}]
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 375:9-375:14 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 383:9-383:14 -/
 @[reducible]
 def exposure.clause.Text.Insts.CoreCloneClone : core.clone.Clone
   exposure.clause.Text := {
@@ -20236,7 +20380,7 @@ def exposure.clause.Text.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::clause::{impl core::marker::Copy for katlang_kernel::exposure::clause::Text}]
-    Source: 'katlang-kernel/src/exposure/clause.rs', lines 375:16-375:20 -/
+    Source: 'katlang-kernel/src/exposure/clause.rs', lines 383:16-383:20 -/
 @[reducible]
 def exposure.clause.Text.Insts.CoreMarkerCopy : core.marker.Copy
   exposure.clause.Text := {
@@ -20244,19 +20388,19 @@ def exposure.clause.Text.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::exposure::Slot]
-    Source: 'katlang-kernel/src/exposure.rs', lines 97:0-97:19 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 99:0-99:19 -/
 @[reducible]
 def exposure.Slot := Std.Usize
 
 /-- [katlang_kernel::exposure::Places]
-    Source: 'katlang-kernel/src/exposure.rs', lines 112:0-116:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 114:0-118:1 -/
 structure exposure.Places where
   consult : exposure.Slot
   crossed : exposure.Slot
   opened : exposure.Slot
 
 /-- [katlang_kernel::exposure::Filter]
-    Source: 'katlang-kernel/src/exposure.rs', lines 86:0-94:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 88:0-96:1 -/
 @[discriminant isize]
 inductive exposure.Filter where
 | Outside : graph.Instance → exposure.Filter
@@ -20264,14 +20408,14 @@ inductive exposure.Filter where
 | Trail : exposure.Filter
 
 /-- [katlang_kernel::exposure::Set]
-    Source: 'katlang-kernel/src/exposure.rs', lines 105:0-109:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 107:0-111:1 -/
 structure exposure.Set where
   filter : exposure.Filter
   needs : alloc.vec.Vec exposure.Need
   readers : alloc.vec.Vec exposure.Slot
 
 /-- [katlang_kernel::exposure::Flow]
-    Source: 'katlang-kernel/src/exposure.rs', lines 118:0-130:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 120:0-132:1 -/
 structure exposure.Flow where
   levels : exposure.levels.Levels
   sets : alloc.vec.Vec exposure.Set
@@ -20285,7 +20429,7 @@ structure exposure.Flow where
   clock : budget.Meter
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::set]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 181:4-186:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 183:4-188:5 -/
 def exposure.Flow.set
   (self : exposure.Flow) (slot : exposure.Slot) : Result exposure.Set := do
   let s := alloc.vec.Vec.deref self.sets
@@ -20421,28 +20565,32 @@ def exposure.collect.Flow.parameter
     «name»
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::edge]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 188:4-192:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 191:4-197:5 -/
 def exposure.Flow.edge
   (self : exposure.Flow) («from» : exposure.Slot) (reader : exposure.Slot) :
   Result exposure.Flow
   := do
-  let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.sets)
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
-      exposure.Set) s «from»
-  match o with
-  | none =>
-    let s1 := get_mut_back none
-    let v := deref_mut_back s1
-    ok { self with sets := v }
-  | some v =>
-    let v1 ← alloc.vec.Vec.push v.readers reader
-    let s1 := get_mut_back (some { v with readers := v1 })
-    let v2 := deref_mut_back s1
-    ok { self with sets := v2 }
+  let (b, m) ← budget.Meter.spend self.clock 1#usize
+  if b
+  then
+    let (s, deref_mut_back) ← lift (alloc.vec.Vec.deref_mut self.sets)
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+        exposure.Set) s «from»
+    match o with
+    | none =>
+      let s1 := get_mut_back none
+      let v := deref_mut_back s1
+      ok { self with sets := v, clock := m }
+    | some v =>
+      let v1 ← alloc.vec.Vec.push v.readers reader
+      let s1 := get_mut_back (some { v with readers := v1 })
+      let v2 := deref_mut_back s1
+      ok { self with sets := v2, clock := m }
+  else ok { self with clock := m }
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::slot]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 164:4-172:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 166:4-174:5 -/
 def exposure.Flow.slot
   (self : exposure.Flow) (filter : exposure.Filter) :
   Result (exposure.Slot × exposure.Flow)
@@ -20458,7 +20606,7 @@ def exposure.Flow.slot
   ok (i, { self with sets := v })
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::bundle]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 63:8-65:9 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 68:8-70:9 -/
 @[rust_loop]
 def exposure.collect.Flow.bundle_loop
   (iter : core.slice.iter.Iter graph.Node)
@@ -20475,32 +20623,36 @@ def exposure.collect.Flow.bundle_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::bundle]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 43:4-66:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 43:4-71:5 -/
 def exposure.collect.Flow.bundle
   (self : exposure.Flow) (arena : graph.Graph) (site : graph.Instance)
   (reader : exposure.Slot) (rows : graph.Rows)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
   Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
-  let s ← graph.Graph.bundle_items arena rows
-  let b ← core.slice.Slice.is_empty s
+  let items ← graph.Graph.bundle_items arena rows
+  let b ← core.slice.Slice.is_empty items
   if b
   then ok (self, work)
   else
     let o ← scope.Index.get self.bundles site rows
     match o with
     | none =>
-      let («from», self1) ←
-        exposure.Flow.slot self (exposure.Filter.At site)
-      let (_, i) ← scope.Index.insert self1.bundles site rows «from»
-      let self2 ←
-        exposure.Flow.edge { self1 with bundles := i } «from» reader
-      let s1 ← graph.Graph.bundle_items arena rows
-      let iter ←
-        SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
-          s1
-      let work1 ← exposure.collect.Flow.bundle_loop iter work «from»
-      ok (self2, work1)
+      let i := Slice.len items
+      let (b1, m) ← budget.Meter.spend self.clock i
+      if b1
+      then
+        let («from», self1) ←
+          exposure.Flow.slot { self with clock := m } (exposure.Filter.At site)
+        let (_, i1) ← scope.Index.insert self1.bundles site rows «from»
+        let self2 ←
+          exposure.Flow.edge { self1 with bundles := i1 } «from» reader
+        let iter ←
+          SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter
+            items
+        let work1 ← exposure.collect.Flow.bundle_loop iter work «from»
+        ok (self2, work1)
+      else ok ({ self with clock := m }, work)
     | some known =>
       let (b1, i) ← scope.Index.insert self.joined known reader ()
       if b1
@@ -20510,249 +20662,320 @@ def exposure.collect.Flow.bundle
       else ok ({ self with joined := i }, work)
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop0
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Number) (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Number)
+  (work : walk.Pending (graph.Node × exposure.Slot)) :
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Number n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop0 i1 arena reader n work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop0 i1 { self with clock := m } arena
+        reader n work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 1:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop1
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Name) (b : Bool)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Name) (b : Bool)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Text n b) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop1 i1 arena reader n b work1
+    let (b1, m) ← budget.Meter.spend self.clock 1#usize
+    if b1
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop1 i1 { self with clock := m } arena
+        reader n b work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 2:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop2
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot) (b : Bool)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (b : Bool)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Boolean b) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop2 i1 arena reader b work1
+    let (b1, m) ← budget.Meter.spend self.clock 1#usize
+    if b1
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop2 i1 { self with clock := m } arena
+        reader b work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 3:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop3
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (work : walk.Pending (graph.Node × exposure.Slot))
+  :
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena graph.Term.Empty i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop3 i1 arena reader work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop3 i1 { self with clock := m } arena
+        reader work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 4:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop4
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Name) (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Name)
+  (work : walk.Pending (graph.Node × exposure.Slot)) :
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Read n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop4 i1 arena reader n work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop4 i1 { self with clock := m } arena
+        reader n work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 5:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop5
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Name) (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Name)
+  (work : walk.Pending (graph.Node × exposure.Slot)) :
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Parameter n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop5 i1 arena reader n work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop5 i1 { self with clock := m } arena
+        reader n work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 6:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop6
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (work : walk.Pending (graph.Node × exposure.Slot))
+  :
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena graph.Term.Hole i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop6 i1 arena reader work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop6 i1 { self with clock := m } arena
+        reader work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 7:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop7
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Node) (i1 : Std.Usize) (i2 : Std.Usize)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Node) (i1 : Std.Usize) (i2 : Std.Usize)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Grace n i1 i2) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i3 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop7 i3 arena reader n i1 i2 work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i3 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop7 i3 { self with clock := m } arena
+        reader n i1 i2 work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 8:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop8
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Node) (n1 : graph.Name) (o : Option graph.Site)
-  (o1 : Option graph.Rows) (n2 : graph.Node)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Node) (n1 : graph.Name)
+  (o : Option graph.Site) (o1 : Option graph.Rows) (n2 : graph.Node)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o2 ← walk.child arena (graph.Term.Dot n n1 o o1 n2) i
   match o2 with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop8 i1 arena reader n n1 o o1 n2 work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop8 i1 { self with clock := m } arena
+        reader n n1 o o1 n2 work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 9:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop9
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Node) (o : Option graph.Site)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Node) (o : Option graph.Site)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o1 ← walk.child arena (graph.Term.Spread n o) i
   match o1 with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop9 i1 arena reader n o work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop9 i1 { self with clock := m } arena
+        reader n o work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 10:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop10
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (k : lexer.Kind) (n : graph.Node)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (k : lexer.Kind) (n : graph.Node)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Unary k n) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop10 i1 arena reader k n work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop10 i1 { self with clock := m } arena
+        reader k n work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 11:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop11
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (k : lexer.Kind) (n : graph.Node) (n1 : graph.Node)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (k : lexer.Kind) (n : graph.Node) (n1 : graph.Node)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Binary k n n1) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop11 i1 arena reader k n n1 work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop11 i1 { self with clock := m } arena
+        reader k n n1 work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]: loop 12:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 89:16-92:17 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 94:16-99:17 -/
 @[rust_loop]
 def exposure.collect.Flow.descend_loop12
-  (i : Std.Usize) (arena : graph.Graph) (reader : exposure.Slot)
-  (n : graph.Node) (c : graph.Chain)
+  (i : Std.Usize) (self : exposure.Flow) (arena : graph.Graph)
+  (reader : exposure.Slot) (n : graph.Node) (c : graph.Chain)
   (work : walk.Pending (graph.Node × exposure.Slot)) :
-  Result (walk.Pending (graph.Node × exposure.Slot))
+  Result (exposure.Flow × (walk.Pending (graph.Node × exposure.Slot)))
   := do
   let o ← walk.child arena (graph.Term.Comparison n c) i
   match o with
-  | none => ok work
+  | none => ok (self, work)
   | some p =>
     let (node, _) := p
-    let work1 ← walk.Pending.push work (node, reader)
-    let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-    exposure.collect.Flow.descend_loop12 i1 arena reader n c work1
+    let (b, m) ← budget.Meter.spend self.clock 1#usize
+    if b
+    then
+      let work1 ← walk.Pending.push work (node, reader)
+      let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+      exposure.collect.Flow.descend_loop12 i1 { self with clock := m } arena
+        reader n c work1
+    else ok ({ self with clock := m }, work)
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::descend]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 68:4-95:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 73:4-102:5 -/
 def exposure.collect.Flow.descend
   (self : exposure.Flow) (arena : graph.Graph) (site : graph.Instance)
   (reader : exposure.Slot) (term : graph.Term)
@@ -20761,35 +20984,21 @@ def exposure.collect.Flow.descend
   := do
   match term with
   | graph.Term.Number n =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop0 0#usize arena reader n work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop0 0#usize self arena reader n work
   | graph.Term.Text n b =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop1 0#usize arena reader n b work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop1 0#usize self arena reader n b work
   | graph.Term.Boolean b =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop2 0#usize arena reader b work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop2 0#usize self arena reader b work
   | graph.Term.Empty =>
-    let work1 ← exposure.collect.Flow.descend_loop3 0#usize arena reader work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop3 0#usize self arena reader work
   | graph.Term.Read n =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop4 0#usize arena reader n work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop4 0#usize self arena reader n work
   | graph.Term.Parameter n =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop5 0#usize arena reader n work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop5 0#usize self arena reader n work
   | graph.Term.Hole =>
-    let work1 ← exposure.collect.Flow.descend_loop6 0#usize arena reader work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop6 0#usize self arena reader work
   | graph.Term.Grace n i i1 =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop7 0#usize arena reader n i i1 work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop7 0#usize self arena reader n i i1 work
   | graph.Term.Block id =>
     let self1 ← exposure.Flow.edge self id reader
     ok (self1, work)
@@ -20801,32 +21010,22 @@ def exposure.collect.Flow.descend
     let work1 ← walk.Pending.push work (n, reader)
     exposure.collect.Flow.bundle self arena site reader rows work1
   | graph.Term.Dot n n1 o o1 n2 =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop8 0#usize arena reader n n1 o o1 n2
-        work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop8 0#usize self arena reader n n1 o o1 n2
+      work
   | graph.Term.Select n rows =>
     let work1 ← walk.Pending.push work (n, reader)
     exposure.collect.Flow.bundle self arena site reader rows work1
   | graph.Term.Spread n o =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop9 0#usize arena reader n o work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop9 0#usize self arena reader n o work
   | graph.Term.Unary k n =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop10 0#usize arena reader k n work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop10 0#usize self arena reader k n work
   | graph.Term.Binary k n n1 =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop11 0#usize arena reader k n n1 work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop11 0#usize self arena reader k n n1 work
   | graph.Term.Comparison n c =>
-    let work1 ←
-      exposure.collect.Flow.descend_loop12 0#usize arena reader n c work
-    ok (self, work1)
+    exposure.collect.Flow.descend_loop12 0#usize self arena reader n c work
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::read]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 194:4-197:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 199:4-202:5 -/
 def exposure.Flow.read
   (self : exposure.Flow) (arena : graph.Graph) (m : graph.Member)
   (reader : exposure.Slot) :
@@ -20852,7 +21051,7 @@ def structure.Resolution.member
   | structure.Resolution.Ambiguous _ => ok none
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::place]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 174:4-179:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 176:4-181:5 -/
 def exposure.Flow.place
   (self : exposure.Flow) (id : graph.Instance) : Result exposure.Places := do
   let s := alloc.vec.Vec.deref self.places
@@ -22690,7 +22889,7 @@ def exposure.paths.Flow.path
     exposure.paths.Trail.Value
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::expression]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 109:8-149:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 116:8-156:5 -/
 @[rust_loop]
 def exposure.collect.Flow.expression_loop
   (work : walk.Pending (graph.Node × exposure.Slot)) (self : exposure.Flow)
@@ -22894,7 +23093,7 @@ def exposure.collect.Flow.expression_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::expression]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 97:4-149:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 104:4-156:5 -/
 def exposure.collect.Flow.expression
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map)
@@ -25759,7 +25958,7 @@ def exposure.paths.Flow.reference
     exposure.paths.Trail.Reference
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25785,10 +25984,16 @@ def exposure.collect.Flow.body_loop0
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -25797,7 +26002,7 @@ def exposure.collect.Flow.body_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 1:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop1
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25823,10 +26028,16 @@ def exposure.collect.Flow.body_loop1
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -25835,7 +26046,7 @@ def exposure.collect.Flow.body_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 2:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop2
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25861,10 +26072,16 @@ def exposure.collect.Flow.body_loop2
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -25873,7 +26090,7 @@ def exposure.collect.Flow.body_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 3:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop3
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -25890,7 +26107,7 @@ def exposure.collect.Flow.body_loop3
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 4:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop4
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25916,10 +26133,16 @@ def exposure.collect.Flow.body_loop4
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -25928,7 +26151,7 @@ def exposure.collect.Flow.body_loop4
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 5:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop5
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25954,10 +26177,16 @@ def exposure.collect.Flow.body_loop5
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -25966,7 +26195,7 @@ def exposure.collect.Flow.body_loop5
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 6:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop6
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -25992,10 +26221,16 @@ def exposure.collect.Flow.body_loop6
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26004,7 +26239,7 @@ def exposure.collect.Flow.body_loop6
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 7:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop7
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26030,10 +26265,16 @@ def exposure.collect.Flow.body_loop7
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26042,7 +26283,7 @@ def exposure.collect.Flow.body_loop7
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 8:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop8
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26059,7 +26300,7 @@ def exposure.collect.Flow.body_loop8
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 9:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop9
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26085,10 +26326,16 @@ def exposure.collect.Flow.body_loop9
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26097,7 +26344,7 @@ def exposure.collect.Flow.body_loop9
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 10:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop10
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26123,10 +26370,16 @@ def exposure.collect.Flow.body_loop10
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26135,7 +26388,7 @@ def exposure.collect.Flow.body_loop10
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 11:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop11
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26161,10 +26414,16 @@ def exposure.collect.Flow.body_loop11
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26173,7 +26432,7 @@ def exposure.collect.Flow.body_loop11
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 12:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop12
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26199,10 +26458,16 @@ def exposure.collect.Flow.body_loop12
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26211,7 +26476,7 @@ def exposure.collect.Flow.body_loop12
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 13:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop13
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26228,7 +26493,7 @@ def exposure.collect.Flow.body_loop13
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 14:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop14
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26254,10 +26519,16 @@ def exposure.collect.Flow.body_loop14
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26266,7 +26537,7 @@ def exposure.collect.Flow.body_loop14
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 15:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop15
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26292,10 +26563,16 @@ def exposure.collect.Flow.body_loop15
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26304,7 +26581,7 @@ def exposure.collect.Flow.body_loop15
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 16:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop16
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26330,10 +26607,16 @@ def exposure.collect.Flow.body_loop16
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26342,7 +26625,7 @@ def exposure.collect.Flow.body_loop16
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 17:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop17
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26368,10 +26651,16 @@ def exposure.collect.Flow.body_loop17
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26380,7 +26669,7 @@ def exposure.collect.Flow.body_loop17
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 18:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop18
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26397,7 +26686,7 @@ def exposure.collect.Flow.body_loop18
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 19:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop19
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26423,10 +26712,16 @@ def exposure.collect.Flow.body_loop19
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26435,7 +26730,7 @@ def exposure.collect.Flow.body_loop19
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 20:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop20
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26461,10 +26756,16 @@ def exposure.collect.Flow.body_loop20
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26473,7 +26774,7 @@ def exposure.collect.Flow.body_loop20
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 21:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop21
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26499,10 +26800,16 @@ def exposure.collect.Flow.body_loop21
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26511,7 +26818,7 @@ def exposure.collect.Flow.body_loop21
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 22:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop22
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26537,10 +26844,16 @@ def exposure.collect.Flow.body_loop22
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26549,7 +26862,7 @@ def exposure.collect.Flow.body_loop22
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 23:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop23
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26566,7 +26879,7 @@ def exposure.collect.Flow.body_loop23
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 24:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop24
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26592,10 +26905,16 @@ def exposure.collect.Flow.body_loop24
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26604,7 +26923,7 @@ def exposure.collect.Flow.body_loop24
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 25:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop25
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26630,10 +26949,16 @@ def exposure.collect.Flow.body_loop25
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26642,7 +26967,7 @@ def exposure.collect.Flow.body_loop25
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 26:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop26
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26668,10 +26993,16 @@ def exposure.collect.Flow.body_loop26
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26680,7 +27011,7 @@ def exposure.collect.Flow.body_loop26
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 27:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop27
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26706,10 +27037,16 @@ def exposure.collect.Flow.body_loop27
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26718,7 +27055,7 @@ def exposure.collect.Flow.body_loop27
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 28:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop28
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26735,7 +27072,7 @@ def exposure.collect.Flow.body_loop28
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 29:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop29
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26761,10 +27098,16 @@ def exposure.collect.Flow.body_loop29
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26773,7 +27116,7 @@ def exposure.collect.Flow.body_loop29
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 30:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop30
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26799,10 +27142,16 @@ def exposure.collect.Flow.body_loop30
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26811,7 +27160,7 @@ def exposure.collect.Flow.body_loop30
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 31:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop31
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26837,10 +27186,16 @@ def exposure.collect.Flow.body_loop31
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26849,7 +27204,7 @@ def exposure.collect.Flow.body_loop31
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 32:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop32
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26875,10 +27230,16 @@ def exposure.collect.Flow.body_loop32
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26887,7 +27248,7 @@ def exposure.collect.Flow.body_loop32
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 33:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop33
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -26904,7 +27265,7 @@ def exposure.collect.Flow.body_loop33
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 34:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop34
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26930,10 +27291,16 @@ def exposure.collect.Flow.body_loop34
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26942,7 +27309,7 @@ def exposure.collect.Flow.body_loop34
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 35:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop35
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -26968,10 +27335,16 @@ def exposure.collect.Flow.body_loop35
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -26980,7 +27353,7 @@ def exposure.collect.Flow.body_loop35
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 36:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop36
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -27006,10 +27379,16 @@ def exposure.collect.Flow.body_loop36
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -27018,7 +27397,7 @@ def exposure.collect.Flow.body_loop36
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 37:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop37
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -27044,10 +27423,16 @@ def exposure.collect.Flow.body_loop37
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -27056,7 +27441,7 @@ def exposure.collect.Flow.body_loop37
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 38:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 189:12-191:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 196:12-198:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop38
   (iter : core.slice.iter.Iter graph.Arm) (self : exposure.Flow)
@@ -27073,7 +27458,7 @@ def exposure.collect.Flow.body_loop38
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]: loop 39:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 193:12-203:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 200:12-211:13 -/
 @[rust_loop]
 def exposure.collect.Flow.body_loop39
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -27099,10 +27484,16 @@ def exposure.collect.Flow.body_loop39
       if b
       then
         do
-        let (slot, self2) ← exposure.Flow.slot self (exposure.Filter.At i)
-        let v ← alloc.vec.Vec.push self2.row_slots slot
-        let self3 ← exposure.Flow.edge { self2 with row_slots := v } slot i1
-        ok (self3, slot)
+        let (b1, m) ← budget.Meter.spend self.clock 1#usize
+        if b1
+        then
+          let (slot, self2) ←
+            exposure.Flow.slot { self with clock := m } (exposure.Filter.At i)
+          let v ← alloc.vec.Vec.push self2.row_slots slot
+          let self3 ←
+            exposure.Flow.edge { self2 with row_slots := v } slot i1
+          ok (self3, slot)
+        else ok ({ self with clock := m }, i1)
       else ok (self, i1)
     let self2 ←
       exposure.collect.Flow.expression self1 arena scopes facts map (i, row) n
@@ -27111,7 +27502,7 @@ def exposure.collect.Flow.body_loop39
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::body]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 151:4-205:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 158:4-213:5 -/
 def exposure.collect.Flow.body
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (id : graph.Instance)
@@ -27486,7 +27877,7 @@ def exposure.collect.Flow.body
           root id
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 2:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 226:20-228:21 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 234:20-236:21 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0_loop0_loop0
   (iter : core.slice.iter.Iter graph.Node) (self : exposure.Flow)
@@ -27526,7 +27917,7 @@ def exposure.collect.Flow.collect_loop0_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 1:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 220:12-230:13 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 228:12-238:13 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0_loop0
   (iter : core.slice.iter.Iter graph.Member) (self : exposure.Flow)
@@ -27574,7 +27965,7 @@ def exposure.collect.Flow.collect_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]: loop 0:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 215:8-232:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 223:8-240:5 -/
 @[rust_loop]
 def exposure.collect.Flow.collect_loop0
   (iter : core.slice.iter.Iter graph.Instance) (self : exposure.Flow)
@@ -27624,7 +28015,7 @@ def exposure.collect.Flow.collect_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::collect::{katlang_kernel::exposure::Flow}::collect]:
-    Source: 'katlang-kernel/src/exposure/collect.rs', lines 207:4-232:5 -/
+    Source: 'katlang-kernel/src/exposure/collect.rs', lines 215:4-240:5 -/
 def exposure.collect.Flow.collect
   (self : exposure.Flow) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map) (root : Option graph.Instance)
@@ -29352,14 +29743,14 @@ def exposure.settle.Flow.classify
     arena.members (alloc.vec.Vec.new (alloc.vec.Vec exposure.Requirement))
 
 /-- [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Requirement}::clone]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 37:9-37:14
+    Source: 'katlang-kernel/src/exposure.rs', lines 39:9-39:14
     Visibility: public -/
 def exposure.Requirement.Insts.CoreCloneClone.clone
   (self : exposure.Requirement) : Result exposure.Requirement := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Requirement}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 37:9-37:14 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 39:9-39:14 -/
 @[reducible]
 def exposure.Requirement.Insts.CoreCloneClone : core.clone.Clone
   exposure.Requirement := {
@@ -29367,7 +29758,7 @@ def exposure.Requirement.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::marker::Copy for katlang_kernel::exposure::Requirement}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 37:16-37:20 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 39:16-39:20 -/
 @[reducible]
 def exposure.Requirement.Insts.CoreMarkerCopy : core.marker.Copy
   exposure.Requirement := {
@@ -29375,7 +29766,7 @@ def exposure.Requirement.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Exposure}::withheld]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 72:4-81:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 74:4-83:5 -/
 def exposure.Exposure.withheld : Result exposure.Exposure := do
   let l ← exposure.levels.Levels.empty
   ok
@@ -29389,14 +29780,14 @@ def exposure.Exposure.withheld : Result exposure.Exposure := do
     }
 
 /-- [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Filter}::clone]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 85:9-85:14
+    Source: 'katlang-kernel/src/exposure.rs', lines 87:9-87:14
     Visibility: public -/
 def exposure.Filter.Insts.CoreCloneClone.clone
   (self : exposure.Filter) : Result exposure.Filter := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Filter}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 85:9-85:14 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 87:9-87:14 -/
 @[reducible]
 def exposure.Filter.Insts.CoreCloneClone : core.clone.Clone exposure.Filter
   := {
@@ -29404,7 +29795,7 @@ def exposure.Filter.Insts.CoreCloneClone : core.clone.Clone exposure.Filter
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::marker::Copy for katlang_kernel::exposure::Filter}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 85:16-85:20 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 87:16-87:20 -/
 @[reducible]
 def exposure.Filter.Insts.CoreMarkerCopy : core.marker.Copy exposure.Filter
   := {
@@ -29412,56 +29803,56 @@ def exposure.Filter.Insts.CoreMarkerCopy : core.marker.Copy exposure.Filter
 }
 
 /-- [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Slot}::clone]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 96:9-96:14
+    Source: 'katlang-kernel/src/exposure.rs', lines 98:9-98:14
     Visibility: public -/
 def exposure.Slot.Insts.CoreCloneClone.clone
   (self : exposure.Slot) : Result exposure.Slot := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Slot}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 96:9-96:14 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 98:9-98:14 -/
 @[reducible]
 def exposure.Slot.Insts.CoreCloneClone : core.clone.Clone exposure.Slot := {
   clone := exposure.Slot.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::marker::Copy for katlang_kernel::exposure::Slot}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 96:16-96:20 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 98:16-98:20 -/
 @[reducible]
 def exposure.Slot.Insts.CoreMarkerCopy : core.marker.Copy exposure.Slot := {
   cloneInst := exposure.Slot.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Need}::clone]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 99:9-99:14
+    Source: 'katlang-kernel/src/exposure.rs', lines 101:9-101:14
     Visibility: public -/
 def exposure.Need.Insts.CoreCloneClone.clone
   (self : exposure.Need) : Result exposure.Need := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Need}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 99:9-99:14 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 101:9-101:14 -/
 @[reducible]
 def exposure.Need.Insts.CoreCloneClone : core.clone.Clone exposure.Need := {
   clone := exposure.Need.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::marker::Copy for katlang_kernel::exposure::Need}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 99:16-99:20 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 101:16-101:20 -/
 @[reducible]
 def exposure.Need.Insts.CoreMarkerCopy : core.marker.Copy exposure.Need := {
   cloneInst := exposure.Need.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Places}::clone]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 111:9-111:14
+    Source: 'katlang-kernel/src/exposure.rs', lines 113:9-113:14
     Visibility: public -/
 def exposure.Places.Insts.CoreCloneClone.clone
   (self : exposure.Places) : Result exposure.Places := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::clone::Clone for katlang_kernel::exposure::Places}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 111:9-111:14 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 113:9-113:14 -/
 @[reducible]
 def exposure.Places.Insts.CoreCloneClone : core.clone.Clone exposure.Places
   := {
@@ -29469,7 +29860,7 @@ def exposure.Places.Insts.CoreCloneClone : core.clone.Clone exposure.Places
 }
 
 /-- Trait implementation: [katlang_kernel::exposure::{impl core::marker::Copy for katlang_kernel::exposure::Places}]
-    Source: 'katlang-kernel/src/exposure.rs', lines 111:16-111:20 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 113:16-113:20 -/
 @[reducible]
 def exposure.Places.Insts.CoreMarkerCopy : core.marker.Copy exposure.Places
   := {
@@ -29477,7 +29868,7 @@ def exposure.Places.Insts.CoreMarkerCopy : core.marker.Copy exposure.Places
 }
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::new]: loop 0:
-    Source: 'katlang-kernel/src/exposure.rs', lines 147:8-149:9 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 149:8-151:9 -/
 @[rust_loop]
 def exposure.Flow.new_loop0
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -29496,7 +29887,7 @@ def exposure.Flow.new_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::new]: loop 1:
-    Source: 'katlang-kernel/src/exposure.rs', lines 150:8-160:9 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 152:8-162:9 -/
 @[rust_loop]
 def exposure.Flow.new_loop1
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -29520,7 +29911,7 @@ def exposure.Flow.new_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::{katlang_kernel::exposure::Flow}::new]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 133:4-162:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 135:4-164:5 -/
 def exposure.Flow.new
   (arena : graph.Graph) (scopes : scope.Scopes) (clock : budget.Meter) :
   Result exposure.Flow
@@ -29557,7 +29948,7 @@ def exposure.Flow.new
   exposure.Flow.new_loop1 iter1 flow
 
 /-- [katlang_kernel::exposure::provisional]: loop 0:
-    Source: 'katlang-kernel/src/exposure.rs', lines 204:4-206:5 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 209:4-211:5 -/
 @[rust_loop]
 def exposure.provisional_loop
   (iter : core.slice.iter.Iter graph.Property) (scopes : scope.Scopes)
@@ -29574,7 +29965,7 @@ def exposure.provisional_loop
 partial_fixpoint
 
 /-- [katlang_kernel::exposure::provisional]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 202:0-208:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 207:0-213:1 -/
 def exposure.provisional
   (arena : graph.Graph) (scopes : scope.Scopes) :
   Result (alloc.vec.Vec Bool)
@@ -29584,7 +29975,7 @@ def exposure.provisional
   exposure.provisional_loop iter scopes (alloc.vec.Vec.new Bool)
 
 /-- [katlang_kernel::exposure::derive]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 210:0-247:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 215:0-252:1 -/
 def exposure.derive
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (root : Option graph.Instance) (selected : Bool)
@@ -29639,7 +30030,7 @@ def exposure.derive
        ok (e, clock)
 
 /-- [katlang_kernel::exposure::resume]:
-    Source: 'katlang-kernel/src/exposure.rs', lines 251:0-283:1 -/
+    Source: 'katlang-kernel/src/exposure.rs', lines 256:0-288:1 -/
 def exposure.resume
   (arena : graph.Graph) (around : signature.roles.References)
   (family : graph.Instance) (body : graph.Instance)
@@ -43763,7 +44154,7 @@ def parser.parse
     parser.Parser.complete machine text root
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::record]:
-    Source: 'katlang-kernel/src/reports.rs', lines 160:4-181:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 164:4-185:5 -/
 def reports.Reports.record
   (self : reports.Reports) (phase : reports.Phase) (site : Option graph.Site)
   (reason : reports.Reason) (severity : diagnostics.Severity) :
@@ -43802,7 +44193,7 @@ def reports.Reports.record
       else ok { self1 with count := i }
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::error]:
-    Source: 'katlang-kernel/src/reports.rs', lines 143:4-145:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 147:4-149:5 -/
 def reports.Reports.error
   (self : reports.Reports) (phase : reports.Phase) (site : Option graph.Site)
   (reason : reports.Reason) :
@@ -45463,7 +45854,7 @@ def scope.build
   scope.Builder.run builder arena
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::empty]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 209:4-222:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 217:4-230:5 -/
 def rewrite.Rewrites.empty : Result rewrite.Rewrites := do
   let i ← scope.Index.new rewrite.forward.Ordinary
   let i1 ← scope.Index.new rewrite.Source
@@ -45484,7 +45875,7 @@ def rewrite.Rewrites.empty : Result rewrite.Rewrites := do
     }
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::with_capacity]:
-    Source: 'katlang-kernel/src/reports.rs', lines 81:4-92:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 85:4-96:5 -/
 def reports.Reports.with_capacity
   (available : Std.Usize) : Result reports.Reports := do
   let i ← scope.Index.new graph.Site
@@ -45555,7 +45946,7 @@ structure Loaded where
   deferred : materialization.Deferred
 
 /-- [katlang_kernel::begin]:
-    Source: 'katlang-kernel/src/lib.rs', lines 442:0-496:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 457:0-514:1 -/
 def begin
   (input : Loaded) :
   Result (Analysis × (Option reports.Reports) × (Option graph.Instance))
@@ -45568,27 +45959,33 @@ def begin
         reports.Reports.with_capacity input.document.diagnostics.capacity
       ok (input.document, r, some input.initial)
     else ok (input.document, input.initial, none)
-  let meter ← budget.Meter.new input.program input.deferred.policy
+  let m ← budget.Meter.new input.program input.deferred.policy
+  let meter ← budget.Meter.for_source m
   let meter1 ←
     if input.modules.cancelled
     then budget.Meter.stop meter budget.Stop.Cancelled
     else ok meter
+  let b ← budget.overgrown input.program input.deferred.policy
+  let meter2 ←
+    if b
+    then budget.Meter.stop meter1 budget.Stop.Source
+    else ok meter1
   let structural ←
     preflight.source input.program input.root input.modules.enabled
-  let b := core.option.Option.is_some structural
-  let (meter2, admitted) ←
-    if b
-    then ok (meter1, none)
+  let b1 := core.option.Option.is_some structural
+  let (meter3, admitted) ←
+    if b1
+    then ok (meter2, none)
     else
       do
-      let b1 := core.option.Option.is_some meter1.failure
-      let o ← if b1
+      let b2 := core.option.Option.is_some meter2.failure
+      let o ← if b2
                 then ok none
                 else ok input.root
-      ok (meter1, o)
+      ok (meter2, o)
   let scopes ← scope.build input.program input.prelude admitted
   let f ← structure.Facts.empty input.prelude
-  let m ← overlay.Map.empty
+  let m1 ← overlay.Map.empty
   let s ← signature.Selection.empty
   let r ← rewrite.Rewrites.empty
   let e ← exposure.Exposure.withheld
@@ -45604,8 +46001,8 @@ def begin
        prelude := input.prelude,
        scopes,
        facts := f,
-       meter := meter2,
-       map := m,
+       meter := meter3,
+       map := m1,
        selection := s,
        provisional := input.modules.missing,
        structural,
@@ -45617,7 +46014,7 @@ def begin
      }, original, admitted)
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::new]:
-    Source: 'katlang-kernel/src/reports.rs', lines 94:4-105:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 98:4-109:5 -/
 def reports.Reports.new
   (raw : diagnostics.Notices) : Result reports.Reports := do
   let i := alloc.vec.Vec.len raw.prefix
@@ -49452,7 +49849,7 @@ def materialization.copy.Origins.new
   ok { sources := i, latest := i }
 
 /-- [katlang_kernel::materialization::{katlang_kernel::materialization::Deferred}::new]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 77:4-96:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 79:4-98:5 -/
 def materialization.Deferred.new
   (settings : modules.acquire.Settings) (policy : budget.Policy)
   (recovery : graph.Instance) (prelude : prelude.Prelude) (base : budget.Size)
@@ -49528,7 +49925,7 @@ def acquire
     }
 
 /-- [katlang_kernel::aggregate_refusal]:
-    Source: 'katlang-kernel/src/lib.rs', lines 410:0-440:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 425:0-455:1 -/
 def aggregate_refusal
   (length : Std.Usize) (limit : Std.Usize) (capacity : Std.Usize)
   (profile : reader.Profile) (policy : budget.Policy) :
@@ -49632,7 +50029,7 @@ def scope.Scopes.complete
     }
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::structure]:
-    Source: 'katlang-kernel/src/reports.rs', lines 147:4-152:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 151:4-156:5 -/
 def reports.Reports.structure
   (self : reports.Reports) (refusal : preflight.Rejection) :
   Result reports.Reports
@@ -51709,7 +52106,7 @@ def scope.deferred.Scopes.examined
   else ok false
 
 /-- [katlang_kernel::reports::tour]:
-    Source: 'katlang-kernel/src/reports.rs', lines 71:0-78:1 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 75:0-82:1 -/
 def reports.tour (phase : reports.Phase) : Result Std.Usize := do
   match phase with
   | reports.Phase.Analysis => ok 0#usize
@@ -51721,7 +52118,7 @@ def reports.tour (phase : reports.Phase) : Result Std.Usize := do
   | reports.Phase.Loading => ok 0#usize
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::place]:
-    Source: 'katlang-kernel/src/reports.rs', lines 136:4-141:5
+    Source: 'katlang-kernel/src/reports.rs', lines 140:4-145:5
     Visibility: public -/
 def reports.Reports.place
   (self : reports.Reports) (phase : reports.Phase) (unit : graph.Unit) :
@@ -51734,7 +52131,7 @@ def reports.Reports.place
   | some _ => ok o
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::import]:
-    Source: 'katlang-kernel/src/reports.rs', lines 110:4-123:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 114:4-127:5 -/
 def reports.Reports.import
   (self : reports.Reports) (phase : reports.Phase) (arena : graph.Graph)
   («at» : scope.Inner) :
@@ -52160,7 +52557,7 @@ def reports.validation.Reports.validate
   else ok self2
 
 /-- [katlang_kernel::materialization::{katlang_kernel::materialization::Deferred}::identify]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 117:4-119:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 119:4-121:5 -/
 def materialization.Deferred.identify
   (self : materialization.Deferred) (g : graph.Graph) (scopes : scope.Scopes)
   (access : Slice host.Access) :
@@ -52171,7 +52568,7 @@ def materialization.Deferred.identify
   ok ({ self with history := h }, g1)
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::denials]: loop 0:
-    Source: 'katlang-kernel/src/reports.rs', lines 155:8-157:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 159:8-161:9 -/
 @[rust_loop]
 def reports.Reports.denials_loop
   (iter : core.slice.iter.Iter exposure.checks.Denied) (self : reports.Reports)
@@ -52190,7 +52587,7 @@ def reports.Reports.denials_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::denials]:
-    Source: 'katlang-kernel/src/reports.rs', lines 154:4-158:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 158:4-162:5 -/
 def reports.Reports.denials
   (self : reports.Reports) (arena : graph.Graph)
   (list : Slice exposure.checks.Denied) :
@@ -52214,10 +52611,11 @@ def reportable (stop : Option budget.Stop) : Result Bool := do
       | budget.Stop.Entries _ => ok false
       | budget.Stop.Storage _ => ok false
       | budget.Stop.Alternatives _ => ok false
+      | budget.Stop.Unconfirmed _ => ok false
   ok (¬ b)
 
 /-- [katlang_kernel::check_reads]:
-    Source: 'katlang-kernel/src/lib.rs', lines 361:0-375:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 366:0-380:1 -/
 def check_reads (a : Analysis) (id : graph.Instance) : Result Analysis := do
   let (denied, meter) ←
     exposure.checks.Exposure.check a.exposure a.program
@@ -52232,7 +52630,7 @@ def check_reads (a : Analysis) (id : graph.Instance) : Result Analysis := do
   else ok { a with meter }
 
 /-- [katlang_kernel::classify]:
-    Source: 'katlang-kernel/src/lib.rs', lines 386:0-406:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 401:0-421:1 -/
 def classify (a : Analysis) (selected : Bool) : Result Analysis := do
   let b ←
     if selected
@@ -52254,34 +52652,48 @@ def classify (a : Analysis) (selected : Bool) : Result Analysis := do
   else ok { a with meter, exposure := access }
 
 /-- [katlang_kernel::check_limits]:
-    Source: 'katlang-kernel/src/lib.rs', lines 378:0-383:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 384:0-398:1 -/
 def check_limits (a : Analysis) : Result Analysis := do
-  let b := core.option.Option.is_some a.meter.failure
-  if b
-  then
-    let (o, b1) ←
-      match a.meter.failure with
-      | none => ok (none, false)
-      | some s =>
-        do
-        let b2 ←
-          match s with
-          | budget.Stop.Cancelled => ok true
-          | budget.Stop.Source => ok false
-          | budget.Stop.Work _ => ok false
-          | budget.Stop.Reads _ => ok false
-          | budget.Stop.Entries _ => ok false
-          | budget.Stop.Storage _ => ok false
-          | budget.Stop.Alternatives _ => ok false
-        ok (a.meter.failure, b2)
-    if b1
-    then ok { a with meter := { a.meter with failure := o } }
-    else
+  match a.meter.failure with
+  | none => ok a
+  | some s =>
+    match s with
+    | budget.Stop.Cancelled => ok a
+    | budget.Stop.Source =>
       let r ←
         reports.Reports.error a.reports reports.Phase.Analysis none
           reports.Reason.StaticLimit
-      ok { a with meter := { a.meter with failure := o }, reports := r }
-  else ok a
+      ok { a with reports := r }
+    | budget.Stop.Work _ =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          reports.Reason.StaticLimit
+      ok { a with reports := r }
+    | budget.Stop.Reads _ =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          reports.Reason.StaticLimit
+      ok { a with reports := r }
+    | budget.Stop.Entries _ =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          reports.Reason.StaticLimit
+      ok { a with reports := r }
+    | budget.Stop.Storage _ =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          reports.Reason.StaticLimit
+      ok { a with reports := r }
+    | budget.Stop.Alternatives _ =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          reports.Reason.StaticLimit
+      ok { a with reports := r }
+    | budget.Stop.Unconfirmed i =>
+      let r ←
+        reports.Reports.error a.reports reports.Phase.Analysis none
+          (reports.Reason.Unconfirmed i)
+      ok { a with reports := r }
 
 /-- [katlang_kernel::structure::opens::{katlang_kernel::structure::opens::Offers}::declare]:
     Source: 'katlang-kernel/src/structure/opens.rs', lines 58:4-63:5 -/
@@ -54079,7 +54491,7 @@ def scope.Scopes.promote
   ok { self with inferred := i1 }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::publish_inputs]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 399:8-416:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 403:8-420:9 -/
 @[rust_loop]
 def structure.inputs.Facts.publish_inputs_loop
   (iter : core.slice.iter.Iter structure.Input) (arena : graph.Graph)
@@ -54111,7 +54523,7 @@ def structure.inputs.Facts.publish_inputs_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::publish_inputs]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 398:4-417:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 402:4-421:5 -/
 def structure.inputs.Facts.publish_inputs
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -56603,7 +57015,7 @@ def structure.fallback
   structure.fallback_loop n arena scopes
 
 /-- [katlang_kernel::structure::inputs::participates]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 222:0-257:1 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 226:0-261:1 -/
 def structure.inputs.participates
   (table : structure.Facts) (arena : graph.Graph) (owner : graph.Instance)
   (n : graph.Node) (guard : Option graph.Node) :
@@ -57952,17 +58364,17 @@ def structure.inputs.participates
     else ok (some false)
 
 /-- [katlang_kernel::structure::inputs::Vote]
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 22:0-29:1 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 22:0-31:1 -/
 structure structure.inputs.Vote where
   «name» : graph.Name
   first : Option structure.Input
   waiting : Bool
-  left : Std.Usize
-  right : Std.Usize
+  left : Std.U64
+  right : Std.U64
   place : Std.Usize
 
 /-- [katlang_kernel::structure::inputs::Votes]
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 68:0-73:1 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 72:0-77:1 -/
 structure structure.inputs.Votes where
   index : scope.Index Std.Usize
   values : alloc.vec.Vec structure.inputs.Vote
@@ -57970,7 +58382,7 @@ structure structure.inputs.Votes where
   original : alloc.vec.Vec Std.Usize
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::vote]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 102:4-107:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 106:4-111:5 -/
 def structure.inputs.Votes.vote
   (self : structure.inputs.Votes) (key : Std.Usize) :
   Result structure.inputs.Vote
@@ -57984,7 +58396,7 @@ def structure.inputs.Votes.vote
   | some v => ok v
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::edit]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 95:4-100:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 99:4-104:5 -/
 def structure.inputs.Votes.edit
   (self : structure.inputs.Votes) (key : Std.Usize) :
   Result (structure.inputs.Vote × (structure.inputs.Vote →
@@ -58005,7 +58417,7 @@ def structure.inputs.Votes.edit
     ok (v, back)
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Vote}::new]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 32:4-41:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 34:4-43:5 -/
 def structure.inputs.Vote.new
   («name» : graph.Name) : Result structure.inputs.Vote := do
   ok
@@ -58013,13 +58425,13 @@ def structure.inputs.Vote.new
       «name»,
       first := none,
       waiting := false,
-      left := 0#usize,
-      right := 0#usize,
+      left := 0#u64,
+      right := 0#u64,
       place := 0#usize
     }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::id]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 85:4-93:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 89:4-97:5 -/
 def structure.inputs.Votes.id
   (self : structure.inputs.Votes) («name» : graph.Name) :
   Result (Std.Usize × structure.inputs.Votes)
@@ -58035,13 +58447,15 @@ def structure.inputs.Votes.id
   | some v => ok (v, self)
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Vote}::weight]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 43:4-51:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 45:4-55:5 -/
 def structure.inputs.Vote.weight
   (self : structure.inputs.Vote) (left : Std.Usize) (right : Std.Usize) :
   Result structure.inputs.Vote
   := do
-  let o ← lift (Usize.checked_add self.left left)
-  let o1 ← lift (Usize.checked_add self.right right)
+  let i ← lift (UScalar.cast .U64 left)
+  let o ← lift (U64.checked_add self.left i)
+  let i1 ← lift (UScalar.cast .U64 right)
+  let o1 ← lift (U64.checked_add self.right i1)
   match o with
   | none => fail panic
   | some a =>
@@ -58050,7 +58464,7 @@ def structure.inputs.Vote.weight
     | some b => ok { self with left := a, right := b }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::record]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 127:8-137:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 131:8-141:5 -/
 @[rust_loop]
 def structure.inputs.Votes.record_loop
   (current : graph.Node) (self : structure.inputs.Votes) (arena : graph.Graph)
@@ -58091,7 +58505,7 @@ def structure.inputs.Votes.record_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::record]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 109:4-137:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 113:4-141:5 -/
 def structure.inputs.Votes.record
   (self : structure.inputs.Votes) (arena : graph.Graph) (scopes : scope.Scopes)
   (input : structure.Input) (enabled : Option Bool) :
@@ -58132,7 +58546,7 @@ def structure.inputs.Votes.record
       structure.inputs.Votes.record_loop input.first self3 arena scopes key
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::new]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 76:4-83:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 80:4-87:5 -/
 def structure.inputs.Votes.new : Result structure.inputs.Votes := do
   let i ← scope.Index.new Std.Usize
   ok
@@ -58144,7 +58558,7 @@ def structure.inputs.Votes.new : Result structure.inputs.Votes := do
     }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::votes]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 263:8-287:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 267:8-291:9 -/
 @[rust_loop]
 def structure.inputs.Facts.votes_loop
   (iter : core.slice.iter.Iter graph.Node) (self : structure.Facts)
@@ -58253,7 +58667,7 @@ def structure.inputs.Facts.votes_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::votes]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 260:4-289:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 264:4-293:5 -/
 def structure.inputs.Facts.votes
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -58267,7 +58681,7 @@ def structure.inputs.Facts.votes
   structure.inputs.Facts.votes_loop iter self arena scopes id votes runtime
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::unknown]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 199:8-203:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 203:8-207:9 -/
 @[rust_loop]
 def structure.inputs.Votes.unknown_loop
   (iter : core.slice.iter.Iter structure.inputs.Vote)
@@ -58290,7 +58704,7 @@ def structure.inputs.Votes.unknown_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::unknown]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 197:4-205:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 201:4-209:5 -/
 def structure.inputs.Votes.unknown
   (self : structure.inputs.Votes) : Result (alloc.vec.Vec graph.Name) := do
   let s := alloc.vec.Vec.deref self.values
@@ -58298,7 +58712,7 @@ def structure.inputs.Votes.unknown
   structure.inputs.Votes.unknown_loop iter (alloc.vec.Vec.new graph.Name)
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::chosen]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 177:8-181:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 181:8-185:9 -/
 @[rust_loop]
 def structure.inputs.Votes.chosen_loop
   (iter : core.slice.iter.Iter Std.Usize) (i : scope.Index Std.Usize)
@@ -58321,7 +58735,7 @@ def structure.inputs.Votes.chosen_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::chosen]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 175:4-183:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 179:4-187:5 -/
 def structure.inputs.Votes.chosen
   (self : structure.inputs.Votes) :
   Result (alloc.vec.Vec structure.Input)
@@ -58332,7 +58746,7 @@ def structure.inputs.Votes.chosen
     self.original (alloc.vec.Vec.new structure.Input)
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::detect]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 379:8-383:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 383:8-387:9 -/
 @[rust_loop]
 def structure.inputs.Facts.detect_loop
   (iter : core.slice.iter.Iter structure.inputs.Vote) (scopes : scope.Scopes)
@@ -58359,7 +58773,7 @@ def structure.inputs.Facts.detect_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::detect]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 366:4-396:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 370:4-400:5 -/
 def structure.inputs.Facts.detect
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (changes : structure.solve.Changes) :
@@ -58695,7 +59109,7 @@ def structure.solve.Queue.new
     }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::undecided]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 293:4-301:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 297:4-305:5 -/
 def structure.inputs.Facts.undecided
   (self : structure.Facts) (arena : graph.Graph) (edge : graph.Node) :
   Result Bool
@@ -61445,7 +61859,7 @@ def structure.order.Facts.spreading
   | graph.Term.Comparison _ _ => ok none
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::counted]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 318:4-339:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 322:4-343:5 -/
 def structure.inputs.Facts.counted
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (n : graph.Node) :
@@ -61520,7 +61934,7 @@ def structure.inputs.Facts.counted
   | graph.Term.Comparison _ _ => ok none
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::tally]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 343:8-347:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 347:8-351:9 -/
 @[rust_loop]
 def structure.inputs.Facts.tally_loop
   (iter : core.slice.iter.Iter graph.Node) (self : structure.Facts)
@@ -61543,7 +61957,7 @@ def structure.inputs.Facts.tally_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::tally]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 341:4-349:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 345:4-353:5 -/
 def structure.inputs.Facts.tally
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (nodes : Slice graph.Node) :
@@ -61554,7 +61968,7 @@ def structure.inputs.Facts.tally
   structure.inputs.Facts.tally_loop iter self arena scopes id votes
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::movable]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 306:8-313:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 310:8-317:9 -/
 @[rust_loop]
 def structure.inputs.Facts.movable_loop
   (iter : core.slice.iter.Iter graph.Node) (self : structure.Facts)
@@ -61581,7 +61995,7 @@ def structure.inputs.Facts.movable_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::movable]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 304:4-315:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 308:4-319:5 -/
 def structure.inputs.Facts.movable
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -61594,7 +62008,7 @@ def structure.inputs.Facts.movable
   structure.inputs.Facts.movable_loop iter self arena scopes s.complete
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::move_to]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 139:4-145:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 143:4-149:5 -/
 def structure.inputs.Votes.move_to
   (self : structure.inputs.Votes) (key : Std.Usize) (i : Std.Usize) :
   Result structure.inputs.Votes
@@ -61620,33 +62034,33 @@ inductive structure.inputs.Direction where
 | Right : structure.inputs.Direction
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Vote}::step]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 60:4-65:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 64:4-69:5 -/
 def structure.inputs.Vote.step
   (self : structure.inputs.Vote) (direction : structure.inputs.Direction) :
   Result structure.inputs.Vote
   := do
   match direction with
   | structure.inputs.Direction.Left =>
-    let i ← lift (core.num.Usize.saturating_sub self.left 1#usize)
+    let i ← lift (core.num.U64.saturating_sub self.left 1#u64)
     ok { self with left := i }
   | structure.inputs.Direction.Right =>
-    let i ← lift (core.num.Usize.saturating_sub self.right 1#usize)
+    let i ← lift (core.num.U64.saturating_sub self.right 1#u64)
     ok { self with right := i }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Vote}::remaining]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 53:4-58:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 57:4-62:5 -/
 def structure.inputs.Vote.remaining
   (self : structure.inputs.Vote) (direction : structure.inputs.Direction) :
-  Result Std.Usize
+  Result Std.U64
   := do
   match direction with
   | structure.inputs.Direction.Left =>
-    ok (core.num.Usize.saturating_sub self.left self.right)
+    ok (core.num.U64.saturating_sub self.left self.right)
   | structure.inputs.Direction.Right =>
-    ok (core.num.Usize.saturating_sub self.right self.left)
+    ok (core.num.U64.saturating_sub self.right self.left)
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::turn]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 148:8-173:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 152:8-177:5 -/
 @[rust_loop]
 def structure.inputs.Votes.turn_loop
   (self : structure.inputs.Votes) (key : Std.Usize)
@@ -61655,7 +62069,7 @@ def structure.inputs.Votes.turn_loop
   := do
   let current ← structure.inputs.Votes.vote self key
   let amount ← structure.inputs.Vote.remaining current direction
-  if amount = 0#usize
+  if amount = 0#u64
   then ok self
   else
     match direction with
@@ -61713,7 +62127,7 @@ def structure.inputs.Votes.turn_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::turn]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 147:4-173:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 151:4-177:5 -/
 @[reducible]
 def structure.inputs.Votes.turn
   (self : structure.inputs.Votes) (key : Std.Usize)
@@ -61723,7 +62137,7 @@ def structure.inputs.Votes.turn
   structure.inputs.Votes.turn_loop self key direction
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::reorder]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 209:8-214:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 213:8-218:9 -/
 @[rust_loop]
 def structure.inputs.Votes.reorder_loop0
   (self : structure.inputs.Votes) (i : Std.Usize) :
@@ -61746,7 +62160,7 @@ def structure.inputs.Votes.reorder_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::reorder]: loop 1:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 215:8-218:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 219:8-222:9 -/
 @[rust_loop]
 def structure.inputs.Votes.reorder_loop1
   (self : structure.inputs.Votes) (i : Std.Usize) :
@@ -61766,7 +62180,7 @@ def structure.inputs.Votes.reorder_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::reorder]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 207:4-219:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 211:4-223:5 -/
 def structure.inputs.Votes.reorder
   (self : structure.inputs.Votes) : Result structure.inputs.Votes := do
   let i := alloc.vec.Vec.len self.original
@@ -61775,7 +62189,7 @@ def structure.inputs.Votes.reorder
   ok { index := i2, values := v, order := v1, original := v2 }
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::agrees]: loop 0:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 187:8-193:9 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 191:8-197:9 -/
 @[rust_loop]
 def structure.inputs.Votes.agrees_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -61811,7 +62225,7 @@ def structure.inputs.Votes.agrees_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::inputs::Votes}::agrees]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 185:4-195:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 189:4-199:5 -/
 def structure.inputs.Votes.agrees
   (self : structure.inputs.Votes) (other : structure.inputs.Votes) :
   Result Bool
@@ -61825,7 +62239,7 @@ def structure.inputs.Votes.agrees
     self.original other true
 
 /-- [katlang_kernel::structure::inputs::{katlang_kernel::structure::Facts}::reorder_inputs]:
-    Source: 'katlang-kernel/src/structure/inputs.rs', lines 351:4-364:5 -/
+    Source: 'katlang-kernel/src/structure/inputs.rs', lines 355:4-368:5 -/
 def structure.inputs.Facts.reorder_inputs
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) :
@@ -64551,12 +64965,8 @@ def signature.shapes.same
     signature.shapes.same_loop pending1 arena
   else ok false
 
-/-- [katlang_kernel::signature::origins::Address]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 34:0-34:32 -/
-def signature.origins.Address := graph.Patterns × Std.Usize
-
 /-- [katlang_kernel::signature::origins::Directory]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 46:0-49:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 59:0-62:1 -/
 structure signature.origins.Directory where
   indexed : scope.Index Unit
   first : scope.Index signature.origins.Address
@@ -64572,7 +64982,7 @@ structure signature.lists.Lists where
   facts : catalog.Table signature.Answer
 
 /-- [katlang_kernel::signature::replay::Replay]
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 19:0-25:1 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 20:0-26:1 -/
 structure signature.replay.Replay where
   classes : alloc.vec.Vec Bool
   cells : alloc.vec.Vec signature.Answer
@@ -64580,12 +64990,57 @@ structure signature.replay.Replay where
   first : signature.origins.Directory
   cycles : alloc.vec.Vec signature.origins.Cycle
 
+/-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::differing]: loop 0:
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 228:8-236:5 -/
+@[rust_loop]
+def signature.replay.Replay.differing_loop
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  signature.Answer)) (arena : graph.Graph) (selection : signature.Selection) :
+  Result (Option Std.Usize)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter signature.Answer) iter
+  match o with
+  | none => ok none
+  | some p =>
+    let (i, answer) := p
+    let s := alloc.vec.Vec.deref selection.answers
+    let o1 ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (Option
+        signature.Answer)) s i
+    match o1 with
+    | none => signature.replay.Replay.differing_loop iter1 arena selection
+    | some o2 =>
+      match o2 with
+      | none => signature.replay.Replay.differing_loop iter1 arena selection
+      | some selected =>
+        let b ← signature.shapes.same arena selected answer
+        if b
+        then signature.replay.Replay.differing_loop iter1 arena selection
+        else ok (some i)
+partial_fixpoint
+
+/-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::differing]:
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 227:4-236:5 -/
+def signature.replay.Replay.differing
+  (self : signature.replay.Replay) (arena : graph.Graph)
+  (selection : signature.Selection) :
+  Result (Option Std.Usize)
+  := do
+  let s := alloc.vec.Vec.deref self.cells
+  let i ← core.slice.Slice.iter s
+  let iter ←
+    core.iter.traits.iterator.Iterator.enumerate.trait_default
+      (core.iter.traits.iterator.IteratorSliceIter signature.Answer) i
+  signature.replay.Replay.differing_loop iter arena selection
+
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::publish]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 222:8-233:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 245:8-252:9 -/
 @[rust_loop]
 def signature.replay.Replay.publish_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
-  signature.Answer)) (arena : graph.Graph) (selection : signature.Selection) :
+  signature.Answer)) (selection : signature.Selection) :
   Result signature.Selection
   := do
   let (o, iter1) ←
@@ -64595,53 +65050,55 @@ def signature.replay.Replay.publish_loop
   | none => ok selection
   | some p =>
     let (i, answer) := p
-    let (s, deref_mut_back) ←
-      lift (alloc.vec.Vec.deref_mut selection.answers)
-    let (o1, get_mut_back) ←
-      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
-        signature.Answer)) s i
-    match o1 with
-    | none =>
-      let s1 := get_mut_back none
-      let v := deref_mut_back s1
-      signature.replay.Replay.publish_loop iter1 arena
-        { selection with answers := v }
-    | some slot =>
-      match slot with
+    if answer.lifted
+    then
+      let (s, deref_mut_back) ←
+        lift (alloc.vec.Vec.deref_mut selection.answers)
+      let (o1, get_mut_back) ←
+        core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice (Option
+          signature.Answer)) s i
+      match o1 with
       | none =>
-        let s1 := get_mut_back o1
+        let s1 := get_mut_back none
         let v := deref_mut_back s1
-        signature.replay.Replay.publish_loop iter1 arena
+        signature.replay.Replay.publish_loop iter1
           { selection with answers := v }
-      | some selected =>
-        let b ← signature.shapes.same arena selected answer
-        massert b
-        if answer.lifted
+      | some slot =>
+        let b := core.option.Option.is_some slot
+        if b
         then
           let s1 := get_mut_back (some (some answer))
           let v := deref_mut_back s1
-          signature.replay.Replay.publish_loop iter1 arena
+          signature.replay.Replay.publish_loop iter1
             { selection with answers := v }
         else
           let s1 := get_mut_back o1
           let v := deref_mut_back s1
-          signature.replay.Replay.publish_loop iter1 arena
+          signature.replay.Replay.publish_loop iter1
             { selection with answers := v }
+    else signature.replay.Replay.publish_loop iter1 selection
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::publish]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 221:4-234:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 240:4-253:5 -/
 def signature.replay.Replay.publish
   (self : signature.replay.Replay) (arena : graph.Graph)
-  (selection : signature.Selection) :
-  Result signature.Selection
+  (selection : signature.Selection) (meter : budget.Meter) :
+  Result (signature.Selection × budget.Meter)
   := do
-  let s := alloc.vec.Vec.deref self.cells
-  let i ← core.slice.Slice.iter s
-  let iter ←
-    core.iter.traits.iterator.Iterator.enumerate.trait_default
-      (core.iter.traits.iterator.IteratorSliceIter signature.Answer) i
-  signature.replay.Replay.publish_loop iter arena selection
+  let o ← signature.replay.Replay.differing self arena selection
+  match o with
+  | none =>
+    let s := alloc.vec.Vec.deref self.cells
+    let i ← core.slice.Slice.iter s
+    let iter ←
+      core.iter.traits.iterator.Iterator.enumerate.trait_default
+        (core.iter.traits.iterator.IteratorSliceIter signature.Answer) i
+    let selection1 ← signature.replay.Replay.publish_loop iter selection
+    ok (selection1, meter)
+  | some i =>
+    let meter1 ← budget.Meter.stop meter (budget.Stop.Unconfirmed i)
+    ok (selection, meter1)
 
 /-- [katlang_kernel::signature::components::active]:
     Source: 'katlang-kernel/src/signature/components.rs', lines 89:0-95:1 -/
@@ -64722,7 +65179,7 @@ def signature.rounds.has_internal
       signature.rounds.recursive_read s k classes
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::cell]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 28:4-33:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 29:4-34:5 -/
 def signature.replay.Replay.cell
   (self : signature.replay.Replay) (k : signature.Key) :
   Result signature.Answer
@@ -64934,7 +65391,7 @@ def overlay.Map.view_key
   ok { key1 with symbols := v }
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::view]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 171:4-191:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 176:4-196:5 -/
 def signature.lists.Lists.view
   (self : signature.lists.Lists) (arena : graph.Graph) (map : overlay.Map)
   (read : signature.Read) (list : graph.Patterns) :
@@ -64970,7 +65427,7 @@ def signature.lists.Lists.view
   | some known => ok (known, self, arena)
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::list]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 41:4-49:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 42:4-50:5 -/
 def signature.replay.Replay.list
   (self : signature.replay.Replay) (arena : graph.Graph) (map : overlay.Map)
   (system : signature.System) (read : signature.Read) :
@@ -64999,7 +65456,7 @@ structure signature.lists.Lift where
   list : graph.Patterns
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::lifts]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 62:8-75:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 63:8-76:9 -/
 @[rust_loop]
 def signature.replay.Replay.lifts_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -65056,7 +65513,7 @@ def signature.replay.Replay.lifts_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::lifts]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 52:4-77:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 53:4-78:5 -/
 def signature.replay.Replay.lifts
   (self : signature.replay.Replay) (arena : graph.Graph) (map : overlay.Map)
   (system : signature.System) (k : signature.Key) (meter : budget.Meter) :
@@ -65074,7 +65531,7 @@ def signature.replay.Replay.lifts
     (alloc.vec.Vec.new signature.lists.Lift) seen
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::set]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 35:4-39:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 36:4-40:5 -/
 def signature.replay.Replay.set
   (self : signature.replay.Replay) (k : signature.Key)
   (answer : signature.Answer) :
@@ -65095,7 +65552,7 @@ def signature.replay.Replay.set
     ok { self with cells := v }
 
 /-- [katlang_kernel::signature::origins::tag]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 170:0-176:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 194:0-200:1 -/
 def signature.origins.tag (mode : graph.Mode) : Result Std.Usize := do
   match mode with
   | graph.Mode.Normal => ok 0#usize
@@ -65103,13 +65560,16 @@ def signature.origins.tag (mode : graph.Mode) : Result Std.Usize := do
   | graph.Mode.Meta => ok 2#usize
 
 /-- [katlang_kernel::signature::lists::declaration]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 44:0-61:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 46:0-63:1 -/
 def signature.lists.declaration
-  (p : graph.Pattern) : Result (Std.Usize × Std.Usize × Std.Usize) := do
+  (p : graph.Pattern) («at» : (graph.Patterns × Std.Usize)) :
+  Result (Std.Usize × Std.Usize × Std.Usize)
+  := do
   match p.kind with
   | graph.PatternKind.Bind b =>
     match b.record with
-    | graph.Record.New => fail panic
+    | graph.Record.New => let (p1, i) := «at»
+                          ok (0#usize, p1, i)
     | graph.Record.Formal ps j => ok (0#usize, ps, j)
     | graph.Record.Detected n => ok (3#usize, n, 0#usize)
     | graph.Record.Cycle i => ok (2#usize, i, 0#usize)
@@ -65118,16 +65578,22 @@ def signature.lists.declaration
   | graph.PatternKind.Sequence v => ok (4#usize, v, 0#usize)
   | graph.PatternKind.List v => ok (5#usize, v, 0#usize)
   | graph.PatternKind.Unpack v => ok (6#usize, v, 0#usize)
-  | graph.PatternKind.Number _ => fail panic
-  | graph.PatternKind.Text _ => fail panic
-  | graph.PatternKind.Boolean _ => fail panic
+  | graph.PatternKind.Number _ => let (p1, i) := «at»
+                                  ok (8#usize, p1, i)
+  | graph.PatternKind.Text _ => let (p1, i) := «at»
+                                ok (8#usize, p1, i)
+  | graph.PatternKind.Boolean _ => let (p1, i) := «at»
+                                   ok (8#usize, p1, i)
 
 /-- [katlang_kernel::signature::lists::same_declaration]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 70:0-74:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 73:0-77:1 -/
 def signature.lists.same_declaration
-  (p : graph.Pattern) (q : graph.Pattern) : Result Bool := do
-  let (a, b, c) ← signature.lists.declaration p
-  let (x, y, z) ← signature.lists.declaration q
+  (p : graph.Pattern) (q : graph.Pattern)
+  («at» : (graph.Patterns × Std.Usize)) :
+  Result Bool
+  := do
+  let (a, b, c) ← signature.lists.declaration p «at»
+  let (x, y, z) ← signature.lists.declaration q «at»
   if a = x
   then if b = y
        then ok (c = z)
@@ -65135,23 +65601,28 @@ def signature.lists.same_declaration
   else ok false
 
 /-- [katlang_kernel::signature::lists::declare]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 63:0-68:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 65:0-70:1 -/
 def signature.lists.declare
-  (p : graph.Pattern) (key : catalog.Key) : Result catalog.Key := do
-  let (kind, id, i) ← signature.lists.declaration p
+  (p : graph.Pattern) («at» : (graph.Patterns × Std.Usize))
+  (key : catalog.Key) :
+  Result catalog.Key
+  := do
+  let (kind, id, i) ← signature.lists.declaration p «at»
   let v ← alloc.vec.Vec.push key.symbols kind
   let v1 ← alloc.vec.Vec.push v id
   let v2 ← alloc.vec.Vec.push v1 i
   ok { key with symbols := v2 }
 
 /-- [katlang_kernel::signature::origins::leaf]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 181:0-219:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 205:0-245:1 -/
 def signature.origins.leaf
-  (settled : graph.Pattern) (origin : graph.Pattern) (token : graph.Patterns)
+  (settled : graph.Pattern) (origin : graph.Pattern)
+  («at» : signature.origins.Address) (token : graph.Patterns)
   (known : catalog.Table graph.Pattern) :
   Result ((Option graph.Pattern) × (catalog.Table graph.Pattern))
   := do
-  let b ← signature.lists.same_declaration settled origin
+  let (p, i) := «at»
+  let b ← signature.lists.same_declaration settled origin (p, i)
   if b
   then ok (none, known)
   else
@@ -65160,9 +65631,9 @@ def signature.origins.leaf
       match origin.kind with
       | graph.PatternKind.Bind b1 =>
         let key ← catalog.Key.new
-        let key1 ← signature.lists.declare origin key
-        let i ← signature.origins.tag old.mode
-        let v ← alloc.vec.Vec.push key1.symbols i
+        let key1 ← signature.lists.declare origin (p, i) key
+        let i1 ← signature.origins.tag old.mode
+        let v ← alloc.vec.Vec.push key1.symbols i1
         let o ← catalog.Table.get known { key1 with symbols := v }
         match o with
         | none =>
@@ -65176,7 +65647,7 @@ def signature.origins.leaf
               let o3 ← if b3
                          then ok (some b1.record)
                          else ok b1.original
-              let i1 ← catalog.Table.len known
+              let i2 ← catalog.Table.len known
               let b4 ←
                 match old.mode with
                 | graph.Mode.Normal => ok false
@@ -65185,7 +65656,7 @@ def signature.origins.leaf
               let o4 ← if b4
                          then ok b1.marker
                          else ok none
-              ok (graph.Record.Adapted token i1, o3, old.mode, o4)
+              ok (graph.Record.Adapted token i2, o3, old.mode, o4)
           let known1 ←
             catalog.Table.insert known { key1 with symbols := v }
               {
@@ -65234,14 +65705,14 @@ def signature.origins.leaf
     | graph.PatternKind.Boolean _ => ok (none, known)
 
 /-- [katlang_kernel::signature::origins::Edge]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 82:0-85:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 95:0-98:1 -/
 @[discriminant isize]
 inductive signature.origins.Edge where
 | Leaf : signature.origins.Root → signature.origins.Edge
 | Via : Std.Usize → signature.origins.Edge
 
 /-- [katlang_kernel::signature::origins::Vertex]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 87:0-94:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 100:0-107:1 -/
 structure signature.origins.Vertex where
   «at» : signature.origins.Address
   member : Std.Usize
@@ -65251,14 +65722,14 @@ structure signature.origins.Vertex where
   resolved : Option graph.Pattern
 
 /-- [katlang_kernel::signature::origins::Component]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 96:0-100:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 109:0-113:1 -/
 structure signature.origins.Component where
   addresses : scope.Index Std.Usize
   nodes : alloc.vec.Vec signature.origins.Vertex
   lifts : alloc.vec.Vec (alloc.vec.Vec signature.lists.Lift)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Address}::read]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 37:4-42:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 41:4-55:5 -/
 def signature.origins.Address.read
   (self : signature.origins.Address) (arena : graph.Graph) :
   Result graph.Pattern
@@ -65270,10 +65741,37 @@ def signature.origins.Address.read
       s i
   match o with
   | none => fail panic
-  | some p1 => ok p1
+  | some p1 =>
+    match p1.kind with
+    | graph.PatternKind.Bind b =>
+      let b1 ←
+        match b.record with
+        | graph.Record.New => ok true
+        | graph.Record.Formal _ _ => ok false
+        | graph.Record.Detected _ => ok false
+        | graph.Record.Cycle _ => ok false
+        | graph.Record.Adapted _ _ => ok false
+        | graph.Record.Qualified _ _ => ok false
+      if b1
+      then
+        ok
+          {
+            p1
+              with
+              kind :=
+                (graph.PatternKind.Bind
+                  { b with record := (graph.Record.Formal p i) })
+          }
+      else ok p1
+    | graph.PatternKind.Sequence _ => ok p1
+    | graph.PatternKind.List _ => ok p1
+    | graph.PatternKind.Unpack _ => ok p1
+    | graph.PatternKind.Number _ => ok p1
+    | graph.PatternKind.Text _ => ok p1
+    | graph.PatternKind.Boolean _ => ok p1
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::changes]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 475:8-477:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 506:8-508:9 -/
 @[rust_loop]
 def signature.origins.Component.changes_loop0
   (iter : core.slice.iter.Iter signature.Key)
@@ -65290,7 +65788,7 @@ def signature.origins.Component.changes_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::changes]: loop 1:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 478:8-485:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 509:8-516:9 -/
 @[rust_loop]
 def signature.origins.Component.changes_loop1
   (iter : core.slice.iter.Iter signature.origins.Vertex) (arena : graph.Graph)
@@ -65307,7 +65805,7 @@ def signature.origins.Component.changes_loop1
       signature.origins.Component.changes_loop1 iter1 arena token known out
     | some origin =>
       let p ← signature.origins.Address.read node.at arena
-      let (o1, known1) ← signature.origins.leaf p origin token known
+      let (o1, known1) ← signature.origins.leaf p origin node.at token known
       match o1 with
       | none =>
         signature.origins.Component.changes_loop1 iter1 arena token known1 out
@@ -65332,7 +65830,7 @@ def signature.origins.Component.changes_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::changes]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 471:4-487:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 502:4-518:5 -/
 def signature.origins.Component.changes
   (self : signature.origins.Component) (arena : graph.Graph)
   (keys : Slice signature.Key) :
@@ -65354,7 +65852,7 @@ def signature.origins.Component.changes
   ok (out1, arena1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::fill]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 451:8-455:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 481:8-485:9 -/
 @[rust_loop]
 def signature.origins.Component.fill_loop
   (iter : core.slice.iter.Iter Std.Usize) (self : signature.origins.Component)
@@ -65383,7 +65881,7 @@ def signature.origins.Component.fill_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::fill]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 450:4-456:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 480:4-486:5 -/
 def signature.origins.Component.fill
   (self : signature.origins.Component) (path : Slice Std.Usize)
   (value : graph.Pattern) :
@@ -65395,7 +65893,7 @@ def signature.origins.Component.fill
   signature.origins.Component.fill_loop iter self value
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::at]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 238:4-243:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 260:4-265:5 -/
 def signature.origins.Component.at
   (self : signature.origins.Component) (i : Std.Usize) :
   Result signature.origins.Vertex
@@ -65409,19 +65907,25 @@ def signature.origins.Component.at
   | some vertex => ok vertex
 
 /-- [katlang_kernel::signature::origins::root_key]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 107:0-142:1 -/
-def signature.origins.root_key (p : graph.Pattern) : Result catalog.Key := do
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 122:0-166:1 -/
+def signature.origins.root_key
+  (root : signature.origins.Root) : Result catalog.Key := do
   let key ← catalog.Key.new
-  match p.origin with
+  match root.parameter.origin with
   | none =>
-    match p.kind with
+    match root.parameter.kind with
     | graph.PatternKind.Bind b =>
       let r ←
         match b.original with
         | none => ok b.record
         | some origin => ok origin
       match r with
-      | graph.Record.New => fail panic
+      | graph.Record.New =>
+        let v ← alloc.vec.Vec.push key.symbols 1#usize
+        let (p, i) := root.at
+        let v1 ← alloc.vec.Vec.push v p
+        let v2 ← alloc.vec.Vec.push v1 i
+        ok { key with symbols := v2 }
       | graph.Record.Formal list i =>
         let v ← alloc.vec.Vec.push key.symbols 1#usize
         let v1 ← alloc.vec.Vec.push v list
@@ -65445,12 +65949,42 @@ def signature.origins.root_key (p : graph.Pattern) : Result catalog.Key := do
         let v1 ← alloc.vec.Vec.push v list
         let v2 ← alloc.vec.Vec.push v1 i
         ok { key with symbols := v2 }
-    | graph.PatternKind.Sequence _ => ok key
-    | graph.PatternKind.List _ => ok key
-    | graph.PatternKind.Unpack _ => ok key
-    | graph.PatternKind.Number _ => ok key
-    | graph.PatternKind.Text _ => ok key
-    | graph.PatternKind.Boolean _ => ok key
+    | graph.PatternKind.Sequence _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
+    | graph.PatternKind.List _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
+    | graph.PatternKind.Unpack _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
+    | graph.PatternKind.Number _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
+    | graph.PatternKind.Text _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
+    | graph.PatternKind.Boolean _ =>
+      let v ← alloc.vec.Vec.push key.symbols 5#usize
+      let (p, i) := root.at
+      let v1 ← alloc.vec.Vec.push v p
+      let v2 ← alloc.vec.Vec.push v1 i
+      ok { key with symbols := v2 }
   | some s =>
     let v ← alloc.vec.Vec.push key.symbols 0#usize
     let i := s.unit
@@ -65462,13 +65996,13 @@ def signature.origins.root_key (p : graph.Pattern) : Result catalog.Key := do
     ok { key with symbols := v3 }
 
 /-- [katlang_kernel::signature::origins::Roots]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 102:0-105:1 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 115:0-118:1 -/
 structure signature.origins.Roots where
   seen : catalog.Catalog
   items : alloc.vec.Vec signature.origins.Root
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Roots}::add]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 145:4-149:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 169:4-173:5 -/
 def signature.origins.Roots.add
   (self : signature.origins.Roots) (root : signature.origins.Root)
   (meter : budget.Meter) :
@@ -65477,7 +66011,7 @@ def signature.origins.Roots.add
   let (b, meter1) ← budget.Meter.spend meter 1#usize
   if b
   then
-    let k ← signature.origins.root_key root.parameter
+    let k ← signature.origins.root_key root
     let ((_, b1), c) ← catalog.Catalog.intern self.seen k
     if b1
     then
@@ -65487,7 +66021,7 @@ def signature.origins.Roots.add
   else ok (self, meter1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Roots}::expand]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 160:16-162:17 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 184:16-186:17 -/
 @[rust_loop]
 def signature.origins.Roots.expand_loop
   (iter : core.slice.iter.Iter signature.origins.Root)
@@ -65503,7 +66037,7 @@ def signature.origins.Roots.expand_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Roots}::expand]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 151:4-167:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 175:4-191:5 -/
 def signature.origins.Roots.expand
   (self : signature.origins.Roots) (root : signature.origins.Root)
   (previous : Slice signature.origins.Cycle) (meter : budget.Meter) :
@@ -65538,7 +66072,7 @@ def signature.origins.Roots.expand
   | graph.PatternKind.Boolean _ => signature.origins.Roots.add self root meter
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::expand]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 371:8-377:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 396:8-402:9 -/
 @[rust_loop]
 def signature.origins.Component.expand_loop
   (self : signature.origins.Component) (i : Std.Usize)
@@ -65571,7 +66105,7 @@ def signature.origins.Component.expand_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::expand]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 362:4-378:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 387:4-403:5 -/
 @[reducible]
 def signature.origins.Component.expand
   (self : signature.origins.Component) (i : Std.Usize)
@@ -65583,7 +66117,7 @@ def signature.origins.Component.expand
     0#usize
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::roots]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 346:8-350:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 371:8-375:9 -/
 @[rust_loop]
 def signature.origins.Component.roots_loop0
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -65605,7 +66139,7 @@ def signature.origins.Component.roots_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::roots]: loop 1:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 353:8-358:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 378:8-383:9 -/
 @[rust_loop]
 def signature.origins.Component.roots_loop1
   (self : signature.origins.Component)
@@ -65644,7 +66178,7 @@ def signature.origins.Component.roots_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::roots]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 334:4-360:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 359:4-385:5 -/
 def signature.origins.Component.roots
   (self : signature.origins.Component) (path : Slice Std.Usize)
   (offset : Std.Usize) (earlier : Slice signature.origins.Cycle)
@@ -65667,7 +66201,7 @@ def signature.origins.Component.roots
   ok (roots.items, meter1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::cycle]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 396:8-400:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 421:8-425:9 -/
 @[rust_loop]
 def signature.origins.Component.cycle_loop0
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -65691,7 +66225,7 @@ def signature.origins.Component.cycle_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::cycle]: loop 1:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 396:8-400:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 421:8-425:9 -/
 @[rust_loop]
 def signature.origins.Component.cycle_loop1
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -65715,7 +66249,7 @@ def signature.origins.Component.cycle_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::cycle]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 381:4-421:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 406:4-446:5 -/
 def signature.origins.Component.cycle
   (self : signature.origins.Component) (current : Std.Usize)
   (path : Slice Std.Usize) (offset : Std.Usize)
@@ -65795,13 +66329,13 @@ def signature.origins.Component.cycle
        }, cycles1, meter1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::trace]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 433:8-447:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 460:8-477:9 -/
 @[rust_loop]
 def signature.origins.Component.trace_loop
   (self : signature.origins.Component) (path : alloc.vec.Vec Std.Usize)
   (cycles : alloc.vec.Vec signature.origins.Cycle) (meter : budget.Meter)
   (visited : scope.Index Std.Usize) (i : Std.Usize) :
-  Result (graph.Pattern × (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+  Result ((Option graph.Pattern) × (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
     signature.origins.Cycle) × budget.Meter)
   := do
   let v ← signature.origins.Component.at self i
@@ -65818,36 +66352,39 @@ def signature.origins.Component.trace_loop
         core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
           signature.origins.Edge) s 0#usize
       match o1 with
-      | none => fail panic
+      | none =>
+        let i2 := v.equation
+        let meter1 ← budget.Meter.stop meter (budget.Stop.Unconfirmed i2)
+        ok (none, path1, cycles, meter1)
       | some e =>
         match e with
         | signature.origins.Edge.Leaf r =>
-          ok (r.parameter, path1, cycles, meter)
+          ok (some r.parameter, path1, cycles, meter)
         | signature.origins.Edge.Via next =>
           signature.origins.Component.trace_loop self path1 cycles meter
             visited1 next
     | some offset =>
       let s := alloc.vec.Vec.deref path
-      let (known, cycles1, meter1) ←
+      let (p, cycles1, meter1) ←
         signature.origins.Component.cycle self i s offset cycles meter
-      ok (known, path, cycles1, meter1)
-  | some known => ok (known, path, cycles, meter)
+      ok (some p, path, cycles1, meter1)
+  | some _ => ok (v.resolved, path, cycles, meter)
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::trace]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 424:4-448:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 451:4-478:5 -/
 def signature.origins.Component.trace
   (self : signature.origins.Component) (start : Std.Usize)
   (path : alloc.vec.Vec Std.Usize)
   (cycles : alloc.vec.Vec signature.origins.Cycle) (meter : budget.Meter) :
-  Result (graph.Pattern × (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
+  Result ((Option graph.Pattern) × (alloc.vec.Vec Std.Usize) × (alloc.vec.Vec
     signature.origins.Cycle) × budget.Meter)
   := do
   let visited ← scope.Index.new Std.Usize
   signature.origins.Component.trace_loop self path cycles meter visited start
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::derive]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 460:8-467:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 490:8-498:9 -/
 @[rust_loop]
 def signature.origins.Component.derive_loop
   (self : signature.origins.Component)
@@ -65869,12 +66406,16 @@ def signature.origins.Component.derive_loop
         if b1
         then
           do
-          let (origin, path, cycles2, meter2) ←
+          let (o, path, cycles2, meter2) ←
             signature.origins.Component.trace self i (alloc.vec.Vec.new
               Std.Usize) cycles meter
-          let s := alloc.vec.Vec.deref path
-          let self2 ← signature.origins.Component.fill self s origin
-          ok (self2, cycles2, meter2)
+          let c ←
+            match o with
+            | none => ok self
+            | some origin =>
+              let s := alloc.vec.Vec.deref path
+              signature.origins.Component.fill self s origin
+          ok (c, cycles2, meter2)
         else ok (self, cycles, meter)
       let i2 ← lift (core.num.Usize.saturating_add i 1#usize)
       signature.origins.Component.derive_loop self1 cycles1 meter1 i2
@@ -65883,7 +66424,7 @@ def signature.origins.Component.derive_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::derive]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 458:4-468:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 488:4-499:5 -/
 def signature.origins.Component.derive
   (self : signature.origins.Component)
   (cycles : alloc.vec.Vec signature.origins.Cycle) (meter : budget.Meter) :
@@ -65895,7 +66436,7 @@ def signature.origins.Component.derive
   ok ({ addresses := i, nodes := v, lifts := v1 }, cycles1, meter1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Directory}::lookup]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 72:4-78:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 85:4-91:5 -/
 def signature.origins.Directory.lookup
   (self : signature.origins.Directory) (ps : graph.Patterns)
   («name» : graph.Name) :
@@ -65907,7 +66448,7 @@ def signature.origins.Directory.lookup
   | some _ => ok o
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::providers]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 294:8-309:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 318:8-334:9 -/
 @[rust_loop]
 def signature.origins.Component.providers_loop
   (iter : core.slice.iter.Iter signature.lists.Lift)
@@ -65936,7 +66477,7 @@ def signature.origins.Component.providers_loop
           let p ← signature.origins.Address.read «at» arena
           let edges1 ←
             alloc.vec.Vec.push edges (signature.origins.Edge.Leaf
-              { provider := d.callee, parameter := p })
+              { provider := d.callee, parameter := p, «at» })
           signature.origins.Component.providers_loop iter1 i arena dir system
             meter1 edges1 «name»
         | some other =>
@@ -65946,7 +66487,7 @@ def signature.origins.Component.providers_loop
             let p ← signature.origins.Address.read «at» arena
             let edges1 ←
               alloc.vec.Vec.push edges (signature.origins.Edge.Leaf
-                { provider := d.callee, parameter := p })
+                { provider := d.callee, parameter := p, «at» })
             signature.origins.Component.providers_loop iter1 i arena dir system
               meter1 edges1 «name»
           | some vertex =>
@@ -65960,7 +66501,7 @@ def signature.origins.Component.providers_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::providers]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 281:4-311:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 305:4-336:5 -/
 def signature.origins.Component.providers
   (self : signature.origins.Component) (arena : graph.Graph)
   (dir : signature.origins.Directory) (system : signature.System)
@@ -65982,7 +66523,7 @@ def signature.origins.Component.providers
       system meter (alloc.vec.Vec.new signature.origins.Edge) v.name
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::link]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 321:8-329:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 346:8-354:9 -/
 @[rust_loop]
 def signature.origins.Component.link_loop
   (self : signature.origins.Component) (arena : graph.Graph)
@@ -66026,7 +66567,7 @@ def signature.origins.Component.link_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::link]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 313:4-330:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 338:4-355:5 -/
 def signature.origins.Component.link
   (self : signature.origins.Component) (arena : graph.Graph)
   (dir : signature.origins.Directory) (system : signature.System)
@@ -66038,7 +66579,7 @@ def signature.origins.Component.link
   ok ({ addresses := i, nodes := v, lifts := v1 }, meter1)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Directory}::visit]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 62:12-68:13 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 75:12-81:13 -/
 @[rust_loop]
 def signature.origins.Directory.visit_loop
   (arena : graph.Graph) (i : scope.Index signature.origins.Address)
@@ -66074,7 +66615,7 @@ def signature.origins.Directory.visit_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Directory}::visit]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 59:4-70:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 72:4-83:5 -/
 def signature.origins.Directory.visit
   (self : signature.origins.Directory) (arena : graph.Graph)
   (patterns : graph.Patterns) (meter : budget.Meter) :
@@ -66091,7 +66632,7 @@ def signature.origins.Directory.visit
   else ok ({ self with indexed := i }, meter)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::add]: loop 0:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 256:8-258:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 278:8-280:9 -/
 @[rust_loop]
 def signature.origins.Component.add_loop0
   (iter : core.slice.iter.Iter signature.lists.Lift) (arena : graph.Graph)
@@ -66108,18 +66649,20 @@ def signature.origins.Component.add_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::add]: loop 1:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 264:8-278:9 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 286:8-302:9 -/
 @[rust_loop]
 def signature.origins.Component.add_loop1
   (arena : graph.Graph) (i : scope.Index Std.Usize)
   (v : alloc.vec.Vec signature.origins.Vertex)
-  (dir : signature.origins.Directory) (k : signature.Key)
-  (own : graph.Patterns) (position : Std.Usize) (work : walk.PatternWalk) :
-  Result ((scope.Index Std.Usize) × (alloc.vec.Vec signature.origins.Vertex))
+  (dir : signature.origins.Directory) (meter : budget.Meter)
+  (k : signature.Key) (own : graph.Patterns) (position : Std.Usize)
+  (work : walk.PatternWalk) :
+  Result ((scope.Index Std.Usize) × (alloc.vec.Vec signature.origins.Vertex)
+    × budget.Meter)
   := do
   let (o, work1) ← walk.PatternWalk.located work arena
   match o with
-  | none => ok (i, v)
+  | none => ok (i, v, meter)
   | some t =>
     let (list, i1, p) := t
     match p.kind with
@@ -66129,44 +66672,58 @@ def signature.origins.Component.add_loop1
       if b1
       then
         let i2 := b.name
-        let i3 := alloc.vec.Vec.len v
-        let (b2, i4) ← scope.Index.insert i k i2 i3
+        let o2 ← scope.Index.get i k i2
+        let b2 := core.option.Option.is_none o2
         if b2
         then
-          let v1 ←
-            alloc.vec.Vec.push v
-              ({
-                 «at» := (list, i1),
-                 member := position,
-                 equation := k,
-                 «name» := b.name,
-                 edges := (alloc.vec.Vec.new signature.origins.Edge),
-                 resolved := none
-               } : signature.origins.Vertex)
-          signature.origins.Component.add_loop1 arena i4 v1 dir k own position
-            work1
+          let (b3, meter1) ← budget.Meter.allocate meter 1#usize
+          if b3
+          then
+            let i3 := alloc.vec.Vec.len v
+            let (_, i4) ← scope.Index.insert i k i2 i3
+            let v1 ←
+              alloc.vec.Vec.push v
+                ({
+                   «at» := (list, i1),
+                   member := position,
+                   equation := k,
+                   «name» := b.name,
+                   edges := (alloc.vec.Vec.new signature.origins.Edge),
+                   resolved := none
+                 } : signature.origins.Vertex)
+            signature.origins.Component.add_loop1 arena i4 v1 dir meter1 k own
+              position work1
+          else
+            signature.origins.Component.add_loop1 arena i v dir meter1 k own
+              position work1
         else
-          signature.origins.Component.add_loop1 arena i4 v dir k own position
-            work1
+          signature.origins.Component.add_loop1 arena i v dir meter k own
+            position work1
       else
-        signature.origins.Component.add_loop1 arena i v dir k own position
-          work1
+        signature.origins.Component.add_loop1 arena i v dir meter k own
+          position work1
     | graph.PatternKind.Sequence _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
     | graph.PatternKind.List _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
     | graph.PatternKind.Unpack _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
     | graph.PatternKind.Number _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
     | graph.PatternKind.Text _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
     | graph.PatternKind.Boolean _ =>
-      signature.origins.Component.add_loop1 arena i v dir k own position work1
+      signature.origins.Component.add_loop1 arena i v dir meter k own position
+        work1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::add]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 245:4-279:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 267:4-303:5 -/
 def signature.origins.Component.add
   (self : signature.origins.Component) (arena : graph.Graph)
   (dir : signature.origins.Directory)
@@ -66186,26 +66743,20 @@ def signature.origins.Component.add
   if answer.lifted
   then
     let work ← walk.PatternWalk.start answer.patterns
-    let (i, v1) ←
+    let (i, v1, meter3) ←
       signature.origins.Component.add_loop1 arena self.addresses self.nodes
-        dir2 k own position work
-    ok ({ addresses := i, nodes := v1, lifts := v }, dir2, meter2)
+        dir2 meter2 k own position work
+    ok ({ addresses := i, nodes := v1, lifts := v }, dir2, meter3)
   else ok ({ self with lifts := v }, dir2, meter2)
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::is_empty]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 234:4-236:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 256:4-258:5 -/
 def signature.origins.Component.is_empty
   (self : signature.origins.Component) : Result Bool := do
   alloc.vec.Vec.is_empty self.nodes
 
-/-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::len]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 230:4-232:5 -/
-def signature.origins.Component.len
-  (self : signature.origins.Component) : Result Std.Usize := do
-  ok (alloc.vec.Vec.len self.nodes)
-
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Component}::new]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 222:4-228:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 248:4-254:5 -/
 def signature.origins.Component.new : Result signature.origins.Component := do
   let i ← scope.Index.new Std.Usize
   ok
@@ -66479,10 +67030,13 @@ def signature.origins.nested.replaced
   | some copy => ok (copy, arena1, meter1)
 
 /-- [katlang_kernel::signature::lists::mark]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 77:0-82:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 80:0-85:1 -/
 def signature.lists.mark
-  (p : graph.Pattern) (key : catalog.Key) : Result catalog.Key := do
-  let key1 ← signature.lists.declare p key
+  (p : graph.Pattern) («at» : (graph.Patterns × Std.Usize))
+  (key : catalog.Key) :
+  Result catalog.Key
+  := do
+  let key1 ← signature.lists.declare p «at» key
   match p.kind with
   | graph.PatternKind.Bind b =>
     let v ← alloc.vec.Vec.push key1.symbols b.entry
@@ -66495,22 +67049,26 @@ def signature.lists.mark
   | graph.PatternKind.Boolean _ => ok key1
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::flat]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 145:8-147:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 150:8-152:9 -/
 @[rust_loop]
 def signature.lists.Lists.flat_loop
-  (iter : core.slice.iter.Iter graph.Pattern) (key : catalog.Key) :
+  (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
+  graph.Pattern)) (list : graph.Patterns) (key : catalog.Key) :
   Result catalog.Key
   := do
-  let (o, iter1) ← core.slice.iter.IteratorSliceIter.next iter
+  let (o, iter1) ←
+    core.iter.adapters.enumerate.IteratorEnumerate.next
+      (core.iter.traits.iterator.IteratorSliceIter graph.Pattern) iter
   match o with
   | none => ok key
   | some p =>
-    let key1 ← signature.lists.mark p key
-    signature.lists.Lists.flat_loop iter1 key1
+    let (i, p1) := p
+    let key1 ← signature.lists.mark p1 (list, i) key
+    signature.lists.Lists.flat_loop iter1 list key1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::flat]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 143:4-158:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 148:4-163:5 -/
 def signature.lists.Lists.flat
   (self : signature.lists.Lists) (arena : graph.Graph) (list : graph.Patterns)
   :
@@ -66518,21 +67076,23 @@ def signature.lists.Lists.flat
   := do
   let key ← catalog.Key.new
   let s ← graph.Graph.items arena list
+  let i ← core.slice.Slice.iter s
   let iter ←
-    SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter s
-  let key1 ← signature.lists.Lists.flat_loop iter key
+    core.iter.traits.iterator.Iterator.enumerate.trait_default
+      (core.iter.traits.iterator.IteratorSliceIter graph.Pattern) i
+  let key1 ← signature.lists.Lists.flat_loop iter list key
   let o ← catalog.Table.get self.contents key1
   match o with
   | none =>
     let t ← catalog.Table.insert self.contents key1 list
-    let (_, i) ←
+    let (_, i1) ←
       scope.Index.insert self.forms list 0#usize
         ({ head := 0#usize, shared := list } : signature.lists.Form)
-    ok (list, { self with forms := i, contents := t })
+    ok (list, { self with forms := i1, contents := t })
   | some known => ok (known, self)
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::seal]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 195:8-200:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 199:8-204:9 -/
 @[rust_loop]
 def signature.replay.Replay.seal_loop0
   (iter : core.slice.iter.Iter signature.Key) (self : signature.replay.Replay)
@@ -66557,7 +67117,7 @@ def signature.replay.Replay.seal_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::seal]: loop 1:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 208:12-217:13 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 212:12-221:13 -/
 @[rust_loop]
 def signature.replay.Replay.seal_loop1
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -66595,7 +67155,7 @@ def signature.replay.Replay.seal_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::seal]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 186:4-219:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 190:4-223:5 -/
 def signature.replay.Replay.seal
   (self : signature.replay.Replay) (arena : graph.Graph) (map : overlay.Map)
   (system : signature.System) (keys : Slice signature.Key)
@@ -66612,30 +67172,29 @@ def signature.replay.Replay.seal
   if b
   then ok (self1, arena1, meter1)
   else
-    let i ← signature.origins.Component.len work1
-    let (b1, meter2) ← budget.Meter.allocate meter1 i
+    let b1 := core.option.Option.is_some meter1.failure
     if b1
-    then
-      let (work2, meter3) ←
-        signature.origins.Component.link work1 arena1 self1.first system meter2
-      let (work3, v, meter4) ←
-        signature.origins.Component.derive work2 self1.cycles meter3
-      let b2 := core.option.Option.is_none meter4.failure
+    then ok (self1, arena1, meter1)
+    else
+      let (work2, meter2) ←
+        signature.origins.Component.link work1 arena1 self1.first system meter1
+      let (work3, v, meter3) ←
+        signature.origins.Component.derive work2 self1.cycles meter2
+      let b2 := core.option.Option.is_none meter3.failure
       if b2
       then
         let (changes, arena2) ←
           signature.origins.Component.changes work3 arena1 keys
-        let i1 ← core.slice.Slice.iter keys
+        let i ← core.slice.Slice.iter keys
         let iter1 ←
           core.iter.traits.iterator.Iterator.enumerate.trait_default
-            (core.iter.traits.iterator.IteratorSliceIter signature.Key) i1
+            (core.iter.traits.iterator.IteratorSliceIter signature.Key) i
         signature.replay.Replay.seal_loop1 iter1 { self1 with cycles := v }
-          arena2 meter4 changes
-      else ok ({ self1 with cycles := v }, arena1, meter4)
-    else ok (self1, arena1, meter2)
+          arena2 meter3 changes
+      else ok ({ self1 with cycles := v }, arena1, meter3)
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::store]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 102:8-109:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 106:8-113:9 -/
 @[rust_loop]
 def signature.replay.Replay.store_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -66666,7 +67225,7 @@ def signature.replay.Replay.store_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::store]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 100:4-111:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 104:4-115:5 -/
 def signature.replay.Replay.store
   (self : signature.replay.Replay) (arena : graph.Graph)
   (keys : Slice signature.Key) (next : Slice signature.Answer) :
@@ -67297,7 +67856,7 @@ def signature.shapes.names
   signature.shapes.names_loop arena seen cursor
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::remaining]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 160:4-166:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 165:4-171:5 -/
 def signature.lists.Lists.remaining
   (self : signature.lists.Lists) (arena : graph.Graph) (list : graph.Patterns)
   :
@@ -67312,7 +67871,7 @@ def signature.lists.Lists.remaining
     ok (some p, self1)
 
 /-- [katlang_kernel::signature::lists::excluding]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 113:4-115:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 118:4-120:5 -/
 @[rust_loop]
 def signature.lists.excluding_loop
   (iter : core.slice.iter.Iter graph.Name) (taken : scope.Index Unit) :
@@ -67327,7 +67886,7 @@ def signature.lists.excluding_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::excluding]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 111:0-117:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 116:0-122:1 -/
 def signature.lists.excluding
   (names : Slice graph.Name) : Result (scope.Index Unit) := do
   let taken ← scope.Index.new Unit
@@ -67337,7 +67896,7 @@ def signature.lists.excluding
   signature.lists.excluding_loop iter taken
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::part]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 239:8-241:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 244:8-246:9 -/
 @[rust_loop]
 def signature.lists.Lists.part_loop
   (iter : core.slice.iter.Iter graph.Name) (v : alloc.vec.Vec Std.Usize) :
@@ -67352,7 +67911,7 @@ def signature.lists.Lists.part_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::part]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 227:4-249:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 232:4-254:5 -/
 def signature.lists.Lists.part
   (self : signature.lists.Lists) (arena : graph.Graph) (scopes : scope.Scopes)
   (list : graph.Patterns) (names : Slice graph.Name) :
@@ -67381,7 +67940,7 @@ def signature.lists.Lists.part
     | some known => ok (known, self, arena)
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::tail]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 209:8-212:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 214:8-217:9 -/
 @[rust_loop]
 def signature.lists.Lists.tail_loop0
   (iter : core.slice.iter.Iter signature.lists.Lift) (key : catalog.Key)
@@ -67399,7 +67958,7 @@ def signature.lists.Lists.tail_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::tail]: loop 1:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 209:8-212:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 214:8-217:9 -/
 @[rust_loop]
 def signature.lists.Lists.tail_loop1
   (iter : core.slice.iter.Iter signature.lists.Lift) (key : catalog.Key)
@@ -67417,7 +67976,7 @@ def signature.lists.Lists.tail_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::tail]: loop 2:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 209:8-212:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 214:8-217:9 -/
 @[rust_loop]
 def signature.lists.Lists.tail_loop2
   (iter : core.slice.iter.Iter signature.lists.Lift) (key : catalog.Key)
@@ -67435,7 +67994,7 @@ def signature.lists.Lists.tail_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::tail]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 195:4-225:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 200:4-230:5 -/
 def signature.lists.Lists.tail
   (self : signature.lists.Lists) (arena : graph.Graph) (scopes : scope.Scopes)
   (lifts : Slice signature.lists.Lift) :
@@ -67590,7 +68149,7 @@ def signature.lists.Lists.tail
         }, arena1)
 
 /-- [katlang_kernel::signature::lists::before]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 121:4-125:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 126:4-130:5 -/
 @[rust_loop]
 def signature.lists.before_loop
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -67612,7 +68171,7 @@ def signature.lists.before_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::before]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 119:0-127:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 124:0-132:1 -/
 def signature.lists.before
   (arena : graph.Graph) (list : graph.Patterns) («end» : Std.Usize) :
   Result (alloc.vec.Vec graph.Pattern)
@@ -67625,12 +68184,12 @@ def signature.lists.before
   signature.lists.before_loop iter «end» (alloc.vec.Vec.new graph.Pattern)
 
 /-- [katlang_kernel::signature::lists::bound]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 96:4-107:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 100:4-112:5 -/
 @[rust_loop]
 def signature.lists.bound_loop
   (arena : graph.Graph) (scopes : scope.Scopes) (eq : signature.Equation)
   (own : scope.Index Unit) (list : graph.Patterns) («end» : Std.Usize)
-  (names : alloc.vec.Vec graph.Name) (within : Bool)
+  (names : alloc.vec.Vec graph.Name) (seen : scope.Index Unit) (within : Bool)
   (patterns : walk.PatternWalk) :
   Result (alloc.vec.Vec graph.Name)
   := do
@@ -67657,56 +68216,69 @@ def signature.lists.bound_loop
         let b1 := core.option.Option.is_some o1
         if b1
         then
-          let names1 ← alloc.vec.Vec.push names b.name
-          signature.lists.bound_loop arena scopes eq own list «end» names1
-            within1 patterns2
+          let (b2, seen1) ← scope.Index.insert seen i1 0#usize ()
+          if b2
+          then
+            let names1 ← alloc.vec.Vec.push names b.name
+            signature.lists.bound_loop arena scopes eq own list «end» names1
+              seen1 within1 patterns2
+          else
+            signature.lists.bound_loop arena scopes eq own list «end» names
+              seen1 within1 patterns2
         else
           let o2 ← signature.System.forwardable scopes eq.owner b.name
           let b2 := core.option.Option.is_some o2
           if b2
           then
-            let names1 ← alloc.vec.Vec.push names b.name
-            signature.lists.bound_loop arena scopes eq own list «end» names1
-              within1 patterns2
+            let (b3, seen1) ← scope.Index.insert seen i1 0#usize ()
+            if b3
+            then
+              let names1 ← alloc.vec.Vec.push names b.name
+              signature.lists.bound_loop arena scopes eq own list «end»
+                names1 seen1 within1 patterns2
+            else
+              signature.lists.bound_loop arena scopes eq own list «end» names
+                seen1 within1 patterns2
           else
             signature.lists.bound_loop arena scopes eq own list «end» names
-              within1 patterns2
+              seen within1 patterns2
       | graph.PatternKind.Sequence _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
       | graph.PatternKind.List _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
       | graph.PatternKind.Unpack _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
       | graph.PatternKind.Number _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
       | graph.PatternKind.Text _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
       | graph.PatternKind.Boolean _ =>
-        signature.lists.bound_loop arena scopes eq own list «end» names
+        signature.lists.bound_loop arena scopes eq own list «end» names seen
           within1 patterns2
     else
-      signature.lists.bound_loop arena scopes eq own list «end» names within1
-        patterns2
+      signature.lists.bound_loop arena scopes eq own list «end» names seen
+        within1 patterns2
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::bound]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 85:0-109:1 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 88:0-114:1 -/
 def signature.lists.bound
   (arena : graph.Graph) (scopes : scope.Scopes) (eq : signature.Equation)
   (own : scope.Index Unit) (list : graph.Patterns) («end» : Std.Usize) :
   Result (alloc.vec.Vec graph.Name)
   := do
+  let seen ← scope.Index.new Unit
   let patterns ← walk.PatternWalk.start list
   signature.lists.bound_loop arena scopes eq own list «end»
-    (alloc.vec.Vec.new graph.Name) true patterns
+    (alloc.vec.Vec.new graph.Name) seen true patterns
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 275:8-277:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 280:8-282:9 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop0
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67722,7 +68294,7 @@ def signature.lists.Lists.compose_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 1:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 283:12-285:13 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 288:12-290:13 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop1
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67738,7 +68310,7 @@ def signature.lists.Lists.compose_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 2:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 275:8-277:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 280:8-282:9 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop2
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67754,7 +68326,7 @@ def signature.lists.Lists.compose_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 3:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 283:12-285:13 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 288:12-290:13 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop3
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67770,7 +68342,7 @@ def signature.lists.Lists.compose_loop3
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 4:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 275:8-277:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 280:8-282:9 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop4
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67786,7 +68358,7 @@ def signature.lists.Lists.compose_loop4
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]: loop 5:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 283:12-285:13 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 288:12-290:13 -/
 @[rust_loop]
 def signature.lists.Lists.compose_loop5
   (iter : core.slice.iter.Iter graph.Pattern)
@@ -67802,7 +68374,7 @@ def signature.lists.Lists.compose_loop5
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::compose]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 251:4-295:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 256:4-300:5 -/
 def signature.lists.Lists.compose
   (self : signature.lists.Lists) (arena : graph.Graph) (scopes : scope.Scopes)
   (eq : signature.Equation) (lifts : Slice signature.lists.Lift) :
@@ -67964,7 +68536,7 @@ def signature.lists.Lists.compose
           ok (list, { self2 with forms := i }, arena4)
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::complete]: loop 0:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 307:8-310:9 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 312:8-315:9 -/
 @[rust_loop]
 def signature.lists.Lists.complete_loop
   (iter : core.slice.iter.Iter signature.lists.Lift) (key : catalog.Key) :
@@ -67981,7 +68553,7 @@ def signature.lists.Lists.complete_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::complete]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 298:4-335:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 303:4-340:5 -/
 def signature.lists.Lists.complete
   (self : signature.lists.Lists) (arena : graph.Graph) (scopes : scope.Scopes)
   (eq : signature.Equation) (lifts : Slice signature.lists.Lift)
@@ -68052,7 +68624,7 @@ def signature.lists.Lists.complete
   | some known => ok (known, self, arena, meter)
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::step]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 89:8-95:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 90:8-99:9 -/
 @[rust_loop]
 def signature.replay.Replay.step_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.replay.Replay)
@@ -68072,21 +68644,25 @@ def signature.replay.Replay.step_loop
     let (b, meter1) ← budget.Meter.spend meter i1
     if b
     then
+      let count := alloc.vec.Vec.len arena.patterns
       let (lifts, self1, arena1, meter2) ←
         signature.replay.Replay.lifts self arena map system k meter1
       let s := alloc.vec.Vec.deref lifts
       let (a, l, arena2, meter3) ←
         signature.lists.Lists.complete self1.lists arena1 scopes eq s meter2
       let next1 ← alloc.vec.Vec.push next a
+      let i2 := alloc.vec.Vec.len arena2.patterns
+      let i3 ← lift (core.num.Usize.saturating_sub i2 count)
+      let (_, meter4) ← budget.Meter.allocate meter3 i3
       signature.replay.Replay.step_loop iter1 { self1 with lists := l } arena2
-        scopes map system meter3 next1
+        scopes map system meter4 next1
     else
       signature.replay.Replay.step_loop iter1 self arena scopes map system
         meter1 next
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::step]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 79:4-97:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 80:4-101:5 -/
 def signature.replay.Replay.step
   (self : signature.replay.Replay) (arena : graph.Graph)
   (scopes : scope.Scopes) (map : overlay.Map) (system : signature.System)
@@ -68101,7 +68677,7 @@ def signature.replay.Replay.step
     (alloc.vec.Vec.new signature.Answer)
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::settle]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 133:8-138:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 137:8-142:9 -/
 @[rust_loop]
 def signature.replay.Replay.settle_loop
   (self : signature.replay.Replay) (arena : graph.Graph)
@@ -68132,7 +68708,7 @@ def signature.replay.Replay.settle_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::settle]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 123:4-139:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 127:4-143:5 -/
 @[reducible]
 def signature.replay.Replay.settle
   (self : signature.replay.Replay) (arena : graph.Graph)
@@ -68144,7 +68720,7 @@ def signature.replay.Replay.settle
     false
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::lifting]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 115:8-119:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 119:8-123:9 -/
 @[rust_loop]
 def signature.replay.Replay.lifting_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.replay.Replay)
@@ -68162,7 +68738,7 @@ def signature.replay.Replay.lifting_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::lifting]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 113:4-121:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 117:4-125:5 -/
 def signature.replay.Replay.lifting
   (self : signature.replay.Replay) (keys : Slice signature.Key) :
   Result Bool
@@ -68173,7 +68749,7 @@ def signature.replay.Replay.lifting
   signature.replay.Replay.lifting_loop iter self false
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::group]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 153:8-155:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 157:8-159:9 -/
 @[rust_loop]
 def signature.replay.Replay.group_loop
   (iter : core.slice.iter.Iter signature.Key) (self : signature.replay.Replay)
@@ -68189,7 +68765,7 @@ def signature.replay.Replay.group_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::group]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 143:4-164:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 147:4-168:5 -/
 def signature.replay.Replay.group
   (self : signature.replay.Replay) (arena : graph.Graph)
   (scopes : scope.Scopes) (map : overlay.Map) (system : signature.System)
@@ -68937,7 +69513,7 @@ def signature.components.Domain.of
   ok { positions := positions1, keys := list, links }
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::unit]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 177:8-181:9 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 181:8-185:9 -/
 @[rust_loop]
 def signature.replay.Replay.unit_loop
   (iter : core.slice.iter.Iter (alloc.vec.Vec signature.Key))
@@ -68965,7 +69541,7 @@ def signature.replay.Replay.unit_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::{katlang_kernel::signature::replay::Replay}::unit]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 166:4-182:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 170:4-186:5 -/
 def signature.replay.Replay.unit
   (self : signature.replay.Replay) (arena : graph.Graph)
   (scopes : scope.Scopes) (map : overlay.Map) (system : signature.System)
@@ -68980,14 +69556,14 @@ def signature.replay.Replay.unit
   signature.replay.Replay.unit_loop iter self arena scopes map system meter
 
 /-- [katlang_kernel::signature::origins::{katlang_kernel::signature::origins::Directory}::new]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 52:4-57:5 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 65:4-70:5 -/
 def signature.origins.Directory.new : Result signature.origins.Directory := do
   let i ← scope.Index.new Unit
   let i1 ← scope.Index.new signature.origins.Address
   ok { indexed := i, first := i1 }
 
 /-- [katlang_kernel::signature::lists::{katlang_kernel::signature::lists::Lists}::new]:
-    Source: 'katlang-kernel/src/signature/lists.rs', lines 131:4-140:5 -/
+    Source: 'katlang-kernel/src/signature/lists.rs', lines 136:4-145:5 -/
 def signature.lists.Lists.new
   (forms : scope.Index signature.lists.Form) :
   Result signature.lists.Lists
@@ -69000,7 +69576,7 @@ def signature.lists.Lists.new
     }
 
 /-- [katlang_kernel::signature::replay::resolve]: loop 0:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 250:4-260:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 269:4-279:5 -/
 @[rust_loop]
 def signature.replay.resolve_loop0
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter (Option
@@ -69037,7 +69613,7 @@ def signature.replay.resolve_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::resolve]: loop 1:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 277:4-281:5 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 296:4-300:5 -/
 @[rust_loop]
 def signature.replay.resolve_loop1
   (iter : core.iter.adapters.enumerate.Enumerate (core.slice.iter.Iter
@@ -69117,7 +69693,7 @@ def signature.replay.resolve_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::replay::resolve]:
-    Source: 'katlang-kernel/src/signature/replay.rs', lines 238:0-288:1 -/
+    Source: 'katlang-kernel/src/signature/replay.rs', lines 257:0-307:1 -/
 def signature.replay.resolve
   (arena : graph.Graph) (scopes : scope.Scopes) (map : overlay.Map)
   (selection : signature.Selection) (meter : budget.Meter) :
@@ -69157,12 +69733,12 @@ def signature.replay.resolve
     let b := core.option.Option.is_none meter1.failure
     if b
     then
-      let selection1 ←
+      let (selection1, meter2) ←
         signature.replay.Replay.publish replay arena1
-          { selection with system := s1, forms := i3, cycles := v1 }
+          { selection with system := s1, forms := i3, cycles := v1 } meter1
       ok (true, arena1,
         { selection1 with forms := replay.lists.forms, cycles := replay.cycles
-        }, meter1)
+        }, meter2)
     else
       ok (true, arena1,
         {
@@ -70786,12 +71362,12 @@ def signature.bundles.ordinary
     ok (¬ b)
 
 /-- [katlang_kernel::signature::bundles::{katlang_kernel::signature::Selection}::form]: loop 0:
-    Source: 'katlang-kernel/src/signature/bundles.rs', lines 79:8-86:9 -/
+    Source: 'katlang-kernel/src/signature/bundles.rs', lines 80:8-88:9 -/
 @[rust_loop]
 def signature.bundles.Selection.form_loop
   (arena : graph.Graph) (scopes : scope.Scopes) (owner : graph.Instance)
-  (plan : signature.seal.Plan) (key : catalog.Key) (cursor : walk.PatternWalk)
-  :
+  (plan : signature.seal.Plan) (key : catalog.Key) (seen : scope.Index Unit)
+  (cursor : walk.PatternWalk) :
   Result (signature.seal.Plan × catalog.Key)
   := do
   let (o, cursor1) ← walk.PatternWalk.next cursor arena
@@ -70812,31 +71388,43 @@ def signature.bundles.Selection.form_loop
         if b2
         then
           let i := b.name
-          let v ← alloc.vec.Vec.push key.symbols i
-          signature.bundles.Selection.form_loop arena scopes owner plan
-            { key with symbols := v } cursor1
+          let (b3, seen1) ← scope.Index.insert seen i 0#usize ()
+          if b3
+          then
+            let v ← alloc.vec.Vec.push key.symbols i
+            signature.bundles.Selection.form_loop arena scopes owner plan
+              { key with symbols := v } seen1 cursor1
+          else
+            signature.bundles.Selection.form_loop arena scopes owner plan key
+              seen1 cursor1
         else
           signature.bundles.Selection.form_loop arena scopes owner plan key
-            cursor1
+            seen cursor1
       else
-        signature.bundles.Selection.form_loop arena scopes owner plan key
+        signature.bundles.Selection.form_loop arena scopes owner plan key seen
           cursor1
     | graph.PatternKind.Sequence _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
     | graph.PatternKind.List _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
     | graph.PatternKind.Unpack _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
     | graph.PatternKind.Number _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
     | graph.PatternKind.Text _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
     | graph.PatternKind.Boolean _ =>
-      signature.bundles.Selection.form_loop arena scopes owner plan key cursor1
+      signature.bundles.Selection.form_loop arena scopes owner plan key seen
+        cursor1
 partial_fixpoint
 
 /-- [katlang_kernel::signature::bundles::{katlang_kernel::signature::Selection}::form]:
-    Source: 'katlang-kernel/src/signature/bundles.rs', lines 61:4-90:5 -/
+    Source: 'katlang-kernel/src/signature/bundles.rs', lines 61:4-92:5 -/
 def signature.bundles.Selection.form
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (owner : graph.Instance) (list : graph.Patterns) :
@@ -70858,10 +71446,11 @@ def signature.bundles.Selection.form
       | none => ok none
       | some t =>
         let key ← scope.pair 0#usize list
+        let seen ← scope.Index.new Unit
         let cursor ← walk.PatternWalk.start list
         let (plan1, key1) ←
           signature.bundles.Selection.form_loop arena scopes owner plan key
-            cursor
+            seen cursor
         let i := plan1.parameters
         let o3 ← scope.Index.get self.forms i 0#usize
         match o3 with
@@ -70874,7 +71463,7 @@ def signature.bundles.Selection.form
           else ok (some (key1, false))
 
 /-- [katlang_kernel::signature::bundles::{katlang_kernel::signature::Selection}::arrange]: loop 0:
-    Source: 'katlang-kernel/src/signature/bundles.rs', lines 96:8-106:9 -/
+    Source: 'katlang-kernel/src/signature/bundles.rs', lines 98:8-108:9 -/
 @[rust_loop]
 def signature.bundles.Selection.arrange_loop
   (map : overlay.Map) (self : signature.Selection) (arena : graph.Graph)
@@ -70941,7 +71530,7 @@ def signature.bundles.Selection.arrange_loop
 partial_fixpoint
 
 /-- [katlang_kernel::signature::bundles::{katlang_kernel::signature::Selection}::arrange]:
-    Source: 'katlang-kernel/src/signature/bundles.rs', lines 92:4-108:5 -/
+    Source: 'katlang-kernel/src/signature/bundles.rs', lines 94:4-110:5 -/
 def signature.bundles.Selection.arrange
   (self : signature.Selection) (arena : graph.Graph) (scopes : scope.Scopes)
   (map : overlay.Map) (meter : budget.Meter) :
@@ -71246,6 +71835,7 @@ def signature.select.Selection.record_turn
         | budget.Stop.Entries _ => ok false
         | budget.Stop.Storage _ => ok false
         | budget.Stop.Alternatives _ => ok false
+        | budget.Stop.Unconfirmed _ => ok false
       if b
       then ok (false, self)
       else ok (false, { self with interrupted := (some i) })
@@ -76576,7 +77166,7 @@ def structure.queries.Facts.formation
           else ok (l, s.endpoint)
 
 /-- [katlang_kernel::rewrite::directive]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 640:0-647:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 658:0-665:1 -/
 def rewrite.directive
   (arena : graph.Graph) (facts : structure.Facts) (id : graph.Instance) :
   Result Bool
@@ -76602,7 +77192,7 @@ def rewrite.directive
     | structure.Resolution.Ambiguous _ => ok false
 
 /-- [katlang_kernel::rewrite::supplied]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 613:4-620:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 631:4-638:5 -/
 @[rust_loop]
 def rewrite.supplied_loop
   (arena : graph.Graph) (head : graph.Node) : Result graph.Node := do
@@ -76632,7 +77222,7 @@ def rewrite.supplied_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::supplied]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 611:0-637:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 629:0-655:1 -/
 def rewrite.supplied
   (arena : graph.Graph) (map : overlay.Map) (row : graph.Node) :
   Result Bool
@@ -76765,7 +77355,7 @@ def rewrite.supplied
       | structure.Miss.Always => ok false
 
 /-- [katlang_kernel::rewrite::completed]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 596:0-606:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 614:0-624:1 -/
 def rewrite.completed
   (arena : graph.Graph) (facts : structure.Facts) (id : graph.Instance)
   (first : structure.Endpoint) :
@@ -76794,7 +77384,7 @@ def rewrite.completed
     | structure.Resolution.Ambiguous _ => ok first
 
 /-- [katlang_kernel::rewrite::runtime]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 584:0-592:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 602:0-610:1 -/
 def rewrite.runtime
   (arena : graph.Graph) (facts : structure.Facts)
   (selected : signature.Selection) («end» : structure.Endpoint) :
@@ -76851,7 +77441,7 @@ def rewrite.runtime
     else ok false
 
 /-- [katlang_kernel::rewrite::alias]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 649:0-675:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 667:0-693:1 -/
 def rewrite.alias
   (arena : graph.Graph) (map : overlay.Map) (facts : structure.Facts)
   (selected : signature.Selection) (id : graph.Instance) :
@@ -76959,7 +77549,7 @@ def scope.Scopes.position
   scope.Scopes.position_loop node self
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::marked_call]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 472:4-487:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 484:4-499:5 -/
 def rewrite.Rewrites.marked_call
   (arena : graph.Graph) (map : overlay.Map) (out : graph.Node) :
   Result Bool
@@ -77069,7 +77659,7 @@ def overlay.Map.from
   ok (i, self2, { arena with nodes := v })
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::lifted_receiver]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 464:12-466:13 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 476:12-478:13 -/
 @[rust_loop]
 def rewrite.Rewrites.lifted_receiver_loop0
   (iter : core.slice.iter.Iter graph.Node) (slots : alloc.vec.Vec graph.Node) :
@@ -77084,7 +77674,7 @@ def rewrite.Rewrites.lifted_receiver_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::lifted_receiver]: loop 1:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 464:12-466:13 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 476:12-478:13 -/
 @[rust_loop]
 def rewrite.Rewrites.lifted_receiver_loop1
   (iter : core.slice.iter.Iter graph.Node) (slots : alloc.vec.Vec graph.Node) :
@@ -77099,7 +77689,7 @@ def rewrite.Rewrites.lifted_receiver_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::lifted_receiver]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 411:4-470:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 423:4-482:5 -/
 def rewrite.Rewrites.lifted_receiver
   (arena : graph.Graph) (map : overlay.Map) (choices : signature.Selection)
   (n : graph.Node) (out : graph.Node) :
@@ -77329,7 +77919,7 @@ def rewrite.Rewrites.lifted_receiver
   | graph.Term.Comparison _ _ => ok (out, arena, map)
 
 /-- [katlang_kernel::rewrite::invoke]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 184:0-206:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 192:0-214:1 -/
 def rewrite.invoke
   (arena : graph.Graph) (map : overlay.Map) (n : graph.Node)
   (arguments : graph.Rows) :
@@ -77361,7 +77951,7 @@ def rewrite.invoke
   ok (n1, arena1, map1)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::insert_call]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 391:4-409:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 403:4-421:5 -/
 def rewrite.Rewrites.insert_call
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (id : graph.Instance) (demand : signature.seal.Demand) (callee : graph.Node)
@@ -77414,7 +78004,7 @@ def signature.bundles.Selection.divided
               else ok false
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::register]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 272:4-275:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 284:4-287:5 -/
 def rewrite.Rewrites.register
   (self : rewrite.Rewrites) (key : catalog.Key) (rows : graph.Rows) :
   Result rewrite.Rewrites
@@ -77424,7 +78014,7 @@ def rewrite.Rewrites.register
   ok { self with calls := c, bundles := v }
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::cached]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 263:4-270:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 275:4-282:5 -/
 def rewrite.Rewrites.cached
   (self : rewrite.Rewrites) (key : catalog.Key) :
   Result (Option graph.Rows)
@@ -77449,10 +78039,11 @@ inductive rewrite.Step where
 | Close : graph.Rows → graph.Rows → Bool → rewrite.Step
 
 /-- [katlang_kernel::rewrite::Builder]
-    Source: 'katlang-kernel/src/rewrite.rs', lines 89:0-96:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 89:0-98:1 -/
 structure rewrite.Builder where
   source : scope.Index rewrite.Source
   key : catalog.Key
+  ordinary : scope.Index Unit
   work : walk.Pending rewrite.Step
   own : Bool
 
@@ -77489,7 +78080,7 @@ def rewrite.generated
   ok (n, arena1, map1)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Builder}::emit]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 109:4-147:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 112:4-150:5 -/
 def rewrite.Builder.emit
   (self : rewrite.Builder) (arena : graph.Graph) (map : overlay.Map)
   (kind : graph.PatternKind) (own : Bool) (parent : graph.Rows) :
@@ -77618,17 +78209,17 @@ def rewrite.group
         else ok (n, arena, map)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Builder}::part]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 163:8-179:9 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 166:8-182:9 -/
 @[rust_loop]
 def rewrite.Builder.part_loop
   (self : rewrite.Builder) (arena : graph.Graph) (map : overlay.Map)
   (patterns : graph.Patterns) («until» : Std.Usize) :
-  Result ((scope.Index rewrite.Source) × catalog.Key × (walk.Pending
-    rewrite.Step) × Bool × graph.Graph × overlay.Map)
+  Result ((scope.Index rewrite.Source) × catalog.Key × (scope.Index Unit) ×
+    (walk.Pending rewrite.Step) × Bool × graph.Graph × overlay.Map)
   := do
   let (o, p) ← walk.Pending.pop self.work
   match o with
-  | none => ok (self.source, self.key, p, self.own, arena, map)
+  | none => ok (self.source, self.key, self.ordinary, p, self.own, arena, map)
   | some next =>
     match next with
     | rewrite.Step.Item list i parent =>
@@ -77692,7 +78283,7 @@ def rewrite.Builder.part_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Builder}::part]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 153:4-181:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 156:4-184:5 -/
 def rewrite.Builder.part
   (self : rewrite.Builder) (arena : graph.Graph) (map : overlay.Map)
   (patterns : graph.Patterns) («from» : Std.Usize) («until» : Std.Usize) :
@@ -77702,13 +78293,14 @@ def rewrite.Builder.part
     graph.Graph.bundle arena (alloc.vec.Vec.new graph.Node)
   let p ←
     walk.Pending.push self.work (rewrite.Step.Item patterns «from» output)
-  let (i, k, p1, b, arena2, map1) ←
+  let (i, k, i1, p1, b, arena2, map1) ←
     rewrite.Builder.part_loop { self with work := p } arena1 map patterns
       «until»
-  ok (output, { source := i, key := k, work := p1, own := b }, arena2, map1)
+  ok (output, { source := i, key := k, ordinary := i1, work := p1, own := b },
+    arena2, map1)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::suffix]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 277:4-292:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 289:4-304:5 -/
 def rewrite.Rewrites.suffix
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (b : rewrite.Builder) (patterns : graph.Patterns) (t : signature.lists.Form)
@@ -77730,7 +78322,7 @@ def rewrite.Rewrites.suffix
   | some rows => ok (rows, self, arena, map, b)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::composed]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 305:8-308:9 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 317:8-320:9 -/
 @[rust_loop]
 def rewrite.Rewrites.composed_loop
   (arena : graph.Graph) (first : graph.Rows) (tail : graph.Rows)
@@ -77749,7 +78341,7 @@ def rewrite.Rewrites.composed_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::composed]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 294:4-310:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 306:4-322:5 -/
 def rewrite.Rewrites.composed
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (b : rewrite.Builder) (patterns : graph.Patterns) (t : signature.lists.Form)
@@ -77765,7 +78357,7 @@ def rewrite.Rewrites.composed
   ok (first, self1, arena3, map2, b2)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Builder}::build]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 149:4-151:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 152:4-154:5 -/
 def rewrite.Builder.build
   (self : rewrite.Builder) (arena : graph.Graph) (map : overlay.Map)
   (patterns : graph.Patterns) :
@@ -77776,7 +78368,7 @@ def rewrite.Builder.build
   rewrite.Builder.part self arena map patterns 0#usize i
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::share]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 333:8-335:9 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 345:8-347:9 -/
 @[rust_loop]
 def rewrite.Rewrites.share_loop
   (iter : core.slice.iter.Iter Std.Usize) (key : catalog.Key) :
@@ -77791,7 +78383,7 @@ def rewrite.Rewrites.share_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::share]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 312:4-348:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 324:4-360:5 -/
 def rewrite.Rewrites.share
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (builder : rewrite.Builder) (choices : signature.Selection)
@@ -77846,7 +78438,7 @@ def rewrite.Rewrites.share
   | some args => ok (args, self, arena, map)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::binding]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 250:4-261:5
+    Source: 'katlang-kernel/src/rewrite.rs', lines 262:4-273:5
     Visibility: public -/
 def rewrite.Rewrites.binding
   (self : rewrite.Rewrites) (scopes : scope.Scopes) (owner : graph.Instance)
@@ -77867,15 +78459,16 @@ def rewrite.Rewrites.binding
   | some _ => ok o
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Builder}::new]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 99:4-107:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 101:4-110:5 -/
 def rewrite.Builder.new (own : Bool) : Result rewrite.Builder := do
   let key ← catalog.Key.new
   let i ← scope.Index.new rewrite.Source
+  let i1 ← scope.Index.new Unit
   let p ← walk.Pending.new rewrite.Step
-  ok { source := i, key, work := p, own }
+  ok { source := i, key, ordinary := i1, work := p, own }
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Builder}::supply]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 161:4-166:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 161:4-169:5 -/
 def rewrite.forward.Builder.supply
   (self : rewrite.Builder) (b : graph.Capture) (src : rewrite.Source)
   (slot : Std.Usize) :
@@ -77898,12 +78491,23 @@ def rewrite.forward.Builder.supply
     if b2
     then ok { self with source := i1 }
     else
-      let v ← alloc.vec.Vec.push self.key.symbols i
-      ok { self with source := i1, key := { self.key with symbols := v } }
+      let (b3, i2) ← scope.Index.insert self.ordinary i 0#usize ()
+      if b3
+      then
+        let v ← alloc.vec.Vec.push self.key.symbols i
+        ok
+          {
+            self
+              with
+              source := i1,
+              key := { self.key with symbols := v },
+              ordinary := i2
+          }
+      else ok { self with source := i1, ordinary := i2 }
   else ok { self with source := i1 }
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::sources]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 451:8-466:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 454:8-469:5 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.sources_loop
   (arena : graph.Graph) (self : rewrite.Rewrites) (scopes : scope.Scopes)
@@ -77956,7 +78560,7 @@ def rewrite.forward.Rewrites.sources_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::sources]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 441:4-466:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 444:4-469:5 -/
 def rewrite.forward.Rewrites.sources
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (d : signature.seal.Demand) (meter : budget.Meter) :
@@ -77968,7 +78572,7 @@ def rewrite.forward.Rewrites.sources
     cursor
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::demanded]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 356:4-389:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 368:4-401:5 -/
 def rewrite.Rewrites.demanded
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (scopes : scope.Scopes) (choices : signature.Selection)
@@ -78011,6 +78615,13 @@ def rewrite.Rewrites.demanded
         | some rows => ok (some (d, rows), self, arena, map, meter1)
       else ok (none, self, arena, map, meter1)
 
+/-- [katlang_kernel::rewrite::records]:
+    Source: 'katlang-kernel/src/rewrite.rs', lines 188:0-190:1 -/
+def rewrite.records (arena : graph.Graph) : Result Std.Usize := do
+  let i := alloc.vec.Vec.len arena.nodes
+  let i1 := alloc.vec.Vec.len arena.rows
+  ok (core.num.Usize.saturating_add i i1)
+
 /-- [katlang_kernel::rewrite::forward::children]:
     Source: 'katlang-kernel/src/rewrite/forward.rs', lines 146:0-156:1 -/
 def rewrite.forward.children
@@ -78025,7 +78636,7 @@ def rewrite.forward.children
   | graph.PatternKind.Boolean _ => ok none
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::any_bound]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 337:12-343:13 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 340:12-346:13 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.any_bound_loop
   (arena : graph.Graph) (self : rewrite.Rewrites) (scopes : scope.Scopes)
@@ -78068,7 +78679,7 @@ def rewrite.forward.Rewrites.any_bound_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::any_bound]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 333:4-346:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 336:4-349:5 -/
 def rewrite.forward.Rewrites.any_bound
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (p : graph.Pattern) :
@@ -78210,7 +78821,7 @@ def rewrite.forward.describe
     rewrite.forward.describe_loop arena key1 cursor
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::verdict]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 348:4-364:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 351:4-367:5 -/
 def rewrite.forward.Rewrites.verdict
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (own : rewrite.forward.Contract) (id : graph.Instance) (p : graph.Pattern) :
@@ -78275,7 +78886,7 @@ def rewrite.forward.Rewrites.verdict
       ok (rewrite.forward.Verdict.Missing b1)
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::ordinary]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 241:8-245:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 244:8-248:9 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.ordinary_loop0
   (meter : budget.Meter) (items : Slice graph.Pattern) (plain : Bool)
@@ -78319,7 +78930,7 @@ def rewrite.forward.Rewrites.ordinary_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::ordinary]: loop 1:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 252:8-271:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 255:8-274:9 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.ordinary_loop1
   (v : alloc.vec.Vec rewrite.forward.Omission) (scopes : scope.Scopes)
@@ -78395,7 +79006,7 @@ def rewrite.forward.Rewrites.ordinary_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::ordinary]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 230:4-278:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 233:4-281:5 -/
 def rewrite.forward.Rewrites.ordinary
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (parent : graph.Instance) (patterns : graph.Patterns) (meter : budget.Meter)
@@ -78453,7 +79064,7 @@ def rewrite.forward.Rewrites.ordinary
   else ok (self, meter1)
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::forward::Ordinary}::supplied]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 186:4-193:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 189:4-196:5 -/
 def rewrite.forward.Ordinary.supplied
   (self : rewrite.forward.Ordinary) (seen : scope.Index Unit)
   (p : graph.Pattern) :
@@ -78475,7 +79086,7 @@ def rewrite.forward.Ordinary.supplied
   | graph.PatternKind.Boolean _ => ok (false, seen)
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::forward::Ordinary}::remaining]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 199:8-207:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 202:8-210:9 -/
 @[rust_loop]
 def rewrite.forward.Ordinary.remaining_loop
   (i : Std.Usize) (i1 : Std.Usize) (i2 : scope.Index Unit)
@@ -78517,7 +79128,7 @@ def rewrite.forward.Ordinary.remaining_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::forward::Ordinary}::remaining]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 195:4-209:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 198:4-212:5 -/
 def rewrite.forward.Ordinary.remaining
   (self : rewrite.forward.Ordinary) (items : Slice graph.Pattern)
   (meter : budget.Meter) :
@@ -78529,7 +79140,7 @@ def rewrite.forward.Ordinary.remaining
     meter seen count 0#usize
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::refused_ordinary]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 304:8-307:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 307:8-310:9 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.refused_ordinary_loop
   (items : Slice graph.Pattern) (flat : Bool) (i : Std.Usize) :
@@ -78558,7 +79169,7 @@ def rewrite.forward.Rewrites.refused_ordinary_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::refused_ordinary]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 282:4-331:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 285:4-334:5 -/
 def rewrite.forward.Rewrites.refused_ordinary
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (owner : graph.Instance) (d : signature.seal.Demand) (meter : budget.Meter) :
@@ -78637,7 +79248,7 @@ def rewrite.forward.Rewrites.refused_ordinary
     else ok (false, self, meter)
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Builder}::group]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 170:8-181:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 173:8-184:9 -/
 @[rust_loop]
 def rewrite.forward.Builder.group_loop
   (arena : graph.Graph) (self : rewrite.Builder) (id : graph.Instance)
@@ -78669,7 +79280,7 @@ def rewrite.forward.Builder.group_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Builder}::group]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 168:4-182:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 171:4-185:5 -/
 def rewrite.forward.Builder.group
   (self : rewrite.Builder) (arena : graph.Graph) (id : graph.Instance)
   (ps : graph.Patterns) :
@@ -78741,7 +79352,7 @@ def rewrite.forward.Contract.new
   ok { captures := captures1, shapes := shapes1 }
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::arguments]: loop 0:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 384:8-417:9 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 387:8-420:9 -/
 @[rust_loop]
 def rewrite.forward.Rewrites.arguments_loop
   (v : alloc.vec.Vec rewrite.Application) (b : Bool)
@@ -78843,7 +79454,7 @@ def rewrite.forward.Rewrites.arguments_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::arguments]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 366:4-435:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 369:4-438:5 -/
 def rewrite.forward.Rewrites.arguments
   (self : rewrite.Rewrites) (arena : graph.Graph) (scopes : scope.Scopes)
   (owner : graph.Instance) (d : signature.seal.Demand) (meter : budget.Meter) :
@@ -78892,7 +79503,7 @@ def rewrite.forward.Rewrites.arguments
         else ok (none, { self1 with omissions := v }, meter2)
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::forward]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 468:4-520:5 -/
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 471:4-523:5 -/
 def rewrite.forward.Rewrites.forward
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (scopes : scope.Scopes) (choices : signature.Selection)
@@ -79209,7 +79820,7 @@ def overlay.Map.confirm
     ok { self with places := v }
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::occurrence]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 489:4-547:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 501:4-562:5 -/
 def rewrite.Rewrites.occurrence
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (scopes : scope.Scopes) (choices : signature.Selection)
@@ -79217,6 +79828,7 @@ def rewrite.Rewrites.occurrence
   Result (rewrite.Rewrites × graph.Graph × overlay.Map × budget.Meter)
   := do
   let (owner, n) := «at»
+  let before ← rewrite.records arena
   let usage ← signature.System.usage choices.system n
   let (map1, certain) ←
     match usage.miss_guard with
@@ -79312,58 +79924,72 @@ def rewrite.Rewrites.occurrence
           else ok (arena5, map7, out3)
       else ok (arena5, map7, out3)
   let map9 ← overlay.Map.replace map8 n out4
-  ok (self3, arena6, map9, meter2)
+  let i ← rewrite.records arena6
+  let i1 ← lift (core.num.Usize.saturating_sub i before)
+  let (_, meter3) ← budget.Meter.allocate meter2 i1
+  ok (self3, arena6, map9, meter3)
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::install]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 232:16-243:17 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 241:16-255:17 -/
 @[rust_loop]
 def rewrite.Rewrites.install_loop
   (arena : graph.Graph) (self : rewrite.Rewrites) (id : graph.Instance)
-  (cursor : walk.PatternWalk) :
-  Result rewrite.Rewrites
+  (meter : budget.Meter) (cursor : walk.PatternWalk) :
+  Result (rewrite.Rewrites × budget.Meter)
   := do
   let (o, cursor1) ← walk.PatternWalk.next cursor arena
   match o with
-  | none => ok self
+  | none => ok (self, meter)
   | some p =>
     match p.kind with
     | graph.PatternKind.Bind b =>
       let i := b.name
-      let (_, i1) ←
-        scope.Index.insert self.lifted id i ({ owner := id, mode := b.mode } :
-          rewrite.Source)
-      rewrite.Rewrites.install_loop arena { self with lifted := i1 } id cursor1
+      let o1 ← scope.Index.get self.lifted id i
+      let b1 := core.option.Option.is_none o1
+      if b1
+      then
+        let (b2, meter1) ← budget.Meter.allocate meter 1#usize
+        if b2
+        then
+          let (_, i1) ←
+            scope.Index.insert self.lifted id i
+              ({ owner := id, mode := b.mode } : rewrite.Source)
+          rewrite.Rewrites.install_loop arena { self with lifted := i1 } id
+            meter1 cursor1
+        else rewrite.Rewrites.install_loop arena self id meter1 cursor1
+      else rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.Sequence _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.List _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.Unpack _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.Number _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.Text _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
     | graph.PatternKind.Boolean _ =>
-      rewrite.Rewrites.install_loop arena self id cursor1
+      rewrite.Rewrites.install_loop arena self id meter cursor1
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::install]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 224:4-246:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 233:4-258:5 -/
 def rewrite.Rewrites.install
   (self : rewrite.Rewrites) (arena : graph.Graph)
-  (choices : signature.Selection) (id : graph.Instance) :
-  Result (rewrite.Rewrites × graph.Graph)
+  (choices : signature.Selection) (id : graph.Instance) (meter : budget.Meter)
+  :
+  Result (rewrite.Rewrites × graph.Graph × budget.Meter)
   := do
   let o ← signature.System.key choices.system id
   match o with
-  | none => ok (self, arena)
+  | none => ok (self, arena, meter)
   | some k =>
     let s := alloc.vec.Vec.deref choices.plans
     let o1 ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         signature.seal.Plan) s k
     match o1 with
-    | none => ok (self, arena)
+    | none => ok (self, arena, meter)
     | some plan =>
       let (a, edit_back) ← graph.Graph.edit arena id
       let i := plan.own
@@ -79372,11 +79998,12 @@ def rewrite.Rewrites.install
       then
         let cursor ← walk.PatternWalk.start plan.parameters
         let arena1 := edit_back { a with parameters := plan.parameters }
-        let self1 ← rewrite.Rewrites.install_loop arena1 self id cursor
-        ok (self1, arena1)
+        let (self1, meter1) ←
+          rewrite.Rewrites.install_loop arena1 self id meter cursor
+        ok (self1, arena1, meter1)
       else
         let arena1 := edit_back { a with parameters := plan.parameters }
-        ok (self, arena1)
+        ok (self, arena1, meter)
 
 /-- [katlang_kernel::overlay::{katlang_kernel::overlay::Map}::publish]:
     Source: 'katlang-kernel/src/overlay.rs', lines 247:4-255:5 -/
@@ -79391,7 +80018,7 @@ def overlay.Map.publish
   ok (edit_back { a1 with opens := targets, output := rows })
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::body]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 572:8-577:9 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 590:8-595:9 -/
 @[rust_loop]
 def rewrite.Rewrites.body_loop0
   (iter : core.slice.iter.Iter scope.Row) (arena : graph.Graph)
@@ -79414,7 +80041,7 @@ def rewrite.Rewrites.body_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::body]: loop 1:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 561:12-569:13 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 579:12-587:13 -/
 @[rust_loop]
 def rewrite.Rewrites.body_loop1
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
@@ -79432,25 +80059,31 @@ def rewrite.Rewrites.body_loop1
   (v10 : alloc.vec.Vec signature.Refusal)
   (v11 : alloc.vec.Vec (Option (Std.Usize × Std.Usize × Std.Usize)))
   (i3 : Std.Usize) (i4 : Std.Usize) (o : Option Std.Usize) (i5 : Std.Usize)
-  (meter : budget.Meter) (order : alloc.vec.Vec graph.Node) (j : Std.Usize) :
-  Result (rewrite.Rewrites × graph.Graph × overlay.Map × budget.Meter)
+  (i6 : Std.Usize) (i7 : Std.Usize) (i8 : Std.Usize) (i9 : Std.Usize)
+  (i10 : Std.Usize) (i11 : Std.Usize) (i12 : Std.Usize) (i13 : Std.Usize)
+  (o1 : Option budget.Stop) (o2 : Option Std.Usize)
+  (order : alloc.vec.Vec graph.Node) (j : Std.Usize) :
+  Result (rewrite.Rewrites × graph.Graph × overlay.Map × Std.Usize ×
+    Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize × Std.Usize
+    × Std.Usize × (Option budget.Stop) × (Option Std.Usize))
   := do
   if j > 0#usize
   then
-    let b1 := core.option.Option.is_none meter.failure
+    let b1 := core.option.Option.is_none o1
     if b1
     then
       let j1 ← lift (core.num.Usize.saturating_sub j 1#usize)
       let s := alloc.vec.Vec.deref order
-      let o1 ←
+      let o3 ←
         core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice graph.Node)
           s j1
-      match o1 with
+      match o3 with
       | none =>
         rewrite.Rewrites.body_loop1 self arena map scopes b v v1 i v2 v3 v4 v5
-          v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 meter order j1
+          v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 i6 i7 i8 i9 i10 i11 i12 i13 o1
+          o2 order j1
       | some n =>
-        let (self1, arena1, map1, meter1) ←
+        let (self1, arena1, map1, meter) ←
           rewrite.Rewrites.occurrence self arena map scopes
             {
               finished := b,
@@ -79476,23 +80109,40 @@ def rewrite.Rewrites.body_loop1
               rounds := i3,
               classifications := i4,
               interrupted := o
-            } (i5, n) meter
-        let b2 := core.option.Option.is_some meter1.failure
+            } (i5, n)
+            {
+              work := i6,
+              reads := i7,
+              entries := i8,
+              storage := i9,
+              max_work := i10,
+              max_reads := i11,
+              max_entries := i12,
+              max_storage := i13,
+              failure := o1,
+              cancel_at := o2
+            }
+        let b2 := core.option.Option.is_some meter.failure
         if b2
         then
           rewrite.Rewrites.body_loop1
             { self1 with stopped := (some (i5, some j1)) } arena1 map1 scopes b
-            v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 meter1
-            order j1
+            v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5
+            meter.work meter.reads meter.entries meter.storage meter.max_work
+            meter.max_reads meter.max_entries meter.max_storage meter.failure
+            meter.cancel_at order j1
         else
           rewrite.Rewrites.body_loop1 self1 arena1 map1 scopes b v v1 i v2 v3
-            v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 meter1 order j1
-    else ok (self, arena, map, meter)
-  else ok (self, arena, map, meter)
+            v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 meter.work meter.reads
+            meter.entries meter.storage meter.max_work meter.max_reads
+            meter.max_entries meter.max_storage meter.failure meter.cancel_at
+            order j1
+    else ok (self, arena, map, i6, i7, i8, i9, i10, i11, i12, i13, o1, o2)
+  else ok (self, arena, map, i6, i7, i8, i9, i10, i11, i12, i13, o1, o2)
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::body]: loop 2:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 572:8-577:9 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 590:8-595:9 -/
 @[rust_loop]
 def rewrite.Rewrites.body_loop2
   (iter : core.slice.iter.Iter scope.Row) (arena : graph.Graph)
@@ -79515,14 +80165,15 @@ def rewrite.Rewrites.body_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::{katlang_kernel::rewrite::Rewrites}::body]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 549:4-579:5 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 564:4-597:5 -/
 def rewrite.Rewrites.body
   (self : rewrite.Rewrites) (arena : graph.Graph) (map : overlay.Map)
   (scopes : scope.Scopes) (choices : signature.Selection) (id : graph.Instance)
   (meter : budget.Meter) :
   Result (rewrite.Rewrites × graph.Graph × overlay.Map × budget.Meter)
   := do
-  let (self1, arena1) ← rewrite.Rewrites.install self arena choices id
+  let (self1, arena1, meter1) ←
+    rewrite.Rewrites.install self arena choices id meter
   let s := alloc.vec.Vec.deref choices.system.rows
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice (alloc.vec.Vec
@@ -79534,26 +80185,45 @@ def rewrite.Rewrites.body
     let iter ← core.slice.Slice.iter s1
     let arena2 ← rewrite.Rewrites.body_loop0 iter arena1 map id id
     let arena3 ← overlay.Map.publish map arena2 id
-    ok (self1, arena3, map, meter)
+    ok (self1, arena3, map, meter1)
   | some order =>
     let j := alloc.vec.Vec.len order
-    let (self2, arena2, map1, meter1) ←
-      rewrite.Rewrites.body_loop1 self1 arena1 map scopes choices.finished
+    let b := core.option.Option.is_some meter1.failure
+    let self2 ←
+      if b
+      then ok { self1 with stopped := (some (id, some j)) }
+      else ok self1
+    let (self3, arena2, map1, i, i1, i2, i3, i4, i5, i6, i7, o1, o2) ←
+      rewrite.Rewrites.body_loop1 self2 arena1 map scopes choices.finished
         choices.system.units choices.system.equations choices.system.earlier
         choices.system.uses choices.system.signatures choices.system.conflicts
         choices.system.order choices.system.rows choices.plans choices.forms
         choices.bundles choices.gates choices.cycles choices.answers
         choices.refusals choices.ranges choices.rounds choices.classifications
-        choices.interrupted id meter order j
+        choices.interrupted id meter1.work meter1.reads meter1.entries
+        meter1.storage meter1.max_work meter1.max_reads meter1.max_entries
+        meter1.max_storage meter1.failure meter1.cancel_at order j
     let l ← scope.Scopes.level scopes id
     let s1 := alloc.vec.Vec.deref l.written
     let iter ← core.slice.Slice.iter s1
     let arena3 ← rewrite.Rewrites.body_loop2 iter arena2 map1 id id
     let arena4 ← overlay.Map.publish map1 arena3 id
-    ok (self2, arena4, map1, meter1)
+    ok (self3, arena4, map1,
+      {
+        work := i,
+        reads := i1,
+        entries := i2,
+        storage := i3,
+        max_work := i4,
+        max_reads := i5,
+        max_entries := i6,
+        max_storage := i7,
+        failure := o1,
+        cancel_at := o2
+      })
 
 /-- [katlang_kernel::rewrite::prepared]: loop 0:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 688:4-701:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 706:4-719:1 -/
 @[rust_loop]
 def rewrite.prepared_loop
   (iter : core.slice.iter.Iter graph.Instance) (arena : graph.Graph)
@@ -79679,7 +80349,7 @@ def rewrite.prepared_loop
 partial_fixpoint
 
 /-- [katlang_kernel::rewrite::prepared]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 679:0-701:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 697:0-719:1 -/
 def rewrite.prepared
   (arena : graph.Graph) (map : overlay.Map) (scopes : scope.Scopes)
   (facts : structure.Facts) (choices : signature.Selection)
@@ -79697,7 +80367,7 @@ def rewrite.prepared
     choices.interrupted meter result
 
 /-- [katlang_kernel::rewrite::apply]:
-    Source: 'katlang-kernel/src/rewrite.rs', lines 703:0-717:1 -/
+    Source: 'katlang-kernel/src/rewrite.rs', lines 721:0-735:1 -/
 def rewrite.apply
   (arena : graph.Graph) (map : overlay.Map) (scopes : scope.Scopes)
   (facts : structure.Facts) (choices : signature.Selection)
@@ -79718,7 +80388,7 @@ def rewrite.apply
   else ok (result, arena, map, meter)
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::rejected]: loop 0:
-    Source: 'katlang-kernel/src/reports.rs', lines 195:8-201:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 199:8-205:9 -/
 @[rust_loop]
 def reports.Reports.rejected_loop0
   (iter : core.slice.iter.Iter signature.Key) (scopes : scope.Scopes)
@@ -79744,7 +80414,7 @@ def reports.Reports.rejected_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::rejected]: loop 1:
-    Source: 'katlang-kernel/src/reports.rs', lines 205:8-215:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 209:8-219:9 -/
 @[rust_loop]
 def reports.Reports.rejected_loop1
   (iter : core.slice.iter.Iter signature.Key) (self : reports.Reports)
@@ -79789,7 +80459,7 @@ def reports.Reports.rejected_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::rejected]:
-    Source: 'katlang-kernel/src/reports.rs', lines 183:4-216:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 187:4-220:5 -/
 def reports.Reports.rejected
   (self : reports.Reports) (phase : reports.Phase) (arena : graph.Graph)
   (scopes : scope.Scopes) (choices : signature.Selection) (i : Std.Usize)
@@ -79810,7 +80480,7 @@ def reports.Reports.rejected
   else ok self
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::refusals]: loop 0:
-    Source: 'katlang-kernel/src/reports.rs', lines 229:8-234:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 233:8-238:9 -/
 @[rust_loop]
 def reports.Reports.refusals_loop
   (self : reports.Reports) (phase : reports.Phase) (arena : graph.Graph)
@@ -79836,7 +80506,7 @@ def reports.Reports.refusals_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::refusals]:
-    Source: 'katlang-kernel/src/reports.rs', lines 219:4-235:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 223:4-239:5 -/
 def reports.Reports.refusals
   (self : reports.Reports) (phase : reports.Phase) (arena : graph.Graph)
   (scopes : scope.Scopes) (choices : signature.Selection) (unit : Std.Usize) :
@@ -79846,7 +80516,7 @@ def reports.Reports.refusals
   reports.Reports.refusals_loop self phase arena scopes choices «end» first
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::selection]: loop 0:
-    Source: 'katlang-kernel/src/reports.rs', lines 238:8-246:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 242:8-250:9 -/
 @[rust_loop]
 def reports.Reports.selection_loop
   (iter : core.slice.iter.Iter graph.Instance) (self : reports.Reports)
@@ -79911,7 +80581,7 @@ def reports.Reports.selection_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::selection]:
-    Source: 'katlang-kernel/src/reports.rs', lines 237:4-248:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 241:4-252:5 -/
 def reports.Reports.selection
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
   (choices : signature.Selection) :
@@ -80138,7 +80808,7 @@ def scope.deferred.Scopes.fixed_receiver
   else ok false
 
 /-- [katlang_kernel::rewrite::forward::{katlang_kernel::rewrite::Rewrites}::omission]:
-    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 215:4-225:5
+    Source: 'katlang-kernel/src/rewrite/forward.rs', lines 218:4-228:5
     Visibility: public -/
 def rewrite.forward.Rewrites.omission
   (self : rewrite.Rewrites) (scopes : scope.Scopes) (owner : graph.Instance)
@@ -80991,28 +81661,29 @@ def reports.formation.Reports.rewrite
     changes.bundles facts first1 progress walk
 
 /-- [katlang_kernel::structure::gain::Uses]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 143:0-151:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 148:0-159:1 -/
 structure structure.gain.Uses where
   seen : scope.Index Unit
   by_name : scope.Index Std.Usize
   edges : alloc.vec.Vec ((Option graph.Node) × (Option Std.Usize))
   by_provider : scope.Index Std.Usize
   targets : alloc.vec.Vec (graph.Node × (Option Std.Usize))
+  meter : budget.Meter
 
 /-- [katlang_kernel::structure::gain::Reason]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 32:0-35:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 33:0-36:1 -/
 structure structure.gain.Reason where
   claim : Std.Usize
   remaining : Std.Usize
 
 /-- [katlang_kernel::structure::gain::Claim]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 25:0-28:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 26:0-29:1 -/
 structure structure.gain.Claim where
   fixed : Bool
   dependents : alloc.vec.Vec Std.Usize
 
 /-- [katlang_kernel::structure::gain::Check]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 14:0-23:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 15:0-24:1 -/
 @[discriminant isize]
 inductive structure.gain.Check where
 | Absent : graph.Instance → graph.Name → structure.gain.Check
@@ -81021,7 +81692,7 @@ inductive structure.gain.Check where
 | Supplied : graph.Instance → graph.Name → structure.gain.Check
 
 /-- [katlang_kernel::structure::gain::Evidence]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 39:0-48:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 40:0-49:1 -/
 structure structure.gain.Evidence where
   absent : scope.Index Std.Usize
   bound : scope.Index Std.Usize
@@ -81033,15 +81704,22 @@ structure structure.gain.Evidence where
   ready : walk.Pending Std.Usize
 
 /-- [katlang_kernel::structure::gain::Gains]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 216:0-220:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 225:0-229:1 -/
 structure structure.gain.Gains where
   free : structure.gain.Evidence
   behind : structure.gain.Evidence
   uses : structure.gain.Uses
 
+/-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::stopped]:
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 244:4-246:5 -/
+def structure.gain.Gains.stopped
+  (self : structure.gain.Gains) : Result (Option budget.Stop) := do
+  ok self.uses.meter.failure
+
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::new]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 154:4-162:5 -/
-def structure.gain.Uses.new : Result structure.gain.Uses := do
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 162:4-171:5 -/
+def structure.gain.Uses.new
+  (meter : budget.Meter) : Result structure.gain.Uses := do
   let i ← scope.Index.new Unit
   let i1 ← scope.Index.new Std.Usize
   ok
@@ -81050,11 +81728,12 @@ def structure.gain.Uses.new : Result structure.gain.Uses := do
       by_name := i1,
       edges := (alloc.vec.Vec.new ((Option graph.Node) × (Option Std.Usize))),
       by_provider := i1,
-      targets := (alloc.vec.Vec.new (graph.Node × (Option Std.Usize)))
+      targets := (alloc.vec.Vec.new (graph.Node × (Option Std.Usize))),
+      meter
     }
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::new]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 51:4-62:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 52:4-63:5 -/
 def structure.gain.Evidence.new : Result structure.gain.Evidence := do
   let i ← scope.Index.new Std.Usize
   let p ← walk.Pending.new (Std.Usize × structure.gain.Check)
@@ -81072,14 +81751,16 @@ def structure.gain.Evidence.new : Result structure.gain.Evidence := do
     }
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::new]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 223:4-229:5 -/
-def structure.gain.Gains.new : Result structure.gain.Gains := do
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 234:4-240:5 -/
+def structure.gain.Gains.new
+  (meter : budget.Meter) : Result structure.gain.Gains := do
   let e ← structure.gain.Evidence.new
-  let u ← structure.gain.Uses.new
+  let m ← budget.Meter.apart meter
+  let u ← structure.gain.Uses.new m
   ok { free := e, behind := e, uses := u }
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::known]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 452:4-454:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 471:4-473:5 -/
 def structure.gain.Evidence.known
   (self : structure.gain.Evidence) (id : Std.Usize) : Result Bool := do
   let s := alloc.vec.Vec.deref self.claims
@@ -81103,7 +81784,7 @@ def structure.deferred.Facts.load_value
     structure.deferred.View.Written
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_body]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 258:4-276:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 275:4-293:5 -/
 def structure.gain.Facts.fixed_body
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (id : graph.Instance) (chase : Bool)
@@ -81137,7 +81818,7 @@ def structure.gain.Facts.fixed_body
       else ok (true, needs)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::owners]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 244:8-254:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 261:8-271:5 -/
 @[rust_loop]
 def structure.gain.Facts.owners_loop
   (cursor : Option graph.Instance) (self : structure.Facts)
@@ -81169,7 +81850,7 @@ def structure.gain.Facts.owners_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::owners]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 242:4-254:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 259:4-271:5 -/
 @[reducible]
 def structure.gain.Facts.owners
   (self : structure.Facts) (scopes : scope.Scopes)
@@ -81180,7 +81861,7 @@ def structure.gain.Facts.owners
   structure.gain.Facts.owners_loop start self scopes «name» needs
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_head]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 278:4-319:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 295:4-336:5 -/
 def structure.gain.Facts.fixed_head
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   («at» : (graph.Instance × graph.Node × graph.Name)) (chase : Bool)
@@ -81236,7 +81917,7 @@ def structure.gain.Facts.fixed_head
     else ok (false, needs)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_route]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 340:8-373:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 357:8-390:9 -/
 @[rust_loop]
 def structure.gain.Facts.fixed_route_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -81318,7 +81999,7 @@ def structure.gain.Facts.fixed_route_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::fixed_route]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 328:4-383:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 345:4-400:5 -/
 def structure.gain.Facts.fixed_route
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (site : graph.Instance) (path : graph.Node) (chase : Bool)
@@ -81357,7 +82038,7 @@ def structure.gain.Facts.fixed_route
   else ok (false, needs1)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::first_target]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 193:4-198:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 202:4-207:5 -/
 def structure.gain.Uses.first_target
   (self : structure.gain.Uses) (id : graph.Instance)
   (provider : graph.Instance) :
@@ -81369,7 +82050,7 @@ def structure.gain.Uses.first_target
   | some _ => ok o
 
 /-- [katlang_kernel::structure::gain::can_promote]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 209:0-211:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 218:0-220:1 -/
 def structure.gain.can_promote
   (facts : structure.Facts) (key : graph.Name) (edge : Option graph.Node) :
   Result Bool
@@ -81382,7 +82063,7 @@ def structure.gain.can_promote
     ok (core.option.Option.is_none o)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::first_use]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 201:4-206:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 210:4-215:5 -/
 def structure.gain.Uses.first_use
   (self : structure.gain.Uses) (id : graph.Instance) («name» : graph.Name) :
   Result (Option Std.Usize)
@@ -81393,15 +82074,16 @@ def structure.gain.Uses.first_use
   | some _ => ok o
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::index]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 166:12-188:13 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 175:12-197:13 -/
 @[rust_loop]
 def structure.gain.Uses.index_loop
   (iter : core.slice.iter.Iter graph.Node) (i : scope.Index Unit)
   (i1 : scope.Index Std.Usize)
   (v : alloc.vec.Vec ((Option graph.Node) × (Option Std.Usize)))
   (i2 : scope.Index Std.Usize)
-  (v1 : alloc.vec.Vec (graph.Node × (Option Std.Usize))) (arena : graph.Graph)
-  (scopes : scope.Scopes) (facts : structure.Facts) (i3 : Std.Usize) :
+  (v1 : alloc.vec.Vec (graph.Node × (Option Std.Usize))) (m : budget.Meter)
+  (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
+  (i3 : Std.Usize) :
   Result ((scope.Index Std.Usize) × (alloc.vec.Vec ((Option graph.Node) ×
     (Option Std.Usize))) × (scope.Index Std.Usize) × (alloc.vec.Vec
     (graph.Node × (Option Std.Usize))))
@@ -81413,7 +82095,7 @@ def structure.gain.Uses.index_loop
     let o1 ← scope.Scopes.site scopes n
     match o1 with
     | none =>
-      structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes facts i3
+      structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes facts i3
     | some site =>
       let b ←
         match site.position with
@@ -81437,22 +82119,22 @@ def structure.gain.Uses.index_loop
         | structure.Open.Pending =>
           if site.in_open
           then
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           else
             let e ← graph.Graph.expr arena n
             match e.term with
             | graph.Term.Number _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Text _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Boolean _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Empty =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Read key =>
               let edge ← structure.fallback arena scopes n
@@ -81466,74 +82148,75 @@ def structure.gain.Uses.index_loop
                       by_name := i1,
                       edges := v,
                       by_provider := i2,
-                      targets := v1
+                      targets := v1,
+                      meter := m
                     } i3 key
                 let i4 := alloc.vec.Vec.len v
                 let i5 ← scope.Index.replace i1 i3 key i4
                 let v2 ← alloc.vec.Vec.push v (edge, before)
-                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena
+                  scopes facts i3
               else
-                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena
+                  scopes facts i3
             | graph.Term.Parameter _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Hole =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Grace _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Block _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Capture _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.List _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Call _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Dot _ _ _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Select _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Spread _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Unary _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Binary _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Comparison _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
         | structure.Open.Invalid =>
           if site.in_open
           then
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           else
             let e ← graph.Graph.expr arena n
             match e.term with
             | graph.Term.Number _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Text _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Boolean _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Empty =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Read key =>
               let edge ← structure.fallback arena scopes n
@@ -81547,74 +82230,75 @@ def structure.gain.Uses.index_loop
                       by_name := i1,
                       edges := v,
                       by_provider := i2,
-                      targets := v1
+                      targets := v1,
+                      meter := m
                     } i3 key
                 let i4 := alloc.vec.Vec.len v
                 let i5 ← scope.Index.replace i1 i3 key i4
                 let v2 ← alloc.vec.Vec.push v (edge, before)
-                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena
+                  scopes facts i3
               else
-                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena
+                  scopes facts i3
             | graph.Term.Parameter _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Hole =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Grace _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Block _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Capture _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.List _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Call _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Dot _ _ _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Select _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Spread _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Unary _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Binary _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Comparison _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
         | structure.Open.Parameter _ =>
           if site.in_open
           then
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           else
             let e ← graph.Graph.expr arena n
             match e.term with
             | graph.Term.Number _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Text _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Boolean _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Empty =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Read key =>
               let edge ← structure.fallback arena scopes n
@@ -81628,74 +82312,75 @@ def structure.gain.Uses.index_loop
                       by_name := i1,
                       edges := v,
                       by_provider := i2,
-                      targets := v1
+                      targets := v1,
+                      meter := m
                     } i3 key
                 let i4 := alloc.vec.Vec.len v
                 let i5 ← scope.Index.replace i1 i3 key i4
                 let v2 ← alloc.vec.Vec.push v (edge, before)
-                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena
+                  scopes facts i3
               else
-                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena
+                  scopes facts i3
             | graph.Term.Parameter _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Hole =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Grace _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Block _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Capture _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.List _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Call _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Dot _ _ _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Select _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Spread _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Unary _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Binary _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Comparison _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
         | structure.Open.Missing _ =>
           if site.in_open
           then
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           else
             let e ← graph.Graph.expr arena n
             match e.term with
             | graph.Term.Number _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Text _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Boolean _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Empty =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Read key =>
               let edge ← structure.fallback arena scopes n
@@ -81709,74 +82394,75 @@ def structure.gain.Uses.index_loop
                       by_name := i1,
                       edges := v,
                       by_provider := i2,
-                      targets := v1
+                      targets := v1,
+                      meter := m
                     } i3 key
                 let i4 := alloc.vec.Vec.len v
                 let i5 ← scope.Index.replace i1 i3 key i4
                 let v2 ← alloc.vec.Vec.push v (edge, before)
-                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena
+                  scopes facts i3
               else
-                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena
+                  scopes facts i3
             | graph.Term.Parameter _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Hole =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Grace _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Block _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Capture _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.List _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Call _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Dot _ _ _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Select _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Spread _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Unary _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Binary _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Comparison _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
         | structure.Open.Private _ =>
           if site.in_open
           then
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           else
             let e ← graph.Graph.expr arena n
             match e.term with
             | graph.Term.Number _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Text _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Boolean _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Empty =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Read key =>
               let edge ← structure.fallback arena scopes n
@@ -81790,54 +82476,55 @@ def structure.gain.Uses.index_loop
                       by_name := i1,
                       edges := v,
                       by_provider := i2,
-                      targets := v1
+                      targets := v1,
+                      meter := m
                     } i3 key
                 let i4 := alloc.vec.Vec.len v
                 let i5 ← scope.Index.replace i1 i3 key i4
                 let v2 ← alloc.vec.Vec.push v (edge, before)
-                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena
+                  scopes facts i3
               else
-                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
-                  facts i3
+                structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena
+                  scopes facts i3
             | graph.Term.Parameter _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Hole =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Grace _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Block _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Capture _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.List _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Call _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Dot _ _ _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Select _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Spread _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Unary _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Binary _ _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
             | graph.Term.Comparison _ _ =>
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
         | structure.Open.Provider provider =>
           let before ←
@@ -81847,32 +82534,33 @@ def structure.gain.Uses.index_loop
                 by_name := i1,
                 edges := v,
                 by_provider := i2,
-                targets := v1
+                targets := v1,
+                meter := m
               } i3 provider
           let i4 := alloc.vec.Vec.len v1
           let i5 ← scope.Index.replace i2 i3 provider i4
           let v2 ← alloc.vec.Vec.push v1 (n, before)
-          structure.gain.Uses.index_loop iter1 i i1 v i5 v2 arena scopes facts
-            i3
+          structure.gain.Uses.index_loop iter1 i i1 v i5 v2 m arena scopes
+            facts i3
       else
         if site.in_open
         then
-          structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes facts
-            i3
+          structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
+            facts i3
         else
           let e ← graph.Graph.expr arena n
           match e.term with
           | graph.Term.Number _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Text _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Boolean _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Empty =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Read key =>
             let edge ← structure.fallback arena scopes n
@@ -81886,59 +82574,60 @@ def structure.gain.Uses.index_loop
                     by_name := i1,
                     edges := v,
                     by_provider := i2,
-                    targets := v1
+                    targets := v1,
+                    meter := m
                   } i3 key
               let i4 := alloc.vec.Vec.len v
               let i5 ← scope.Index.replace i1 i3 key i4
               let v2 ← alloc.vec.Vec.push v (edge, before)
-              structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i5 v2 i2 v1 m arena scopes
                 facts i3
             else
-              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+              structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
                 facts i3
           | graph.Term.Parameter _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Hole =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Grace _ _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Block _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Capture _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.List _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Call _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Dot _ _ _ _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Select _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Spread _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Unary _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Binary _ _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
           | graph.Term.Comparison _ _ =>
-            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 arena scopes
+            structure.gain.Uses.index_loop iter1 i i1 v i2 v1 m arena scopes
               facts i3
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Uses}::index]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 164:4-190:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 173:4-199:5 -/
 def structure.gain.Uses.index
   (self : structure.gain.Uses) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (id : graph.Instance) :
@@ -81952,14 +82641,21 @@ def structure.gain.Uses.index
     let iter ← core.slice.Slice.iter s
     let (i1, v, i2, v1) ←
       structure.gain.Uses.index_loop iter i self.by_name self.edges
-        self.by_provider self.targets arena scopes facts id
+        self.by_provider self.targets self.meter arena scopes facts id
     ok
-      { seen := i, by_name := i1, edges := v, by_provider := i2, targets := v1
+      {
+        self
+          with
+          seen := i,
+          by_name := i1,
+          edges := v,
+          by_provider := i2,
+          targets := v1
       }
   else ok { self with seen := i }
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::establish]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 82:4-89:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 83:4-90:5 -/
 def structure.gain.Evidence.establish
   (self : structure.gain.Evidence) (id : Std.Usize) :
   Result structure.gain.Evidence
@@ -81986,7 +82682,7 @@ def structure.gain.Evidence.establish
       ok { self with claims := v, ready := p }
 
 /-- [katlang_kernel::structure::gain::intern]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 133:0-139:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 137:0-143:1 -/
 def structure.gain.intern
   (table : scope.Index Std.Usize) (first : Std.Usize) (second : Std.Usize)
   (next : Std.Usize) :
@@ -82000,7 +82696,7 @@ def structure.gain.intern
   | some id => ok (id, table)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::ask]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 64:4-80:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 65:4-81:5 -/
 def structure.gain.Evidence.ask
   (self : structure.gain.Evidence) (check : structure.gain.Check) :
   Result (Std.Usize × structure.gain.Evidence)
@@ -82046,7 +82742,7 @@ def structure.gain.Evidence.ask
     ok (id, { self with absent := i, bound := i1, rows := i2, supplied := i3 })
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::support]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 94:8-103:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 98:8-107:9 -/
 @[rust_loop]
 def structure.gain.Evidence.support_loop
   (iter : core.slice.iter.Iter structure.gain.Check)
@@ -82104,49 +82800,57 @@ def structure.gain.Evidence.support_loop
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::support]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 91:4-112:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 92:4-116:5 -/
 def structure.gain.Evidence.support
   (self : structure.gain.Evidence) (id : Std.Usize)
-  (needs : Slice structure.gain.Check) :
-  Result structure.gain.Evidence
+  (needs : Slice structure.gain.Check) (meter : budget.Meter) :
+  Result (structure.gain.Evidence × budget.Meter)
   := do
-  let reason := alloc.vec.Vec.len self.reasons
-  let iter ← core.slice.Slice.iter needs
-  let (i, i1, i2, i3, v, v1, p, p1, remaining) ←
-    structure.gain.Evidence.support_loop iter self.absent self.bound 
-      self.rows self.supplied self.claims self.reasons self.todo self.ready
-      reason 0#usize
-  if remaining = 0#usize
+  let i := Slice.len needs
+  let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+  let (b, meter1) ← budget.Meter.allocate meter i1
+  if b
   then
-    structure.gain.Evidence.establish
-      {
-        absent := i,
-        bound := i1,
-        rows := i2,
-        supplied := i3,
-        claims := v,
-        reasons := v1,
-        todo := p,
-        ready := p1
-      } id
-  else
-    let v2 ←
-      alloc.vec.Vec.push v1 ({ claim := id, remaining } :
-        structure.gain.Reason)
-    ok
-      {
-        absent := i,
-        bound := i1,
-        rows := i2,
-        supplied := i3,
-        claims := v,
-        reasons := v2,
-        todo := p,
-        ready := p1
-      }
+    let reason := alloc.vec.Vec.len self.reasons
+    let iter ← core.slice.Slice.iter needs
+    let (i2, i3, i4, i5, v, v1, p, p1, remaining) ←
+      structure.gain.Evidence.support_loop iter self.absent self.bound
+        self.rows self.supplied self.claims self.reasons self.todo self.ready
+        reason 0#usize
+    if remaining = 0#usize
+    then
+      let self1 ←
+        structure.gain.Evidence.establish
+          {
+            absent := i2,
+            bound := i3,
+            rows := i4,
+            supplied := i5,
+            claims := v,
+            reasons := v1,
+            todo := p,
+            ready := p1
+          } id
+      ok (self1, meter1)
+    else
+      let v2 ←
+        alloc.vec.Vec.push v1 ({ claim := id, remaining } :
+          structure.gain.Reason)
+      ok
+        ({
+           absent := i2,
+           bound := i3,
+           rows := i4,
+           supplied := i5,
+           claims := v,
+           reasons := v2,
+           todo := p,
+           ready := p1
+         }, meter1)
+  else ok (self, meter1)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]: loop 1:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 406:16-418:17 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 423:16-436:17 -/
 @[rust_loop]
 def structure.gain.Facts.offers_at_loop0_loop0
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -82170,31 +82874,37 @@ def structure.gain.Facts.offers_at_loop0_loop0
       | none => ok (uses, proof, supplied)
       | some p =>
         let (target, following) := p
-        let l ← scope.Scopes.level scopes «at»
-        if l.region = 0#usize
+        let (b1, m) ← budget.Meter.spend uses.meter 1#usize
+        if b1
         then
-          let s1 :=
-            alloc.vec.Vec.deref (alloc.vec.Vec.new structure.gain.Check)
-          let proof1 ← structure.gain.Evidence.support proof claim s1
-          structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
-            proof1 claim «at» true following
-        else
-          let (b1, needs) ←
-            structure.gain.Facts.fixed_route self arena scopes «at» target
-              false (alloc.vec.Vec.new structure.gain.Check)
-          if b1
+          let l ← scope.Scopes.level scopes «at»
+          if l.region = 0#usize
           then
-            let s1 := alloc.vec.Vec.deref needs
-            let proof1 ← structure.gain.Evidence.support proof claim s1
-            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
-              proof1 claim «at» true following
+            let s1 :=
+              alloc.vec.Vec.deref (alloc.vec.Vec.new structure.gain.Check)
+            let (proof1, m1) ←
+              structure.gain.Evidence.support proof claim s1 m
+            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes
+              { uses with meter := m1 } proof1 claim «at» true following
           else
-            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses
-              proof claim «at» true following
+            let (b2, needs) ←
+              structure.gain.Facts.fixed_route self arena scopes «at» target
+                false (alloc.vec.Vec.new structure.gain.Check)
+            if b2
+            then
+              let s1 := alloc.vec.Vec.deref needs
+              let (proof1, m1) ←
+                structure.gain.Evidence.support proof claim s1 m
+              structure.gain.Facts.offers_at_loop0_loop0 self arena scopes
+                { uses with meter := m1 } proof1 claim «at» true following
+            else
+              structure.gain.Facts.offers_at_loop0_loop0 self arena scopes
+                { uses with meter := m } proof claim «at» true following
+        else ok ({ uses with meter := m }, proof, supplied)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 400:8-421:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 417:8-439:9 -/
 @[rust_loop]
 def structure.gain.Facts.offers_at_loop0
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -82209,35 +82919,43 @@ def structure.gain.Facts.offers_at_loop0
   else
     if i < «end»
     then
-      let o ← structure.opens.Facts.candidate self «at» «name» i
-      match o with
-      | none =>
-        let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-        structure.gain.Facts.offers_at_loop0 self arena scopes uses proof claim
-          «at» «name» supplied i1 «end»
-      | some provider =>
-        let o1 ←
-          structure.Facts.public_member self arena scopes provider «name»
-        let b1 := core.option.Option.is_some o1
-        if b1
-        then
-          let uses1 ← structure.gain.Uses.index uses arena scopes self «at»
-          let next ← structure.gain.Uses.first_target uses1 «at» provider
-          let (uses2, proof1, supplied1) ←
-            structure.gain.Facts.offers_at_loop0_loop0 self arena scopes uses1
-              proof claim «at» supplied next
+      let (b1, m) ← budget.Meter.spend uses.meter 1#usize
+      if b1
+      then
+        let o ← structure.opens.Facts.candidate self «at» «name» i
+        match o with
+        | none =>
           let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-          structure.gain.Facts.offers_at_loop0 self arena scopes uses2 proof1
-            claim «at» «name» supplied1 i1 «end»
-        else
-          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-          structure.gain.Facts.offers_at_loop0 self arena scopes uses proof
-            claim «at» «name» supplied i1 «end»
+          structure.gain.Facts.offers_at_loop0 self arena scopes
+            { uses with meter := m } proof claim «at» «name» supplied i1
+            «end»
+        | some provider =>
+          let o1 ←
+            structure.Facts.public_member self arena scopes provider «name»
+          let b2 := core.option.Option.is_some o1
+          if b2
+          then
+            let uses1 ←
+              structure.gain.Uses.index { uses with meter := m } arena scopes
+                self «at»
+            let next ← structure.gain.Uses.first_target uses1 «at» provider
+            let (uses2, proof1, supplied1) ←
+              structure.gain.Facts.offers_at_loop0_loop0 self arena scopes
+                uses1 proof claim «at» supplied next
+            let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+            structure.gain.Facts.offers_at_loop0 self arena scopes uses2 proof1
+              claim «at» «name» supplied1 i1 «end»
+          else
+            let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+            structure.gain.Facts.offers_at_loop0 self arena scopes
+              { uses with meter := m } proof claim «at» «name» supplied i1
+              «end»
+      else ok (supplied, { uses with meter := m }, proof)
     else ok (supplied, uses, proof)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::offers_at]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 388:4-423:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 405:4-441:5 -/
 def structure.gain.Facts.offers_at
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
@@ -82250,7 +82968,7 @@ def structure.gain.Facts.offers_at
     «at» «name» false 0#usize «end»
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::supplies]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 439:8-448:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 457:8-465:9 -/
 @[rust_loop]
 def structure.gain.Facts.supplies_loop
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -82266,19 +82984,23 @@ def structure.gain.Facts.supplies_loop
     match cursor with
     | none => ok (supplied, uses, proof)
     | some «at» =>
-      let (b1, uses1, proof1) ←
-        structure.gain.Facts.offers_at self arena scopes uses proof (claim,
-          «at», «name»)
-      let supplied1 ← if b1
-                        then ok true
-                        else ok supplied
-      let l ← scope.Scopes.level scopes «at»
-      structure.gain.Facts.supplies_loop self arena scopes uses1 proof1 claim
-        «name» l.parent supplied1
+      let (b1, m) ← budget.Meter.spend uses.meter 1#usize
+      if b1
+      then
+        let (b2, uses1, proof1) ←
+          structure.gain.Facts.offers_at self arena scopes
+            { uses with meter := m } proof (claim, «at», «name»)
+        let supplied1 ← if b2
+                          then ok true
+                          else ok supplied
+        let l ← scope.Scopes.level scopes «at»
+        structure.gain.Facts.supplies_loop self arena scopes uses1 proof1 claim
+          «name» l.parent supplied1
+      else ok (supplied, { uses with meter := m }, proof)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::Facts}::supplies]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 428:4-448:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 446:4-467:5 -/
 def structure.gain.Facts.supplies
   (self : structure.Facts) (arena : graph.Graph) (scopes : scope.Scopes)
   (uses : structure.gain.Uses) (proof : structure.gain.Evidence)
@@ -82290,7 +83012,7 @@ def structure.gain.Facts.supplies
     «name» (some id) false
 
 /-- [katlang_kernel::structure::gain::keeps_member]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 234:0-239:1 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 251:0-256:1 -/
 def structure.gain.keeps_member (route : structure.Route) : Result Bool := do
   match route with
   | structure.Route.Pending => ok false
@@ -82325,7 +83047,7 @@ def structure.deferred.Facts.retains_input
   else ok false
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::check_uses]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 479:8-502:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 498:8-524:9 -/
 @[rust_loop]
 def structure.gain.Evidence.check_uses_loop
   (next : Option Std.Usize) (arena : graph.Graph) (scopes : scope.Scopes)
@@ -82346,56 +83068,120 @@ def structure.gain.Evidence.check_uses_loop
     | none => ok (uses, needs, certain, stable)
     | some p =>
       let (edge, following) := p
-      match edge with
-      | none =>
-        structure.gain.Evidence.check_uses_loop none arena scopes facts uses id
-          bound supplied needs bound false
-      | some n =>
-        let e ← graph.Graph.expr arena n
-        match e.term with
-        | graph.Term.Number _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Text _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Boolean _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Empty =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Read _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Parameter _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Hole =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Grace _ _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Block _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Capture _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.List _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Call _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Dot receiver _ _ _ _ =>
-          let r ← structure.Facts.reference facts n
-          if supplied
-          then
-            let b ← structure.gain.keeps_member r.route
-            if b
+      let (b, m) ← budget.Meter.spend uses.meter 1#usize
+      if b
+      then
+        match edge with
+        | none =>
+          structure.gain.Evidence.check_uses_loop none arena scopes facts
+            { uses with meter := m } id bound supplied needs bound false
+        | some n =>
+          let e ← graph.Graph.expr arena n
+          match e.term with
+          | graph.Term.Number _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Text _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Boolean _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Empty =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Read _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Parameter _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Hole =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Grace _ _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Block _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Capture _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.List _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Call _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Dot receiver _ _ _ _ =>
+            let r ← structure.Facts.reference facts n
+            if supplied
             then
+              let b1 ← structure.gain.keeps_member r.route
+              if b1
+              then
+                if bound
+                then
+                  let b2 ←
+                    structure.deferred.Facts.retains_input facts arena scopes
+                      id receiver r.route
+                  if b2
+                  then
+                    structure.gain.Evidence.check_uses_loop none arena scopes
+                      facts { uses with meter := m } id bound supplied needs
+                      true stable
+                  else
+                    if stable
+                    then
+                      let known := alloc.vec.Vec.len needs
+                      let (b3, needs1) ←
+                        structure.gain.Facts.fixed_route facts arena scopes id
+                          receiver false needs
+                      if b3
+                      then
+                        let i := alloc.vec.Vec.len needs1
+                        let i1 ← lift (core.num.Usize.saturating_sub i known)
+                        let (stable1, m1) ← budget.Meter.allocate m i1
+                        structure.gain.Evidence.check_uses_loop following arena
+                          scopes facts { uses with meter := m1 } id bound
+                          supplied needs1 certain stable1
+                      else
+                        structure.gain.Evidence.check_uses_loop following arena
+                          scopes facts { uses with meter := m } id bound
+                          supplied needs1 certain false
+                    else
+                      structure.gain.Evidence.check_uses_loop following arena
+                        scopes facts { uses with meter := m } id bound supplied
+                        needs certain stable
+                else
+                  if stable
+                  then
+                    let known := alloc.vec.Vec.len needs
+                    let (b2, needs1) ←
+                      structure.gain.Facts.fixed_route facts arena scopes id
+                        receiver false needs
+                    if b2
+                    then
+                      let i := alloc.vec.Vec.len needs1
+                      let i1 ← lift (core.num.Usize.saturating_sub i known)
+                      let (stable1, m1) ← budget.Meter.allocate m i1
+                      structure.gain.Evidence.check_uses_loop following arena
+                        scopes facts { uses with meter := m1 } id bound
+                        supplied needs1 certain stable1
+                    else
+                      structure.gain.Evidence.check_uses_loop following arena
+                        scopes facts { uses with meter := m } id bound supplied
+                        needs1 certain false
+                  else
+                    structure.gain.Evidence.check_uses_loop following arena
+                      scopes facts { uses with meter := m } id bound supplied
+                      needs certain stable
+              else
+                structure.gain.Evidence.check_uses_loop none arena scopes facts
+                  { uses with meter := m } id bound supplied needs certain
+                  false
+            else
               if bound
               then
                 let b1 ←
@@ -82404,84 +83190,74 @@ def structure.gain.Evidence.check_uses_loop
                 if b1
                 then
                   structure.gain.Evidence.check_uses_loop none arena scopes
-                    facts uses id bound supplied needs true stable
+                    facts { uses with meter := m } id bound supplied needs true
+                    stable
                 else
                   if stable
                   then
-                    let (stable1, needs1) ←
+                    let known := alloc.vec.Vec.len needs
+                    let (b2, needs1) ←
                       structure.gain.Facts.fixed_route facts arena scopes id
                         receiver false needs
-                    structure.gain.Evidence.check_uses_loop following arena
-                      scopes facts uses id bound supplied needs1 certain
-                      stable1
+                    if b2
+                    then
+                      let i := alloc.vec.Vec.len needs1
+                      let i1 ← lift (core.num.Usize.saturating_sub i known)
+                      let (stable1, m1) ← budget.Meter.allocate m i1
+                      structure.gain.Evidence.check_uses_loop following arena
+                        scopes facts { uses with meter := m1 } id bound
+                        supplied needs1 certain stable1
+                    else
+                      structure.gain.Evidence.check_uses_loop following arena
+                        scopes facts { uses with meter := m } id bound supplied
+                        needs1 certain false
                   else
                     structure.gain.Evidence.check_uses_loop following arena
-                      scopes facts uses id bound supplied needs certain stable
+                      scopes facts { uses with meter := m } id bound supplied
+                      needs certain stable
               else
                 if stable
                 then
-                  let (stable1, needs1) ←
+                  let known := alloc.vec.Vec.len needs
+                  let (b1, needs1) ←
                     structure.gain.Facts.fixed_route facts arena scopes id
                       receiver false needs
-                  structure.gain.Evidence.check_uses_loop following arena
-                    scopes facts uses id bound supplied needs1 certain stable1
+                  if b1
+                  then
+                    let i := alloc.vec.Vec.len needs1
+                    let i1 ← lift (core.num.Usize.saturating_sub i known)
+                    let (stable1, m1) ← budget.Meter.allocate m i1
+                    structure.gain.Evidence.check_uses_loop following arena
+                      scopes facts { uses with meter := m1 } id bound supplied
+                      needs1 certain stable1
+                  else
+                    structure.gain.Evidence.check_uses_loop following arena
+                      scopes facts { uses with meter := m } id bound supplied
+                      needs1 certain false
                 else
                   structure.gain.Evidence.check_uses_loop following arena
-                    scopes facts uses id bound supplied needs certain stable
-            else
-              structure.gain.Evidence.check_uses_loop none arena scopes facts
-                uses id bound supplied needs certain false
-          else
-            if bound
-            then
-              let b ←
-                structure.deferred.Facts.retains_input facts arena scopes id
-                  receiver r.route
-              if b
-              then
-                structure.gain.Evidence.check_uses_loop none arena scopes facts
-                  uses id bound supplied needs true stable
-              else
-                if stable
-                then
-                  let (stable1, needs1) ←
-                    structure.gain.Facts.fixed_route facts arena scopes id
-                      receiver false needs
-                  structure.gain.Evidence.check_uses_loop following arena
-                    scopes facts uses id bound supplied needs1 certain stable1
-                else
-                  structure.gain.Evidence.check_uses_loop following arena
-                    scopes facts uses id bound supplied needs certain stable
-            else
-              if stable
-              then
-                let (stable1, needs1) ←
-                  structure.gain.Facts.fixed_route facts arena scopes id
-                    receiver false needs
-                structure.gain.Evidence.check_uses_loop following arena scopes
-                  facts uses id bound supplied needs1 certain stable1
-              else
-                structure.gain.Evidence.check_uses_loop following arena scopes
-                  facts uses id bound supplied needs certain stable
-        | graph.Term.Select _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Spread _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Unary _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Binary _ _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
-        | graph.Term.Comparison _ _ =>
-          structure.gain.Evidence.check_uses_loop none arena scopes facts uses
-            id bound supplied needs bound false
+                    scopes facts { uses with meter := m } id bound supplied
+                    needs certain stable
+          | graph.Term.Select _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Spread _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Unary _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Binary _ _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+          | graph.Term.Comparison _ _ =>
+            structure.gain.Evidence.check_uses_loop none arena scopes facts
+              { uses with meter := m } id bound supplied needs bound false
+      else ok ({ uses with meter := m }, needs, certain, stable)
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::check_uses]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 456:4-508:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 475:4-530:5 -/
 def structure.gain.Evidence.check_uses
   (self : structure.gain.Evidence) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts)
@@ -82529,12 +83305,13 @@ def structure.gain.Evidence.check_uses
       if stable1
       then
         let s := alloc.vec.Vec.deref needs
-        let self2 ← structure.gain.Evidence.support self1 claim s
-        ok (self2, uses3)
+        let (self2, m) ←
+          structure.gain.Evidence.support self1 claim s uses3.meter
+        ok (self2, { uses3 with meter := m })
       else ok (self1, uses3)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]: loop 1:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 117:12-128:13 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 121:12-132:13 -/
 @[rust_loop]
 def structure.gain.Evidence.propagate_loop0_loop0
   (self : structure.gain.Evidence) (known : Std.Usize) (i : Std.Usize) :
@@ -82591,7 +83368,7 @@ def structure.gain.Evidence.propagate_loop0_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 115:8-129:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 119:8-133:9 -/
 @[rust_loop]
 def structure.gain.Evidence.propagate_loop0
   (self : structure.gain.Evidence) :
@@ -82624,7 +83401,7 @@ def structure.gain.Evidence.propagate_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::propagate]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 114:4-130:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 118:4-134:5 -/
 def structure.gain.Evidence.propagate
   (self : structure.gain.Evidence) : Result structure.gain.Evidence := do
   let (i, i1, i2, i3, v, v1, p, p1) ←
@@ -82642,7 +83419,7 @@ def structure.gain.Evidence.propagate
     }
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 0:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 520:8-522:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 545:8-547:9 -/
 @[rust_loop]
 def structure.gain.Evidence.settle_loop0
   (iter : core.slice.iter.Iter structure.gain.Check)
@@ -82659,7 +83436,7 @@ def structure.gain.Evidence.settle_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 1:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 523:8-548:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 548:8-573:9 -/
 @[rust_loop]
 def structure.gain.Evidence.settle_loop1
   (self : structure.gain.Evidence) (arena : graph.Graph)
@@ -82704,10 +83481,11 @@ def structure.gain.Evidence.settle_loop1
         if b
         then
           let s := alloc.vec.Vec.deref dependencies
-          let self1 ←
+          let (self1, m) ←
             structure.gain.Evidence.support { self with todo := p } claim s
-          structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses
-            behind
+              uses.meter
+          structure.gain.Evidence.settle_loop1 self1 arena scopes facts
+            { uses with meter := m } behind
         else
           structure.gain.Evidence.settle_loop1 { self with todo := p } arena
             scopes facts uses behind
@@ -82720,7 +83498,7 @@ def structure.gain.Evidence.settle_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]: loop 2:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 551:8-553:9 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 576:8-578:9 -/
 @[rust_loop]
 def structure.gain.Evidence.settle_loop2
   (iter : core.slice.iter.Iter Std.Usize) (self : structure.gain.Evidence)
@@ -82739,7 +83517,7 @@ def structure.gain.Evidence.settle_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Evidence}::settle]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 510:4-555:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 532:4-583:5 -/
 def structure.gain.Evidence.settle
   (self : structure.gain.Evidence) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts)
@@ -82747,28 +83525,38 @@ def structure.gain.Evidence.settle
   (needs : Slice structure.gain.Check) :
   Result (Bool × structure.gain.Evidence × structure.gain.Uses)
   := do
-  let iter ← core.slice.Slice.iter needs
-  let (self1, roots) ←
-    structure.gain.Evidence.settle_loop0 iter self (alloc.vec.Vec.new
-      Std.Usize)
-  let (i, i1, i2, i3, v, v1, p, p1, uses1) ←
-    structure.gain.Evidence.settle_loop1 self1 arena scopes facts uses behind
-  let self2 ←
-    structure.gain.Evidence.propagate
-      {
-        absent := i,
-        bound := i1,
-        rows := i2,
-        supplied := i3,
-        claims := v,
-        reasons := v1,
-        todo := p,
-        ready := p1
-      }
-  let s := alloc.vec.Vec.deref roots
-  let iter1 ← core.slice.Slice.iter s
-  let fixed ← structure.gain.Evidence.settle_loop2 iter1 self2 true
-  ok (fixed, self2, uses1)
+  let i := Slice.len needs
+  let (b, m) ← budget.Meter.allocate uses.meter i
+  if b
+  then
+    let iter ← core.slice.Slice.iter needs
+    let (self1, roots) ←
+      structure.gain.Evidence.settle_loop0 iter self (alloc.vec.Vec.new
+        Std.Usize)
+    let (i1, i2, i3, i4, v, v1, p, p1, uses1) ←
+      structure.gain.Evidence.settle_loop1 self1 arena scopes facts
+        { uses with meter := m } behind
+    let self2 ←
+      structure.gain.Evidence.propagate
+        {
+          absent := i1,
+          bound := i2,
+          rows := i3,
+          supplied := i4,
+          claims := v,
+          reasons := v1,
+          todo := p,
+          ready := p1
+        }
+    let s := alloc.vec.Vec.deref roots
+    let iter1 ← core.slice.Slice.iter s
+    let fixed ← structure.gain.Evidence.settle_loop2 iter1 self2 true
+    if fixed
+    then
+      let b1 := core.option.Option.is_none uses1.meter.failure
+      ok (b1, self2, uses1)
+    else ok (false, self2, uses1)
+  else ok (false, self, { uses with meter := m })
 
 /-- [katlang_kernel::structure::deferred::{katlang_kernel::structure::Facts}::fixed_lookup]: loop 0:
     Source: 'katlang-kernel/src/structure/deferred.rs', lines 521:8-532:5 -/
@@ -82817,42 +83605,47 @@ def structure.deferred.Facts.fixed_lookup
   else ok false
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::settled]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 668:4-693:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 698:4-726:5 -/
 def structure.gain.Gains.settled
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) («name» : graph.Name)
   (through : Option graph.Instance) :
   Result (Bool × structure.gain.Gains)
   := do
-  let b ←
-    structure.deferred.Facts.fixed_lookup facts scopes site «name» through
+  let o ← structure.gain.Gains.stopped self
+  let b := core.option.Option.is_some o
   if b
-  then ok (true, self)
+  then ok (false, self)
   else
-    let b1 ← scope.deferred.Scopes.fixed_opened scopes site through
+    let b1 ←
+      structure.deferred.Facts.fixed_lookup facts scopes site «name» through
     if b1
-    then
-      match through with
-      | none =>
-        let needs ←
-          structure.gain.Facts.owners facts scopes (some site) «name»
-            (alloc.vec.Vec.new structure.gain.Check)
-        let s := alloc.vec.Vec.deref needs
-        let (b2, e, u) ←
-          structure.gain.Evidence.settle self.free arena scopes facts 
-            self.uses false s
-        ok (b2, { self with free := e, uses := u })
-      | some level =>
-        let l ← scope.Scopes.level scopes level
-        let needs ←
-          structure.gain.Facts.owners facts scopes l.parent «name»
-            (alloc.vec.Vec.new structure.gain.Check)
-        let s := alloc.vec.Vec.deref needs
-        let (b2, e, u) ←
-          structure.gain.Evidence.settle self.behind arena scopes facts
-            self.uses true s
-        ok (b2, { self with behind := e, uses := u })
-    else ok (false, self)
+    then ok (true, self)
+    else
+      let b2 ← scope.deferred.Scopes.fixed_opened scopes site through
+      if b2
+      then
+        match through with
+        | none =>
+          let needs ←
+            structure.gain.Facts.owners facts scopes (some site) «name»
+              (alloc.vec.Vec.new structure.gain.Check)
+          let s := alloc.vec.Vec.deref needs
+          let (b3, e, u) ←
+            structure.gain.Evidence.settle self.free arena scopes facts
+              self.uses false s
+          ok (b3, { self with free := e, uses := u })
+        | some level =>
+          let l ← scope.Scopes.level scopes level
+          let needs ←
+            structure.gain.Facts.owners facts scopes l.parent «name»
+              (alloc.vec.Vec.new structure.gain.Check)
+          let s := alloc.vec.Vec.deref needs
+          let (b3, e, u) ←
+            structure.gain.Evidence.settle self.behind arena scopes facts
+              self.uses true s
+          ok (b3, { self with behind := e, uses := u })
+      else ok (false, self)
 
 /-- [katlang_kernel::structure::deferred::receiver_question]:
     Source: 'katlang-kernel/src/structure/deferred.rs', lines 51:0-65:1 -/
@@ -82930,7 +83723,7 @@ def structure.deferred.Facts.fixed_miss
     | graph.Term.Comparison _ _ => ok true
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detect]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 601:4-607:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 602:4-608:5 -/
 def reports.detection.Reports.detect
   (self : reports.Reports) (arena : graph.Graph) (n : graph.Node)
   (issue : reports.detection.Issue) :
@@ -82941,7 +83734,7 @@ def reports.detection.Reports.detect
     (reports.Reason.Detection issue)
 
 /-- [katlang_kernel::reports::detection::edge]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 234:0-242:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 235:0-243:1 -/
 def reports.detection.edge
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (n : graph.Node) :
@@ -82958,7 +83751,7 @@ def reports.detection.edge
     else ok found
 
 /-- [katlang_kernel::reports::detection::confirmed]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 63:0-65:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 64:0-66:1 -/
 def reports.detection.confirmed
   (map : overlay.Map) (n : graph.Node) : Result Bool := do
   let p ← overlay.Map.at map n
@@ -82966,7 +83759,7 @@ def reports.detection.confirmed
   ok p1.confirmed
 
 /-- [katlang_kernel::reports::detection::route]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 67:0-85:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 68:0-86:1 -/
 def reports.detection.route
   (map : overlay.Map) (facts : structure.Facts) (n : graph.Node) :
   Result structure.Route
@@ -83007,7 +83800,7 @@ def reports.detection.route
     else ok stamp
 
 /-- [katlang_kernel::reports::detection::participates]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 87:0-93:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 88:0-94:1 -/
 def reports.detection.participates
   (map : overlay.Map) (facts : structure.Facts) (edge : Option graph.Node) :
   Result Bool
@@ -83028,7 +83821,7 @@ def reports.detection.participates
       | structure.Miss.Always => ok true
 
 /-- [katlang_kernel::reports::detection::read]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 278:0-318:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 279:0-319:1 -/
 def reports.detection.read
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (n : graph.Node) (notices : reports.Reports)
@@ -83124,7 +83917,7 @@ def reports.detection.read
   | graph.Term.Comparison _ _ => ok (notices, gains)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::enclosing_reason]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 645:4-663:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 673:4-691:5 -/
 def structure.gain.Gains.enclosing_reason
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (owner : graph.Instance) («name» : graph.Name) :
@@ -83148,7 +83941,7 @@ def structure.gain.Gains.enclosing_reason
     else ok (false, self)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::marker_miss]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 622:4-640:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 650:4-668:5 -/
 def structure.gain.Gains.marker_miss
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) (receiver : graph.Node)
@@ -83188,7 +83981,7 @@ def structure.gain.Gains.marker_miss
     else ok (false, self)
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::opened_reason]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 563:4-580:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 591:4-608:5 -/
 def structure.gain.Gains.opened_reason
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) («name» : graph.Name)
@@ -83213,7 +84006,7 @@ def structure.gain.Gains.opened_reason
     ok (b1, { self with behind := e, uses := u })
 
 /-- [katlang_kernel::reports::detection::fixed_parameter]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 149:0-153:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 150:0-154:1 -/
 def reports.detection.fixed_parameter
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (n : graph.Node) :
@@ -83259,7 +84052,7 @@ def reports.detection.fixed_parameter
   else ok false
 
 /-- [katlang_kernel::reports::detection::fixed_marker]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 157:0-230:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 158:0-231:1 -/
 def reports.detection.fixed_marker
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) («at» : (graph.Node × graph.Instance))
@@ -86115,7 +86908,7 @@ def structure.Facts.infers
   structure.Facts.infers_loop iter «name» false
 
 /-- [katlang_kernel::reports::detection::ineffective]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 95:0-146:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 96:0-147:1 -/
 def reports.detection.ineffective
   (arena : graph.Graph) (facts : structure.Facts) (map : overlay.Map)
   (read : (graph.Node × graph.Name)) (owner : graph.Instance)
@@ -86438,7 +87231,7 @@ def reports.detection.ineffective
         ok (some reports.detection.Ineffective.Opened)
 
 /-- [katlang_kernel::reports::detection::Step]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:0-51:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 45:0-52:1 -/
 @[discriminant isize]
 inductive reports.detection.Step where
 | Enter : scope.Inner → reports.detection.Step
@@ -86449,7 +87242,7 @@ inductive reports.detection.Step where
 | Arguments : graph.Rows → Std.Usize → reports.detection.Step
 
 /-- [katlang_kernel::reports::detection::State]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 53:0-60:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 54:0-61:1 -/
 structure reports.detection.State where
   work : walk.Pending reports.detection.Step
   seen : scope.Index Unit
@@ -86457,7 +87250,7 @@ structure reports.detection.State where
   decided : Bool
 
 /-- [katlang_kernel::reports::detection::grace]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 244:0-276:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 245:0-277:1 -/
 def reports.detection.grace
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (n : graph.Node) (state : reports.detection.State)
@@ -86587,7 +87380,7 @@ def reports.detection.grace
     | graph.Term.Comparison _ _ => ok (state, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::expression]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 471:4-528:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 472:4-529:5 -/
 def reports.detection.State.expression
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -86677,7 +87470,7 @@ def reports.detection.State.expression
     ok ({ self with work := p }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 463:8-468:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 464:8-469:9 -/
 @[rust_loop]
 def reports.detection.State.enter_loop
   (self : reports.detection.State) (list : Slice scope.Inner) (i : Std.Usize) :
@@ -86698,7 +87491,7 @@ def reports.detection.State.enter_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::enter]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 461:4-469:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 462:4-470:5 -/
 def reports.detection.State.enter
   (self : reports.detection.State) (list : Slice scope.Inner) :
   Result reports.detection.State
@@ -86707,7 +87500,7 @@ def reports.detection.State.enter
   reports.detection.State.enter_loop self list i
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 451:8-458:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 452:8-459:9 -/
 @[rust_loop]
 def reports.detection.State.nodes_loop
   (self : reports.detection.State) (assignments : Bool)
@@ -86750,7 +87543,7 @@ def reports.detection.State.nodes_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::nodes]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 448:4-459:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 449:4-460:5 -/
 def reports.detection.State.nodes
   (self : reports.detection.State) (scopes : scope.Scopes)
   (id : graph.Instance) (assignments : Bool) :
@@ -86761,7 +87554,7 @@ def reports.detection.State.nodes
   reports.detection.State.nodes_loop self assignments l.written i
 
 /-- [katlang_kernel::reports::detection::reports_block]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 420:4-445:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 421:4-446:1 -/
 @[rust_loop]
 def reports.detection.reports_block_loop
   (n : graph.Node) (arena : graph.Graph) (scopes : scope.Scopes) :
@@ -86823,7 +87616,7 @@ def reports.detection.reports_block_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::reports_block]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 416:0-445:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 417:0-446:1 -/
 def reports.detection.reports_block
   (arena : graph.Graph) (scopes : scope.Scopes) (body : graph.Instance) :
   Result Bool
@@ -86843,7 +87636,7 @@ def reports.detection.reports_block
       reports.detection.reports_block_loop n arena scopes
 
 /-- [katlang_kernel::structure::gain::{katlang_kernel::structure::gain::Gains}::certain_miss]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 586:4-617:5 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 614:4-645:5 -/
 def structure.gain.Gains.certain_miss
   (self : structure.gain.Gains) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (site : graph.Instance) (edge : Option graph.Node)
@@ -86932,7 +87725,7 @@ def structure.gain.Gains.certain_miss
       | graph.Term.Comparison _ _ => ok (false, self)
 
 /-- [katlang_kernel::reports::detection::closed]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 391:4-409:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 392:4-410:5 -/
 @[rust_loop]
 def reports.detection.closed_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -87067,7 +87860,7 @@ def reports.detection.closed_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::closed]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 379:0-410:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 380:0-411:1 -/
 def reports.detection.closed
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (id : graph.Instance) (notices : reports.Reports)
@@ -87082,7 +87875,7 @@ def reports.detection.closed
     missing
 
 /-- [katlang_kernel::reports::detection::open_miss]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 349:0-360:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 350:0-361:1 -/
 def reports.detection.open_miss
   (arena : graph.Graph) (facts : structure.Facts) (map : overlay.Map)
   (edge : Option graph.Node) :
@@ -87129,7 +87922,7 @@ def reports.detection.open_miss
     | graph.Term.Comparison _ _ => ok false
 
 /-- [katlang_kernel::reports::detection::withheld]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 366:4-375:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 367:4-376:5 -/
 @[rust_loop]
 def reports.detection.withheld_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -87214,7 +88007,7 @@ def reports.detection.withheld_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::withheld]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 364:0-377:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 365:0-378:1 -/
 def reports.detection.withheld
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (map : overlay.Map) (id : graph.Instance) :
@@ -87226,7 +88019,7 @@ def reports.detection.withheld
   reports.detection.withheld_loop iter arena scopes facts map false
 
 /-- [katlang_kernel::reports::detection::targets]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 334:4-345:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 335:4-346:5 -/
 @[rust_loop]
 def reports.detection.targets_loop
   (iter : core.slice.iter.Iter graph.Node) (arena : graph.Graph)
@@ -87371,7 +88164,7 @@ def reports.detection.targets_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::targets]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 322:0-346:1 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 323:0-347:1 -/
 def reports.detection.targets
   (arena : graph.Graph) (scopes : scope.Scopes) (facts : structure.Facts)
   (id : graph.Instance) (own : Bool) (notices : reports.Reports) :
@@ -87392,7 +88185,7 @@ def reports.detection.targets
   reports.detection.targets_loop iter arena scopes facts id own notices written
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::detection::State}::step]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 530:4-597:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 531:4-598:5 -/
 def reports.detection.State.step
   (self : reports.detection.State) (arena : graph.Graph)
   (scopes : scope.Scopes) (facts : structure.Facts) (map : overlay.Map)
@@ -87546,43 +88339,55 @@ def reports.detection.State.step
       ok ({ self with work := p1 }, notices)
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]: loop 0:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 627:8-629:9 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 631:8-635:9 -/
 @[rust_loop]
 def reports.detection.Reports.detection_loop
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
   (facts : structure.Facts) (map : overlay.Map)
   (state : reports.detection.State) :
-  Result reports.Reports
+  Result (reports.Reports × structure.gain.Gains)
   := do
-  let (o, p) ← walk.Pending.pop state.work
-  match o with
-  | none => ok self
-  | some step =>
-    let (state1, self1) ←
-      reports.detection.State.step { state with work := p } arena scopes facts
-        map step self
-    reports.detection.Reports.detection_loop self1 arena scopes facts map
-      state1
+  let o ← structure.gain.Gains.stopped state.gains
+  let b := core.option.Option.is_none o
+  if b
+  then
+    let (o1, p) ← walk.Pending.pop state.work
+    match o1 with
+    | none => ok (self, state.gains)
+    | some step =>
+      let (state1, self1) ←
+        reports.detection.State.step { state with work := p } arena scopes
+          facts map step self
+      reports.detection.Reports.detection_loop self1 arena scopes facts map
+        state1
+  else ok (self, state.gains)
 partial_fixpoint
 
 /-- [katlang_kernel::reports::detection::{katlang_kernel::reports::Reports}::detection]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 609:4-630:5 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 610:4-639:5 -/
 def reports.detection.Reports.detection
   (self : reports.Reports) (arena : graph.Graph) (scopes : scope.Scopes)
-  (facts : structure.Facts) (map : overlay.Map) (root : Option graph.Instance)
-  (decided : Bool) :
-  Result reports.Reports
+  (facts : structure.Facts) (map : overlay.Map)
+  (start : ((Option graph.Instance) × Bool)) (meter : budget.Meter) :
+  Result (reports.Reports × budget.Meter)
   := do
+  let (root, decided) := start
   let p ← walk.Pending.new reports.detection.Step
   let i ← scope.Index.new Unit
-  let g ← structure.gain.Gains.new
+  let g ← structure.gain.Gains.new meter
   let p1 ←
     match root with
     | none => ok p
     | some body =>
       walk.Pending.push p (reports.detection.Step.Enter { body, site := none })
-  reports.detection.Reports.detection_loop self arena scopes facts map
-    { work := p1, seen := i, gains := g, decided }
+  let (self1, g1) ←
+    reports.detection.Reports.detection_loop self arena scopes facts map
+      { work := p1, seen := i, gains := g, decided }
+  let o ← structure.gain.Gains.stopped g1
+  match o with
+  | none => ok (self1, meter)
+  | some stop => let meter1 ← budget.Meter.stop meter stop
+                 ok (self1, meter1)
 
 /-- [katlang_kernel::structure::queries::{katlang_kernel::structure::Facts}::completed_naming]:
     Source: 'katlang-kernel/src/structure/queries.rs', lines 492:4-497:5 -/
@@ -88063,7 +88868,7 @@ def overlay.Map.extend
   ok { places := v, named := i }
 
 /-- [katlang_kernel::materialization::{katlang_kernel::materialization::Deferred}::retain]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 106:8-113:9 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 108:8-115:9 -/
 @[rust_loop]
 def materialization.Deferred.retain_loop
   (v : alloc.vec.Vec materialization.Original) (g : graph.Graph) :
@@ -88089,7 +88894,7 @@ def materialization.Deferred.retain_loop
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::{katlang_kernel::materialization::Deferred}::retain]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 100:4-114:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 102:4-116:5 -/
 def materialization.Deferred.retain
   (self : materialization.Deferred) (g : graph.Graph) (scopes : scope.Scopes)
   (prelude : prelude.Prelude) :
@@ -88108,34 +88913,59 @@ def materialization.Deferred.retain
     ok { self with text := v, history := h }
 
 /-- [katlang_kernel::report_prefix]:
-    Source: 'katlang-kernel/src/lib.rs', lines 327:0-358:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 327:0-363:1 -/
 def report_prefix (a : Analysis) : Result Analysis := do
-  let budget ← budget.Meter.apart a.meter
-  let (g, s, budget1) ←
+  let recovery ← budget.Meter.apart a.meter
+  let (g, s, recovery1) ←
     signature.prepare_rewrite a.program a.scopes a.facts a.map a.selection
-      budget
-  let b := core.option.Option.is_none budget1.failure
+      recovery
+  let (m, o) ←
+    match recovery1.failure with
+    | none => ok (a.meter, none)
+    | some s1 =>
+      do
+      let m1 ←
+        match s1 with
+        | budget.Stop.Cancelled => ok a.meter
+        | budget.Stop.Source => ok a.meter
+        | budget.Stop.Work _ => ok a.meter
+        | budget.Stop.Reads _ => ok a.meter
+        | budget.Stop.Entries _ => ok a.meter
+        | budget.Stop.Storage _ => ok a.meter
+        | budget.Stop.Alternatives _ => ok a.meter
+        | budget.Stop.Unconfirmed _ =>
+          ok { a.meter with failure := recovery1.failure }
+      ok (m1, recovery1.failure)
+  let b := core.option.Option.is_none o
   if b
   then
-    let (g1, m, budget2, r) ←
-      rewrite.prepared g a.map a.scopes a.facts s budget1 a.rewrites
-    let b1 ← reportable budget2.failure
+    let (g1, m1, recovery2, r) ←
+      rewrite.prepared g a.map a.scopes a.facts s
+        { recovery1 with failure := o } a.rewrites
+    let b1 ← reportable recovery2.failure
     if b1
     then
       let r1 ←
-        reports.formation.Reports.rewrite a.reports g1 s a.scopes r a.facts m
+        reports.formation.Reports.rewrite a.reports g1 s a.scopes r a.facts m1
       ok
         {
           a
             with
             program := g1,
-            map := m,
+            meter := m,
+            map := m1,
             selection := s,
             reports := r1,
             rewrites := r
         }
-    else ok { a with program := g1, map := m, selection := s, rewrites := r }
-  else ok { a with program := g, selection := s }
+    else
+      ok
+        {
+          a
+            with
+            program := g1, meter := m, map := m1, selection := s, rewrites := r
+        }
+  else ok { a with program := g, meter := m, selection := s }
 
 /-- [katlang_kernel::resolve]:
     Source: 'katlang-kernel/src/lib.rs', lines 259:0-320:1 -/
@@ -88168,16 +88998,16 @@ def resolve
     then
       do
       let b1 ← reportable m5.failure
-      let (r3, r4) ←
+      let (m8, r3, r4) ←
         if b1
         then
           do
-          let r5 ←
-            reports.detection.Reports.detection a.reports g2 s f m4 root
-              r.complete
-          ok (r5, r)
-        else ok (a.reports, r)
-      ok (g2, m5, m4, r3, r4)
+          let (r5, m9) ←
+            reports.detection.Reports.detection a.reports g2 s f m4 (root,
+              r.complete) m5
+          ok (m9, r5, r)
+        else ok (m5, a.reports, r)
+      ok (g2, m8, m4, r3, r4)
     else ok (g2, m5, m4, a.reports, r)
   let r3 ←
     if s1.finished
@@ -88298,7 +89128,7 @@ def resolve
           }
 
 /-- [katlang_kernel::passes]:
-    Source: 'katlang-kernel/src/lib.rs', lines 498:0-528:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 516:0-546:1 -/
 def passes (input : Loaded) : Result Analysis := do
   let (a, original, admitted) ← begin input
   let a1 ← resolve a admitted
@@ -89030,7 +89860,7 @@ def materialization.undecided.record
       choices.interrupted known2 earlier met1 earlier
 
 /-- [katlang_kernel::materialization::record_admission]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 294:0-302:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 302:0-310:1 -/
 def materialization.record_admission (a : Analysis) : Result Analysis := do
   let v ←
     materialization.undecided.record a.program
@@ -89169,14 +89999,14 @@ def analyze
   process text capacity profile s
 
 /-- [katlang_kernel::Delivery]
-    Source: 'katlang-kernel/src/lib.rs', lines 532:0-535:1
+    Source: 'katlang-kernel/src/lib.rs', lines 550:0-553:1
     Visibility: public -/
 structure Delivery where
   input : Analysis
   execution : Option (core.result.Result evaluation.Report source.Limit)
 
 /-- [katlang_kernel::project_execution]:
-    Source: 'katlang-kernel/src/lib.rs', lines 539:0-552:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 557:0-570:1 -/
 def project_execution
   (text : Slice Std.U16) (input : Analysis) (id : graph.Instance) :
   Result (core.result.Result evaluation.Report source.Limit)
@@ -89196,7 +90026,7 @@ def project_execution
   else ok (core.result.Result.Err source.Limit.Binding)
 
 /-- [katlang_kernel::deliver]:
-    Source: 'katlang-kernel/src/lib.rs', lines 554:0-563:1 -/
+    Source: 'katlang-kernel/src/lib.rs', lines 572:0-581:1 -/
 def deliver (text : Slice Std.U16) (input : Analysis) : Result Delivery := do
   let (o, b) ←
     match input.admission with
@@ -89222,7 +90052,7 @@ def deliver (text : Slice Std.U16) (input : Analysis) : Result Delivery := do
   else ok { input := { input with admission := o }, execution := none }
 
 /-- [katlang_kernel::run]:
-    Source: 'katlang-kernel/src/lib.rs', lines 566:0-568:1
+    Source: 'katlang-kernel/src/lib.rs', lines 584:0-586:1
     Visibility: public -/
 def run (text : Slice Std.U16) : Result Delivery := do
   let a ← analyze text lexer.MAX_NOTICES reader.Profile.Native
@@ -90252,14 +91082,14 @@ def materialization.copy.Origins.record
   materialization.copy.Origins.record_loop iter self
 
 /-- [katlang_kernel::materialization::{impl core::clone::Clone for katlang_kernel::materialization::Original}::clone]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 31:9-31:14
+    Source: 'katlang-kernel/src/materialization.rs', lines 33:9-33:14
     Visibility: public -/
 def materialization.Original.Insts.CoreCloneClone.clone
   (self : materialization.Original) : Result materialization.Original := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::materialization::{impl core::clone::Clone for katlang_kernel::materialization::Original}]
-    Source: 'katlang-kernel/src/materialization.rs', lines 31:9-31:14 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 33:9-33:14 -/
 @[reducible]
 def materialization.Original.Insts.CoreCloneClone : core.clone.Clone
   materialization.Original := {
@@ -90267,7 +91097,7 @@ def materialization.Original.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::materialization::{impl core::marker::Copy for katlang_kernel::materialization::Original}]
-    Source: 'katlang-kernel/src/materialization.rs', lines 31:16-31:20 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 33:16-33:20 -/
 @[reducible]
 def materialization.Original.Insts.CoreMarkerCopy : core.marker.Copy
   materialization.Original := {
@@ -90275,21 +91105,21 @@ def materialization.Original.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::written]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 124:4-126:5
+    Source: 'katlang-kernel/src/materialization.rs', lines 126:4-128:5
     Visibility: public -/
 def materialization.Analysis.written
   (self : Analysis) (n : graph.Node) : Result graph.Node := do
   materialization.copy.Origins.written self.deferred.origins n
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::current]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 129:4-131:5
+    Source: 'katlang-kernel/src/materialization.rs', lines 131:4-133:5
     Visibility: public -/
 def materialization.Analysis.current
   (self : Analysis) (n : graph.Node) : Result graph.Node := do
   materialization.copy.Origins.newest self.deferred.origins n
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::waiting]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 140:8-144:9
+    Source: 'katlang-kernel/src/materialization.rs', lines 142:8-146:9
     Visibility: public -/
 @[rust_loop]
 def materialization.Analysis.waiting_loop0
@@ -90310,7 +91140,7 @@ def materialization.Analysis.waiting_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::waiting]: loop 1:
-    Source: 'katlang-kernel/src/materialization.rs', lines 140:8-144:9
+    Source: 'katlang-kernel/src/materialization.rs', lines 142:8-146:9
     Visibility: public -/
 @[rust_loop]
 def materialization.Analysis.waiting_loop1
@@ -90331,7 +91161,7 @@ def materialization.Analysis.waiting_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::waiting]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 135:4-146:5
+    Source: 'katlang-kernel/src/materialization.rs', lines 137:4-148:5
     Visibility: public -/
 def materialization.Analysis.waiting
   (self : Analysis) : Result (alloc.vec.Vec graph.Instance) := do
@@ -90357,7 +91187,7 @@ def materialization.Analysis.waiting
       graph.Instance)
 
 /-- [katlang_kernel::materialization::{katlang_kernel::Analysis}::undecided]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 150:4-156:5
+    Source: 'katlang-kernel/src/materialization.rs', lines 152:4-158:5
     Visibility: public -/
 def materialization.Analysis.undecided
   (self : Analysis) : Result (Option (alloc.vec.Vec graph.Instance)) := do
@@ -90377,21 +91207,21 @@ structure scope.Clause where
   index : Std.Usize
 
 /-- [katlang_kernel::materialization::Request]
-    Source: 'katlang-kernel/src/materialization.rs', lines 161:0-166:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 163:0-168:1 -/
 structure materialization.Request where
   item : modules.source.PendingBody
   place : scope.Clause
   «import» : Option graph.Site
 
 /-- [katlang_kernel::materialization::{impl core::clone::Clone for katlang_kernel::materialization::Request}::clone]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 160:9-160:14
+    Source: 'katlang-kernel/src/materialization.rs', lines 162:9-162:14
     Visibility: public -/
 def materialization.Request.Insts.CoreCloneClone.clone
   (self : materialization.Request) : Result materialization.Request := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::materialization::{impl core::clone::Clone for katlang_kernel::materialization::Request}]
-    Source: 'katlang-kernel/src/materialization.rs', lines 160:9-160:14 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 162:9-162:14 -/
 @[reducible]
 def materialization.Request.Insts.CoreCloneClone : core.clone.Clone
   materialization.Request := {
@@ -90399,7 +91229,7 @@ def materialization.Request.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::materialization::{impl core::marker::Copy for katlang_kernel::materialization::Request}]
-    Source: 'katlang-kernel/src/materialization.rs', lines 160:16-160:20 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 162:16-162:20 -/
 @[reducible]
 def materialization.Request.Insts.CoreMarkerCopy : core.marker.Copy
   materialization.Request := {
@@ -90407,7 +91237,7 @@ def materialization.Request.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::materialization::requested]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 175:4-190:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 177:4-192:1 -/
 @[rust_loop]
 def materialization.requested_loop
   (iter : core.slice.iter.Iter modules.source.PendingBody) (b : Bool)
@@ -90451,7 +91281,7 @@ def materialization.requested_loop
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::requested]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 168:0-190:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 170:0-192:1 -/
 def materialization.requested
   (a : Analysis) (body : graph.Instance) :
   Result (Option materialization.Request)
@@ -90484,7 +91314,7 @@ def materialization.requested
   else ok none
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::anchor]: loop 0:
-    Source: 'katlang-kernel/src/reports.rs', lines 129:8-132:9 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 133:8-136:9 -/
 @[rust_loop]
 def reports.Reports.anchor_loop
   (self : reports.Reports) (unit : graph.Unit) (site : graph.Site)
@@ -90500,7 +91330,7 @@ def reports.Reports.anchor_loop
 partial_fixpoint
 
 /-- [katlang_kernel::reports::{katlang_kernel::reports::Reports}::anchor]:
-    Source: 'katlang-kernel/src/reports.rs', lines 127:4-133:5 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 131:4-137:5 -/
 @[reducible]
 def reports.Reports.anchor
   (self : reports.Reports) (unit : graph.Unit) (site : graph.Site) :
@@ -90509,12 +91339,13 @@ def reports.Reports.anchor
   reports.Reports.anchor_loop self unit site 0#usize
 
 /-- [katlang_kernel::materialization::begin]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 193:0-207:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 195:0-209:1 -/
 def materialization.begin
   (a : Analysis) (request : materialization.Request) : Result Analysis := do
   let r ← rewrite.Rewrites.empty
   let s ← budget.Size.none
   let m ← budget.Meter.sized s a.deferred.policy
+  let m1 ← budget.Meter.for_source m
   let r1 ← reports.Reports.with_capacity a.document.diagnostics.capacity
   match request.import with
   | none =>
@@ -90524,7 +91355,7 @@ def materialization.begin
           with
           clause := (some request.item.body),
           admission := none,
-          meter := m,
+          meter := m1,
           selection := { a.selection with finished := false },
           provisional := false,
           structural := none,
@@ -90541,7 +91372,7 @@ def materialization.begin
           with
           clause := (some request.item.body),
           admission := none,
-          meter := m,
+          meter := m1,
           selection := { a.selection with finished := false },
           provisional := false,
           structural := none,
@@ -90552,7 +91383,7 @@ def materialization.begin
       }
 
 /-- [katlang_kernel::materialization::copied]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 209:0-217:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 211:0-219:1 -/
 def materialization.copied
   (a : Analysis) (item : modules.source.PendingBody) :
   Result (modules.source.PendingBody × Analysis)
@@ -90679,7 +91510,7 @@ def modules.acquire.require
   ok (loader3.state, arena3, notices1)
 
 /-- [katlang_kernel::materialization::load]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 220:0-239:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 222:0-241:1 -/
 def materialization.load
   (a : Analysis) (request : materialization.Request)
   (item : modules.source.PendingBody) (table : modules.source.Inputs) :
@@ -91456,7 +92287,7 @@ def reports.forwarded.Reports.forwarded
     wanted1.calls
 
 /-- [katlang_kernel::materialization::expose]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 243:0-261:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 245:0-263:1 -/
 def materialization.expose
   (a : Analysis) (item : modules.source.PendingBody) (family : graph.Instance)
   :
@@ -91758,68 +92589,76 @@ def scope.Scopes.size
     self.inferred self.excluded self.indexed self.module_reads arena total
 
 /-- [katlang_kernel::materialization::compile]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 265:0-285:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 268:0-293:1 -/
 def materialization.compile
   (a : Analysis) (item : modules.source.PendingBody) (place : scope.Clause) :
   Result Analysis
   := do
-  let s ← scope.resume a.program a.prelude a.scopes item.body place
-  let s1 ← scope.Scopes.size s a.program
-  let size ← budget.Size.with s1 a.deferred.base
-  let m ← budget.Meter.sized size a.deferred.policy
-  let a1 ← resolve { a with scopes := s, meter := m } (some item.body)
-  let (r, selected) ←
-    if a1.rewrites.complete
-    then ok (a1.reports, ¬ a1.reports.refused)
-    else ok (a1.reports, false)
-  let b := core.option.Option.is_none a1.meter.failure
-  let (s2, r1) ←
-    if b
-    then
-      if selected
+  let b ← budget.overgrown a.program a.deferred.policy
+  if b
+  then
+    let m ← budget.Meter.stop a.meter budget.Stop.Source
+    check_limits { a with meter := m }
+  else
+    let s ← scope.resume a.program a.prelude a.scopes item.body place
+    let s1 ← scope.Scopes.size s a.program
+    let size ← budget.Size.with s1 a.deferred.base
+    let m ← budget.Meter.sized size a.deferred.policy
+    let m1 ← budget.Meter.for_source m
+    let a1 ← resolve { a with scopes := s, meter := m1 } (some item.body)
+    let (r, selected) ←
+      if a1.rewrites.complete
+      then ok (a1.reports, ¬ a1.reports.refused)
+      else ok (a1.reports, false)
+    let b1 := core.option.Option.is_none a1.meter.failure
+    let (s2, r1) ←
+      if b1
       then
-        if r.errors = 0#usize
+        if selected
         then
+          if r.errors = 0#usize
+          then
+            do
+            let s3 ← scope.Scopes.complete a1.scopes a1.program
+            let r2 ←
+              reports.validation.Reports.validate r a1.program s3 a1.facts
+                selected
+            ok (s3, r2)
+          else ok (a1.scopes, r)
+        else
           do
           let s3 ← scope.Scopes.complete a1.scopes a1.program
           let r2 ←
             reports.validation.Reports.validate r a1.program s3 a1.facts
               selected
           ok (s3, r2)
-        else ok (a1.scopes, r)
-      else
-        do
-        let s3 ← scope.Scopes.complete a1.scopes a1.program
-        let r2 ←
-          reports.validation.Reports.validate r a1.program s3 a1.facts selected
-        ok (s3, r2)
-    else ok (a1.scopes, r)
-  let a2 ←
-    if selected
-    then
-      let b1 := core.option.Option.is_none a1.meter.failure
-      if b1
+      else ok (a1.scopes, r)
+    let a2 ←
+      if selected
       then
-        if r1.errors = 0#usize
+        let b2 := core.option.Option.is_none a1.meter.failure
+        if b2
         then
-          materialization.expose { a1 with scopes := s2, reports := r1 } item
-            place.family
+          if r1.errors = 0#usize
+          then
+            materialization.expose { a1 with scopes := s2, reports := r1 } item
+              place.family
+          else ok { a1 with scopes := s2, reports := r1 }
         else ok { a1 with scopes := s2, reports := r1 }
       else ok { a1 with scopes := s2, reports := r1 }
-    else ok { a1 with scopes := s2, reports := r1 }
-  let (d, g) ←
-    if a2.exposure.complete
-    then
-      do
-      let access ←
-        admission.history.classified a2.program a2.scopes a2.exposure
-      let s3 := alloc.vec.Vec.deref access
-      materialization.Deferred.identify a2.deferred a2.program a2.scopes s3
-    else ok (a2.deferred, a2.program)
-  check_limits { a2 with deferred := d, program := g }
+    let (d, g) ←
+      if a2.exposure.complete
+      then
+        do
+        let access ←
+          admission.history.classified a2.program a2.scopes a2.exposure
+        let s3 := alloc.vec.Vec.deref access
+        materialization.Deferred.identify a2.deferred a2.program a2.scopes s3
+      else ok (a2.deferred, a2.program)
+    check_limits { a2 with deferred := d, program := g }
 
 /-- [katlang_kernel::materialization::attach]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 287:0-291:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 295:0-299:1 -/
 def materialization.attach
   (g : graph.Graph) (place : scope.Clause) (body : graph.Instance) :
   Result graph.Graph
@@ -91929,7 +92768,7 @@ def modules.source.Modules.join
   ok { self with deferred := kept }
 
 /-- [katlang_kernel::materialization::judge]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 306:0-321:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 314:0-329:1 -/
 def materialization.judge
   (a : Analysis) (request : materialization.Request) (body : graph.Instance) :
   Result Analysis
@@ -91960,7 +92799,7 @@ def materialization.judge
       ok { a with admission := (some verdict), program := g2, modules := m }
 
 /-- [katlang_kernel::materialization::used]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 326:4-333:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 334:4-341:5 -/
 @[rust_loop]
 def materialization.used_loop
   (iter : core.slice.iter.Iter graph.Unit) (a : Analysis) (found : Bool) :
@@ -91984,7 +92823,7 @@ def materialization.used_loop
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::used]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 324:0-335:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 332:0-343:1 -/
 def materialization.used
   (a : Analysis) (units : Slice graph.Unit) : Result Bool := do
   let iter ←
@@ -91993,7 +92832,7 @@ def materialization.used
   materialization.used_loop iter a false
 
 /-- [katlang_kernel::materialization::renew]: loop 0:
-    Source: 'katlang-kernel/src/materialization.rs', lines 342:4-349:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 350:4-357:5 -/
 @[rust_loop]
 def materialization.renew_loop0
   (iter : core.slice.iter.Iter modules.source.Source)
@@ -92073,7 +92912,7 @@ def materialization.renew_loop0
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::renew]: loop 1:
-    Source: 'katlang-kernel/src/materialization.rs', lines 353:4-358:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 361:4-366:5 -/
 @[rust_loop]
 def materialization.renew_loop1
   (v : alloc.vec.Vec modules.source.Source) (i : scope.Index graph.Instance)
@@ -92106,7 +92945,7 @@ def materialization.renew_loop1
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::renew]: loop 2:
-    Source: 'katlang-kernel/src/materialization.rs', lines 360:4-364:5 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 368:4-372:5 -/
 @[rust_loop]
 def materialization.renew_loop2
   (v : alloc.vec.Vec modules.source.PendingBody)
@@ -92137,7 +92976,7 @@ def materialization.renew_loop2
 partial_fixpoint
 
 /-- [katlang_kernel::materialization::renew]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 340:0-365:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 348:0-373:1 -/
 def materialization.renew (a : Analysis) : Result Analysis := do
   let s := alloc.vec.Vec.deref a.modules.sources
   let iter ← core.slice.Slice.iter s
@@ -92278,7 +93117,7 @@ def modules.source.Modules.forget
   ok { self with deferred := kept1 }
 
 /-- [katlang_kernel::materialization::withdraw]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 368:0-375:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 376:0-383:1 -/
 def materialization.withdraw
   (a : Analysis) (began : modules.source.Attempt) (spreads : Bool)
   (body : graph.Instance) :
@@ -92396,7 +93235,7 @@ def modules.source.Modules.attempt
   ok { owner, splices := i, deferred := i1, imports }
 
 /-- [katlang_kernel::materialization::select]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 377:0-401:1 -/
+    Source: 'katlang-kernel/src/materialization.rs', lines 385:0-420:1 -/
 def materialization.select
   (a : Analysis) (request : materialization.Request)
   (table : modules.source.Inputs) :
@@ -92405,55 +93244,73 @@ def materialization.select
   let a1 ← materialization.begin a request
   match request.item.refused with
   | none =>
-    let began ← modules.source.Modules.attempt a1.modules request.item.owner
-    let (item, a2) ← materialization.copied a1 request.item
-    let a3 ← materialization.load a2 request item table
-    let a4 ←
-      if a3.reports.errors = 0#usize
-      then
-        if a3.provisional
-        then ok a3
-        else
-          let b := core.option.Option.is_none a3.meter.failure
-          if b
-          then materialization.compile a3 item request.place
-          else ok a3
-      else ok a3
-    let b ← eligible a4
-    let (a5, item1) ←
-      if b
-      then
-        do
-        let a6 ←
-          materialization.judge
-            { a4 with modules := { a4.modules with published := b } } request
-            item.body
-        ok (a6, item)
-      else
-        do
-        let m ←
-          modules.source.Modules.refund { a4.modules with published := b }
-            began
-        ok ({ a4 with modules := m }, item)
-    let (o, b1) ←
-      match a5.admission with
-      | none => ok (none, false)
-      | some v =>
-        do
-        let b2 ←
-          match v with
-          | admission.Verdict.Malformed => ok false
-          | admission.Verdict.Structure _ => ok false
-          | admission.Verdict.Incoming _ => ok false
-          | admission.Verdict.Refused _ => ok false
-          | admission.Verdict.Limit _ => ok false
-          | admission.Verdict.Admitted => ok true
-        ok (a5.admission, b2)
-    if b1
-    then ok { a5 with admission := o }
+    let b ← budget.overgrown a1.program a1.deferred.policy
+    if b
+    then
+      let m ← budget.Meter.stop a1.meter budget.Stop.Source
+      check_limits
+        {
+          a1
+            with
+            meter := m,
+            modules :=
+              {
+                a1.modules
+                  with
+                  missing := false, cancelled := false, published := false
+              }
+        }
     else
-      materialization.withdraw { a5 with admission := o } began
-        a1.facts.spreads item1.body
+      let began ←
+        modules.source.Modules.attempt a1.modules request.item.owner
+      let (item, a2) ← materialization.copied a1 request.item
+      let a3 ← materialization.load a2 request item table
+      let a4 ←
+        if a3.reports.errors = 0#usize
+        then
+          if a3.provisional
+          then ok a3
+          else
+            let b1 := core.option.Option.is_none a3.meter.failure
+            if b1
+            then materialization.compile a3 item request.place
+            else ok a3
+        else ok a3
+      let b1 ← eligible a4
+      let (a5, item1) ←
+        if b1
+        then
+          do
+          let a6 ←
+            materialization.judge
+              { a4 with modules := { a4.modules with published := b1 } }
+              request item.body
+          ok (a6, item)
+        else
+          do
+          let m ←
+            modules.source.Modules.refund { a4.modules with published := b1 }
+              began
+          ok ({ a4 with modules := m }, item)
+      let (o, b2) ←
+        match a5.admission with
+        | none => ok (none, false)
+        | some v =>
+          do
+          let b3 ←
+            match v with
+            | admission.Verdict.Malformed => ok false
+            | admission.Verdict.Structure _ => ok false
+            | admission.Verdict.Incoming _ => ok false
+            | admission.Verdict.Refused _ => ok false
+            | admission.Verdict.Limit _ => ok false
+            | admission.Verdict.Admitted => ok true
+          ok (a5.admission, b3)
+      if b2
+      then ok { a5 with admission := o }
+      else
+        materialization.withdraw { a5 with admission := o } began
+          a1.facts.spreads item1.body
   | some _ =>
     ok
       {
@@ -92464,7 +93321,7 @@ def materialization.select
       }
 
 /-- [katlang_kernel::materialization::select_for]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 420:0-439:1
+    Source: 'katlang-kernel/src/materialization.rs', lines 439:0-458:1
     Visibility: public -/
 def materialization.select_for
   (input : Analysis) (body : graph.Instance) (table : modules.source.Inputs)
@@ -92502,7 +93359,7 @@ def materialization.select_for
     else ok none
 
 /-- [katlang_kernel::materialization::select_clause]:
-    Source: 'katlang-kernel/src/materialization.rs', lines 406:0-412:1
+    Source: 'katlang-kernel/src/materialization.rs', lines 425:0-431:1
     Visibility: public -/
 def materialization.select_clause
   (input : Analysis) (body : graph.Instance) (table : modules.source.Inputs) :
@@ -93992,7 +94849,7 @@ def recovery.End.Insts.CoreMarkerCopy : core.marker.Copy recovery.End := {
 }
 
 /-- [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Ineffective}::clone]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 18:9-18:14
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 19:9-19:14
     Visibility: public -/
 def reports.detection.Ineffective.Insts.CoreCloneClone.clone
   (self : reports.detection.Ineffective) :
@@ -94001,7 +94858,7 @@ def reports.detection.Ineffective.Insts.CoreCloneClone.clone
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Ineffective}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 18:9-18:14 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 19:9-19:14 -/
 @[reducible]
 def reports.detection.Ineffective.Insts.CoreCloneClone : core.clone.Clone
   reports.detection.Ineffective := {
@@ -94009,7 +94866,7 @@ def reports.detection.Ineffective.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::marker::Copy for katlang_kernel::reports::detection::Ineffective}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 18:16-18:20 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 19:16-19:20 -/
 @[reducible]
 def reports.detection.Ineffective.Insts.CoreMarkerCopy : core.marker.Copy
   reports.detection.Ineffective := {
@@ -94017,14 +94874,14 @@ def reports.detection.Ineffective.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Issue}::clone]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 33:9-33:14
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 34:9-34:14
     Visibility: public -/
 def reports.detection.Issue.Insts.CoreCloneClone.clone
   (self : reports.detection.Issue) : Result reports.detection.Issue := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Issue}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 33:9-33:14 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 34:9-34:14 -/
 @[reducible]
 def reports.detection.Issue.Insts.CoreCloneClone : core.clone.Clone
   reports.detection.Issue := {
@@ -94032,7 +94889,7 @@ def reports.detection.Issue.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::marker::Copy for katlang_kernel::reports::detection::Issue}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 33:16-33:20 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 34:16-34:20 -/
 @[reducible]
 def reports.detection.Issue.Insts.CoreMarkerCopy : core.marker.Copy
   reports.detection.Issue := {
@@ -94040,14 +94897,14 @@ def reports.detection.Issue.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Step}::clone]:
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 43:9-43:14
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:9-44:14
     Visibility: public -/
 def reports.detection.Step.Insts.CoreCloneClone.clone
   (self : reports.detection.Step) : Result reports.detection.Step := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::clone::Clone for katlang_kernel::reports::detection::Step}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 43:9-43:14 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:9-44:14 -/
 @[reducible]
 def reports.detection.Step.Insts.CoreCloneClone : core.clone.Clone
   reports.detection.Step := {
@@ -94055,7 +94912,7 @@ def reports.detection.Step.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::detection::{impl core::marker::Copy for katlang_kernel::reports::detection::Step}]
-    Source: 'katlang-kernel/src/reports/detection.rs', lines 43:16-43:20 -/
+    Source: 'katlang-kernel/src/reports/detection.rs', lines 44:16-44:20 -/
 @[reducible]
 def reports.detection.Step.Insts.CoreMarkerCopy : core.marker.Copy
   reports.detection.Step := {
@@ -94205,63 +95062,63 @@ def reports.validation.Failure.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Phase}::clone]:
-    Source: 'katlang-kernel/src/reports.rs', lines 18:9-18:14
+    Source: 'katlang-kernel/src/reports.rs', lines 20:9-20:14
     Visibility: public -/
 def reports.Phase.Insts.CoreCloneClone.clone
   (self : reports.Phase) : Result reports.Phase := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Phase}]
-    Source: 'katlang-kernel/src/reports.rs', lines 18:9-18:14 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 20:9-20:14 -/
 @[reducible]
 def reports.Phase.Insts.CoreCloneClone : core.clone.Clone reports.Phase := {
   clone := reports.Phase.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::marker::Copy for katlang_kernel::reports::Phase}]
-    Source: 'katlang-kernel/src/reports.rs', lines 18:16-18:20 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 20:16-20:20 -/
 @[reducible]
 def reports.Phase.Insts.CoreMarkerCopy : core.marker.Copy reports.Phase := {
   cloneInst := reports.Phase.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Reason}::clone]:
-    Source: 'katlang-kernel/src/reports.rs', lines 29:9-29:14
+    Source: 'katlang-kernel/src/reports.rs', lines 31:9-31:14
     Visibility: public -/
 def reports.Reason.Insts.CoreCloneClone.clone
   (self : reports.Reason) : Result reports.Reason := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Reason}]
-    Source: 'katlang-kernel/src/reports.rs', lines 29:9-29:14 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 31:9-31:14 -/
 @[reducible]
 def reports.Reason.Insts.CoreCloneClone : core.clone.Clone reports.Reason := {
   clone := reports.Reason.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::marker::Copy for katlang_kernel::reports::Reason}]
-    Source: 'katlang-kernel/src/reports.rs', lines 29:16-29:20 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 31:16-31:20 -/
 @[reducible]
 def reports.Reason.Insts.CoreMarkerCopy : core.marker.Copy reports.Reason := {
   cloneInst := reports.Reason.Insts.CoreCloneClone
 }
 
 /-- [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Notice}::clone]:
-    Source: 'katlang-kernel/src/reports.rs', lines 45:9-45:14
+    Source: 'katlang-kernel/src/reports.rs', lines 49:9-49:14
     Visibility: public -/
 def reports.Notice.Insts.CoreCloneClone.clone
   (self : reports.Notice) : Result reports.Notice := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::clone::Clone for katlang_kernel::reports::Notice}]
-    Source: 'katlang-kernel/src/reports.rs', lines 45:9-45:14 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 49:9-49:14 -/
 @[reducible]
 def reports.Notice.Insts.CoreCloneClone : core.clone.Clone reports.Notice := {
   clone := reports.Notice.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [katlang_kernel::reports::{impl core::marker::Copy for katlang_kernel::reports::Notice}]
-    Source: 'katlang-kernel/src/reports.rs', lines 45:16-45:20 -/
+    Source: 'katlang-kernel/src/reports.rs', lines 49:16-49:20 -/
 @[reducible]
 def reports.Notice.Insts.CoreMarkerCopy : core.marker.Copy reports.Notice := {
   cloneInst := reports.Notice.Insts.CoreCloneClone
@@ -94848,14 +95705,14 @@ def signature.origins.nested.Step.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Root}::clone]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 21:9-21:14
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 22:9-22:14
     Visibility: public -/
 def signature.origins.Root.Insts.CoreCloneClone.clone
   (self : signature.origins.Root) : Result signature.origins.Root := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Root}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 21:9-21:14 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 22:9-22:14 -/
 @[reducible]
 def signature.origins.Root.Insts.CoreCloneClone : core.clone.Clone
   signature.origins.Root := {
@@ -94863,7 +95720,7 @@ def signature.origins.Root.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::marker::Copy for katlang_kernel::signature::origins::Root}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 21:16-21:20 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 22:16-22:20 -/
 @[reducible]
 def signature.origins.Root.Insts.CoreMarkerCopy : core.marker.Copy
   signature.origins.Root := {
@@ -94871,14 +95728,14 @@ def signature.origins.Root.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Address}::clone]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 33:9-33:14
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 35:9-35:14
     Visibility: public -/
 def signature.origins.Address.Insts.CoreCloneClone.clone
   (self : signature.origins.Address) : Result signature.origins.Address := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Address}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 33:9-33:14 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 35:9-35:14 -/
 @[reducible]
 def signature.origins.Address.Insts.CoreCloneClone : core.clone.Clone
   signature.origins.Address := {
@@ -94886,7 +95743,7 @@ def signature.origins.Address.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::marker::Copy for katlang_kernel::signature::origins::Address}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 33:16-33:20 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 35:16-35:20 -/
 @[reducible]
 def signature.origins.Address.Insts.CoreMarkerCopy : core.marker.Copy
   signature.origins.Address := {
@@ -94894,14 +95751,14 @@ def signature.origins.Address.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Edge}::clone]:
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 81:9-81:14
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 94:9-94:14
     Visibility: public -/
 def signature.origins.Edge.Insts.CoreCloneClone.clone
   (self : signature.origins.Edge) : Result signature.origins.Edge := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::clone::Clone for katlang_kernel::signature::origins::Edge}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 81:9-81:14 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 94:9-94:14 -/
 @[reducible]
 def signature.origins.Edge.Insts.CoreCloneClone : core.clone.Clone
   signature.origins.Edge := {
@@ -94909,7 +95766,7 @@ def signature.origins.Edge.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::signature::origins::{impl core::marker::Copy for katlang_kernel::signature::origins::Edge}]
-    Source: 'katlang-kernel/src/signature/origins.rs', lines 81:16-81:20 -/
+    Source: 'katlang-kernel/src/signature/origins.rs', lines 94:16-94:20 -/
 @[reducible]
 def signature.origins.Edge.Insts.CoreMarkerCopy : core.marker.Copy
   signature.origins.Edge := {
@@ -95820,14 +96677,14 @@ def structure.deferred.Place.Insts.CoreMarkerCopy : core.marker.Copy
 }
 
 /-- [katlang_kernel::structure::gain::{impl core::clone::Clone for katlang_kernel::structure::gain::Check}::clone]:
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:9-13:14
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 14:9-14:14
     Visibility: public -/
 def structure.gain.Check.Insts.CoreCloneClone.clone
   (self : structure.gain.Check) : Result structure.gain.Check := do
   ok self
 
 /-- Trait implementation: [katlang_kernel::structure::gain::{impl core::clone::Clone for katlang_kernel::structure::gain::Check}]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:9-13:14 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 14:9-14:14 -/
 @[reducible]
 def structure.gain.Check.Insts.CoreCloneClone : core.clone.Clone
   structure.gain.Check := {
@@ -95835,7 +96692,7 @@ def structure.gain.Check.Insts.CoreCloneClone : core.clone.Clone
 }
 
 /-- Trait implementation: [katlang_kernel::structure::gain::{impl core::marker::Copy for katlang_kernel::structure::gain::Check}]
-    Source: 'katlang-kernel/src/structure/gain.rs', lines 13:16-13:20 -/
+    Source: 'katlang-kernel/src/structure/gain.rs', lines 14:16-14:20 -/
 @[reducible]
 def structure.gain.Check.Insts.CoreMarkerCopy : core.marker.Copy
   structure.gain.Check := {

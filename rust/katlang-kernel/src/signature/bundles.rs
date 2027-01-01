@@ -75,11 +75,13 @@ impl Selection {
             return None;
         };
         let mut key = pair(0, list.0);
+        let mut seen = Index::new();
         let mut cursor = PatternWalk::start(list);
         while let Some(p) = cursor.next(arena) {
             if let PatternKind::Bind(b) = p.kind
                 && matches!(b.mode, Mode::Collecting)
                 && ordinary(arena, scopes, plan.parameters, owner, b.name)
+                && seen.insert(b.name.0, 0, ())
             {
                 key.symbols.push(b.name.0);
             }

@@ -23,8 +23,10 @@ struct Vote {
     name: Name,
     first: Option<Input>,
     waiting: bool,
-    left: usize,
-    right: usize,
+    /// Exact on every platform. The counts of a large source do not fit
+    /// into 32 bits.
+    left: u64,
+    right: u64,
     place: usize,
 }
 
@@ -42,15 +44,17 @@ impl Vote {
 
     fn weight(&mut self, left: usize, right: usize) {
         // Both totals are bounded by the represented source length.
-        let (Some(a), Some(b)) = (self.left.checked_add(left), self.right.checked_add(right))
-        else {
+        let (Some(a), Some(b)) = (
+            self.left.checked_add(left as u64),
+            self.right.checked_add(right as u64),
+        ) else {
             unreachable!("invariant: disjoint written marker occurrences")
         };
         self.left = a;
         self.right = b;
     }
 
-    fn remaining(self, direction: Direction) -> usize {
+    fn remaining(self, direction: Direction) -> u64 {
         match direction {
             Direction::Left => self.left.saturating_sub(self.right),
             Direction::Right => self.right.saturating_sub(self.left),

@@ -191,6 +191,9 @@ impl Walk {
             return;
         }
         let items = arena.bundle_items(rows);
+        if !self.paths.clock.spend(items.len()) {
+            return;
+        }
         let mut i = items.len();
         while i > 0 {
             i = i.saturating_sub(1);
@@ -205,6 +208,9 @@ impl Walk {
         if let Definition::Alias { target, .. } = a.kind {
             self.work.push(Task::Expression(id, target));
         } else if matches!(a.kind, Definition::Family) {
+            if !self.paths.clock.spend(a.arms.len()) {
+                return;
+            }
             let mut i = a.arms.len();
             while i > 0 {
                 i = i.saturating_sub(1);
@@ -234,6 +240,10 @@ impl Walk {
         }
         self.contents(arena, id);
         let body = arena.body(id);
+        let opens = arena.bundle_items(body.opens);
+        if !self.paths.clock.spend(body.properties.len()) || !self.paths.clock.spend(opens.len()) {
+            return;
+        }
         let mut j = body.properties.len();
         while j > 0 {
             j = j.saturating_sub(1);
@@ -241,7 +251,6 @@ impl Walk {
                 self.declaration(arena, id, arena.property(m).body);
             }
         }
-        let opens = arena.bundle_items(body.opens);
         let mut i = opens.len();
         while i > 0 {
             i = i.saturating_sub(1);
@@ -439,12 +448,12 @@ impl Exposure {
         around: References<'_>,
         choices: &Selection,
         root: Instance,
-        clock: Meter,
+        mut clock: Meter,
     ) -> (Vec<Denied>, Meter) {
         let reads = if around.scopes.regions.is_empty() {
             Reads::none()
         } else {
-            clause::read(arena, around, self, choices, &clock)
+            clause::read(arena, around, self, choices, &mut clock)
         };
         let limit = self.levels.height(around.scopes).saturating_add(1);
         let mut cursor = Walk {

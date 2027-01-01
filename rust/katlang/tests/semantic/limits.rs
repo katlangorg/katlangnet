@@ -135,7 +135,7 @@ fn every_other_bound_has_its_own_explanation() {
         );
     }
     // A cancelled operation has no refusal to explain.
-    for failure in [None, Some(Stop::Cancelled)] {
+    for failure in [None, Some(Stop::Cancelled), Some(Stop::Unconfirmed(0))] {
         meter.failure = failure;
         assert!(matches!(explain(&meter), Err(Limit::Invariant)));
     }

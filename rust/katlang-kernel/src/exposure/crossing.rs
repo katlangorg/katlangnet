@@ -193,7 +193,9 @@ impl Crossings {
             return;
         }
         let mut fresh = false;
-        if let Some(list) = access.members.get(c.member.0) {
+        if let Some(list) = access.members.get(c.member.0)
+            && self.clock.spend(list.len())
+        {
             for r in list.iter() {
                 if self.owners.insert(i, r.owner.0, ()) {
                     fresh = true;

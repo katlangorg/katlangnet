@@ -585,21 +585,41 @@ envelope of at most 1,073,741,824 accounting bytes. Initial nodes cost
 to their combined count. Work is bounded by `1024s + 16384`, reads by
 `4096s + 65536`, entries by the smaller of `128s + 4096` and the envelope
 divided by 1024, and storage units by the envelope divided by 64. Bounds
-saturate at the platform size. The first limit or deterministic cancellation
-sticks. These charges do not measure allocator traffic or prescribe the
-same numbers as a C# host. A 1,024-byte envelope and the standard envelope
+saturate at the platform size. Source elaboration also bounds work by the
+platform maximum divided by 16. Host admission retains the full allowance.
+The first limit or deterministic cancellation sticks. These charges do
+not measure allocator traffic or prescribe the same numbers as a C# host. A 1,024-byte envelope and the standard envelope
 distinguish exhaustion from a semantic refusal on the recursive-signature
 witness. A partial table on failure is unavailable for admission or
 execution. Host allocation, representable handles, input encoding and
 native stack remain separate implementation concerns.
 
-Three activities have separate counters with the same maxima. The
+Source analysis checks the retained graph before the passes. Selection
+returns a cached refusal immediately. Otherwise it checks the graph before
+starting an attempt and again after successful loading, before compilation.
+The original cell count and the number of member records must each fit
+in one quarter of the effective envelope. A failed selection can renew many members that share a single
+module body. The next selection of an oversized graph keeps the waiting
+clause, makes no request and publishes nothing. See the [address bounds
+and retry witness](proofs/M4-source-addresses.md).
+
+Rewriting charges each newly created expression and row container once
+per occurrence. Reusing an existing record is free. Outside occurrences
+each publication maps at most two bundles. Exposure charges before
+storing edges, pending work, open targets, holders and owners.
+
+Four activities have separate counters with the same maxima. The
 [agreement check](katlang-kernel/src/structure/agreement.rs) tracks
 subscription storage separately and propagates exhaustion to the
 operation. The [pending-clause check](katlang-kernel/src/exposure/clause.rs)
-computes a separate set of paths and marks its answer incomplete if
-that work stops. Diagnostic recovery has the limited role described
-above. The extra counters start at zero and carry no cancellation
+computes a separate set of paths. Exhaustion marks its answer incomplete
+and stops the operation before it can admit the source. The two
+[diagnostic evidence tables](katlang-kernel/src/structure/gain.rs) share
+one meter. An interrupted search cannot justify a diagnostic. Completed
+reports remain in order. Diagnostic recovery preserves the original
+failure. An unconfirmed equation, including one discovered in recovery,
+reports its equation number and reaches the public boundary as an
+invariant failure. The extra counters start at zero and carry no cancellation
 checkpoint of their own. These activities add bounded work outside
 the main counter.
 
@@ -614,8 +634,9 @@ their sole parent. Each step may change only files under `rust/` and
 the proof ledger. The merge `1ff70e4b` must have parents `33bfe1ec`
 and `b9e8299c`. Its complete change from the first parent must match
 the mainline change from `4438a02e` to `b9e8299c`, including paths,
-modes and blob IDs. Every old hash still comes from the original M4
-manifest.
+modes and blob IDs. The separate owner edit to the command instructions at
+`2270c658` is pinned by its parent, tree and only changed path. Every old
+hash still comes from the original M4 manifest.
 
 Run from the checkout root with an unused output path. The differential
 driver materializes the repaired C# revision `3db93d45` in that directory.

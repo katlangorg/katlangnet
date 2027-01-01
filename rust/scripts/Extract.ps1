@@ -18,7 +18,7 @@ foreach ($file in $Tools.Keys) {
 }
 
 # Check the actual inputs to Cargo. The two compilers expose different reserved
-# cfg values. Four modules have out-of-line unit tests, which are absent on
+# cfg values. Seven modules have out-of-line unit tests, which are absent on
 # both production paths. No production item may select behavior by cfg.
 $overrides = Get-ChildItem Env: | Where-Object Name -Match '^(?:RUSTC(?:_.*)?|RUSTFLAGS|RUSTDOCFLAGS|CARGO_(?:ENCODED_RUSTFLAGS|BUILD_.*|PROFILE_.*|TARGET_.*_RUSTFLAGS)|CHARON_.*)$'
 if ($overrides) { throw "Unset compiler overrides for replay ($($overrides.Name -join ', '))" }
@@ -32,7 +32,7 @@ foreach ($dir in $configDirs) {
         if (Test-Path -LiteralPath (Join-Path $dir $name)) { throw "Review Cargo overrides in $dir/$name before extraction" }
     }
 }
-$tested = 'admission','evaluation','projection','structure'
+$tested = 'admission','evaluation','exposure','materialization','projection','reports','structure'
 $gate = '(?m)^#\[cfg\(test\)\]\r?\nmod tests;\r?$'
 $files = @{}
 foreach ($src in Get-ChildItem "$kernel/src" -Recurse -Filter '*.rs') {

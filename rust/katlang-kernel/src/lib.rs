@@ -296,8 +296,8 @@ fn resolve(a: &mut Analysis, root: Option<graph::Instance>) {
             &a.scopes,
             &a.facts,
             &a.map,
-            root,
-            a.rewrites.complete,
+            (root, a.rewrites.complete),
+            &mut a.meter,
         );
     }
     if a.selection.finished || a.selection.interrupted.is_some() {
@@ -325,26 +325,31 @@ fn resolve(a: &mut Analysis, root: Option<graph::Instance>) {
 // operation's stop, incomplete flags and publication decision intact.
 // This never selects another unit or retries the failed one.
 fn report_prefix(a: &mut Analysis) {
-    let mut budget = a.meter.apart();
+    let mut recovery = a.meter.apart();
     signature::prepare_rewrite(
         &mut a.program,
         &a.scopes,
         &a.facts,
         &a.map,
         &mut a.selection,
-        &mut budget,
+        &mut recovery,
     );
-    if budget.failure.is_none() {
+    // A limit of this recovery stays private. A broken invariant does not,
+    // and the stop that led here must not hide it.
+    if let Some(budget::Stop::Unconfirmed(_)) = recovery.failure {
+        a.meter.failure = recovery.failure;
+    }
+    if recovery.failure.is_none() {
         rewrite::prepared(
             &mut a.program,
             &mut a.map,
             &a.scopes,
             &a.facts,
             &a.selection,
-            &mut budget,
+            &mut recovery,
             &mut a.rewrites,
         );
-        if reportable(budget.failure) {
+        if reportable(recovery.failure) {
             a.reports.rewrite(
                 &a.program,
                 &a.selection,
@@ -374,12 +379,22 @@ fn check_reads(mut a: Analysis, id: graph::Instance) -> Analysis {
     a
 }
 
-/// A limit is reported once, after everything that was found before it.
+/// A stop is reported once, after everything that was found before it. An
+/// equation without confirmation is no limit, and its notice says so.
 fn check_limits(a: &mut Analysis) {
-    if a.meter.failure.is_some() && !matches!(a.meter.failure, Some(budget::Stop::Cancelled)) {
-        a.reports
-            .error(reports::Phase::Analysis, None, reports::Reason::StaticLimit);
-    }
+    let reason = match a.meter.failure {
+        None | Some(budget::Stop::Cancelled) => return,
+        Some(budget::Stop::Unconfirmed(i)) => reports::Reason::Unconfirmed(i),
+        Some(
+            budget::Stop::Source
+            | budget::Stop::Work(_)
+            | budget::Stop::Reads(_)
+            | budget::Stop::Entries(_)
+            | budget::Stop::Storage(_)
+            | budget::Stop::Alternatives(_),
+        ) => reports::Reason::StaticLimit,
+    };
+    a.reports.error(reports::Phase::Analysis, None, reason);
 }
 
 /// Derive what each declaration of the program requires.
@@ -459,9 +474,12 @@ fn begin(input: Loaded) -> (Analysis, Option<reports::Reports>, Option<graph::In
     } else {
         (initial, None)
     };
-    let mut meter = budget::Meter::new(&program, deferred.policy);
+    let mut meter = budget::Meter::new(&program, deferred.policy).for_source();
     if units.cancelled {
         meter.stop(budget::Stop::Cancelled);
+    }
+    if budget::overgrown(&program, deferred.policy) {
+        meter.stop(budget::Stop::Source);
     }
     let structural = preflight::source(&program, root, units.enabled);
     let admitted = if structural.is_some() || meter.failure.is_some() {

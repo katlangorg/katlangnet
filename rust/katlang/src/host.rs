@@ -286,6 +286,10 @@ fn bound(reason: Stop) -> String {
         Stop::Source => return "The program is too large to check for admission".to_owned(),
         Stop::Alternatives(n) => ("alternative", n),
         Stop::Cancelled => return "The admission check was cancelled".to_owned(),
+        Stop::Unconfirmed(_) => {
+            return "The admission check found a signature that its callees do not confirm"
+                .to_owned();
+        }
     };
     format!("Checking this program exceeded the {kind} limit of {limit} units")
 }

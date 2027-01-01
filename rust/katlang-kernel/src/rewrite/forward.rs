@@ -160,7 +160,10 @@ impl Builder {
     // decides how a parameter of the same name is passed.
     fn supply(&mut self, b: Capture, src: Source, slot: usize) {
         self.source.insert(b.name.0, slot, src);
-        if matches!(b.mode, Mode::Collecting) && !matches!(src.mode, Mode::Collecting) {
+        if matches!(b.mode, Mode::Collecting)
+            && !matches!(src.mode, Mode::Collecting)
+            && self.ordinary.insert(b.name.0, 0, ())
+        {
             self.key.symbols.push(b.name.0);
         }
     }

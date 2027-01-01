@@ -8,11 +8,13 @@
 #![warn(clippy::arithmetic_side_effects)]
 
 mod copy;
+#[cfg(test)]
+mod tests;
 mod undecided;
 
 use crate::Analysis;
 use crate::admission::{self, History, Verdict, classified, joining::Submitted};
-use crate::budget::{Meter, Policy, Size, Stop};
+use crate::budget::{Meter, Policy, Size, Stop, overgrown};
 use crate::exposure;
 use crate::graph::{Definition, Graph, Instance, Node, Patterns, Rows, Site, Unit};
 use crate::host::Access;
@@ -199,7 +201,7 @@ fn begin(a: &mut Analysis, request: Request) {
     a.selection.finished = false;
     a.rewrites = Rewrites::empty();
     a.exposure.complete = false;
-    a.meter = Meter::sized(Size::none(), a.deferred.policy);
+    a.meter = Meter::sized(Size::none(), a.deferred.policy).for_source();
     a.reports = Reports::with_capacity(a.document.diagnostics.capacity);
     if let Some(site) = request.import {
         a.reports.anchor(request.item.owner, site);
@@ -261,11 +263,17 @@ fn expose(mut a: Analysis, item: PendingBody, family: Instance) -> Analysis {
 }
 
 /// Run the passes over the loaded body, with limits of its own. A refused
-/// inference still leaves the names of its parameters to be compared.
+/// inference still leaves the names of its parameters to be compared. The
+/// limits count only this body, so the graph around it needs its own check.
 fn compile(mut a: Analysis, item: PendingBody, place: Clause) -> Analysis {
+    if overgrown(&a.program, a.deferred.policy) {
+        a.meter.stop(Stop::Source);
+        crate::check_limits(&mut a);
+        return a;
+    }
     a.scopes = scope::resume(&a.program, a.prelude, a.scopes, item.body, place);
     let size = a.scopes.size(&a.program).with(a.deferred.base);
-    a.meter = Meter::sized(size, a.deferred.policy);
+    a.meter = Meter::sized(size, a.deferred.policy).for_source();
     crate::resolve(&mut a, Some(item.body));
     let selected = a.rewrites.complete && !a.reports.refused;
     if a.meter.failure.is_none() && (!selected || a.reports.errors == 0) {
@@ -379,6 +387,17 @@ fn select(mut a: Analysis, request: Request, table: &Inputs) -> Analysis {
     if let Some(verdict) = request.item.refused {
         a.modules.published = true;
         a.admission = Some(verdict);
+        return a;
+    }
+    // A failed load can leave the graph too large even when it never
+    // reached compile. Refuse a retry before making another copy. Keep
+    // the check in compile for growth during this attempt.
+    if overgrown(&a.program, a.deferred.policy) {
+        a.modules.published = false;
+        a.modules.missing = false;
+        a.modules.cancelled = false;
+        a.meter.stop(Stop::Source);
+        crate::check_limits(&mut a);
         return a;
     }
     let spreads = a.facts.spreads;

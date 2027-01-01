@@ -141,15 +141,18 @@ binder.plan_level
 binder.source
 budget.ENTRY
 budget.MAX_BYTES
+budget.MAX_WORK
 budget.allocate
 budget.apart
 budget.clone
 budget.clone
 budget.clone
+budget.for_source
 budget.min
 budget.new
 budget.none
 budget.of
+budget.overgrown
 budget.read
 budget.record
 budget.scale
@@ -1256,6 +1259,7 @@ rewrite.occurrence
 rewrite.part
 rewrite.prepared
 rewrite.put
+rewrite.records
 rewrite.register
 rewrite.runtime
 rewrite.share
@@ -1472,7 +1476,6 @@ signature.origins.expand
 signature.origins.fill
 signature.origins.is_empty
 signature.origins.leaf
-signature.origins.len
 signature.origins.link
 signature.origins.lookup
 signature.origins.nested.clone
@@ -1518,6 +1521,7 @@ signature.reopen
 signature.reopen
 signature.replay.Replay.DropGlue
 signature.replay.cell
+signature.replay.differing
 signature.replay.group
 signature.replay.lifting
 signature.replay.lifts
@@ -1855,6 +1859,7 @@ structure.gain.owners
 structure.gain.propagate
 structure.gain.settle
 structure.gain.settled
+structure.gain.stopped
 structure.gain.supplies
 structure.gain.support
 structure.infers

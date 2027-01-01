@@ -8,6 +8,8 @@
 pub mod detection;
 pub mod formation;
 pub mod forwarded;
+#[cfg(test)]
+mod tests;
 pub mod validation;
 use crate::diagnostics::{Notices, Severity};
 use crate::graph::{Graph, Site, Unit};
@@ -30,6 +32,8 @@ pub enum Phase {
 pub enum Reason {
     Selection(usize, Key),
     StaticLimit,
+    /// An equation whose final signature its callees do not confirm.
+    Unconfirmed(usize),
     Structure(Rejection),
     AggregateRoot(usize, usize),
     Unavailable,
