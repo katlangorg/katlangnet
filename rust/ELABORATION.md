@@ -2061,8 +2061,15 @@ coverage](proofs/Proofs/M4/ProductionEntry.lean) still requires scheduled
 progress, the admission address bounds, source places for ready roots
 through 4,096 units and agreement on the historical fragment.
 [Fragment entrance](proofs/Proofs/M4/FragmentEntrance.lean) derives
-the original graph, leaving admission and preservation of the
-worksheet on that graph to establish. Under fragment agreement,
+the original graph. On clean inputs with a returned analysis,
+[admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
+follow from three open facts. The loaded graph must fit the initial
+meter, resolution must preserve the worksheet with the stated bounds,
+and exposure must finish without a denial or a resource stop.
+[Validation](proofs/Proofs/M4/SourceSheetProgramsChecked.lean) and
+[the admission verdict](proofs/Proofs/M4/SourceSheetProgramsAccept.lean)
+are proved under those premises. Totality supplies the returned
+analysis on all inputs, including diagnosed ones. Under fragment agreement,
 [the padded identity](proofs/Proofs/M4/IdentityBoundary.lean) delivers
 true at 4,095 and 4,096 units. Its one body event and one demand
 are [proved for the prepared call](proofs/Proofs/M4/IdentityBelow.lean).
@@ -2825,7 +2832,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6222 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6225 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
