@@ -615,8 +615,22 @@ Outside occurrences, [publication](proofs/Proofs/M4/SourcePublishPrice.lean)
 maps the open targets and the output in turn. Each changed bundle
 adds one row. Even when the original rows coincide, each unchanged
 bundle reuses its own input address. Two free slots suffice for valid
-inputs. Exposure charges before storing edges, pending work, open
-targets, holders and owners.
+inputs. [Each new row](proofs/Proofs/M4/SourcePublishIndex.lean) still
+indexes the same node table. A holder can be visited again. The
+[three loops](proofs/Proofs/M4/SourceHolderPrice.lean) agree on the
+graph and the number of additions for a given input. They skip rows
+of the owner and adjacent repetitions of one holder.
+
+For [one level](proofs/Proofs/M4/SourceLevelPrice.lean), reserve two
+rows for the owner and two for each turn to a holder. The number of
+turns is at most the number of declarations, and at most the number
+of written rows. The reserve still covers publication if the final
+occurrence stops the meter. This result uses the bounds on the last
+construction and the written rows, and requires valid addresses
+after that construction.
+
+Exposure charges before storing edges, pending work, open targets,
+holders and owners.
 
 Four activities have separate counters with the same maxima. The
 [agreement check](katlang-kernel/src/structure/agreement.rs) tracks
@@ -2899,7 +2913,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6335 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6347 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

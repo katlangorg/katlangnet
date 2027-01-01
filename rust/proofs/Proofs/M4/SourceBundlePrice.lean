@@ -58,6 +58,7 @@ structure Bundle (g h : graph.Graph) (r q : graph.Rows) (xs ys : List graph.Node
   bodies : h.bodies = g.bodies
   reuse : ys = xs → q = r ∧ h = g
   fresh : ys ≠ xs → q.val = g.rows.val.length
+  entries : ∀ v ∈ h.rows.val, v ∈ g.rows.val ∨ v.val = ys
 
 theorem source_bundle_price {v : alloc.vec.Vec graph.Node}
     (read : g.rows.val[r.val]? = some v) (images : List.Forall₂ (Out m) v.val ys)
@@ -67,7 +68,7 @@ theorem source_bundle_price {v : alloc.vec.Vec graph.Node}
   simp only [fetch,deref_val,read,bind_ok,
     SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter]
   have pending : Rest ⟨v.deref,0⟩ v.val := by simpa only [deref_val] using rest_start v.deref
-  obtain ⟨flag,list,run,_,off⟩ :=
+  obtain ⟨flag,list,run,contents,off⟩ :=
     mapRows images pending false (alloc.vec.Vec.new _) (by simp)
   rw [run,bind_ok]
   simp only [uncurry_apply_pair]
@@ -75,15 +76,21 @@ theorem source_bundle_price {v : alloc.vec.Vec graph.Node}
   | false =>
     have same := (off.mp rfl).2
     exact ⟨r,g,rfl,⟨List.prefix_refl _,by simp [rowPrice,same],rfl,rfl,rfl,
-      fun _ => ⟨rfl,rfl⟩,fun ne => (ne same).elim⟩⟩
+      fun _ => ⟨rfl,rfl⟩,fun ne => (ne same).elim,fun _ hit => .inl hit⟩⟩
   | true =>
     have ne : ys ≠ v.val := fun same => Bool.noConfusion (off.mpr ⟨rfl,same⟩)
     have price : rowPrice v.val ys = 1 := by simp [rowPrice,ne]
     rw [price] at room
     obtain ⟨rs,push,add⟩ := RustM2.push g.rows list room
     simp only [↓reduceIte,graph.Graph.bundle,push,bind_ok]
-    refine ⟨_,_,rfl,⟨⟨[list],add.symm⟩,?_,rfl,rfl,rfl,fun eq => (ne eq).elim,fun _ => ?_⟩⟩
+    refine ⟨_,_,rfl,⟨⟨[list],add.symm⟩,?_,rfl,rfl,rfl,fun eq => (ne eq).elim,fun _ => ?_,?_⟩⟩
     · simp [add,price]
     · simp
+    · intro w hit
+      change w ∈ rs.val at hit
+      rw [add,List.mem_append,List.mem_singleton] at hit
+      rcases hit with old | rfl
+      · exact .inl old
+      exact .inr (by simpa using contents)
 
 end RustM4.Configured.SourceGraphRoom

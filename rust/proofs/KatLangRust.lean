@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceLevelPrice
 import Proofs.M4.SourceSupportFamilies
 import Proofs.M4.SourceRewriteCharge
 import Proofs.M4.SourceAliasEquations
@@ -1595,6 +1596,18 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceGraphRoom.Publication.refl
+#print axioms RustM4.Configured.SourceGraphRoom.Publication.trans
+#print axioms RustM4.Configured.SourceGraphRoom.source_after_rewrite
+#print axioms RustM4.Configured.SourceGraphRoom.source_holder_publications
+#print axioms RustM4.Configured.SourceGraphRoom.source_level_headroom
+#print axioms RustM4.Configured.SourceGraphRoom.source_level_publications
+#print axioms RustM4.Configured.SourceGraphRoom.source_level_reserve
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_index
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_next
+#print axioms RustM4.Configured.SourceScheduledRewriting.turns_le_length
+#print axioms RustM4.Configured.SourceScheduledRewriting.written_holders
+#print axioms RustM4.Configured.SourceScheduledRewriting.written_turns
 #print axioms RustM4.SourceRuns.Decides.analyze
 #print axioms RustM4.SourceRuns.support_entry_points
 #print axioms RustM4.SourceRuns.support_ranges
