@@ -1990,14 +1990,18 @@ needs on 32 bit. The selection and its recovery also keep
 [the limits that the new rewrite needs](proofs/Proofs/M4/SourceReplayingSuffices.lean).
 [The new rewrite](proofs/Proofs/M4/SourceRenewing.lean) returns for every
 meter and on both word sizes. Within its limits it leaves a program with
-spare capacity, and the reports can read what it leaves.
+spare capacity. Even after a stop
+[the reports can read what it leaves](proofs/Proofs/M4/SourceReplayingPrinted.lean).
 [Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
 return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
 bodies. [A settlement records valid addresses](proofs/Proofs/M4/SourceLocating.lean),
 and [so does the detection after it](proofs/Proofs/M4/SourceReplayingHandles.lean).
 The reports before selection also need a return of the evidence for names
-that a waiting clause can still change. This fact is still open.
+that a waiting clause can still change. This fact is still open. With an
+approved change of the kernel this evidence pays for what it stores, from
+a budget of its own. [One file](proofs/Proofs/M4/PlannedEvidence.lean)
+holds the declarations that this change gives.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
 return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
 on 64 bit, if its selection holds valid addresses and its open rows stay
@@ -2797,7 +2801,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6195 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6198 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

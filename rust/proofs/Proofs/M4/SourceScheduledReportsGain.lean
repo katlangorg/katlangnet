@@ -152,7 +152,7 @@ theorem Sight.outside (v : Sight g p s f) (low : i.val < g.bodies.val.length) {l
 theorem Sight.module_read (v : Sight g p s f) (at_ : Written g n) (word : graph.Name) :
     modules.directive p word n ⦃ _ => True ⦄ := by
   obtain ⟨_,stored,_⟩ := (show SourceScheduledSettlement.Written p n from v.wide at_).sound
-  exact directive_of v.arena _ (List.getElem?_eq_some_iff.mp stored).choose
+  exact directive_of v.handles _ (List.getElem?_eq_some_iff.mp stored).choose
 
 private theorem body_runs (v : Sight g p s f) (low : i.val < g.bodies.val.length) (chase : Bool)
     (h : Needs g k w) (room : k < Usize.max) :

@@ -66,7 +66,7 @@ private theorem settled_prelude (narrow : NarrowRoom) (few : FallbackRoom)
 theorem sight_of (narrow : NarrowRoom) (few : FallbackRoom)
     (state : Schedule.Settled l a s f k m) (clean : m.failure = none)
     (stable : Access.Placement.Stable a.program p) (nodes : a.program.nodes.val <+: p.nodes.val)
-    (arena : Schedule.Arena p) : Sight a.program p s f := by
+    (handles : Schedule.Handles p) : Sight a.program p s f := by
   obtain ⟨ground,held⟩ := settled_state narrow few state clean
   have native := settled_prelude narrow few state clean
   have small := few_bodies state
@@ -76,7 +76,7 @@ theorem sight_of (narrow : NarrowRoom) (few : FallbackRoom)
   obtain ⟨deep,stored⟩ :=
     SourceScheduledResolution.opening_deep Expansion.ParserJobs.source_parser_actions input start
   have track := Settlement.tracks run
-  refine ⟨ground,held,nodes,stable,by omega,stored.owners,arena,native ▸ stored.directive,?_,?_⟩
+  refine ⟨ground,held,nodes,stable,by omega,stored.owners,handles,native ▸ stored.directive,?_,?_⟩
   · intro v hit w way
     have seat := homed.seats v hit
     rw [way] at seat
@@ -105,7 +105,7 @@ theorem formation_runs (narrow : NarrowRoom) (few : FallbackRoom)
   obtain ⟨ground,held⟩ := settled_state narrow few state clean
   have nodes := printed.loaded.1.trans printed.nodes
   have page := paged state ground printed.stable nodes.length_le
-  have sight := sight_of narrow few state clean printed.stable nodes printed.arena
+  have sight := sight_of narrow few state clean printed.stable nodes printed.handles
   have uses := (settled_read state).uses
   obtain ⟨_,⟨_,start⟩,_⟩ := id state
   rw [← (opened start).1] at uses
@@ -126,7 +126,7 @@ theorem formation_runs (narrow : NarrowRoom) (few : FallbackRoom)
     members := same.members
     nodes := printed.nodes
     patterns := printed.patterns
-    world := grown world printed.nodes same fun b hit => (printed.arena.bodies b hit).2.1
+    world := grown world printed.nodes same fun b hit => (printed.handles.bodies b hit).2.1
     kept := fun n => kept_on printed.nodes printed.kept
     issues := fun x hit => (printed.issues x hit).1 }
   refine reports_runs sight desk twin full big

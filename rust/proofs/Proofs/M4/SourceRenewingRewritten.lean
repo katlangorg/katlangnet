@@ -264,6 +264,14 @@ theorem source_planned_rewriting (narrow : NarrowRoom) (few : FallbackRoom) (row
   obtain ⟨r,p,u,z,run,_⟩ := applies narrow few rows elect enough state
   exact ⟨r,p,u,z,run⟩
 
+/-- **A planned rewrite keeps the limits of its meter** and an earlier failure. -/
+theorem source_planned_later (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
+    (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)
+    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) : Later n z := by
+  obtain ⟨_,_,_,_,again,later,_⟩ := applies narrow few rows elect enough state
+  cases Result.ok_injective (again.symm.trans run)
+  exact later
+
 /-- **What a planned rewrite leaves behind**, complete or stopped. -/
 theorem source_planned_state (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)

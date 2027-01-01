@@ -1,3 +1,4 @@
+import Proofs.M4.SourceScheduleHandles
 import Proofs.M4.SourceScheduledReportsRetain
 import Proofs.M4.SourceScheduledReportsLoader
 import Proofs.M4.SourceScheduledReportsSelecting
@@ -29,7 +30,7 @@ structure Printed (a : Analysis) (h : graph.Graph) (t : overlay.Map) (r : rewrit
   rows : h.rows.val <+: p.rows.val
   links : h.links.val <+: p.links.val
   patterns : h.patterns.val <+: p.patterns.val
-  arena : Schedule.Arena p
+  handles : Schedule.Handles p
   before : t.places.val.length = h.nodes.val.length
   places : u.places.val.length = p.nodes.val.length
   kept : ∀ (i : Nat) (x : overlay.Place), t.places.val[i]? = some x →

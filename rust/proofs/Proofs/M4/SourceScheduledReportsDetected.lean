@@ -116,7 +116,7 @@ theorem detecting_of (narrow : NarrowRoom) (few : FallbackRoom) (print : Printin
   have settled := state.toSettled
   obtain ⟨ground,_⟩ := settled_state narrow few settled clean
   have nodes := printed.loaded.1.trans printed.nodes
-  have sight := sight_of narrow few settled clean printed.stable nodes printed.arena
+  have sight := sight_of narrow few settled clean printed.stable nodes printed.handles
   have page := paged settled ground printed.stable nodes.length_le
   obtain ⟨Fit,settling⟩ := evidence _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ state clean
   have recorded := located _ _ _ _ _ _ settled clean

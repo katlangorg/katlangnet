@@ -1,3 +1,4 @@
+import Proofs.M4.SourceScheduleHandles
 import Proofs.M4.SourceScheduledReportsHandle
 import Proofs.M4.SourceScheduledResolutionVerdict
 
@@ -20,7 +21,7 @@ structure Sight (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts)
   same : Access.Placement.Stable g p
   small : g.bodies.val.length < Usize.max
   owners : ∀ m ∈ g.members.val, m.owner.val < g.bodies.val.length
-  arena : Schedule.Arena p
+  handles : Schedule.Handles p
   directive : f.prelude.directive.val < g.members.val.length
   entrances : ∀ l ∈ s.levels.val, ∀ m, l.ingress = some (.Member m) → m.val < g.members.val.length
   rows : ∀ (i : graph.Instance) l, s.levels.val[i.val]? = some l →
@@ -134,7 +135,7 @@ theorem unbraced_body (v : Sight g p s f) (low : i.val < g.bodies.val.length) :
     simpa [alloc.vec.Vec.is_empty,alloc.vec.Vec.length] using empty
   split
   · next yes =>
-    have inside : b.opens.val < p.rows.val.length := (v.arena.bodies b mem).1
+    have inside : b.opens.val < p.rows.val.length := (v.handles.bodies b mem).1
     have row := List.getElem?_eq_getElem inside
     rw [show graph.Graph.bundle_items p b.opens = .ok (alloc.vec.Vec.deref p.rows.val[b.opens.val]) by
       simp [graph.Graph.bundle_items,fetch,deref_val,row],bind_ok]
@@ -289,11 +290,11 @@ theorem placed (v : Sight g p s f) {m : graph.Member} (low : m.val < g.members.v
   rw [(Admit.property_iff ..).mpr (member_read v low),bind_ok]
   exact returns rfl ⟨v.ground.members _ (List.getElem_mem low),v.owners _ (List.getElem_mem low)⟩
 
-theorem directive_of (arena : Schedule.Arena p) (w : graph.Name)
+theorem directive_of (handles : Schedule.Handles p) (w : graph.Name)
     (low : n.val < p.nodes.val.length) : modules.directive p w n ⦃ _ => True ⦄ := by
   unfold modules.directive
   refine via _ (SourceScheduledChecks.stored_runs low) fun e get => ?_
-  have term := arena.terms e (List.mem_of_getElem? get)
+  have term := handles.terms e (List.mem_of_getElem? get)
   cases eq : e.term
   case Call c args =>
     rw [eq] at term
@@ -310,7 +311,7 @@ private theorem holder_of (v : Sight g p s f) {m : graph.Member} (low : m.val < 
   have inside : (g.members.val[m.val]).body.val < p.bodies.val.length := by
     rw [v.same.fixed.length]
     exact v.ground.members _ (List.getElem_mem low)
-  have ok := v.arena.bodies _ (List.getElem_mem inside)
+  have ok := v.handles.bodies _ (List.getElem_mem inside)
   unfold modules.discover.holder
   rw [(Admit.property_iff ..).mpr (member_read v low),bind_ok]
   unfold modules.discover.holding
@@ -338,7 +339,7 @@ private theorem holder_of (v : Sight g p s f) {m : graph.Member} (low : m.val < 
   | some n =>
     dsimp only
     obtain ⟨r,read,hit⟩ := mem n rfl
-    refine via _ (directive_of v.arena w (v.arena.rows r (List.mem_of_getElem? read) n hit)) (fun _ _ => ?_)
+    refine via _ (directive_of v.handles w (v.handles.rows r (List.mem_of_getElem? read) n hit)) (fun _ _ => ?_)
     split <;> exact returns rfl trivial
 
 theorem Sight.loads (v : Sight g p s f) (low : i.val < g.bodies.val.length)
@@ -372,7 +373,7 @@ theorem Sight.loads (v : Sight g p s f) (low : i.val < g.bodies.val.length)
         · next yes =>
           have deep := v.rows i l ok.1 (.inl (named yes)) r (List.mem_of_getElem? first)
           obtain ⟨_,stored,_⟩ := (show SourceScheduledSettlement.Written p r.value from v.wide deep).sound
-          refine via _ (directive_of v.arena _ (List.getElem?_eq_some_iff.mp stored).choose) (fun _ _ => ?_)
+          refine via _ (directive_of v.handles _ (List.getElem?_eq_some_iff.mp stored).choose) (fun _ _ => ?_)
           exact returns rfl trivial
         · exact returns rfl trivial
 
