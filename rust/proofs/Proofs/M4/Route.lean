@@ -34,10 +34,12 @@ private def source (a : Analysis) :=
   (a.document,a.provisional,a.modules,a.region,a.prelude,a.admission)
 
 private theorem recovered {a b : Analysis} (h : report_prefix a = .ok b) :
-    ∃ g m s r q, b = {a with program := g, map := m, selection := s, reports := r, rewrites := q} := by
+    ∃ g m s r q meter, b = {a with
+      program := g, map := m, selection := s, reports := r, rewrites := q, meter := meter} := by
   rw [report_prefix] at h
   obtain ⟨_,_,h⟩ := returned h
   obtain ⟨⟨_,_,_⟩,_,h⟩ := returned h
+  obtain ⟨⟨_,_⟩,_,h⟩ := returned h
   simp only [uncurry_apply_pair] at h
   split at h
   · obtain ⟨⟨_,_,_,_⟩,_,h⟩ := returned h
@@ -46,11 +48,11 @@ private theorem recovered {a b : Analysis} (h : report_prefix a = .ok b) :
     split at h
     · obtain ⟨_,_,h⟩ := returned h
       cases Result.ok_injective h
-      exact ⟨_,_,_,_,_,rfl⟩
+      exact ⟨_,_,_,_,_,_,rfl⟩
     cases Result.ok_injective h
-    exact ⟨_,_,_,_,_,rfl⟩
+    exact ⟨_,_,_,_,_,_,rfl⟩
   cases Result.ok_injective h
-  exact ⟨_,_,_,_,_,rfl⟩
+  exact ⟨_,_,_,_,_,_,rfl⟩
 
 /-- Diagnostic recovery can rebuild the earlier clauses. It preserves
 the submitted document, module context, root and withheld sink. -/
@@ -83,7 +85,7 @@ private theorem resolution_context {a root b} (h : resolve a root = .ok b) :
   all_goals
     split at h
     · obtain ⟨_,recover,h⟩ := returned h
-      obtain ⟨_,_,_,_,_,rfl⟩ := recovered recover
+      obtain ⟨_,_,_,_,_,_,rfl⟩ := recovered recover
       cases Result.ok_injective h
       exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
     cases Result.ok_injective h
@@ -148,19 +150,27 @@ private theorem from_classify {a flag b} (h : classify a flag = .ok b) :
   cases Result.ok_injective h
   rfl
 
+/-- Reporting a limit, including an unconfirmed equation, can change
+only the sink. With no stop even that sink is unchanged. -/
+theorem limits_frame {a b} (call : check_limits a = .ok b) :
+    ∃ r, b = {a with reports := r} ∧ (a.meter.failure = none → r = a.reports) := by
+  rw [check_limits] at call
+  cases h : a.meter.failure with
+  | none =>
+    rw [h] at call
+    cases Result.ok_injective call
+    exact ⟨a.reports,rfl,fun _ => rfl⟩
+  | some reason =>
+    rw [h] at call
+    cases reason
+    all_goals first
+      | cases Result.ok_injective call
+      | obtain ⟨_,_,call⟩ := returned call; cases Result.ok_injective call
+    all_goals exact ⟨_,rfl,by simp⟩
+
 private theorem context_limits {a b} (h : check_limits a = .ok b) :
     source b = source a ∧ b.clause = a.clause := by
-  rw [check_limits] at h
-  split at h
-  · obtain ⟨⟨_,_⟩,_,h⟩ := returned h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · cases Result.ok_injective h
-      exact ⟨rfl,rfl⟩
-    obtain ⟨_,_,h⟩ := returned h
-    cases Result.ok_injective h
-    exact ⟨rfl,rfl⟩
-  cases Result.ok_injective h
+  obtain ⟨_,rfl,_⟩ := limits_frame h
   exact ⟨rfl,rfl⟩
 
 private theorem from_limits {a b} (h : check_limits a = .ok b) :
@@ -187,9 +197,7 @@ theorem retains {l a} (h : passes l = .ok a) :
     · obtain ⟨_,_,read⟩ := returned read
       exact (congrArg Prod.fst (Result.ok_injective read)).symm
     exact (congrArg Prod.fst (Result.ok_injective read)).symm
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
+  iterate 6 obtain ⟨_,_,init⟩ := returned init
   obtain ⟨⟨_,_⟩,_,init⟩ := returned init
   obtain ⟨_,_,init⟩ := returned init
   obtain ⟨_,_,init⟩ := returned init

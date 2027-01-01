@@ -18,10 +18,7 @@ variable {d : raw.Document} {body : graph.Instance} {a b : Analysis}
 theorem started {r} (start : materialization.begin a r = .ok b) :
     Origin a.document r.item.body b := by
   rw [materialization.begin] at start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
+  iterate 5 obtain ⟨_,_,start⟩ := returned start
   split at start
   · cases Result.ok_injective start
     exact ⟨rfl,rfl,rfl⟩
@@ -80,9 +77,11 @@ theorem compiled {item place} (orig : Origin d body a)
     (run : materialization.compile a item place = .ok b) : Origin d body b := by
   rw [materialization.compile] at run
   obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
+  split at run
+  · obtain ⟨_,_,run⟩ := returned run
+    obtain ⟨doc,site,fresh⟩ := Route.limits_context run
+    exact ⟨doc.trans orig.1,site.trans orig.2.1,fresh.trans orig.2.2⟩
+  iterate 5 obtain ⟨_,_,run⟩ := returned run
   obtain ⟨s,resolved,run⟩ := returned run
   obtain ⟨doc,_,_,_,_,fresh,_⟩ := Route.resolution_frame resolved
   have kept : Origin d body s :=

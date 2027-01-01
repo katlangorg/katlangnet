@@ -1,3 +1,4 @@
+import Proofs.M4.SourceGraphGuard
 import Proofs.M4.Applied
 import Proofs.M4.ClauseFrame
 import Proofs.M4.HostMeasure
@@ -87,8 +88,9 @@ theorem source_clause_begin (a : Analysis) (r : materialization.Request) :
   obtain ⟨w,rewrites,_⟩ := Applied.start
   obtain ⟨m,meter⟩ := sized ⟨0#usize,0#usize⟩ a.deferred.policy
   obtain ⟨s,start,summary,aligned,blank⟩ := sink a.document.diagnostics.capacity
+  obtain ⟨_,cap,_⟩ := Configured.SourceGraphRoom.source_cap m
   unfold materialization.begin budget.Size.none
-  simp only [rewrites,meter,start,bind_ok]
+  simp only [rewrites,meter,cap,start,bind_ok]
   cases r.«import» with
   | none =>
     exact ⟨_,rfl,⟨rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl,summary,aligned,by simp [blank]⟩
