@@ -1,5 +1,6 @@
 import Proofs.M4.RootReturns
 import Proofs.M4.Iteration
+import Proofs.M4.HostMeter
 
 /-! No operation of the kernel changes the limits of its meter. Each lemma
 below follows one extracted function and looks only at the meter that it
@@ -16,11 +17,14 @@ structure Aged (m t : budget.Meter) : Prop where
   reads : t.max_reads = m.max_reads
   storage : t.max_storage = m.max_storage
   clean : t.failure = none → m.failure = none
+  spent : m.storage.val ≤ t.storage.val
+  within : m.storage.val ≤ m.max_storage.val → t.storage.val ≤ t.max_storage.val
 
-theorem Aged.refl (m : budget.Meter) : Aged m m := ⟨rfl,rfl,rfl,id⟩
+theorem Aged.refl (m : budget.Meter) : Aged m m := ⟨rfl,rfl,rfl,id,le_rfl,id⟩
 
 theorem Aged.trans {m t u : budget.Meter} (a : Aged m t) (b : Aged t u) : Aged m u :=
-  ⟨b.work.trans a.work,b.reads.trans a.reads,b.storage.trans a.storage,fun h => a.clean (b.clean h)⟩
+  ⟨b.work.trans a.work,b.reads.trans a.reads,b.storage.trans a.storage,fun h => a.clean (b.clean h),
+    a.spent.trans b.spent,fun fit => b.within (a.within fit)⟩
 
 /-- A value that carries the meter of its operation. -/
 class Priced (α : Type) where
@@ -77,7 +81,7 @@ scoped macro "limit_intro" : tactic => `(tactic|
 
 /-- The meter that a call gets is a later state of the first one. -/
 scoped macro "limit_same" : tactic => `(tactic|
-  first | exact Aged.refl _ | assumption | exact ⟨rfl,rfl,rfl,id⟩)
+  first | exact Aged.refl _ | assumption | exact ⟨rfl,rfl,rfl,id,le_rfl,id⟩)
 
 /-- One step through the body of a function. -/
 scoped macro "limit_step" : tactic => `(tactic|
@@ -137,11 +141,37 @@ theorem Limit.budget_Meter_stop : ∀ self reason,
   unfold budget.Meter.stop
   dsimp only
   split
-  · refine .ok _ ⟨rfl,rfl,rfl,fun h => ?_⟩
+  · refine .ok _ ⟨rfl,rfl,rfl,fun h => ?_,le_rfl,id⟩
     cases h
   · exact .ok _ (.refl _)
 
-limit_fun budget.Meter.allocate (self amount) at self [budget.Meter.stop]
+/-- Allocation preserves both the storage limit and the space
+already charged, even when the charge fails. -/
+theorem Limit.budget_Meter_allocate : ∀ self amount,
+    Fixed (bill self) (budget.Meter.allocate self amount) := by
+  intro self amount
+  obtain ⟨b,t,run,advanced,_,_⟩ := HostRules.allocated self amount
+  rw [run]
+  refine .ok _ ?_
+  change Aged self t
+  simp only [budget.Meter.allocate,lift,bind_ok] at run
+  split at run
+  · obtain ⟨u,stop,run⟩ := returned run
+    obtain ⟨_,rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    exact (Limit.budget_Meter_stop ..).run _ stop
+  next room =>
+    simp only [bind_ok] at run
+    obtain ⟨_,rfl⟩ := Prod.mk.inj (Result.ok_injective run)
+    refine ⟨rfl,rfl,rfl,id,advanced.size,?_⟩
+    intro inside
+    change (core.num.Usize.saturating_add self.storage amount).val ≤ self.max_storage.val
+    simp [UScalar.lt_equiv,RustM3.sub_val] at room
+    have cap : self.max_storage.val ≤ Usize.max := by
+      simp only [Usize.max,Usize.numBits]
+      exact Nat.le_sub_one_of_lt self.max_storage.hBounds
+    rw [RustM3.add_val _ _ (by omega)]
+    omega
+
 limit_fun budget.Meter.spend (self amount) at self [budget.Meter.stop]
 limit_fun budget.Meter.read (self amount) at self [budget.Meter.stop]
 limit_fun budget.Meter.record (self amount) at self [budget.Meter.stop]
