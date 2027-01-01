@@ -2061,7 +2061,11 @@ coverage](proofs/Proofs/M4/ProductionEntry.lean) still requires scheduled
 progress, the admission address bounds, source places for ready roots
 through 4,096 units and agreement on the historical fragment.
 [Fragment entrance](proofs/Proofs/M4/FragmentEntrance.lean) derives
-the original graph. On clean inputs with a returned analysis,
+the original graph. The [parser width bound](proofs/Proofs/M4/SourceSheetWidths.lean)
+counts all entries of the raw bundles and comparison lists, including
+scratch space. For an M2 input the total is at most the UTF-16 source
+length, even when recovery fills a missing argument after a comma.
+On clean inputs with a returned analysis,
 [admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
 follow from three open facts. The loaded graph must fit the initial
 meter, resolution must preserve the worksheet with the stated bounds,
@@ -2839,7 +2843,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6226 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6227 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

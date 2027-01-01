@@ -1284,6 +1284,7 @@ function Assert-ProofInventory {
         'RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots',
         'RustM4.SourceAdmission.word_bound',
         'RustM4.SourceAdmission.coverage_from_addresses',
+        'RustM4.Sheet.SourceSheetWidths.source_sheet_widths',
         'RustM4.Configured.SourceCopyExtent.source_copy_extent',
         'RustM4.Sheet.SourceSheetPrograms.source_sheet_admission_of',
         'RustM4.Sheet.SourceSheetPrograms.source_sheet_elaboration_of',
