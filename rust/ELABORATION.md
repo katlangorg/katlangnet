@@ -2065,11 +2065,14 @@ the original graph. The [parser width bound](proofs/Proofs/M4/SourceSheetWidths.
 counts all entries of the raw bundles and comparison lists, including
 scratch space. For an M2 input the total is at most the UTF-16 source
 length, even when recovery fills a missing argument after a comma.
-On clean inputs with a returned analysis,
+[Acquisition](proofs/Proofs/M4/SourceSheetSpace.lean) preserves those
+widths and bounds the extra storage for declarations, the prelude and
+the recovery body. Together these bounds [discharge the initial size
+check](proofs/Proofs/M4/SourceSheetBudget.lean) for a clean worksheet.
+On a returned analysis of such an input,
 [admission and elaboration](proofs/Proofs/M4/SourceSheetPrograms.lean)
-follow from three open facts. The loaded graph must fit the initial
-meter, resolution must preserve the worksheet with the stated bounds,
-and exposure must finish without a denial or a resource stop.
+still require resolution to preserve the worksheet within the stated
+bounds and exposure to finish without a denial or a resource stop.
 [Validation](proofs/Proofs/M4/SourceSheetProgramsChecked.lean) and
 [the admission verdict](proofs/Proofs/M4/SourceSheetProgramsAccept.lean)
 are proved under those premises. Totality supplies the returned
@@ -2843,7 +2846,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6227 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6231 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

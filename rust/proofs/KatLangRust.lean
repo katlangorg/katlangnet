@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSheetBudget
 import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
@@ -1580,6 +1581,10 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_acquired
+#print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_budget
+#print axioms RustM4.Sheet.SourceSheetBudget.source_sheet_programs
+#print axioms RustM4.Sheet.SourceSheetSpace.source_sheet_space
 #print axioms RustM4.Sheet.SourceSheetWidths.source_sheet_widths
 #print axioms RustM4.Configured.SourceCopyExtent.source_copy_extent
 #print axioms RustM4.Sheet.SourceSheetPrograms.source_sheet_admission_of
