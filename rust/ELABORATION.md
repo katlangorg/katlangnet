@@ -2687,6 +2687,13 @@ body. [The copy](proofs/Proofs/M4/SourceCopyMargin.lean) preserves an
 arbitrary additional reserve for the loader, given the catalog, capacity
 and root bounds. The table of names, pattern lists, levels and next
 identity stay fixed. These results also apply to several roots.
+[Copy growth](proofs/Proofs/M4/SourceCopyExtent.lean) bounds each
+table separately under the catalog, capacity and root hypotheses.
+At each step after the initial roots, new bodies correspond to
+distinct source bodies. Their property counts bound the added
+members even when they share a target. Visits bound the new nodes
+and comparison lists. Each visit allows one row and each new body
+allows two more. The proof covers repeated roots and cache hits.
 [Allocation](proofs/Proofs/M4/SourceCopyDestinations.lean) keeps
 new bodies beyond the original body range. [The copy loop](proofs/Proofs/M4/SourceCopyStack.lean)
 terminates given a closed set of inputs, a cost for each job and
@@ -2832,7 +2839,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6225 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6226 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
