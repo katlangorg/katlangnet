@@ -110,6 +110,11 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourcePendingClock
+import Proofs.M4.SourceEvidenceClock
+import Proofs.M4.SourceUnpaidRow
+import Proofs.M4.PortBody
+import Proofs.M4.RootBody
 import Proofs.M4.SourceSelectionRetry
 import Proofs.M4.SourceOpeningBudget
 import Proofs.M4.NoticeEnding
@@ -1659,6 +1664,28 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Access.Ports.body
+#print axioms RustM4.Access.Ports.descend
+#print axioms RustM4.Access.Root.connected
+#print axioms RustM4.Access.Root.descend
+#print axioms RustM4.Access.Root.edge_effect
+#print axioms RustM4.Access.Root.installed
+#print axioms RustM4.Access.Root.source_unpaid_edge
+#print axioms RustM4.Access.Root.source_unpaid_row
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_cancel
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_detection
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_first
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_history
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_positive
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_recover
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_settled
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_start
+#print axioms RustM4.Configured.EvidenceClock.source_evidence_stop
+#print axioms RustM4.Configured.PendingClock.source_pending_admission
+#print axioms RustM4.Configured.PendingClock.source_pending_check
+#print axioms RustM4.Configured.PendingClock.source_pending_clock
+#print axioms RustM4.Configured.PendingClock.source_pending_complete
+#print axioms RustM4.Configured.PendingClock.source_pending_limit
 #print axioms RustM4.Clauses.copy_boundary
 #print axioms RustM4.Clauses.loaded_pending
 #print axioms RustM4.Clauses.required_append

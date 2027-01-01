@@ -39,29 +39,25 @@ theorem connected (i : graph.Instance) (x : Flow) (k reader : Slot) {y : Flow}
     (h : exposure.Flow.edge x k reader = .ok y) :
     Intact i x y ∧
     ∀ g, Ports.Safe g x → Ports.Inside x reader → Ports.Progress g x y := by
-  have edit : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Port)
-      x.sets.slice k = .ok (x.sets.val[k.val]?,x.sets.slice.set_opt k) := RustM3.update _ _
-  cases get : x.sets.val[k.val]? with
-  | none =>
-    simp [exposure.Flow.edge,lift,alloc.vec.Vec.deref_mut,edit,get] at h
-    subst y
-    rw [RustM3.Slots.untouched]
-    exact ⟨Intact.self i x,fun _ s _ => Ports.same s rfl rfl rfl⟩
-  | some p =>
-    obtain ⟨r,added,rfl⟩ := edge get h
-    constructor
-    · apply update get {p with readers := r} rfl
-      intro a inside
-      rw [added]
-      exact List.mem_append_left _ inside
-    intro g safe valid
-    apply Ports.update safe get (q := {p with readers := r}) rfl
-    intro a hit
-    change a ∈ r.val at hit
-    rw [added,List.mem_append,List.mem_singleton] at hit
-    rcases hit with h|rfl
-    · exact safe.readers k p get a h
-    · exact valid
+  obtain ⟨_,m,_,outcome⟩ := edge_effect h
+  rcases outcome with ⟨_,rfl⟩ | ⟨_,p,r,get,push,rfl⟩
+  · exact ⟨Intact.self i x,fun _ s _ => Ports.same s rfl rfl rfl⟩
+  have added := appended push
+  constructor
+  · apply update get {p with readers := r} rfl
+    intro a inside
+    rw [added]
+    exact List.mem_append_left _ inside
+  intro g safe valid
+  have paid : Ports.Progress g x {x with clock := m} := Ports.same safe rfl rfl rfl
+  apply paid.thenDo
+  apply Ports.update paid.safe get (q := {p with readers := r}) rfl
+  intro a hit
+  change a ∈ r.val at hit
+  rw [added,List.mem_append,List.mem_singleton] at hit
+  rcases hit with h|rfl
+  · exact safe.readers k p get a h
+  · exact valid
 
 theorem connect (i : graph.Instance) (x : Flow) (k reader : Slot) :
     Preserves i x (exposure.Flow.edge x k reader) :=
