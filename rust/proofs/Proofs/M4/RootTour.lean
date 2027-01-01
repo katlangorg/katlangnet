@@ -32,13 +32,13 @@ structure Tour (g : graph.Graph) (s : scope.Scopes) (facts : «structure».Facts
 
 theorem tour (fields : Fields g s facts map id) (tail : Rest it nodes)
     (done : exposure.collect.Flow.body_loop15 it f g s facts map id (some id) id = .ok z) :
-    ∃ slots, Tour g s facts map id f z nodes slots := by
+    Recorded f z ∧ (z.clock.failure = none → ∃ slots, Tour g s facts map id f z nodes slots) := by
   induction nodes generalizing it f with
   | nil =>
     rw [exposure.collect.Flow.body_loop15,exhausted tail] at done
     simp only [bind_ok,uncurry_apply_pair] at done
     cases Result.ok_injective done
-    exact ⟨[],(Keeps.same id _).toRetains,by simp,.nil,by simp,by simp,.nil⟩
+    exact ⟨.refl _,fun _ => ⟨[],(Keeps.same id _).toRetains,by simp,.nil,by simp,by simp,.nil⟩⟩
   | cons n ns ih =>
     obtain ⟨j,next,rest⟩ := more tail
     rw [exposure.collect.Flow.body_loop15,next] at done
@@ -46,9 +46,13 @@ theorem tour (fields : Fields g s facts map id) (tail : Rest it nodes)
     obtain ⟨⟨x,k⟩,atRow,done⟩ := returned done
     have actual : install f id = .ok (x,k) := atRow
     obtain ⟨y,call,done⟩ := returned done
-    obtain ⟨ks,t⟩ := ih rest done
-    obtain ⟨first,fresh,port,push⟩ := installed actual
+    obtain ⟨tailSteps,tailRows⟩ := ih rest done
+    obtain ⟨headStep,headRow⟩ := installed actual
     have stays := fields x y k n call
+    have later := stays.recorded.trans tailSteps
+    refine ⟨headStep.trans later,fun clear => ?_⟩
+    obtain ⟨ks,t⟩ := tailRows clear
+    obtain ⟨first,fresh,port,push⟩ := headRow (later clear).1
     have strict : k.val < y.sets.val.length :=
       lt_of_lt_of_le (List.getElem?_eq_some_iff.mp port.choose_spec.1).choose stays.size
     have free : k ∉ ks := fun seen => Nat.not_le_of_lt strict (t.after _ seen)

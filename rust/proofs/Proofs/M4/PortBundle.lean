@@ -23,19 +23,26 @@ theorem bundle (valid : site.val < g.bodies.val.length) (b : graph.Rows) :
     obtain ⟨o,_,call⟩ := returned call
     cases o with
     | none =>
+      obtain ⟨⟨paid,m⟩,_,call⟩ := returned call
+      have time : Progress g x {x with clock := m} := same safe rfl rfl rfl
+      simp only [uncurry_apply_pair] at call
+      cases paid
+      · simp only [Bool.false_eq_true,↓reduceIte] at call
+        cases Result.ok_injective call
+        exact ⟨time,ready⟩
+      rw [ite_eq_left rfl] at call
       obtain ⟨⟨j,y⟩,create,call⟩ := returned call
       obtain ⟨⟨_,index⟩,_,call⟩ := returned call
       obtain ⟨t,edge,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
       obtain ⟨it,_,call⟩ := returned call
       obtain ⟨v,push,call⟩ := returned call
       cases Result.ok_injective call
-      obtain ⟨new,loc⟩ := allocate safe (by
+      obtain ⟨new,loc⟩ := allocate time.safe (by
         change site.val < x.levels.links.val.length
         rwa [safe.length]) create
       have edit : Progress g y {y with bundles := index} := same new.safe rfl rfl rfl
       have add := edgeTo g _ j k t edge edit.safe (new.keep inside)
-      have done := new.thenDo (edit.thenDo add)
+      have done := time.thenDo (new.thenDo (edit.thenDo add))
       exact ⟨done,push_many _ j it _ v push (ready.move done) (add.keep loc)⟩
     | some j =>
       obtain ⟨⟨fresh,index⟩,_,call⟩ := returned call
@@ -50,14 +57,13 @@ theorem bundle (valid : site.val < g.bodies.val.length) (b : graph.Rows) :
         have add := edit.thenDo (edgeTo g _ j k t edge edit.safe inside)
         exact ⟨add,ready.move add⟩
 
-private theorem listed {m : Result Work} (children : CarriesWork x k w m) :
-    Sends g x k w (do
-      let u ← m
-      .ok (x,u)) := by
-  intro p call safe inside ready
-  obtain ⟨u,walk,call⟩ := returned call
-  cases Result.ok_injective call
-  exact ⟨same safe rfl rfl rfl,children u walk ready inside⟩
+private theorem listed {m : Result (Flow × Work)} (children : Carried x k w m) :
+    Sends g x k w m := by
+  rintro ⟨y,u⟩ call safe inside ready
+  obtain ⟨⟨t,out,_⟩,keep⟩ := children _ call
+  change y = {x with clock := t} at out
+  subst y
+  exact ⟨same safe rfl rfl rfl,keep ready inside⟩
 
 private theorem supplied (valid : site.val < g.bodies.val.length) (n : graph.Node) (b : graph.Rows) :
     Sends g x k w (do

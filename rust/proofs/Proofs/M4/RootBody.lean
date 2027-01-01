@@ -47,7 +47,7 @@ theorem Collected.keep (h : Collected g s facts map id a f) (more : Keeps id f z
 theorem collected_body (pass : Pass g s facts map id) (empty : f.row_slots.val = [])
     (stored : g.bodies.val[id.val]? = some a) (kind : a.kind = .Inferred)
     (run : exposure.collect.Flow.body f g s facts map id (some id) = .ok z) :
-    Recorded f z ∧ Collected g s facts map id a z := by
+    Recorded f z ∧ (z.clock.failure = none → Collected g s facts map id a z) := by
   obtain ⟨l,level,ingress⟩ := pass.level
   have body : graph.Graph.body g id = .ok a := by simp [graph.Graph.body,fetch,stored]
   have scopeAt : scope.Scopes.level s id = .ok l := by simp [scope.Scopes.level,fetch,level]
@@ -60,10 +60,11 @@ theorem collected_body (pass : Pass g s facts map id) (empty : f.row_slots.val =
       simp [graph.Graph.bundle_items,fetch,rows]
     simp only [output,bind_ok,
       SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter] at run
-    obtain ⟨ks,t⟩ := tour pass.fields (rest_start (alloc.vec.Vec.deref v)) run
+    obtain ⟨travel,outcome⟩ := tour pass.fields (rest_start (alloc.vec.Vec.deref v)) run
+    refine ⟨(pass.opens _ _ opened).recorded.trans travel,fun clear => ?_⟩
+    obtain ⟨ks,t⟩ := outcome clear
     have same : z.row_slots.val = ks := by
       simpa [(pass.opens _ _ opened).order,empty] using t.appended
-    refine ⟨(pass.opens _ _ opened).recorded.trans t.prior.recorded,?_⟩
     exact ⟨same.symm ▸ t.unique,by rw [same]; exact t.attached,
       v,rows,by rw [same]; simpa only [deref_val] using t.called⟩
 
@@ -88,10 +89,11 @@ theorem collected (pass : Pass g s facts map id) (empty : f.row_slots.val = [])
     obtain ⟨_,_,run⟩ := returned run
     obtain ⟨it,_,run⟩ := returned run
     obtain ⟨y,held,run⟩ := returned run
-    obtain ⟨during,result⟩ := collected_body pass (f := {f with clock := m}) empty stored kind body
+    obtain ⟨during,rows⟩ := collected_body pass (f := {f with clock := m}) empty stored kind body
     have free : id ∉ j.slice.val.drop j.i := by rw [show j.slice.val.drop j.i = rest from tail]; exact once
     have members := pass.hidden it _ y held
     have others := pass.outer j _ _ free run
+    have result := rows ((members.recorded.trans others.recorded) clear).1
     have first : Recorded f {f with clock := m} := (Charge.spend charge).recorded
     exact ⟨first.trans (during.trans (members.recorded.trans others.recorded)),
       (result.keep members).keep others⟩

@@ -82,9 +82,9 @@ theorem detectionLoop (g s f m) : ∀ self state,
   dsimp only
   repeat' first | apply ih | apply step | notice_step
 
-theorem detection : ∀ self g s f m root decided,
-    Preserves self (reports.detection.Reports.detection self g s f m root decided) := by
-  intro self g s f m root decided
+theorem detection : ∀ self g s f m root decided z,
+    Preserves self (reports.detection.Reports.detection self g s f m (root,decided) z) := by
+  intro self g s f m root decided z
   unfold reports.detection.Reports.detection
   repeat' first | apply detectionLoop | notice_step
 

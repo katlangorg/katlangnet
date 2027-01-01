@@ -1,3 +1,4 @@
+import Proofs.M4.QueueCharges
 import Proofs.M4.SlotPlan
 import Proofs.M4.QueueFrame
 import Proofs.Write
@@ -39,21 +40,58 @@ theorem appended {α : Type} {v u : Vec α} {x : α}
     simp
   · simp at h
 
+/-- Both row creation and the reader edge have their own charge. An
+unpaid row reuses the supplied slot until the stopped flow is retired. -/
 def install (f : Flow) (root : graph.Instance) : Result (Flow × Slot) := do
-  let (k,g) ← exposure.Flow.slot f (.At root)
-  let v ← alloc.vec.Vec.push g.row_slots k
-  let h ← exposure.Flow.edge {g with row_slots := v} k root
-  .ok (h,k)
+  let (paid,m) ← budget.Meter.spend f.clock 1#usize
+  if paid then
+    let (k,g) ← exposure.Flow.slot {f with clock := m} (.At root)
+    let v ← alloc.vec.Vec.push g.row_slots k
+    let h ← exposure.Flow.edge {g with row_slots := v} k root
+    .ok (h,k)
+  else .ok ({f with clock := m},root)
+
+/-- The clock always advances or records a stop. A reader is appended
+only after successful payment and a successful lookup. -/
+theorem edge_effect (call : exposure.Flow.edge f k root = .ok z) :
+    ∃ b m, budget.Meter.spend f.clock 1#usize = .ok (b,m) ∧
+      (((b = false ∨ f.sets.val[k.val]? = none) ∧ z = {f with clock := m}) ∨
+       (b = true ∧ ∃ p r, f.sets.val[k.val]? = some p ∧
+        alloc.vec.Vec.push p.readers root = .ok r ∧
+        z = {f with clock := m, sets := RustM3.write f.sets k {p with readers := r}})) := by
+  rw [exposure.Flow.edge] at call
+  obtain ⟨⟨b,m⟩,spent,call⟩ := returned call
+  refine ⟨b,m,spent,?_⟩
+  simp only [uncurry_apply_pair] at call
+  cases b with
+  | false =>
+    simp only [Bool.false_eq_true,↓reduceIte] at call
+    exact .inl ⟨.inl rfl,(Result.ok_injective call).symm⟩
+  | true =>
+    have edit : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Port)
+        f.sets.slice k = .ok (f.sets.val[k.val]?,f.sets.slice.set_opt k) := RustM3.update _ _
+    cases get : f.sets.val[k.val]? with
+    | none =>
+      simp [lift,alloc.vec.Vec.deref_mut,edit,get] at call
+      subst z
+      rw [RustM3.Slots.untouched]
+      exact .inl ⟨.inr rfl,rfl⟩
+    | some p =>
+      simp [lift,alloc.vec.Vec.deref_mut,edit,get] at call
+      obtain ⟨r,push,eq⟩ := returned call
+      exact .inr ⟨rfl,p,r,rfl,push,(Result.ok_injective eq).symm⟩
 
 theorem edge {p : Port} (read : f.sets.val[k.val]? = some p)
-    (h : exposure.Flow.edge f k root = .ok z) :
+    (h : exposure.Flow.edge f k root = .ok z) (clean : z.clock.failure = none) :
     ∃ r : Vec Slot, r.val = p.readers.val ++ [root] ∧
-      z = {f with sets := RustM3.write f.sets k {p with readers := r}} := by
-  have edit : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Port)
-      f.sets.slice k = .ok (f.sets.val[k.val]?,f.sets.slice.set_opt k) := RustM3.update _ _
-  simp [exposure.Flow.edge,lift,alloc.vec.Vec.deref_mut,edit,read] at h
-  obtain ⟨r,push,eq⟩ := returned h
-  exact ⟨r,appended push,(Result.ok_injective eq).symm⟩
+      z = {f with clock := z.clock, sets := RustM3.write f.sets k {p with readers := r}} := by
+  obtain ⟨b,m,bill,⟨off,rfl⟩|⟨_,q,r,get,push,rfl⟩⟩ := edge_effect h
+  · rcases off with rfl|miss
+    · exact (stopped bill clean).elim
+    rw [read] at miss
+    contradiction
+  cases Option.some.inj (read.symm.trans get)
+  exact ⟨r,appended push,rfl⟩
 
 theorem recorded_slot {filter : exposure.Filter}
     (call : exposure.Flow.slot f filter = .ok (k,z)) : Recorded f z := by
@@ -63,42 +101,56 @@ theorem recorded_slot {filter : exposure.Filter}
   exact Recorded.slot (appended push) rfl
 
 theorem recorded_edge (call : exposure.Flow.edge f k root = .ok z) : Recorded f z := by
-  cases get : f.sets.val[k.val]? with
-  | none =>
-    have edit : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Port)
-        f.sets.slice k = .ok (f.sets.val[k.val]?,f.sets.slice.set_opt k) := RustM3.update _ _
-    simp [exposure.Flow.edge,lift,alloc.vec.Vec.deref_mut,edit,get] at call
-    subst z
-    rw [RustM3.Slots.untouched]
-    exact .refl _
-  | some p =>
-    obtain ⟨r,_,rfl⟩ := edge get call
-    exact Recorded.edge get (q := {p with readers := r}) rfl
+  obtain ⟨b,m,spent,outcome⟩ := edge_effect call
+  have prior : Recorded f {f with clock := m} := (Charge.spend spent).recorded
+  rcases outcome with ⟨_,rfl⟩ | ⟨_,p,r,get,_,rfl⟩
+  · exact prior
+  exact prior.trans (Recorded.edge (f := {f with clock := m}) get (q := {p with readers := r}) rfl)
 
 theorem installed (h : install f root = .ok (z,k)) :
-    Retains root f z ∧ k.val = f.sets.val.length ∧ Attached root z k ∧
-    z.row_slots.val = f.row_slots.val ++ [k] := by
+    Recorded f z ∧ (z.clock.failure = none →
+      Retains root f z ∧ k.val = f.sets.val.length ∧ Attached root z k ∧
+      z.row_slots.val = f.row_slots.val ++ [k]) := by
   unfold install at h
-  obtain ⟨⟨i,g⟩,get,h⟩ := returned h
-  obtain ⟨v,push,h⟩ := returned h
-  obtain ⟨out,link,h⟩ := returned h
-  cases Result.ok_injective h
-  have grow := recorded_slot get
-  have rows : Recorded g {g with row_slots := v} := Recorded.same rfl rfl rfl rfl rfl rfl
-  have final := (grow.trans rows).trans (recorded_edge link)
-  unfold exposure.Flow.slot at get
-  obtain ⟨ps,add,get⟩ := returned get
-  cases Result.ok_injective get
-  have tail : ps.val = f.sets.val ++ [blank (.At root)] := appended add
-  have atEnd : ps.val[(alloc.vec.Vec.len f.sets).val]? = some (blank (.At root)) := by
-    simp [tail]
-  obtain ⟨rs,read,rfl⟩ := edge atEnd link
-  refine ⟨⟨by simp [RustM3.write_val,tail],?_,final⟩,by simp,?_,appended push⟩
-  · rintro j ⟨p,atJ,ok,back⟩
-    have lt := (List.getElem?_eq_some_iff.mp atJ).choose
-    exact ⟨p,by simp [RustM3.write_val,tail,
-      List.getElem?_append_left lt,atJ],ok,back⟩
-  · exact ⟨{blank (.At root) with readers := rs},by simp [RustM3.write_val,tail],
-      rfl,by simp [read]⟩
+  obtain ⟨⟨paid,m⟩,spent,h⟩ := returned h
+  have time : Recorded f {f with clock := m} := (Charge.spend spent).recorded
+  simp only [uncurry_apply_pair] at h
+  cases paid with
+  | false =>
+    simp only [Bool.false_eq_true,↓reduceIte] at h
+    cases Result.ok_injective h
+    exact ⟨time,fun clear => (stopped spent clear).elim⟩
+  | true =>
+    rw [ite_eq_left rfl] at h
+    obtain ⟨⟨i,g⟩,get,h⟩ := returned h
+    obtain ⟨v,push,h⟩ := returned h
+    obtain ⟨out,link,h⟩ := returned h
+    cases Result.ok_injective h
+    have grow := time.trans (recorded_slot get)
+    have rows : Recorded g {g with row_slots := v} := Recorded.same rfl rfl rfl rfl rfl rfl
+    have final := (grow.trans rows).trans (recorded_edge link)
+    refine ⟨final,fun clear => ?_⟩
+    unfold exposure.Flow.slot at get
+    obtain ⟨ps,add,get⟩ := returned get
+    cases Result.ok_injective get
+    have tail : ps.val = f.sets.val ++ [blank (.At root)] := appended add
+    have atEnd : ps.val[(alloc.vec.Vec.len f.sets).val]? = some (blank (.At root)) := by
+      simp [tail]
+    obtain ⟨rs,read,frame⟩ := edge atEnd link clear
+    refine ⟨⟨?_,?_,final⟩,by simp,?_,?_⟩
+    · rw [frame]
+      simp [RustM3.write_val,tail]
+    · rintro j ⟨p,atJ,ok,back⟩
+      have lt := (List.getElem?_eq_some_iff.mp atJ).choose
+      unfold Attached
+      rw [frame]
+      exact ⟨p,by simp [RustM3.write_val,tail,
+        List.getElem?_append_left lt,atJ],ok,back⟩
+    · unfold Attached
+      rw [frame]
+      exact ⟨{blank (.At root) with readers := rs},by simp [RustM3.write_val,tail],
+        rfl,by simp [read]⟩
+    rw [frame]
+    exact appended push
 
 end RustM4.Access.Root

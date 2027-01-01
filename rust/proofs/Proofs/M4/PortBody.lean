@@ -18,17 +18,26 @@ private theorem choose (atSite : id.val < g.bodies.val.length) (b : Bool) (x : F
     cases Result.ok_injective h
     exact ⟨same safe rfl rfl rfl,valid⟩
   | true =>
-    unfold install at h
+    simp only [↓reduceIte,install] at h
+    obtain ⟨⟨paid,m⟩,_,h⟩ := returned h
+    have time : Progress g x {x with clock := m} := same safe rfl rfl rfl
+    simp only [uncurry_apply_pair] at h
+    cases paid
+    ·
+      simp only [Bool.false_eq_true,↓reduceIte] at h
+      cases Result.ok_injective h
+      exact ⟨time,valid⟩
+    rw [ite_eq_left rfl] at h
     obtain ⟨⟨k,y⟩,create,h⟩ := returned h
     obtain ⟨v,_,h⟩ := returned h
     obtain ⟨z,edge,h⟩ := returned h
     cases Result.ok_injective h
-    obtain ⟨new,loc⟩ := allocate safe (by
+    obtain ⟨new,loc⟩ := allocate time.safe (by
       change id.val < x.levels.links.val.length
       rwa [safe.length]) create
     have rows : Progress g y {y with row_slots := v} := same new.safe rfl rfl rfl
     have add := edgeTo g _ k id z edge rows.safe (new.keep valid)
-    exact ⟨new.thenDo (rows.thenDo add),add.keep loc⟩
+    exact ⟨time.thenDo (new.thenDo (rows.thenDo add)),add.keep loc⟩
 
 private theorem rows (atSite : id.val < g.bodies.val.length) :
     ∀ it x r, Checks g id x (body_loop0 it x g s facts map id r id) := by
