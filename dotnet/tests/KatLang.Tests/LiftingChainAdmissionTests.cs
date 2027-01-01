@@ -7,6 +7,8 @@ namespace KatLang.Tests;
 /// physically allocated — a flat signature template built on an intern miss, an owner head a composition copies
 /// (<see cref="ImplicitSignatureTemplateInterner.SignatureStorageUnits"/> per pattern), a synthesized argument bundle the
 /// resolver builds (<see cref="ImplicitArgumentResolver.BundleStorageUnits"/> per argument) — and never per logical read.
+/// Every program here has flat signatures; what stands inside structural groups is charged too, which
+/// <see cref="LiftingStorageArgumentTests"/> and <see cref="LiftingStorageSignatureTests"/> check.
 ///
 /// <para>The shape that needs it is a chain of distinct-name lifts, <c>F(i) = F(i-1) + x(i)</c>: each link extends its
 /// callee's COMPOSED signature, which copies the callee's local head, so link i holds an i-pattern head and an i-argument
@@ -48,9 +50,14 @@ public class LiftingChainAdmissionTests
         return (observed, ledger.MetadataUnits - before);
     }
 
+    /// <summary>The charge the weights give for what the allocation hooks observed of a program without structural groups.</summary>
     private static long ChargedFor(FrontEndTraversalObservations observed)
-        => ImplicitSignatureTemplateInterner.SignatureStorageUnits * (observed.SignatureTemplateSlotsBuilt + observed.OwnerSignatureHeadSlots)
+    {
+        Assert.Equal((0, 0, 0, 0), (observed.ImplicitArgumentNestedSlotsBuilt, observed.SignatureNestedCapturesIndexed,
+            observed.SignatureGroupsCopied, observed.LiftingStorageUnitsPrepaid));
+        return ImplicitSignatureTemplateInterner.SignatureStorageUnits * (observed.SignatureTemplateSlotsBuilt + observed.OwnerSignatureHeadSlots)
             + ImplicitArgumentResolver.BundleStorageUnits * observed.ImplicitArgumentSlotsBuilt;
+    }
 
     // ── (a) an in-budget chain is unchanged ────────────────────────────────────────────────────────
 

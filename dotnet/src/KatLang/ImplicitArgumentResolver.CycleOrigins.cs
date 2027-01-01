@@ -428,7 +428,10 @@ internal static partial class ImplicitArgumentResolver
             return leaf;
         }
 
-        /// <summary>The pattern with every lifted capture holding its derived origin; own captures and shapes stay exactly.</summary>
+        /// <summary>
+        /// The pattern with every lifted capture holding its derived origin; own captures and shapes stay exactly. A group
+        /// is copied only when an item of it changes, and its copy is charged before it is made.
+        /// </summary>
         private ParameterPattern Rewrite(int equation, ParameterPattern pattern)
         {
             FrontEndStack.Ensure();
@@ -444,15 +447,23 @@ internal static partial class ImplicitArgumentResolver
             var items = ParameterPattern.StructuralItems(pattern);
             if (items is null)
                 return pattern;
-            var rewritten = new ParameterPattern[items.Count];
-            var changed = false;
-            for (var index = 0; index < rewritten.Length; index++)
+            ParameterPattern[]? rewritten = null;
+            for (var index = 0; index < items.Count; index++)
             {
-                rewritten[index] = Rewrite(equation, items[index]);
-                changed |= !ReferenceEquals(rewritten[index], items[index]);
+                var item = Rewrite(equation, items[index]);
+                if (rewritten is null)
+                {
+                    if (ReferenceEquals(item, items[index]))
+                        continue;
+                    rewritten = _run.Templates.NewGroupItems(items.Count);
+                    for (var kept = 0; kept < index; kept++)
+                        rewritten[kept] = items[kept];
+                }
+
+                rewritten[index] = item;
             }
 
-            return changed ? ParameterPattern.WithStructuralItems(pattern, rewritten) : pattern;
+            return rewritten is null ? pattern : _run.Templates.NewGroup(pattern, rewritten, filtered: false);
         }
 
         private IReadOnlyList<ParameterPattern> FinalPatterns(int equation)
@@ -470,7 +481,7 @@ internal static partial class ImplicitArgumentResolver
 
             if (!changed)
                 return settled;
-            _resources.Metadata(1 + rewritten.Length, work: 0, _run.CancellationToken);
+            _resources.Metadata(1L + rewritten.Length, work: 0, _run.CancellationToken);
             return _run.Templates.InternFlat(rewritten);
         }
 
@@ -530,10 +541,21 @@ internal static partial class ImplicitArgumentResolver
                 var lifted = _liftedFrom(equation, final);
                 // The recomposition merges every lifted list and can build new templates from them, as a round does.
                 var units = 1L + lifted.Count;
+                var nested = 0L;
                 foreach (var (_, signature) in lifted)
-                    units += signature.ParameterPatterns.Count + FirstCaptures(signature.ParameterPatterns).Count;
+                {
+                    var (patterns, captures) = (signature.ParameterPatterns.Count, FirstCaptures(signature.ParameterPatterns).Count);
+                    units += (long)patterns + captures;
+                    // At least this many of the captures stand inside groups, where the composition would charge them again.
+                    nested += Math.Max(0, captures - patterns);
+                }
+
                 _resources.Metadata(units, work: units, _run.CancellationToken);
+                if (nested != 0)
+                    _run.Templates.Prepay(nested);
                 var recomposed = compose(equation, lifted);
+                if (nested != 0)
+                    _run.Templates.Prepay(0);
                 if (!SameLifted(_lifted[equation], lifted) || recomposed.Violation != fact.Violation || recomposed.IsLifted != fact.IsLifted
                     || !SameComposition(fact.Patterns, recomposed.Patterns))
                     throw new InvalidOperationException(

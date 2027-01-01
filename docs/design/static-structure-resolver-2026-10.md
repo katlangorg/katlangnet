@@ -605,6 +605,36 @@ pattern a flat template (on an intern miss) or a composed owner head copies
 builds (`ImplicitArgumentResolver.BundleStorageUnits`; a shared bundle is charged once). The weights follow the
 ≈335 B per logical lifted item measured on a distinct-name lifting chain, whose links each copy their callee's
 local head (Θ(N²) physical); FE-3's K owners over one L-wide tail stay O(K + L) (`LiftingChainAdmissionTests`).
+
+One pattern or argument can be a whole structural group, so lifting also charges what it builds inside groups. A
+program without groups pays only the weights above.
+
+- **Rebuilt arguments.** A callee's group is forwarded as a new sequence or list, whose positions cost the same 2
+  slots as the others, at every depth. While a bundle is being built, its positions are a temporary reservation made
+  before each array is allocated, and every group it rebuilds costs one unit of work per item. The temporary memo
+  reserves a slot for each distinct group. Formula lifting gives its array directly to the bundle, including a head
+  over a shared tail. The bare forwarder's temporary list grows only with reserved positions and is copied into the
+  finished bundle. Only the finished positions remain charged. A group already rebuilt in this bundle is reused.
+- **Copied groups.** The first signature that lists a group copies its item list, so a host cannot change it later, and
+  every other signature shares that copy. A group is copied again only when it loses a name to a collision or gets a
+  cycle's origins. Each copy costs 4 slots plus one per eight items (`GroupStorageUnits`), charged before its array is
+  allocated. While a merge filters a changed group, it reserves one temporary slot for the list and array header
+  plus one per eight references of capacity. These reservations overlap for nested filters and end on every exit,
+  including when all items disappear or only one survives.
+- **Facts.** The facts of a flat template or an owner head list every capture inside its groups again, even where the
+  group itself is shared: 2 slots per capture (`NestedCaptureStorageUnits`).
+- **Reads.** A merge reads every group of every signature it lifts and may store nothing new. Each item read costs one
+  unit of work (`ReadGroup`).
+- **Recursive completion.** A round has already charged one slot and one unit of work for every node of the signatures
+  it composes, and sealing the same for every pattern and every captured name. What a composition builds and reads
+  inside groups draws on that charge first (`Prepay`), so no nested node is paid for twice.
+
+A source with syntax errors is analyzed for its other diagnostics, under the same envelope, and never evaluated. Its
+malformed singleton groups (`SingletonSequencePattern`) are forwarded as the item they hold: a level costs one unit of
+work and retains nothing, and a refusal is reported after the syntax errors. `LiftingStorageArgumentTests`,
+`LiftingStorageSignatureTests`, `LiftingStorageRefusalTests` and `LiftingStorageRecoveryTests` check these charges
+against the objects that exist.
+
 Slot counts are a conservative accounting policy, not a byte-exact heap theorem; source/runtime/editor work
 has separate policies. Arithmetic clamps before multiplication to prevent Int64 overflow. Resource refusal
 is `StaticStructureLimitExceeded`, never A1. A failed solve/active publication invalidates unsealed facts, cached provider reads and future export.
@@ -861,7 +891,8 @@ Normative text: `docs/design/language-rules/ownership-and-lookup.md` § Recursiv
   snapshot and a count of the members that differ from it structurally, updated for changed members alone. So a ring whose
   names travel one member per round costs its rounds once, not once per member. Each recomposition is charged its
   composition's work before it runs; the storage of a NEW fact (round lists stay in the run's template interner) is
-  charged before it is composed, and a recomposition that finds its fact retains and is charged no storage.
+  charged before it is composed, and a recomposition that finds its fact retains and is charged no storage. What the
+  composition itself builds and reads inside structural groups draws on that charge first (§ 3).
 - **One object per reading.** `EvaluateEquation` keeps one fact per equation per exact lifted inputs, and `Sealed` keeps
   one sealed result per exact settled facts, both hashed by the identities they compare (a lookup costs its inputs, never
   the readings already stored). A table or joint region that reads a component again therefore gets the same objects, and
@@ -869,7 +900,8 @@ Normative text: `docs/design/language-rules/ownership-and-lookup.md` § Recursiv
 - **Sealing.** `SealCompletion` (`ImplicitArgumentResolver.CycleOrigins.cs`) runs inside `Complete`, before any reader
   composes: readers must lift final records. It derives origins by the first-provider law, builds final lists, recomposes
   every member from them with the real law, and requires the same structure and origin content. `Composition`, including
-  X-02's `Unrecovered`, comes from that recomposition.
+  X-02's `Unrecovered`, comes from that recomposition. A structural group is copied only where an origin inside it
+  changes, and each copy is charged (§ 3).
 - **Carrier.** The capture record. A determined capture holds its origin's record, or a kind-correct view with
   `ParameterDeclaration.OriginalDeclaration` when the kinds differ. A cycle capture is a generated record with no span whose
   note carries `ParameterCycleOrigin`. Identity of a source: `ParameterOriginKey`. Templates intern by record, so origins

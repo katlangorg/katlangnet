@@ -863,7 +863,8 @@ public class ImplicitForwardingByBindingNameTests
             .ToArray());
         IReadOnlyList<IReadOnlyList<ParameterPattern>> dependencies = [[new SequenceValueParameterPattern(items)]];
         var merge = typeof(ImplicitArgumentResolver).GetMethod("MergeLiftedTail", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var result = Assert.IsAssignableFrom<IReadOnlyList<ParameterPattern>>(merge.Invoke(null, [dependencies]));
+        var templates = new ImplicitSignatureTemplateInterner(observations: null, resources: null, CancellationToken.None);
+        var result = Assert.IsAssignableFrom<IReadOnlyList<ParameterPattern>>(merge.Invoke(null, [dependencies, templates]));
         Assert.InRange(items.Reads, items.Count, 2 * items.Count);
         Assert.Equal(new[] { "a0", "x" }.Concat(Enumerable.Range(1, width - 1).Select(i => $"a{i}")),
             ParameterPattern.FlattenCaptures(result).Select(p => p.Name));

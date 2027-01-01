@@ -754,7 +754,7 @@ internal static partial class ImplicitArgumentResolver
 
         var closed = new SignatureFact([], null, isLifted: false, composition: null, new CallableSignature("", []));
         var selection = new SignatureSelector(references, isLink, Compose, Seal, closed,
-            operation.Queries.Resources, run.CancellationToken).Solve();
+            operation.Queries.Resources, run.CancellationToken) { RoundPrepaid = nestedNodes => run.Templates.Prepay(nestedNodes) }.Solve();
         if (run.Observations?.OnSignatureSelection is { } observer)
         {
             observer(new SignatureSelectionProbe(

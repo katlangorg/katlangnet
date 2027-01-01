@@ -224,12 +224,17 @@ public sealed class OutputBundle : IReadOnlyList<Expr>
     /// <summary>
     /// TRUSTED zero-copy construction over a freshly built array whose
     /// exclusive ownership transfers to the bundle: the caller must hold no
-    /// other reference and must never mutate the array afterwards. Mirrors
-    /// <see cref="Result.ListValue.TakeOwnership"/>; used only by runtime
-    /// reification paths that build a private array per call.
+    /// other reference and must never mutate the array afterwards. The resolver
+    /// can append a shared flat tail to its freshly built head without copying
+    /// either array. Mirrors <see cref="Result.ListValue.TakeOwnership"/>.
     /// </summary>
-    internal static OutputBundle TakeOwnership(Expr[] items)
-        => items.Length == 0 ? Empty : new(items, ownedStorage: true);
+    internal static OutputBundle TakeOwnership(Expr[] items, OutputBundle? tail = null)
+    {
+        System.Diagnostics.Debug.Assert(tail?._tail is null, "A shared argument tail is always flat.");
+        if (items.Length == 0)
+            return tail ?? Empty;
+        return tail is null ? new(items, ownedStorage: true) : new(items, tail);
+    }
 
     public static implicit operator OutputBundle(List<Expr> items) => From(items);
 

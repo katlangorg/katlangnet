@@ -201,6 +201,14 @@ internal sealed class SignatureSelector
     internal bool EnumeratesEveryClassification { get; init; }
 
     /// <summary>
+    /// Told, before a completion round composes a new fact, how many of the nodes the round charged for it stand inside
+    /// structural groups, and 0 once the fact is composed. A composition law that charges what it builds inside groups
+    /// draws on that charge first (<see cref="ImplicitSignatureTemplateInterner.Prepay"/>); null for a law that charges
+    /// nothing. A round over flat signatures has nothing to tell.
+    /// </summary>
+    internal Action<long>? RoundPrepaid { get; init; }
+
+    /// <summary>
     /// The outcome of one selection: every published fact, and every refused group with its category — the equations it
     /// is reported at, and the <c>.Algorithm</c> links whose classification it could not decide (none for a cycle that does
     /// not settle under any classification).
@@ -227,11 +235,11 @@ internal sealed class SignatureSelector
 
     /// <summary>
     /// One equation's fact under these reads: the stored fact of its exact lifted inputs, or a new composition. A round
-    /// passes <paramref name="storedUnits"/>, its composition's charge, so the storage a NEW fact retains is charged before
+    /// passes <paramref name="round"/>, its composition's charge, so the storage a NEW fact retains is charged before
     /// it is composed, and a reading that finds its fact retains nothing. A table passes the positions of the references
     /// that can lift there (<see cref="ClassificationSearch"/>), so a reading never rescans the ones that cannot.
     /// </summary>
-    private SignatureFact EvaluateEquation(int equation, Func<int, SignatureFact> look, Func<int, bool> isOpen, long storedUnits = 0,
+    private SignatureFact EvaluateEquation(int equation, Func<int, SignatureFact> look, Func<int, bool> isOpen, CompositionCharge? round = null,
         int[]? positions = null)
     {
         _resources.Work(1, _cancellationToken);
@@ -243,9 +251,14 @@ internal sealed class SignatureSelector
         if (known.TryGetValue(lifted, out var fact))
             return fact;
 
-        if (storedUnits != 0)
-            _resources.Metadata(storedUnits, work: 0, _cancellationToken);
+        if (round is { } charge)
+            _resources.Metadata(charge.Units, work: 0, _cancellationToken);
+        var prepaid = round?.NestedNodes ?? 0;
+        if (prepaid != 0)
+            RoundPrepaid?.Invoke(prepaid);
         var composed = _compose(equation, lifted);
+        if (prepaid != 0)
+            RoundPrepaid?.Invoke(0);
         known.Add(lifted, composed);
         return composed;
     }
@@ -418,9 +431,9 @@ internal sealed class SignatureSelector
             {
                 var key = component[at];
                 var positions = relevant(key);
-                var units = CompositionUnits(key, Read, isOpen, positions);
-                _resources.Work(units, _cancellationToken);
-                var fact = EvaluateEquation(key, Read, isOpen, storedUnits: units, positions: positions);
+                var charge = CompositionUnits(key, Read, isOpen, positions);
+                _resources.Work(charge.Units, _cancellationToken);
+                var fact = EvaluateEquation(key, Read, isOpen, round: charge, positions: positions);
                 if (!ReferenceEquals(fact, state[at]))
                     changed.Add((at, fact));
             }
@@ -513,21 +526,27 @@ internal sealed class SignatureSelector
     /// fixed, since the merge builds a list from them before anything is filtered. A list's nodes are counted once, one
     /// charged step per node.
     /// </summary>
-    private long CompositionUnits(int equation, Func<int, SignatureFact> read, Func<int, bool> isOpen, int[] positions)
+    private CompositionCharge CompositionUnits(int equation, Func<int, SignatureFact> read, Func<int, bool> isOpen, int[] positions)
     {
         var references = _references[equation];
         var units = 1L + positions.Length;
+        var nested = 0L;
         foreach (var index in positions)
         {
             var reference = references[index];
             if (reference.Guard >= 0 && !isOpen(reference.Guard))
                 continue;
             var signature = reference.Target < 0 ? reference.External! : read(reference.Target).Signature;
-            units += NodesOf(signature.ParameterPatterns);
+            var nodes = NodesOf(signature.ParameterPatterns);
+            units += nodes;
+            nested += nodes - signature.ParameterPatterns.Count;
         }
 
-        return units;
+        return new(units, nested);
     }
+
+    /// <summary>A round's charge for one composition: all of it, and how many of its nodes stand inside structural groups.</summary>
+    private readonly record struct CompositionCharge(long Units, long NestedNodes);
 
     private long NodesOf(IReadOnlyList<ParameterPattern> patterns)
     {

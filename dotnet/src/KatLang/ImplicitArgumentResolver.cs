@@ -380,16 +380,17 @@ internal static partial class ImplicitArgumentResolver
         /// operation), and <see cref="ElaborateStructuralDeferredBranch"/> is given its materialization's — so there is no
         /// uncharged source path.
         /// </summary>
-        private StaticQueryResourceBudget LiftingLedger => StructuralOperation.Queries.Resources;
+        public StaticQueryResourceBudget LiftingLedger => StructuralOperation.Queries.Resources;
 
         /// <summary>
-        /// Charges one synthesized argument bundle the resolver just built — <paramref name="slots"/> arguments at
-        /// <see cref="BundleStorageUnits"/> slots each — before it is observed or retained. A shared bundle that is
-        /// reused (FE-2/FE-3) is never charged again.
+        /// Charges one synthesized argument bundle the resolver just built — its own <paramref name="slots"/> and the
+        /// <paramref name="nestedSlots"/> inside the sequences and lists it rebuilt, at <see cref="BundleStorageUnits"/>
+        /// slots each — before it is observed or retained. A shared bundle that is reused (FE-2/FE-3) is never charged
+        /// again. The nested slots' work was charged as their groups were read (<see cref="ArgumentConstruction"/>).
         /// </summary>
-        public void ChargeImplicitArgumentBundle(int slots)
+        public void ChargeImplicitArgumentBundle(int slots, long nestedSlots)
         {
-            var units = BundleStorageUnits * slots;
+            var units = BundleStorageUnits * (slots + nestedSlots);
             LiftingLedger.Metadata(units, work: slots, CancellationToken);
             Observations?.RecordLiftingStorageCharged(units);
         }
@@ -1663,11 +1664,14 @@ internal static partial class ImplicitArgumentResolver
     private sealed record ConditionalBranchContext(string BranchName, Pattern Pattern);
 
     /// <summary>
-    /// Ledger slots (64 B each) charged per synthesized argument of an implicit-argument bundle the resolver BUILDS
+    /// Ledger slots (64 B each) charged per argument position of an implicit-argument bundle the resolver BUILDS
     /// (<c>ResolverWalkMemos.BuildImplicitArgumentBundle</c> and closed bare forwarding): the argument node and its
-    /// bundle slot. With <see cref="ImplicitSignatureTemplateInterner.SignatureStorageUnits"/> for the signature side, a
+    /// array slot. A callee's structural group is rebuilt as a sequence or list, whose positions are the same storage one
+    /// level down, so every position is charged at any depth: a group of N costs its own position and N more. With
+    /// <see cref="ImplicitSignatureTemplateInterner.SignatureStorageUnits"/> for the signature side, a
     /// logical lifted item costs 6 slots, the ≈335 B measured on the distinct-name lifting chain. A bundle served from
-    /// the region's or the run's shared memo (FE-2/FE-3) allocates nothing and is never charged.
+    /// the region's or the run's shared memo (FE-2/FE-3) allocates nothing and is never charged, and neither is a group
+    /// the same bundle already rebuilt.
     /// </summary>
     internal const long BundleStorageUnits = 2;
 
@@ -1937,16 +1941,9 @@ internal static partial class ImplicitArgumentResolver
                     tailArguments = BuildImplicitArgumentBundle(tail, tailContext);
                     Run.SharedBundles.Add(tailKey, tailArguments);
                 }
-                var head = BuildImplicitCallArguments(composed.Head, context.SourceBindingKinds, context.Forwardable);
-                Run.ChargeImplicitArgumentBundle(head.Count);
-                Observations?.RecordImplicitArgumentBundleBuilt(head.Count);
-                return Run.BuiltImplicitArguments(OutputBundle.Prepend(head, tailArguments));
+                return BuildImplicitCallArguments(composed.Head, context.SourceBindingKinds, context.Forwardable, tailArguments, Run);
             }
-            var arguments = OutputBundle.From(BuildImplicitCallArguments(
-                calleePatterns, context.SourceBindingKinds, context.Forwardable));
-            Run.ChargeImplicitArgumentBundle(arguments.Count);
-            Observations?.RecordImplicitArgumentBundleBuilt(arguments.Count);
-            return Run.BuiltImplicitArguments(arguments);
+            return BuildImplicitCallArguments(calleePatterns, context.SourceBindingKinds, context.Forwardable, tail: null, Run);
         }
 
         /// <summary>One lifted reference's own call edge, observed once per reference.</summary>
@@ -2802,7 +2799,9 @@ internal static partial class ImplicitArgumentResolver
     /// nothing and the signature is exactly <c>head ++ tail</c> — the tail itself for an owner with
     /// no own parameter (K such owners share ONE template), otherwise a composed signature that costs
     /// the head (<see cref="ImplicitSignatureTemplateInterner.Compose"/>, which charges that copy — and a
-    /// composed tail's local head, which extending copies too — to the operation's static ledger).</para>
+    /// composed tail's local head, which extending copies too — to the operation's static ledger). One
+    /// pattern can be a whole structural group, so what stands inside a group is charged as well: a copy
+    /// of the group, and its captures in every signature that lists them.</para>
     ///
     /// <para>Q-04 (decided September 28 2026): a dependency capture that an ENCLOSING parameter
     /// binding already supplies (<paramref name="forwardable"/> — the binding a written reference of
@@ -3017,13 +3016,15 @@ internal static partial class ImplicitArgumentResolver
             : BuildSourceBindingKinds(patterns);
 
     /// <summary>The captures of a dependency sequence, first occurrence of each name winning.</summary>
-    private static IReadOnlyList<ParameterPattern> MergeLiftedTail(IReadOnlyList<IReadOnlyList<ParameterPattern>> dependencies)
+    private static IReadOnlyList<ParameterPattern> MergeLiftedTail(
+        IReadOnlyList<IReadOnlyList<ParameterPattern>> dependencies,
+        ImplicitSignatureTemplateInterner templates)
     {
         var existing = new HashSet<string>(StringComparer.Ordinal);
         var merged = new List<ParameterPattern>();
         HashSet<ParameterPattern>? expandedGroups = null;
         foreach (var dependency in dependencies)
-            AppendMissingPatterns(dependency, existing, merged, ForwardableParameters.None, ref expandedGroups);
+            AppendMissingPatterns(dependency, existing, merged, ForwardableParameters.None, templates, ref expandedGroups);
         return merged;
     }
 
@@ -3036,12 +3037,13 @@ internal static partial class ImplicitArgumentResolver
     /// </summary>
     private static IReadOnlyList<ParameterPattern> ExcludeCaptures(
         IReadOnlyList<ParameterPattern> lifted,
-        IEnumerable<string> excluded)
+        IEnumerable<string> excluded,
+        ImplicitSignatureTemplateInterner templates)
     {
         var existing = new HashSet<string>(excluded, StringComparer.Ordinal);
         var kept = new List<ParameterPattern>(lifted.Count);
         HashSet<ParameterPattern>? expandedGroups = null;
-        AppendMissingPatterns(lifted, existing, kept, ForwardableParameters.None, ref expandedGroups);
+        AppendMissingPatterns(lifted, existing, kept, ForwardableParameters.None, templates, ref expandedGroups);
         return kept;
     }
 
@@ -3064,11 +3066,12 @@ internal static partial class ImplicitArgumentResolver
         HashSet<string> existing,
         List<ParameterPattern> merged,
         ForwardableParameters forwardable,
+        ImplicitSignatureTemplateInterner templates,
         ref HashSet<ParameterPattern>? expandedGroups)
     {
         foreach (var pattern in patterns)
         {
-            var missingPattern = MissingCapturePattern(pattern, existing, forwardable, ref expandedGroups);
+            var missingPattern = MissingCapturePattern(pattern, existing, forwardable, templates, ref expandedGroups);
             if (missingPattern is not null)
                 merged.Add(missingPattern);
         }
@@ -3083,13 +3086,14 @@ internal static partial class ImplicitArgumentResolver
         ParameterPattern pattern,
         HashSet<string> existing,
         ForwardableParameters forwardable,
+        ImplicitSignatureTemplateInterner templates,
         ref HashSet<ParameterPattern>? expandedGroups)
         => pattern switch
         {
             CaptureParameterPattern capture
                 => forwardable.Binds(capture.Name) || !existing.Add(capture.Name) ? null : LiftedCapture(capture),
             SequenceValueParameterPattern or ListValueParameterPattern or UnpackingParameterPattern
-                => MissingGroupCapturePattern(pattern, existing, forwardable, ref expandedGroups),
+                => MissingGroupCapturePattern(pattern, existing, forwardable, templates, ref expandedGroups),
         };
 
     /// <summary>
@@ -3113,11 +3117,16 @@ internal static partial class ImplicitArgumentResolver
     /// <c>x, a</c>, exactly as a redundant one-slot group is its content (SYN-06). A list group
     /// keeps its brackets at every cardinality (<c>P(x, [x, a])</c> lifts <c>x, [a]</c>), and a
     /// group with no new name contributes no caller parameter.
+    /// <para>The read of the group's items is charged before it starts, and the one copy a filtered group
+    /// needs before it is made (<see cref="ImplicitSignatureTemplateInterner.NewGroupItems"/>). Until an item
+    /// changes nothing is kept. The temporary list of kept items is reserved from the first change until the
+    /// group has been copied, collapsed or dropped.</para>
     /// </summary>
     private static ParameterPattern? MissingGroupCapturePattern(
         ParameterPattern group,
         HashSet<string> existing,
         ForwardableParameters forwardable,
+        ImplicitSignatureTemplateInterner templates,
         ref HashSet<ParameterPattern>? expandedGroups)
     {
         FrontEndStack.Ensure();
@@ -3127,25 +3136,45 @@ internal static partial class ImplicitArgumentResolver
         if (!(expandedGroups ??= new HashSet<ParameterPattern>(ReferenceEqualityComparer.Instance)).Add(group))
             return null;
         var groupItems = ParameterPattern.StructuralItems(group)!;
-        var missingItems = new List<ParameterPattern>(groupItems.Count);
-        var unchanged = true;
-        foreach (var item in groupItems)
+        templates.ReadGroup(groupItems.Count);
+        StaticQueryResourceBudget.Lease? temporary = null;
+        try
         {
-            var missingItem = MissingCapturePattern(item, existing, forwardable, ref expandedGroups);
-            unchanged &= ReferenceEquals(missingItem, item);
-            if (missingItem is not null)
-                missingItems.Add(missingItem);
-        }
+            List<ParameterPattern>? missingItems = null;
+            for (var index = 0; index < groupItems.Count; index++)
+            {
+                var item = groupItems[index];
+                var missingItem = MissingCapturePattern(item, existing, forwardable, templates, ref expandedGroups);
+                if (missingItems is null)
+                {
+                    if (ReferenceEquals(missingItem, item))
+                        continue;
+                    temporary = templates.ReserveFilter(groupItems.Count);
+                    missingItems = new List<ParameterPattern>(groupItems.Count);
+                    for (var kept = 0; kept < index; kept++)
+                        missingItems.Add(groupItems[kept]);
+                }
 
-        // A group none of whose captures is already bound lifts AS ITSELF — the callee's record,
-        // exactly like a lifted capture leaf — so owners lifting it share one record (FE-3).
-        if (missingItems.Count == 0)
-            return null;
-        if (unchanged)
-            return group;
-        if (group is SequenceValueParameterPattern && ParameterPattern.IsSingletonSequenceItems(missingItems))
-            return missingItems[0];
-        return ParameterPattern.WithFilteredStructuralItems(group, missingItems);
+                if (missingItem is not null)
+                    missingItems.Add(missingItem);
+            }
+
+            // A group none of whose captures is already bound lifts AS ITSELF — the callee's record,
+            // exactly like a lifted capture leaf — so owners lifting it share one record (FE-3).
+            if (missingItems is null)
+                return groupItems.Count == 0 ? null : group;
+            if (missingItems.Count == 0)
+                return null;
+            if (group is SequenceValueParameterPattern && ParameterPattern.IsSingletonSequenceItems(missingItems))
+                return missingItems[0];
+            var items = templates.NewGroupItems(missingItems.Count);
+            missingItems.CopyTo(items);
+            return templates.NewGroup(group, items, filtered: true);
+        }
+        finally
+        {
+            temporary?.Dispose();
+        }
     }
 
     /// <summary>
@@ -3454,16 +3483,20 @@ internal static partial class ImplicitArgumentResolver
             : BareForwardingSources.OfBranchHead(branchContext.Pattern);
         var calleePatterns = contract.ParameterPatterns;
         List<Expr>? forwarded = null;
-        Dictionary<ParameterPattern, Expr>? sourceArguments = null;
         List<ParameterPattern>? unforwardable = null;
         var diagnostics = memos.Diagnostics;
+        // Every capture of a pattern the body declares too names the body's own binding, so a collector is re-spread.
+        using var construction = new ArgumentConstruction(memos.Run, static capture => capture.Kind == ParameterKind.Collecting);
         // After the first refusal the row stays as written. Further work serves only the diagnostic list.
         foreach (var parameter in calleePatterns)
         {
             memos.Observations?.RecordBareForwardingVerdict();
-            var verdict = BareForwardingArgument(parameter, sources, ownForwarding, buildArgument: unforwardable is null, ref sourceArguments);
+            var verdict = BareForwardingArgument(parameter, sources, ownForwarding, unforwardable is null ? construction : null);
             if (verdict.Unforwardable)
             {
+                // The row passes nothing, so what was built for it is dropped with its reservation.
+                forwarded = null;
+                construction.Dispose();
                 // A loading clause's provisional text reports the refusal only when no module of the clause can change it.
                 diagnostics ??= FixedForwardingVerdicts(row, memos, readsBindings: true);
                 if (diagnostics is null)
@@ -3480,7 +3513,10 @@ internal static partial class ImplicitArgumentResolver
             else if (verdict.Argument is { } argument)
             {
                 memos.Observations?.RecordBareForwardingArgumentBuilt();
-                (forwarded ??= new List<Expr>(calleePatterns.Count)).Add(argument);
+                // Grow only with reserved positions. A later refusal can discard the row after just one
+                // argument, even when the callee declares thousands. The two slots per position cover the
+                // binding, the growing list (initial capacity at most four) and the bundle's exact array.
+                (forwarded ??= new List<Expr>(Math.Min(4, calleePatterns.Count))).Add(argument);
             }
         }
 
@@ -3495,10 +3531,7 @@ internal static partial class ImplicitArgumentResolver
         if (forwarded is null)
             return null;
 
-        var arguments = OutputBundle.From(forwarded);
-        memos.Run.ChargeImplicitArgumentBundle(arguments.Count);
-        memos.Run.Observations?.RecordImplicitArgumentBundleBuilt(arguments.Count);
-        memos.Run.BuiltImplicitArguments(arguments);
+        var arguments = construction.Keep(forwarded.Count, OutputBundle.From(forwarded));
         // The callee path's block head is processed like the alias row's, so the call reaches the block this pass elaborated.
         // The synthesized call is the body's whole output row: an output-spreading position (R2, R4: a marked call
         // written — or forwarded — inside a bare-forwarding body spreads where it stands).
@@ -3634,11 +3667,11 @@ internal static partial class ImplicitArgumentResolver
     /// (<see cref="BuildPatternArgument"/>, where every capture names its own binding). Lean:
     /// <c>ParameterPattern.sourceArgument</c>.
     /// </summary>
-    private static Expr BuildSourceArgument(ParameterPattern pattern, ref Dictionary<ParameterPattern, Expr>? arguments)
-        => BuildPatternArgument(
-            pattern,
-            static capture => capture.Kind == ParameterKind.Collecting,
-            ref arguments);
+    private static Expr BuildSourceArgument(ParameterPattern pattern, ArgumentConstruction construction)
+    {
+        construction.Reserve(1);
+        return BuildPatternArgument(pattern, construction);
+    }
 
     /// <summary>
     /// What a CLOSED body's own inputs offer BARE FORWARDING: the kind of every TOP-LEVEL capture it
@@ -3730,9 +3763,9 @@ internal static partial class ImplicitArgumentResolver
 
     /// <summary>
     /// BARE FORWARDING's verdict for ONE callee parameter pattern (FWD-02): the argument that supplies
-    /// it from an EXISTING binding, by name (built only when <paramref name="buildArgument"/> asks for
-    /// it); no argument for a collector that nothing of its name supplies (a collector accepts none);
-    /// or unforwardable.
+    /// it from an EXISTING binding, by name (built only when <paramref name="construction"/> is given
+    /// to build it in); no argument for a collector that nothing of its name supplies (a collector
+    /// accepts none); or unforwardable.
     /// <list type="bullet">
     ///   <item>A capture <c>n</c> reads the binding a written <c>n</c> would denote (Q-04): the body's
     ///   own TOP-LEVEL parameter <c>n</c>, else — when the body binds no <c>n</c> at all — the nearest
@@ -3751,31 +3784,35 @@ internal static partial class ImplicitArgumentResolver
         ParameterPattern parameter,
         BareForwardingSources sources,
         ForwardableParameters enclosing,
-        bool buildArgument,
-        ref Dictionary<ParameterPattern, Expr>? arguments)
+        ArgumentConstruction? construction)
     {
         if (parameter is CaptureParameterPattern capture)
         {
             if (sources.TopLevelCaptureKinds.TryGetValue(capture.Name, out var ownKind))
-                return BareForwardingVerdict.Supplied(buildArgument ? ForwardedBinding(capture, ownKind) : null);
+                return BareForwardingVerdict.Supplied(ForwardedBinding(capture, ownKind, construction));
             if (sources.BoundNames.Contains(capture.Name))
                 return BareForwardingVerdict.Unsupplied;
             if (enclosing.TryGetKind(capture.Name, out var enclosingKind))
-                return BareForwardingVerdict.Supplied(buildArgument ? ForwardedBinding(capture, enclosingKind) : null);
+                return BareForwardingVerdict.Supplied(ForwardedBinding(capture, enclosingKind, construction));
             return capture.Kind == ParameterKind.Collecting
                 ? BareForwardingVerdict.Optional
                 : BareForwardingVerdict.Unsupplied;
         }
 
         if (sources.StructuralContracts.Contains(parameter))
-            return BareForwardingVerdict.Supplied(buildArgument ? BuildSourceArgument(parameter, ref arguments) : null);
+            return BareForwardingVerdict.Supplied(construction is null ? null : BuildSourceArgument(parameter, construction));
 
         return BareForwardingVerdict.Unsupplied;
 
-        static Expr ForwardedBinding(CaptureParameterPattern destination, ParameterKind sourceKind)
-            => destination.Kind == ParameterKind.Collecting && sourceKind == ParameterKind.Collecting
+        static Expr? ForwardedBinding(CaptureParameterPattern destination, ParameterKind sourceKind, ArgumentConstruction? construction)
+        {
+            if (construction is null)
+                return null;
+            construction.Reserve(1);
+            return destination.Kind == ParameterKind.Collecting && sourceKind == ParameterKind.Collecting
                 ? new Expr.SequenceSpread(new Expr.Param(destination.Name))
                 : new Expr.Param(destination.Name);
+        }
     }
 
     /// <summary>
@@ -4036,11 +4073,16 @@ internal static partial class ImplicitArgumentResolver
     /// <c>B([x]) = Single([x]) + 0</c>. The rebuilt group is the tree the explicit written call
     /// has, so implicit forwarding is observationally the explicit call that writes the same
     /// bindings into the callee's pattern.</para>
+    /// <para>The bundle is these arguments followed by <paramref name="tail"/>, a bundle already built (FE-3), or
+    /// these arguments alone. What is built here is charged to <paramref name="run"/>'s operation
+    /// (<see cref="ArgumentConstruction"/>), which is all the run is read for.</para>
     /// </summary>
-    private static IReadOnlyList<Expr> BuildImplicitCallArguments(
+    private static OutputBundle BuildImplicitCallArguments(
         IReadOnlyList<ParameterPattern> calleePatterns,
         IReadOnlyDictionary<string, ParameterKind> sourceBindingKinds,
-        ForwardableParameters forwardable)
+        ForwardableParameters forwardable,
+        OutputBundle? tail,
+        ResolutionRun run)
     {
         // A collecting DESTINATION re-spreads the forwarded value only when the
         // SOURCE binding is itself a collecting binding's exact list: then
@@ -4057,49 +4099,114 @@ internal static partial class ImplicitArgumentResolver
                     ? sourceKind == ParameterKind.Collecting
                     : calleeCapture.Kind == ParameterKind.Collecting;
 
-        Dictionary<ParameterPattern, Expr>? arguments = null;
-        return BuildPatternArgumentOutput(calleePatterns, ForwardAsSpread, ref arguments);
+        using var construction = new ArgumentConstruction(run, ForwardAsSpread);
+        var arguments = BuildPatternArgumentOutput(calleePatterns, construction);
+        return construction.Keep(arguments.Length, OutputBundle.TakeOwnership(arguments, tail));
     }
 
-    private static Expr BuildPatternArgument(
-        ParameterPattern pattern,
-        Func<CaptureParameterPattern, bool> forwardAsSpread,
-        ref Dictionary<ParameterPattern, Expr>? arguments)
+    /// <summary>
+    /// ONE synthesized argument bundle while it is built, by formula lifting or by bare forwarding: what it has reserved
+    /// and the groups it has rebuilt. Every argument position, at any depth, is reserved from the operation's ledger
+    /// (<see cref="BundleStorageUnits"/>) before the array that holds it exists, and every group's items are charged as
+    /// work before they are read, so a group that does not fit is refused before its first item is built.
+    /// <see cref="Keep"/> turns the reservation into the bundle's charge; every other exit — a refusal, a cancellation, a
+    /// row that is left as written — gives it back.
+    /// </summary>
+    private sealed class ArgumentConstruction(ResolutionRun run, Func<CaptureParameterPattern, bool> forwardsAsSpread) : IDisposable
+    {
+        private readonly StaticQueryResourceBudget.Lease _reserved = run.LiftingLedger.Temporary();
+        private Dictionary<ParameterPattern, Expr>? _groups;
+        private long _slots;
+
+        /// <summary>Whether a collecting capture's source is a collecting binding, so its position is that binding re-spread.</summary>
+        public bool ForwardsAsSpread(ParameterPattern pattern)
+            => pattern is CaptureParameterPattern { Kind: ParameterKind.Collecting } collecting && forwardsAsSpread(collecting);
+
+        /// <summary>Reserves <paramref name="count"/> argument positions that are about to be built.</summary>
+        public void Reserve(int count)
+        {
+            _reserved.Add(BundleStorageUnits * count, run.CancellationToken);
+            _slots += count;
+        }
+
+        /// <summary>The array of <paramref name="count"/> argument positions, reserved before it is allocated.</summary>
+        public Expr[] NewSlots(int count)
+        {
+            Reserve(count);
+            return count == 0 ? [] : new Expr[count];
+        }
+
+        /// <summary>
+        /// The argument this bundle already rebuilt for <paramref name="group"/> — this very pattern object: two groups
+        /// written alike are two — or null, once the read of its <paramref name="items"/> items and the entry its argument
+        /// takes here are charged.
+        /// </summary>
+        public Expr? Rebuilt(ParameterPattern group, int items)
+        {
+            if (_groups is { } groups && groups.TryGetValue(group, out var argument))
+                return argument;
+            run.LiftingLedger.Work(items, run.CancellationToken);
+            _reserved.Add(1, run.CancellationToken);
+            return null;
+        }
+
+        public void AddRebuilt(ParameterPattern group, Expr argument)
+            => (_groups ??= new Dictionary<ParameterPattern, Expr>(ReferenceEqualityComparer.Instance)).Add(group, argument);
+
+        /// <summary>
+        /// Publishes the finished bundle: the reservation is given back and what was reserved is charged in its place — the
+        /// bundle's <paramref name="own"/> positions built here, and the rest, which stand inside the groups rebuilt below them.
+        /// </summary>
+        public OutputBundle Keep(int own, OutputBundle arguments)
+        {
+            _reserved.Dispose();
+            run.ChargeImplicitArgumentBundle(own, _slots - own);
+            run.Observations?.RecordImplicitArgumentBundleBuilt(own, _slots - own);
+            return run.BuiltImplicitArguments(arguments);
+        }
+
+        public void Dispose()
+        {
+            // A refused bare row can keep reporting diagnostics after its reservation has gone.
+            _groups = null;
+            _reserved.Dispose();
+        }
+    }
+
+    private static Expr BuildPatternArgument(ParameterPattern pattern, ArgumentConstruction construction)
     {
         FrontEndStack.Ensure();
         // Every slot reads the binding of the callee capture's own name, and the source-kind
         // callback is fixed for this argument bundle. Sharing a rebuilt value expression
         // preserves all slots and introduces no algorithm scope.
         // Flat capture lists retain their allocation bound: only structural nodes are memoized.
-        var isGroup = ParameterPattern.StructuralItems(pattern) is not null;
-        if (isGroup && arguments is { } completed && completed.TryGetValue(pattern, out var cached))
-            return cached;
+        var groupItems = ParameterPattern.StructuralItems(pattern);
+        if (groupItems is not null && construction.Rebuilt(pattern, groupItems.Count) is { } rebuilt)
+            return rebuilt;
         var argument = pattern switch
         {
             // A collecting destination whose source binding is a collecting binding's
             // exact list forwards through explicit spread so the callee's collecting
             // parameter re-collects exactly the caller's items; every other
             // capture forwards as one argument slot.
-            CaptureParameterPattern { Kind: ParameterKind.Collecting } collecting
-                when forwardAsSpread(collecting) =>
+            CaptureParameterPattern collecting when construction.ForwardsAsSpread(collecting) =>
                 new Expr.SequenceSpread(new Expr.Param(collecting.Name)),
             CaptureParameterPattern capture => new Expr.Param(capture.Name),
             // A forwarded structural pattern is rebuilt as the SAME kind it matches (FWD-02):
             // STRUCTURAL PATTERN DELIMITERS SELECT THE VALUE KIND THEY DESTRUCTURE, so the only
             // argument the callee pattern can open is a value of its own kind, and
             // reconstruction never converts between sequence and list.
-            SequenceValueParameterPattern group
-                => BuildSequenceArgument(BuildPatternArgumentOutput(group.Items, forwardAsSpread, ref arguments)),
-            ListValueParameterPattern list => new Expr.ListLiteral(new OutputBundle(
-                BuildPatternArgumentOutput(list.Items, forwardAsSpread, ref arguments))),
+            SequenceValueParameterPattern group => BuildSequenceArgument(group.Items, construction),
+            ListValueParameterPattern list => new Expr.ListLiteral(OutputBundle.TakeOwnership(
+                BuildPatternArgumentOutput(list.Items, construction))),
             // The deconstruction unpacking receiver (never written; only a host-built callee can
             // carry one here) opens a list one level at every cardinality, so the exact list of
             // its items is the argument it re-binds exactly.
-            UnpackingParameterPattern unpacking => new Expr.ListLiteral(new OutputBundle(
-                BuildPatternArgumentOutput(unpacking.Items, forwardAsSpread, ref arguments))),
+            UnpackingParameterPattern unpacking => new Expr.ListLiteral(OutputBundle.TakeOwnership(
+                BuildPatternArgumentOutput(unpacking.Items, construction))),
         };
-        if (isGroup)
-            (arguments ??= new Dictionary<ParameterPattern, Expr>(ReferenceEqualityComparer.Instance)).Add(pattern, argument);
+        if (groupItems is not null)
+            construction.AddRebuilt(pattern, argument);
         return argument;
     }
 
@@ -4110,24 +4217,23 @@ internal static partial class ImplicitArgumentResolver
     /// otherwise a capture of the slots (a spread slot contributes its items). A valid sequence
     /// pattern matched a sequence of zero or at least two elements, so rebuilding a COPIED
     /// pattern reproduces that very sequence; a lone forwarded binding is the explicit call
-    /// <c>C((x))</c>, which is <c>C(x)</c>.
+    /// <c>C((x))</c>, which is <c>C(x)</c>. A lone item takes the position of the group, so it is built there
+    /// and no array is: the one-item groups a recovery tree keeps
+    /// (<see cref="DiagnosticCode.SingletonSequencePattern"/>) leave nothing behind at any depth.
     /// </summary>
-    private static Expr BuildSequenceArgument(IReadOnlyList<Expr> items)
+    private static Expr BuildSequenceArgument(IReadOnlyList<ParameterPattern> items, ArgumentConstruction construction)
         => items switch
         {
             [] => new Expr.EmptySequence(),
-            [var only] when only is not Expr.SequenceSpread => only,
-            _ => new Expr.Capture(new OutputBundle(items)),
+            [var only] when !construction.ForwardsAsSpread(only) => BuildPatternArgument(only, construction),
+            _ => new Expr.Capture(OutputBundle.TakeOwnership(BuildPatternArgumentOutput(items, construction))),
         };
 
-    private static IReadOnlyList<Expr> BuildPatternArgumentOutput(
-        IReadOnlyList<ParameterPattern> patterns,
-        Func<CaptureParameterPattern, bool> forwardAsSpread,
-        ref Dictionary<ParameterPattern, Expr>? arguments)
+    private static Expr[] BuildPatternArgumentOutput(IReadOnlyList<ParameterPattern> patterns, ArgumentConstruction construction)
     {
-        var output = new List<Expr>(patterns.Count);
-        foreach (var pattern in patterns)
-            output.Add(BuildPatternArgument(pattern, forwardAsSpread, ref arguments));
+        var output = construction.NewSlots(patterns.Count);
+        for (var index = 0; index < output.Length; index++)
+            output[index] = BuildPatternArgument(patterns[index], construction);
         return output;
     }
 
