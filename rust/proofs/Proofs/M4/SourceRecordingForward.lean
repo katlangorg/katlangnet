@@ -350,6 +350,7 @@ theorem made_occurrence (P : Sited S N O g m) (K : Kept S N O g e) (low : n.val 
     (call : rewrite.Rewrites.occurrence e g m sc s (i,n) x = .ok (f,h,u,y)) :
     Step S N O g h u ∧ Kept S N O h f := by
   unfold rewrite.Rewrites.occurrence at call
+  obtain ⟨before,_,call⟩ := returned call
   obtain ⟨usage,_,call⟩ := returned call
   obtain ⟨⟨m1,certain⟩,guard,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
@@ -449,6 +450,9 @@ theorem made_occurrence (P : Sited S N O g m) (K : Kept S N O g e) (low : n.val 
       · exact stay marker
   obtain ⟨T6,good6⟩ := next
   obtain ⟨m9,replace,call⟩ := returned call
+  obtain ⟨after,_,call⟩ := returned call
+  obtain ⟨amount,_,call⟩ := returned call
+  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   cases Result.ok_injective call
   have all : Step S N O g h m8 := (((T2.trans ⟨T3.longer,T3.bodies,T3.placed⟩).trans T4).trans
     T5).trans T6

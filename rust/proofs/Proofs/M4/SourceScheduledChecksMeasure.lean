@@ -1,7 +1,7 @@
 import Proofs.M4.SourceScheduledChecksCalls
 import Proofs.M4.SourceWalk
 import Proofs.M4.SourceScheduleStamp
-import Proofs.M4.SourceScheduleBounds
+import Proofs.M4.AcquiredPlacement
 import Proofs.M4.SourceParserActions
 
 /-! The program after resolution keeps the bodies, members and names of
@@ -17,22 +17,7 @@ open Aeneas.Std katlang_kernel Host.Storage SourceImage.PropertyOwners
 variable {l : Loaded} {a b : Analysis} {d : materialization.Deferred} {g : graph.Graph}
 
 private theorem kept {a b} (call : report_prefix a = .ok b) : b.root = a.root := by
-  rw [report_prefix] at call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  simp only [uncurry_apply_pair] at call
-  split at call
-  · obtain ⟨⟨_,_,_,_⟩,_,call⟩ := returned call
-    simp only [uncurry_apply_pair] at call
-    obtain ⟨_,_,call⟩ := returned call
-    split at call
-    · obtain ⟨_,_,call⟩ := returned call
-      cases Result.ok_injective call
-      rfl
-    cases Result.ok_injective call
-    rfl
-  cases Result.ok_injective call
-  rfl
+  exact (Route.recovery_frame call).2.2
 
 private theorem rooted {root} (call : resolve a root = .ok b) : b.root = a.root := by
   rw [resolve] at call
@@ -67,20 +52,8 @@ private theorem rooted {root} (call : resolve a root = .ok b) : b.root = a.root 
 
 private theorem begun {old root} (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.program = l.program ∧ a.root = l.root := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  exact ⟨rfl,rfl⟩
+  have frame := Route.begin_frame run
+  exact ⟨frame.program,frame.stored⟩
 
 /-- What the later calls may read in the program and its tables. -/
 structure Sized (l : Loaded) (g : graph.Graph) : Prop where

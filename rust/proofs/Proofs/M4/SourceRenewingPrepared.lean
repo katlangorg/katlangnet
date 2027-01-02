@@ -1,7 +1,7 @@
 import Proofs.M4.SourceRenewingAlias
 import Proofs.M4.SourceScheduledRewritingPrepared
 
-/-! All selected bodies of a planned rewrite, on 32 and on 64 bits. -/
+/-! All selected bodies of a metered rewrite, on 32 and on 64 bits. -/
 
 namespace RustM4.Configured.SourceRenewing
 
@@ -28,7 +28,7 @@ theorem prepared_runs (loose : Loose Q) (q : Known b sc f) (over : Under b h)
       (ids.map (SourceScheduledRewriting.entered sc)).sum + ids.length = d → g.patterns = h.patterns →
       Steady Q h m g mt d (c + e) → Booked K g w z → Paid w mt P → Titled m g →
       z + 5*e ≤ Usize.max →
-      planned.rewrite.prepared_loop it g m sc f s.finished s.system.units s.system.equations
+      katlang_kernel.rewrite.prepared_loop it g m sc f s.finished s.system.units s.system.equations
         s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
         s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
         s.rounds s.classifications s.interrupted mt w
@@ -38,7 +38,7 @@ theorem prepared_runs (loose : Loose Q) (q : Known b sc f) (over : Under b h)
   induction ids with
   | nil =>
     intro it g m w mt z e d pending _ _ _ _ a note _ _ _
-    rw [planned.rewrite.prepared_loop.eq_def,exhausted pending,bind_ok]
+    rw [katlang_kernel.rewrite.prepared_loop.eq_def,exhausted pending,bind_ok]
     exact returns rfl ⟨note.move (.refl g) (by omega),.refl mt,a.less (by omega) (by omega) (.refl mt),
       .refl m g⟩
   | cons id ids ih =>
@@ -61,7 +61,7 @@ theorem prepared_runs (loose : Loose Q) (q : Known b sc f) (over : Under b h)
     generalize count : (ids.map (SourceScheduledRewriting.entered sc)).sum = d' at turn
     subst cost
     subst turn
-    rw [planned.rewrite.prepared_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.prepared_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     rw [run,bind_ok]
     refine via (P := fun _ => True) (refused_ends s l.region) (fun skip _ => ?_)

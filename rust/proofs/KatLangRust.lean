@@ -128,7 +128,8 @@ import Proofs.M4.SourceAnswering
 import Proofs.M4.SourceCopyMargin
 import Proofs.M4.SourceKeeping
 import Proofs.M4.SourceReplayingPrinted
-import Proofs.M4.PlannedEvidence
+import Generated.KatlangKernel
+import Proofs.M4.SourceMeteredChecks
 import Proofs.M4.SourceRooting
 import Proofs.M4.SourceReplayingAssured
 import Proofs.M4.SourceCollecting
@@ -1600,6 +1601,20 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceExposing.source_meter_capped
+#print axioms RustM4.Configured.SourceMetered.aliases
+#print axioms RustM4.Configured.SourceMetered.decided
+#print axioms RustM4.Configured.SourceMetered.identify
+#print axioms RustM4.Configured.SourceMetered.kept
+#print axioms RustM4.Configured.SourceMetered.resolution
+#print axioms RustM4.Configured.SourceMetered.standings
+#print axioms RustM4.Configured.source_metered_checking
+#print axioms RustM4.Configured.source_metered_classification
+#print axioms RustM4.Configured.source_metered_derivation
+#print axioms RustM4.Configured.source_metered_resolution
+#print axioms RustM4.Configured.source_metered_rows
+#print axioms RustM4.Configured.source_metered_stages
+#print axioms RustM4.Configured.source_metered_stages_wide
 #print axioms RustM4.Configured.Absent.clear_limits
 #print axioms RustM4.Configured.Idle.source_clear
 #print axioms RustM4.Configured.Schedule.detected_meter

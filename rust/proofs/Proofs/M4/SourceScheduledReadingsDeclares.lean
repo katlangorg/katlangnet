@@ -63,12 +63,16 @@ theorem declare_runs (h : Mapped p g s f map) (few : g.bodies.val.length * 3 < U
   go one.pieces.insert_runs (a := id) (b := 0#usize) q low' zero_low (by omega) as ⟨_,u⟩ ⟨kept,_⟩
   simp only [uncurry_apply_pair]
   go holders_runs h.toView low as v ⟨size,all⟩
-  go iter_runs v as it rest
-  have two : Clear g P e (r + 3 + 2 * v.val.length) (k + 5 + 3 * v.val.length)
+  go spends_runs c1.paths.clock (alloc.vec.Vec.len v) as ⟨paid,clock⟩ ⟨le,_⟩
+  simp only [uncurry_apply_pair]
+  have base : Clear g P e (r + 3 + 2 * v.val.length) (k + 5 + 3 * v.val.length)
       {c1 with pieces := u} :=
     Clear.weaken (c := {c1 with pieces := u}) {one with pieces := kept} (by omega) (by omega)
-  go declare_loop few q v.val it {c1 with pieces := u} rest (fun i hit => h.count ▸ all i hit) two
-    as x ⟨c2,three,same⟩
+  have two := base.tick (m := clock) (u := 0) le
+  split
+  case isFalse => exact returns rfl (two.weaken (by omega) (by omega))
+  go iter_runs v as it rest
+  go declare_loop few q v.val it _ rest (fun i hit => h.count ▸ all i hit) two as x ⟨c2,three,same⟩
   subst same
   simp only [spread,uncurry_apply_pair]
   go h.body low as b ⟨_,fields⟩
@@ -153,18 +157,6 @@ theorem module_runs (h : View p g s f) (few : g.bodies.val.length * 3 < Usize.ma
   go module_loop h few _ (some id) c.inside ok.inside (Nat.lt_succ_self _)
     (fun _ same => by cases same; exact low) as w kept'
   exact returns rfl {ok with modules := kept, inside := kept'}
-
-/-- A paid call lowers the clock by its amount. -/
-theorem spends_runs (m : budget.Meter) (i : Usize) : budget.Meter.spend m i ⦃ b u =>
-    left u ≤ left m ∧ (b = true → left u + i.val ≤ left m) ⦄ := by
-  obtain ⟨⟨b,u⟩,run,ok,paid,_⟩ := finishes (SourceReachedSettlement.Agreed.spend_runs m i)
-  have work := ok.work
-  refine returns run ⟨?_,fun yes => ?_⟩
-  · simp only [left,ok.cap]
-    omega
-  · obtain ⟨_,eq,le⟩ := paid yes
-    simp only [left,ok.cap]
-    omega
 
 private theorem provide_loop (h : View p g s f) : ∀ (xs : List graph.Member) it
     (t : scope.Index Unit), Rest it xs → (∀ x ∈ xs, x.val < p.members.val.length) → Aligned t →
@@ -302,10 +294,18 @@ theorem opens_runs (h : Mapped p g s f map) (ends : Ending g)
   unfold Clause.opens
   go h.body low as b ⟨read,fields⟩
   go bundle_runs fields.1 as ys ⟨v,row,list⟩
+  dsimp only
+  go spends_runs c.paths.clock (Slice.len ys) as ⟨paid,clock⟩ ⟨le,_⟩
+  simp only [uncurry_apply_pair]
+  have next := ok.tick (m := clock) (u := 0) le
+  split
+  case isFalse =>
+    have room := next.weaken (k' := k) le_rfl (by omega)
+    exact returns rfl {room with calm := room.calm.spend (Nat.le_add_right _ _)}
   go slice_runs ys as it rest
   rw [list] at rest
   have size : aims g id.val = v.val.length := by simp [aims,read,row]
-  rw [size] at ok
-  exact opens_loop h ends few cap low t v.val it c rest (aimed b v read row) ok
+  rw [size] at next
+  exact opens_loop h ends few cap low t v.val it _ rest (aimed b v read row) next
 
 end RustM4.Configured.SourceScheduledReadings

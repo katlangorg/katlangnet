@@ -1,4 +1,7 @@
+import Proofs.M4.SourceScheduledChecks
+import Proofs.M4.SourcePendingClock
 import Proofs.M4.SourceScheduledReadingsReadings
+import Proofs.M4.SourceScheduledReadingsWanted
 import Proofs.M4.SourceScheduledReadingsEndings
 import Proofs.M4.SourceScheduledReadingsSilent
 import Proofs.M4.SourceScheduledReadingsSigned
@@ -35,9 +38,9 @@ theorem source_scheduled_reading_from (wide : Usize.max ≠ 4294967295) (elect :
 /-- On 64 bit the walk of the check returns and denies stored reads. -/
 theorem source_scheduled_walking_from (wide : Usize.max ≠ 4294967295) (elect : Elections)
     (short : Short) : SourceScheduledChecks.Walking := by
-  intro l a b d g s r e m i h reads given n _ ts offers u new k next w task
+  intro l a b d g s r e m i h time reads given n _ ts offers u new k next w task
   have q := readable wide elect short h.toStood h.complete
-  have fine : Ownership.Aligned reads.pieces := by
+  obtain ⟨remain,fine⟩ : left time = left m ∧ Ownership.Aligned reads.pieces := by
     have empty : alloc.vec.Vec.is_empty s.regions = .ok (decide (s.regions.val.length = 0)) := by
       simp [alloc.vec.Vec.is_empty]
     unfold loaded at given
@@ -46,13 +49,16 @@ theorem source_scheduled_walking_from (wide : Usize.max ≠ 4294967295) (elect :
     split at given
     · obtain ⟨t,new,aligned⟩ := Ownership.empty exposure.clause.Piece
       unfold exposure.clause.Reads.none at given
-      rw [new,bind_ok] at given
-      cases Result.ok_injective given
-      exact aligned.1
-    · obtain ⟨y,run,aligned⟩ := SourceScheduledReadings.reader_runs wide h q
-      cases Result.ok_injective (run.symm.trans given)
-      exact aligned
-  exact SourceScheduledReadings.walked_runs wide h q.toWalkable fine offers new next task
+      rw [new,bind_ok,bind_ok] at given
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Result.ok_injective given)
+      exact ⟨rfl,aligned.1⟩
+    · obtain ⟨⟨v,t⟩,run,aligned⟩ := SourceScheduledReadings.reader_runs wide h q
+      rw [run,bind_ok,uncurry_apply_pair] at given
+      have pair := Prod.mk.inj (Result.ok_injective given)
+      rw [← pair.1,← pair.2]
+      have counters := congrArg left (PendingClock.source_pending_complete run).1
+      exact ⟨counters,aligned⟩
+  exact SourceScheduledReadings.walked_runs wide h q.toWalkable remain fine offers new next task
 
 /-- On 64 bit the collection has room. -/
 theorem source_scheduled_roomy_from (wide : Usize.max ≠ 4294967295) (short : Short) :

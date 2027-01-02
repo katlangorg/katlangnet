@@ -5,8 +5,8 @@ import Proofs.M4.SourceReplayingPrinted
 import Proofs.M4.SourceScheduledReportsDetected
 import Proofs.M4.SourceScheduledReportsListed
 
-/-! The reports of the detection for the planned stages. The walk reads the
-settled program after the planned rewrite, and its evidence pays from a meter
+/-! The reports of the detection for the metered stages. The walk reads the
+settled program after the metered rewrite, and its evidence pays from a meter
 with the limits of the operation. -/
 
 namespace RustM4.Configured.SourceGaining
@@ -28,13 +28,13 @@ variable {l : Loaded} {a : Analysis} {s : scope.Scopes} {f : «structure».Facts
 private theorem widest {α : Type} {c : α → Nat} {xs : List α} {x : α} (hit : x ∈ xs) :
     c x ≤ (xs.map c).sum := at_most_total c hit
 
-/-- **The detection reports return for the code with the planned changes**,
+/-- **The detection reports return**,
 on 32 and 64 bits. The meter of the operation stays as it was, or it takes
 the first stop of the evidence, which is one of its own limits. -/
 theorem source_gained_reports (q : Assured) (room : RowRoom)
     (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
-    ∃ e y, planned.reports.detection.Reports.detects a.reports p s f u (l.root,r.complete) z = .ok (e,y) ∧
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
+    ∃ e y, katlang_kernel.reports.detection.Reports.detection a.reports p s f u (l.root,r.complete) z = .ok (e,y) ∧
       Filed (units p) e.imports ∧ (y = z ∨ z.failure = none ∧
         (y = {z with failure := some (.Work z.max_work)} ∨
           y = {z with failure := some (.Storage z.max_storage)})) := by

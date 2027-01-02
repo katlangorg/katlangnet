@@ -13,7 +13,7 @@ open Patterns (Expansion Contents child Ready)
 
 variable {K : graph.Node → Prop} {b g h k g0 p : graph.Graph} {m u v m0 : overlay.Map}
   {n : graph.Node} {Q : Nat → overlay.Origin → Prop} {x y i r c j z e P : Nat}
-  {t : rewrite.Rewrites} {w : planned.rewrite.Builder} {ps : graph.Patterns}
+  {t : rewrite.Rewrites} {w : katlang_kernel.rewrite.Builder} {ps : graph.Patterns}
   {s : signature.Selection} {sc : scope.Scopes} {used : graph.Instance → Prop}
   {id : graph.Instance} {a : graph.Pattern} {d : signature.seal.Demand} {mt mt' : budget.Meter}
 

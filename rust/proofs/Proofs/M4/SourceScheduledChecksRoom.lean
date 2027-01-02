@@ -2,9 +2,8 @@ import Proofs.M4.SourceScheduledChecksJudge
 import Proofs.M4.SourceScheduledChecksSaved
 import Proofs.M4.SourceScheduledChecksCollect
 
-/-! The collection on the state after validation. The meter pays for every
-expression, but not for the edges, slots and list items that it adds. So
-one numeric premise bounds the tables by the work that is left. -/
+/-! The collection on the state after validation. The bounds account
+for the remaining work, the stored lists and the bodies in scope. -/
 
 namespace RustM4.Configured.SourceScheduledChecks
 
@@ -12,14 +11,6 @@ open Aeneas.Std katlang_kernel RustM2 Ownership Access
 
 variable {p g q : graph.Graph} {s : scope.Scopes} {l : Loaded} {a b : Analysis}
   {d : materialization.Deferred} {r : reports.Reports} {f : Access.Flow} {paths : Site}
-
-/-- The unpaid entries of the collection fit into an address. The bound
-`k` holds for every stored list. Each unit of work that is left can add at
-most `k+2` tasks and 4096 entries, each body at most `7*k+5` entries. -/
-def Roomy : Prop :=
-  ∀ l a b, Stood l a b → ∃ k, Narrow b.program k ∧ (k + 2) * left b.meter + 1 ≤ Usize.max ∧
-    4 * b.program.bodies.val.length + due b.meter +
-      (7 * k + 5) * b.scopes.order.val.length < Usize.max
 
 private theorem Grows.first (h : Flowing g s paths f) (blank : Unused f) (fresh : Blank g f) :
     Grows g s paths (left f.clock) f (4 * g.bodies.val.length + due f.clock) :=
@@ -52,31 +43,6 @@ private theorem Heads.along (nodes : q.nodes = g.nodes) {x m : graph.Node} (h : 
   | next read dot _ ih =>
     rw [← nodes] at read
     exact .next read dot ih
-
-/-- The state after validation has every address that the collection reads. -/
-theorem Covered.mapped (h : Covered l a b d g s) : Mapped a.program g s b.facts b.map := by
-  have facts := h.facts
-  have view := h.view
-  have sized := h.toMeasured.toStamped.sized
-  have stamp := Placement.identity_stamp h.stamped
-  have slots := Schedule.identity_storage h.stamped
-  simp only [Schedule.storage,Prod.mk.injEq] at slots
-  obtain ⟨nodes,_,_,_⟩ := slots
-  have levels : s.levels.val.length = g.bodies.val.length :=
-    view.ground.levels.trans view.count.symm
-  have layout : Access.Layout g s := ⟨levels.ge,sized.members⟩
-  obtain ⟨_,_,stored,size⟩ := construct layout
-  exact {view with
-    names := stamp.stable.names.trans facts.stable.names
-    places := facts.places.trans (by rw [nodes])
-    origins := facts.origins
-    routes := fun q hit m eq => by
-      have low := facts.routes q hit m eq
-      rwa [facts.stable.members] at low
-    recovered := facts.recovered
-    spare := facts.answers
-    wide := by rw [← stored]; exact size
-    chains := sized.arena.operands}
 
 private theorem Covered.fields (h : Covered l a b d g s) {i : Nat} {x : graph.Algorithm}
     (read : g.bodies.val[i]? = some x) : ∃ y, b.program.bodies.val[i]? = some y ∧

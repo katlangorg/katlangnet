@@ -1,6 +1,6 @@
 import Proofs.M4.SourceCollectingRefused
 
-/-! The bodies of the planned collection, in the order of the levels, and
+/-! The bodies of the metered collection, in the order of the levels, and
 the whole collection. -/
 
 namespace RustM4.Configured.SourceCollecting
@@ -15,18 +15,18 @@ private theorem rows_loop (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (root : Option graph.Instance) (xs : List graph.Node) :
     ∀ {it : core.slice.iter.Iter graph.Node} {F : Access.Flow}, Rest it xs →
       (∀ x ∈ xs, Stored g x) → Grows g s paths N F 0 0 →
-        planned.exposure.collect.Flow.body_loop0 it F g s f map i root i
+        katlang_kernel.exposure.collect.Flow.body_loop0 it F g s f map i root i
           ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ v
-    rw [planned.exposure.collect.Flow.body_loop0.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.body_loop0.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons x xs ih =>
     intro it F tail all v
     obtain ⟨jt,get,rest⟩ := more tail
     have here := v.own h site
-    rw [planned.exposure.collect.Flow.body_loop0.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.body_loop0.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     refine via (fun y : Option graph.Instance × core.slice.iter.Iter graph.Node × Bool =>
       y.1 = root ∧ y.2.1 = jt) ?_ ?_
@@ -74,16 +74,16 @@ private theorem arms_loop (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (xs : List graph.Arm) :
     ∀ {it : core.slice.iter.Iter graph.Arm} {F : Access.Flow}, Rest it xs →
       (∀ x ∈ xs, x.body.val < g.bodies.val.length) → Grows g s paths N F 0 0 →
-        planned.exposure.collect.Flow.body_loop3 it F i ⦃ t => After g s paths N F 0 0 t ⦄ := by
+        katlang_kernel.exposure.collect.Flow.body_loop3 it F i ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ v
-    rw [planned.exposure.collect.Flow.body_loop3.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.body_loop3.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons x xs ih =>
     intro it F tail all v
     obtain ⟨jt,get,rest⟩ := more tail
-    rw [planned.exposure.collect.Flow.body_loop3.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.body_loop3.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     go v.edge_runs (i := x.body) (r := i) ((all x List.mem_cons_self).trans_le v.slots)
       (v.own h site) as t good
@@ -93,97 +93,97 @@ private theorem arms_loop (h : Mapped p g s f map) {i : graph.Instance}
 
 /-- Every copy of the row loop is the first one. -/
 theorem rows_same :
-    @planned.exposure.collect.Flow.body_loop1 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop2 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop4 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop5 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop6 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop7 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop9 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop10 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop11 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop12 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop14 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop15 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop16 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop17 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop19 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop20 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop21 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop22 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop24 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop25 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop26 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop27 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop29 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop30 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop31 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop32 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop34 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop35 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop36 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop37 = @planned.exposure.collect.Flow.body_loop0 ∧
-    @planned.exposure.collect.Flow.body_loop39 = @planned.exposure.collect.Flow.body_loop0 := by
+    @katlang_kernel.exposure.collect.Flow.body_loop1 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop2 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop4 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop5 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop6 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop7 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop9 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop10 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop11 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop12 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop14 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop15 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop16 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop17 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop19 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop20 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop21 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop22 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop24 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop25 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop26 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop27 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop29 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop30 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop31 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop32 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop34 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop35 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop36 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop37 = @katlang_kernel.exposure.collect.Flow.body_loop0 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop39 = @katlang_kernel.exposure.collect.Flow.body_loop0 := by
   refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,
     ?_,?_⟩
-  · delta planned.exposure.collect.Flow.body_loop1 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop2 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop4 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop5 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop6 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop7 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop9 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop10 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop11 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop12 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop14 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop15 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop16 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop17 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop19 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop20 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop21 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop22 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop24 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop25 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop26 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop27 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop29 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop30 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop31 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop32 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop34 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop35 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop36 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop37 planned.exposure.collect.Flow.body_loop0; rfl
-  · delta planned.exposure.collect.Flow.body_loop39 planned.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop1 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop2 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop4 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop5 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop6 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop7 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop9 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop10 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop11 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop12 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop14 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop15 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop16 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop17 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop19 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop20 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop21 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop22 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop24 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop25 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop26 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop27 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop29 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop30 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop31 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop32 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop34 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop35 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop36 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop37 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop39 katlang_kernel.exposure.collect.Flow.body_loop0; rfl
 
 /-- Every copy of the loop over the arms is the first one. -/
 theorem arms_same :
-    @planned.exposure.collect.Flow.body_loop8 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop13 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop18 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop23 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop28 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop33 = @planned.exposure.collect.Flow.body_loop3 ∧
-    @planned.exposure.collect.Flow.body_loop38 = @planned.exposure.collect.Flow.body_loop3 := by
+    @katlang_kernel.exposure.collect.Flow.body_loop8 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop13 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop18 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop23 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop28 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop33 = @katlang_kernel.exposure.collect.Flow.body_loop3 ∧
+    @katlang_kernel.exposure.collect.Flow.body_loop38 = @katlang_kernel.exposure.collect.Flow.body_loop3 := by
   refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
-  · delta planned.exposure.collect.Flow.body_loop8 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop13 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop18 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop23 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop28 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop33 planned.exposure.collect.Flow.body_loop3; rfl
-  · delta planned.exposure.collect.Flow.body_loop38 planned.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop8 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop13 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop18 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop23 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop28 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop33 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
+  · delta katlang_kernel.exposure.collect.Flow.body_loop38 katlang_kernel.exposure.collect.Flow.body_loop3; rfl
 
 /-- One body is collected. -/
 private theorem body_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
     {i : graph.Instance} (site : i.val < p.bodies.val.length)
     (aims : ∀ a ys, g.bodies.val[i.val]? = some a → g.rows.val[a.opens.val]? = some ys →
       ∀ x ∈ ys.val, Aim p g map x) (root : Option graph.Instance) :
-    planned.exposure.collect.Flow.body F g s f map i root ⦃ t => After g s paths N F 0 0 t ⦄ := by
+    katlang_kernel.exposure.collect.Flow.body F g s f map i root ⦃ t => After g s paths N F 0 0 t ⦄ := by
   have here := v.own h site
-  unfold planned.exposure.collect.Flow.body
+  unfold katlang_kernel.exposure.collect.Flow.body
   simp only [rows_same,arms_same]
   go h.body site as a ⟨read,low⟩
   go level_runs h.ground site as l ⟨level,_⟩
@@ -191,7 +191,7 @@ private theorem body_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
       (do
         let xs ← graph.Graph.bundle_items g a.output
         let it ← SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter xs
-        planned.exposure.collect.Flow.body_loop0 it T g s f map i root i)
+        katlang_kernel.exposure.collect.Flow.body_loop0 it T g s f map i root i)
         ⦃ t => After g s paths N F 0 0 t ⦄ := by
     obtain ⟨ys,row,_,stored⟩ := h.toView.row_read (listed g) low.2.1
     go SourceScheduledChecks.bundle_runs low.2.1 as xs ⟨r,row',eq⟩
@@ -203,7 +203,7 @@ private theorem body_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
   have arms {T : Access.Flow} (good : After g s paths N F 0 0 T) :
       (do
         let it ← core.slice.Slice.iter (alloc.vec.Vec.deref a.arms)
-        planned.exposure.collect.Flow.body_loop3 it T i)
+        katlang_kernel.exposure.collect.Flow.body_loop3 it T i)
         ⦃ t => After g s paths N F 0 0 t ⦄ := by
     simp only [core.slice.Slice.iter,bind_ok]
     obtain ⟨t,run,last⟩ := finishes (arms_loop h site a.arms.val
@@ -213,8 +213,8 @@ private theorem body_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
   have through {T : Access.Flow} (good : After g s paths N F 0 0 T) {x : graph.Node}
       {b d : Bool} (eq : a.kind = .Alias x b d) :
       (do
-        let u ← planned.exposure.collect.Flow.expression T g s f map (i,i) x
-        if b then planned.exposure.paths.Flow.reference u g s f map i x else Result.ok u)
+        let u ← katlang_kernel.exposure.collect.Flow.expression T g s f map (i,i) x
+        if b then katlang_kernel.exposure.paths.Flow.reference u g s f map i x else Result.ok u)
         ⦃ t => After g s paths N F 0 0 t ⦄ := by
     have target : x.val < g.nodes.val.length := by
       have := low.2.2.2.2.1
@@ -279,18 +279,18 @@ private theorem held_loop (h : Mapped p g s f map) {i q : graph.Instance}
     (xs : List graph.Node) :
     ∀ {it : core.slice.iter.Iter graph.Node} {F : Access.Flow}, Rest it xs →
       (∀ x ∈ xs, Stored g x) → Grows g s paths N F 0 0 →
-        planned.exposure.collect.Flow.collect_loop0_loop0_loop0 it F g s.levels s.order s.earlier
+        katlang_kernel.exposure.collect.Flow.collect_loop0_loop0_loop0 it F g s.levels s.order s.earlier
           s.start s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed
           s.module_reads f map i q ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ v
-    rw [planned.exposure.collect.Flow.collect_loop0_loop0_loop0.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0_loop0_loop0.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons x xs ih =>
     intro it F tail all v
     obtain ⟨jt,get,rest⟩ := more tail
-    rw [planned.exposure.collect.Flow.collect_loop0_loop0_loop0.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0_loop0_loop0.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     go expression_runs h v site (v.own h low) (all x List.mem_cons_self) as t good
     obtain ⟨z,run,last⟩ := finishes (ih rest (fun y hit => all y (List.mem_cons_of_mem x hit))
@@ -301,25 +301,25 @@ private theorem members_loop (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (xs : List graph.Member) :
     ∀ {it : core.slice.iter.Iter graph.Member} {F : Access.Flow}, Rest it xs →
       (∀ x ∈ xs, x.val < p.members.val.length) → Grows g s paths N F 0 0 →
-        planned.exposure.collect.Flow.collect_loop0_loop0 it F g s.levels s.order s.earlier s.start
+        katlang_kernel.exposure.collect.Flow.collect_loop0_loop0 it F g s.levels s.order s.earlier s.start
           s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed
           s.module_reads f map i ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ v
-    rw [planned.exposure.collect.Flow.collect_loop0_loop0.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0_loop0.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons x xs ih =>
     intro it F tail all v
     obtain ⟨jt,get,rest⟩ := more tail
     have again {T : Access.Flow} (a : After g s paths N F 0 0 T) :
-        planned.exposure.collect.Flow.collect_loop0_loop0 jt T g s.levels s.order s.earlier s.start
+        katlang_kernel.exposure.collect.Flow.collect_loop0_loop0 jt T g s.levels s.order s.earlier s.start
           s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed
           s.module_reads f map i ⦃ t => After g s paths N F 0 0 t ⦄ := by
       obtain ⟨z,run,last⟩ := finishes (ih rest
         (fun y hit => all y (List.mem_cons_of_mem x hit)) a.flow)
       exact returns run (a.then last)
-    rw [planned.exposure.collect.Flow.collect_loop0_loop0.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0_loop0.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     go h.property (all x List.mem_cons_self) as q ⟨body,_⟩
     go h.body body as a ⟨_,low⟩
@@ -348,19 +348,19 @@ private theorem order_loop (h : Mapped p g s f map) (root : Option graph.Instanc
       (∀ i ∈ xs, i.val < p.bodies.val.length) →
       (∀ i ∈ xs, ∀ a ys, g.bodies.val[i.val]? = some a → g.rows.val[a.opens.val]? = some ys →
         ∀ x ∈ ys.val, Aim p g map x) → Grows g s paths N F 0 0 →
-          planned.exposure.collect.Flow.collect_loop0 it F g s.levels s.order s.earlier s.start
+          katlang_kernel.exposure.collect.Flow.collect_loop0 it F g s.levels s.order s.earlier s.start
             s.regions s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed
             s.module_reads f map root ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ _ v
-    rw [planned.exposure.collect.Flow.collect_loop0.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons i xs ih =>
     intro it F tail all aims v
     obtain ⟨jt,get,rest⟩ := more tail
     have site := all i List.mem_cons_self
-    rw [planned.exposure.collect.Flow.collect_loop0.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.collect.Flow.collect_loop0.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     obtain ⟨⟨b,u⟩,run,plain,_⟩ := finishes (v.spend_runs 1#usize)
     rw [run,bind_ok]
@@ -384,9 +384,9 @@ theorem collects_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
     (aims : ∀ i ∈ s.order.val, ∀ a ys, g.bodies.val[i.val]? = some a →
       g.rows.val[a.opens.val]? = some ys → ∀ x ∈ ys.val, Aim p g map x)
     (root : Option graph.Instance) :
-    planned.exposure.collect.Flow.collects F g s f map root
+    katlang_kernel.exposure.collect.Flow.collect F g s f map root
       ⦃ t => After g s paths N F 0 0 t ⦄ := by
-  unfold planned.exposure.collect.Flow.collects
+  unfold katlang_kernel.exposure.collect.Flow.collect
   simp only [core.slice.Slice.iter,bind_ok]
   exact order_loop h root s.order.val (it := ⟨alloc.vec.Vec.deref s.order,0⟩) (by simp [Rest])
     h.ground.listed aims v

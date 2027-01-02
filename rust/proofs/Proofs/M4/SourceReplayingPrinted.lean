@@ -3,7 +3,7 @@ import Proofs.M4.SourceReplayingLimits
 import Proofs.M4.SourceRenewing
 import Proofs.M4.SourceScheduledReportsCompose
 
-/-! What the reports read after the planned selection and the planned rewrite. The published report
+/-! What the reports read after the metered selection and the metered rewrite. The published report
 modules then apply to it without a change. -/
 
 namespace RustM4.Configured.SourceReplaying
@@ -26,17 +26,17 @@ theorem Widened.stable (x : Widened g h) : Access.Placement.Stable g h := by
   obtain ⟨ps,rfl⟩ : ∃ ps, h = {g with patterns := ps} := ⟨_,x.program⟩
   exact ⟨rfl,rfl,rfl,rfl⟩
 
-/-- **What the reports read after a planned rewrite**, complete or stopped. -/
+/-- **What the reports read after a metered rewrite**, complete or stopped. -/
 theorem source_printed_rewrite (q : Assured) (rows : RowRoom) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
     Printed a h t r p u :=
   (SourceRenewing.source_planned_prints q.narrow q.few rows (source_choice_elects q)
     (source_choice_suffices q) state run clean).printed
 
-/-- **The reports of a planned rewrite return**, after every selection that finished or stopped at a
+/-- **The reports of a metered rewrite return**, after every selection that finished or stopped at a
 waiting clause. -/
 theorem source_formed_reports (q : Assured) (rows : RowRoom) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z))
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z))
     (way : c.finished = true ∨ c.interrupted ≠ none) {o : reports.Reports}
     (filed : Filed (units p) o.imports) :
     ∃ e, reports.formation.Reports.rewrite o p c s r f u = .ok e ∧ Filed (units p) e.imports := by
@@ -60,7 +60,7 @@ private theorem selected_later (q : Assured) (state : Decided l a s f k m g t h 
 /-- **The meter of an operation keeps its limits up to the reports.** After a clean settlement its
 storage is at most 16777216 units. -/
 theorem source_rewritten_limits (q : Assured) (rows : RowRoom) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) :
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) :
     z.max_storage = a.meter.max_storage ∧ z.max_work = a.meter.max_work ∧
       (z.failure = none → m.failure = none) ∧ (m.failure = none → z.max_storage.val ≤ 16777216) := by
   have last := SourceRenewing.source_planned_later q.narrow q.few rows (source_choice_elects q)

@@ -23,19 +23,13 @@ import Proofs.M4.SourceKeepingCaptures
 import Proofs.M4.SourceKeepingNames
 import Proofs.M4.SourceKeepingCovering
 
-/-! What a resolution with the planned selection and the planned rewrite gives to validation,
-classification and publication, on 32 and on 64 bits.
+/-! Validation and publication on both word sizes under the stated
+resolution and capacity hypotheses. The `Carries` induction preserves facts
+about the map, open rows, body parts, lifted names and meter.
 
-A clean meter at the end was clean at every stage, so a resolved program has at most 1518338048
-cells. `Carries` is the one induction over the loops of the planned rewrite: a property that every
-step keeps holds at the end. The map, the open rows, the parts below the bodies, the lifted names and
-the meter all use it.
-
-`source_kept_standing` collects what the later stages read. `source_kept_ends` and
-`source_kept_depth` say that receiver chains end and that no part lies below itself.
-`source_kept_identity` is the second identification, and `source_kept_addresses` gives the addresses
-of the publication. `source_kept_lists` bounds the lengths of all parameter lists on 64 bits only. On
-both widths `source_kept_names` counts each name of a list once: a list of a loaded or a detected body
-is used once at most, and the rewrite paid for the names of every other list. Room for these names is
-enough to complete the scopes, which gives `source_kept_covering`. By `named_covers` and
-`named_heads` the field `lists` of `Standing` can become `Named`. -/
+`source_kept_standing` collects the facts that validation needs.
+`source_kept_ends` and `source_kept_depth` concern receiver chains and the
+structural order. `source_kept_identity` and `source_kept_addresses` concern
+identification and publication. The list-length bound in `source_kept_lists`
+requires 64 bits. On both widths `source_kept_names` accounts for the names
+needed by `source_kept_covering`. -/

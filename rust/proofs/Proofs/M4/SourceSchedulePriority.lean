@@ -1,6 +1,7 @@
 import Proofs.M4.SourceJoinReads
 import Proofs.M4.RepeatedName
-import Proofs.M4.AdmissionEntrance
+import Proofs.M4.Cache
+import Proofs.M4.Priority
 
 /-! Only an order reporting a repeated declaration identity needs a
 comparison. A conflict or a duplicate discharges the whole call before

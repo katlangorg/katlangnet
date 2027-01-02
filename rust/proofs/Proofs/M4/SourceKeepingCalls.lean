@@ -1,6 +1,6 @@
 import Proofs.M4.SourceKeepingBuilder
 
-/-! The calls that a planned rewrite makes. Their row lists come from a builder or from an earlier
+/-! The calls that a metered rewrite makes. Their row lists come from a builder or from an earlier
 call with the same arguments. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -11,7 +11,7 @@ open SourceRecording hiding supplied_work new_work made_demanded made_part made_
 
 variable {S : graph.Node → Prop} {N : Nat} {O O' : Nat → Prop} {g g0 h : graph.Graph}
   {m u : overlay.Map} {n z : graph.Node} {r c p o first tail : graph.Rows}
-  {e f : rewrite.Rewrites} {b out : planned.rewrite.Builder} {x y : budget.Meter}
+  {e f : rewrite.Rewrites} {b out : katlang_kernel.rewrite.Builder} {x y : budget.Meter}
 
 private theorem cached_row {k : catalog.Key} (K : Kept S N O g e)
     (call : rewrite.Rewrites.cached e k = .ok (some r)) : Row S N O g r := by
@@ -95,9 +95,9 @@ private theorem composed_loop : ∀ g j, Laid S N O g0 first g m →
 
 private theorem made_suffix {ps : graph.Patterns} {t : signature.lists.Form} (P : Sited S N O g m)
     (work : Stack b.work []) (K : Kept S N O g e)
-    (call : planned.rewrite.Rewrites.suffix e g m b ps t = .ok (r,f,h,u,out)) :
+    (call : katlang_kernel.rewrite.Rewrites.suffix e g m b ps t = .ok (r,f,h,u,out)) :
     Step S N O g h u ∧ Kept S N O h f ∧ Row S N O h r := by
-  unfold planned.rewrite.Rewrites.suffix at call
+  unfold katlang_kernel.rewrite.Rewrites.suffix at call
   dsimp only at call
   obtain ⟨k,_,call⟩ := returned call
   obtain ⟨o,cache,call⟩ := returned call
@@ -117,9 +117,9 @@ private theorem made_suffix {ps : graph.Patterns} {t : signature.lists.Form} (P 
 
 private theorem made_composed {ps : graph.Patterns} {t : signature.lists.Form}
     (P : Sited S N O g m) (work : Stack b.work []) (K : Kept S N O g e)
-    (call : planned.rewrite.Rewrites.composed e g m b ps t = .ok (r,f,h,u,out)) :
+    (call : katlang_kernel.rewrite.Rewrites.composed e g m b ps t = .ok (r,f,h,u,out)) :
     Step S N O g h u ∧ Kept S N O h f ∧ Row S N O h r := by
-  unfold planned.rewrite.Rewrites.composed at call
+  unfold katlang_kernel.rewrite.Rewrites.composed at call
   obtain ⟨⟨first,b1,g1,m1⟩,part,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   obtain ⟨⟨tail,e1,g2,m2,b2⟩,suffix,call⟩ := returned call
@@ -163,9 +163,9 @@ private theorem made_composed {ps : graph.Patterns} {t : signature.lists.Form}
 
 private theorem made_share {s : signature.Selection} {i : graph.Instance} {d : signature.seal.Demand}
     (P : Sited S N O g m) (work : Stack b.work []) (K : Kept S N O g e)
-    (call : planned.rewrite.Rewrites.share e g m b s i d = .ok (r,f,h,u)) :
+    (call : katlang_kernel.rewrite.Rewrites.share e g m b s i d = .ok (r,f,h,u)) :
     Step S N O g h u ∧ Kept S N O h f ∧ Row S N O h r := by
-  unfold planned.rewrite.Rewrites.share at call
+  unfold katlang_kernel.rewrite.Rewrites.share at call
   dsimp only at call
   obtain ⟨k0,_,call⟩ := returned call
   obtain ⟨o,_,call⟩ := returned call
@@ -187,7 +187,7 @@ private theorem made_share {s : signature.Selection} {i : graph.Instance} {d : s
     obtain ⟨e2,keep,call⟩ := returned call
     cases Result.ok_injective call
     have built (make : (do
-        let (args1,_,arena2,map2) ← planned.rewrite.Builder.build b g m d.patterns
+        let (args1,_,arena2,map2) ← katlang_kernel.rewrite.Builder.build b g m d.patterns
         .ok (e,arena2,map2,args1)) = .ok (e1,h,u,r)) :
         Step S N O g h u ∧ Kept S N O h e1 ∧ Row S N O h r := by
       obtain ⟨⟨a,b3,g2,m2⟩,build,make⟩ := returned make
@@ -209,8 +209,8 @@ private theorem made_share {s : signature.Selection} {i : graph.Instance} {d : s
 
 /-- Supplies change the sources and the key of a builder only. -/
 theorem supplied_work {a : graph.Capture} {s : rewrite.Source} {i : Usize}
-    (call : planned.rewrite.forward.Builder.supply b a s i = .ok out) : out.work = b.work := by
-  unfold planned.rewrite.forward.Builder.supply at call
+    (call : katlang_kernel.rewrite.forward.Builder.supply b a s i = .ok out) : out.work = b.work := by
+  unfold katlang_kernel.rewrite.forward.Builder.supply at call
   dsimp only at call
   obtain ⟨⟨_,i1⟩,_,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
@@ -231,9 +231,9 @@ theorem supplied_work {a : graph.Capture} {s : rewrite.Source} {i : Usize}
   · cases Result.ok_injective call
     rfl
 
-theorem new_work {own : Bool} (call : planned.rewrite.Builder.new own = .ok b) :
+theorem new_work {own : Bool} (call : katlang_kernel.rewrite.Builder.new own = .ok b) :
     Stack b.work [] := by
-  unfold planned.rewrite.Builder.new at call
+  unfold katlang_kernel.rewrite.Builder.new at call
   obtain ⟨k,_,call⟩ := returned call
   obtain ⟨i,_,call⟩ := returned call
   obtain ⟨i1,_,call⟩ := returned call
@@ -245,9 +245,9 @@ theorem new_work {own : Bool} (call : planned.rewrite.Builder.new own = .ok b) :
 
 private theorem sources_work {sc : scope.Scopes} {i : graph.Instance} : ∀ x b c,
     Stack b.work [] → Returns (fun q => ∀ b, q.1 = some b → Stack b.work [])
-      (planned.rewrite.forward.Rewrites.sources_loop g e sc i x b c) := by
-  apply planned.rewrite.forward.Rewrites.sources_loop.fixpoint_induct g e sc i
-    (motive := fun loop => ∀ x (b : planned.rewrite.Builder) c, Stack b.work [] →
+      (katlang_kernel.rewrite.forward.Rewrites.sources_loop g e sc i x b c) := by
+  apply katlang_kernel.rewrite.forward.Rewrites.sources_loop.fixpoint_induct g e sc i
+    (motive := fun loop => ∀ x (b : katlang_kernel.rewrite.Builder) c, Stack b.work [] →
       Returns (fun q => ∀ b, q.1 = some b → Stack b.work []) (loop x b c))
   · frame_admissible
   intro loop ih x b c work q call
@@ -288,10 +288,10 @@ private theorem sources_work {sc : scope.Scopes} {i : graph.Instance} : ∀ x b 
 theorem made_demanded {sc : scope.Scopes} {s : signature.Selection}
     {a : graph.Instance × graph.Node} {o : Option (signature.seal.Demand × graph.Rows)}
     (P : Sited S N O g m) (K : Kept S N O g e)
-    (call : planned.rewrite.Rewrites.demanded e g m sc s a x = .ok (o,f,h,u,y)) :
+    (call : katlang_kernel.rewrite.Rewrites.demanded e g m sc s a x = .ok (o,f,h,u,y)) :
     Step S N O g h u ∧ Kept S N O h f ∧ ∀ d r, o = some (d,r) → Row S N O h r := by
   obtain ⟨i,n⟩ := a
-  unfold planned.rewrite.Rewrites.demanded at call
+  unfold katlang_kernel.rewrite.Rewrites.demanded at call
   dsimp only at call
   obtain ⟨usage,_,call⟩ := returned call
   cases demand : usage.demand with
@@ -338,7 +338,7 @@ theorem made_demanded {sc : scope.Scopes} {s : signature.Selection}
           obtain ⟨t,insert,call⟩ := returned call
           cases Result.ok_injective call
           have work : Stack b3.work [] := by
-            unfold planned.rewrite.forward.Rewrites.sources at sources
+            unfold katlang_kernel.rewrite.forward.Rewrites.sources at sources
             obtain ⟨b4,new,sources⟩ := returned sources
             obtain ⟨c,_,sources⟩ := returned sources
             exact sources_work _ _ _ (new_work new) _ sources _ rfl

@@ -1,32 +1,12 @@
-import Proofs.M4.MemberSource
 import Proofs.M4.ResolutionPlacement
+import Proofs.M4.AcquiredPlacement
 
-/-! Initial acquisition creates no host contexts. Source admission keeps
-that table empty. The published graph retains owners even on refusal. -/
+/-! Publication preserves the member owners and the empty table
+of host contexts established during acquisition. -/
 
 namespace RustM4.Access.Placement
 
 open Aeneas.Std katlang_kernel SourceImage.PropertyOwners
-
-variable {g h : graph.Graph}
-
-theorem Stable.listed (s : Stable g h) (prior : Listed g) : Listed h := by
-  refine ⟨by rw [s.levels,prior.1],?_⟩
-  intro i a hit m mem
-  have atSlot := congrArg (fun xs : List graph.Algorithm => xs[i.val]?) s.fields
-  simp only [List.getElem?_map,hit,Option.map_some] at atSlot
-  obtain ⟨b,old,same⟩ := Option.map_eq_some_iff.mp atSlot.symm
-  have eq := congrArg graph.Algorithm.properties same
-  change b.properties = a.properties at eq
-  rw [s.members]
-  exact prior.2 i b old m (by rwa [eq])
-
-theorem member_owner (prior : Listed g) (i : graph.Instance) a m v
-    (hit : g.bodies.val[i.val]? = some a) (read : m ∈ a.properties.val)
-    (get : g.members.val[m.val]? = some v) : v.owner = i := by
-  obtain ⟨_,atKey,owner⟩ := prior.2 i a hit m read
-  cases Option.some.inj (atKey.symm.trans get)
-  exact owner
 
 theorem published_fields {text cap profile ops policy inputs a v l}
     (call : with_modules text cap profile ops policy inputs = .ok a)

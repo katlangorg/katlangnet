@@ -1,4 +1,5 @@
 import Proofs.M4.SourceRecordingAddresses
+import Proofs.M4.SourceRecordingPasses
 import Proofs.M4.SourceRecordingSingle
 
 /-! The storage premise of the publication. The admitted program is the

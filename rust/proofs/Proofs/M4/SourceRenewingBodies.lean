@@ -1,7 +1,7 @@
 import Proofs.M4.SourceRenewingOccur
 import Proofs.M4.SourceScheduledRewritingLevels
 
-/-! One body of a planned rewrite: its new parameter list, its occurrences from the last to the first,
+/-! One body of a metered rewrite: its new parameter list, its occurrences from the last to the first,
 and the rows that it publishes. While the meter is clean, the charges bound the program. The first
 charge that fails ends the loop, so at most one occurrence stays unpaid. -/
 
@@ -114,7 +114,7 @@ private theorem Steady.publish (a : Steady Q h m g mt (d+1) c) (low : id.val < g
 private theorem install_loop : ∀ (ys : List graph.Pattern) (w : walk.PatternWalk)
     (t : rewrite.Rewrites) (mt : budget.Meter), Ready g w ys → Booked K g t z → Paid t mt P →
       P ≤ 16777216 →
-      planned.rewrite.Rewrites.install_loop g t id mt w ⦃ t' mt' => Booked K g t' z ∧
+      katlang_kernel.rewrite.Rewrites.install_loop g t id mt w ⦃ t' mt' => Booked K g t' z ∧
         Later mt mt' ∧ Paid t' mt' P ⦄ := by
   have fit := RustM3.Driver.platform
   intro ys
@@ -122,12 +122,12 @@ private theorem install_loop : ∀ (ys : List graph.Pattern) (w : walk.PatternWa
   | nil =>
     intro w t mt ready note paid _
     obtain ⟨d,get,_⟩ := Patterns.advance ready
-    rw [planned.rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
     exact returns rfl ⟨note,.refl mt,paid⟩
   | cons a ys ih =>
     intro w t mt ready note paid most
     obtain ⟨d,get,next⟩ := Patterns.advance ready
-    rw [planned.rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
     have skip := ih d t mt next note paid most
     cases kind : a.kind with
@@ -141,7 +141,7 @@ private theorem install_loop : ∀ (ys : List graph.Pattern) (w : walk.PatternWa
         rw [run,bind_ok]
         simp only [uncurry_apply_pair]
         have on : ∀ t', Booked K g t' z → Paid t' mt1 P →
-            planned.rewrite.Rewrites.install_loop g t' id mt1 d ⦃ t' mt' => Booked K g t' z ∧
+            katlang_kernel.rewrite.Rewrites.install_loop g t' id mt1 d ⦃ t' mt' => Booked K g t' z ∧
               Later mt mt' ∧ Paid t' mt' P ⦄ := by
           intro t' note' paid'
           obtain ⟨⟨t2,mt2⟩,run,one,two,three⟩ := finishes (ih d t' mt1 next note' paid' most)
@@ -166,12 +166,12 @@ private theorem install_loop : ∀ (ys : List graph.Pattern) (w : walk.PatternWa
 private theorem install_runs (lists : Views h g) (choose : Elected h s) (few : Compact h s)
     (a : Steady Q h m g mt d c) (note : Booked K g t z) (paid : Paid t mt P) (most : P ≤ 16777216)
     (low : id.val < h.bodies.val.length) :
-    planned.rewrite.Rewrites.install t g s id mt ⦃ t' g' mt' => Booked K g' t' z ∧ Later mt mt' ∧
+    katlang_kernel.rewrite.Rewrites.install t g s id mt ⦃ t' g' mt' => Booked K g' t' z ∧ Later mt mt' ∧
       Paid t' mt' P ∧ Steady Q h m g' mt' d c ∧ Shifts m g m g' ⦄ := by
   have keep : (Result.ok (t,g,mt)) ⦃ t' g' mt' => Booked K g' t' z ∧ Later mt mt' ∧
       Paid t' mt' P ∧ Steady Q h m g' mt' d c ∧ Shifts m g m g' ⦄ :=
     returns rfl ⟨note,.refl mt,paid,a,.refl m g⟩
-  unfold planned.rewrite.Rewrites.install
+  unfold katlang_kernel.rewrite.Rewrites.install
   obtain ⟨o,run,_⟩ := finishes (key_runs choose low)
   rw [run,bind_ok]
   cases o with
@@ -220,7 +220,7 @@ private theorem Steady.occurrence (loose : Loose Q) (q : Reached h sc used) (lis
     (titled : Titled m g) (mine : used id) (low : id.val < h.bodies.val.length)
     (here : n.val < h.nodes.val.length) (kept : K n) (room : z + 5 ≤ Usize.max) (paid : Paid t mt P)
     (most : P ≤ 16777216) :
-    planned.rewrite.Rewrites.occurrence t g m sc s (id,n) mt ⦃ t' z' u m' =>
+    katlang_kernel.rewrite.Rewrites.occurrence t g m sc s (id,n) mt ⦃ t' z' u m' =>
       Booked K z' t' (z + 5) ∧ Later mt m' ∧ Paid t' m' P ∧ Steady Q h u z' m' d c ∧
         Moves m g u z' ⦄ := by
   have fit := RustM3.Driver.platform
@@ -257,7 +257,7 @@ private theorem rows_loop (loose : Loose Q) (q : Reached h sc used)
       (t : rewrite.Rewrites) (g : graph.Graph) (m : overlay.Map) (mt : budget.Meter) (z : Nat),
       j.val = o → o ≤ order.val.length → Views h g → Steady Q h m g mt d (c+o) → Booked K g t z →
       Paid t mt P → Titled m g → z + 5*o ≤ Usize.max →
-      WP.spec (planned.rewrite.Rewrites.body_loop1 t g m sc s.finished s.system.units s.system.equations
+      WP.spec (katlang_kernel.rewrite.Rewrites.body_loop1 t g m sc s.finished s.system.units s.system.equations
         s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
         s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
         s.rounds s.classifications s.interrupted id mt.work mt.reads mt.entries mt.storage
@@ -269,11 +269,11 @@ private theorem rows_loop (loose : Loose Q) (q : Reached h sc used)
   induction o with
   | zero =>
     intro j t g m mt z zero _ _ a note paid _ _
-    rw [planned.rewrite.Rewrites.body_loop1.eq_def,ite_eq_right (by scalar_tac)]
+    rw [katlang_kernel.rewrite.Rewrites.body_loop1.eq_def,ite_eq_right (by scalar_tac)]
     exact returns rfl ⟨note,.refl mt,paid,a,.refl m g⟩
   | succ o ih =>
     intro j t g m mt z count less lists a note paid titled room
-    rw [planned.rewrite.Rewrites.body_loop1.eq_def,ite_eq_left (by scalar_tac)]
+    rw [katlang_kernel.rewrite.Rewrites.body_loop1.eq_def,ite_eq_left (by scalar_tac)]
     dsimp only
     split
     · rename_i clean
@@ -300,7 +300,7 @@ private theorem rows_loop (loose : Loose Q) (q : Reached h sc used)
       simp only [uncurry_apply_pair]
       dsimp only at note1 later paid1 a1 move1
       have next : ∀ t1, Booked K g1 t1 (z + 5) → Paid t1 mt1 P →
-          WP.spec (planned.rewrite.Rewrites.body_loop1 t1 g1 m1 sc s.finished s.system.units
+          WP.spec (katlang_kernel.rewrite.Rewrites.body_loop1 t1 g1 m1 sc s.finished s.system.units
             s.system.equations s.system.earlier s.system.uses s.system.signatures s.system.conflicts
             s.system.order s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers
             s.refusals s.ranges s.rounds s.classifications s.interrupted id mt1.work mt1.reads
@@ -367,10 +367,10 @@ theorem selected_runs (loose : Loose Q) (q : Reached h sc used) (lists : Views h
     (a : Steady Q h m g mt (d + (turns id id l.written.val + 1)) (c + v.val.length))
     (note : Booked K g t z) (paid : Paid t mt P) (titled : Titled m g)
     (room : z + 5*v.val.length ≤ Usize.max) :
-    planned.rewrite.Rewrites.body t g m sc s id mt ⦃ t' g' m' mt' =>
+    katlang_kernel.rewrite.Rewrites.body t g m sc s id mt ⦃ t' g' m' mt' =>
       Booked K g' t' (z + 5*v.val.length) ∧ Later mt mt' ∧ Paid t' mt' P ∧
         Steady Q h m' g' mt' d c ∧ Shifts m g m' g' ⦄ := by
-  unfold planned.rewrite.Rewrites.body
+  unfold katlang_kernel.rewrite.Rewrites.body
   obtain ⟨⟨t1,g1,mt1⟩,run,note1,later1,paid1,a1,move1⟩ := finishes (install_runs (id := id) lists
     choose few a note paid most low)
   rw [run,bind_ok]

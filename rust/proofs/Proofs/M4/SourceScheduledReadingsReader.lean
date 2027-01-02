@@ -223,7 +223,7 @@ theorem read_runs (h : Mapped p g s f map) (sign : Signed p f) (ends : Ending g)
       2 * clock.max_work.val ≤ Usize.max)
     (paths : (s.order.val.map fun i => aims g i.val).sum + g.bodies.val.length * 3 ≤ Usize.max)
     (a : exposure.Exposure) (v : signature.Selection) :
-    exposure.clause.read g ⟨s,f,map⟩ a v clock ⦃ y => Aligned y.pieces ⦄ := by
+    exposure.clause.read g ⟨s,f,map⟩ a v clock ⦃ y => Aligned y.1.pieces ⦄ := by
   have all := h.ground.listed
   unfold exposure.clause.read
   go kept_new Piece g.bodies.val.length 1 as i1 ⟨one,_⟩
@@ -272,6 +272,14 @@ theorem read_runs (h : Mapped p g s f map) (sign : Signed p f) (ends : Ending g)
   rw [bind_ok]
   go bodied h sign broad few v s.order.val it c2 rest all first2 as c3 first3
   go propagate_runs first3 as c4 last
-  exact returns rfl last
+  cases failed : c4.paths.clock.failure with
+  | none =>
+    simp only [bind_ok,uncurry_apply_pair]
+    exact returns rfl last
+  | some stop =>
+    dsimp only
+    unfold budget.Meter.stop
+    dsimp only
+    split <;> simp only [bind_ok,uncurry_apply_pair] <;> exact returns rfl last
 
 end RustM4.Configured.SourceScheduledReadings

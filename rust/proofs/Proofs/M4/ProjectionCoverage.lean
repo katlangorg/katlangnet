@@ -1,5 +1,6 @@
 import Proofs.M4.ProjectionPlan
 import Proofs.M4.RootProgress
+import Proofs.M4.AdmissionRecords
 
 /-! Sufficient conditions for the original public production theorem.
 Use the no-table progress work from the configured entry and the

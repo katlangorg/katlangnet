@@ -374,12 +374,12 @@ private theorem emitted {self out : rewrite.Builder} {kind : graph.PatternKind} 
 private theorem part_loop {ps : graph.Patterns} {last : Usize}
     (outer : ∀ r, O r → r < g0.rows.val.length) : ∀ (self : rewrite.Builder) g m ts,
     Stack self.work ts → Fill S N O g0 o ts g m →
-      Returns (fun q => Stack q.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.1 q.2.2.2.2.2)
+      Returns (fun q => Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2)
         (rewrite.Builder.part_loop self g m ps last) := by
   apply rewrite.Builder.part_loop.fixpoint_induct ps last
     (motive := fun loop => ∀ (self : rewrite.Builder) g m ts, Stack self.work ts →
       Fill S N O g0 o ts g m →
-        Returns (fun q => Stack q.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.1 q.2.2.2.2.2)
+        Returns (fun q => Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2)
           (loop self g m))
   · frame_admissible
   intro loop ih self g m ts work F
@@ -399,7 +399,7 @@ private theorem part_loop {ps : graph.Patterns} {last : Usize}
           let (self1,arena1,map1) ←
             rewrite.Builder.emit { self with work := w2 } g m kind own parent
           loop self1 arena1 map1) = .ok q) :
-        Stack q.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.1 q.2.2.2.2.2 := by
+        Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2 := by
       obtain ⟨⟨b1,g1,m1⟩,emit,call⟩ := returned call
       dsimp only at call
       have here' : Opened o (.Item list i1 parent :: ys) parent.val := by
@@ -409,7 +409,7 @@ private theorem part_loop {ps : graph.Patterns} {last : Usize}
         (F.item here) here' outer emit
       exact ih b1 g1 m1 ts' work' F' q call
     have skip (call : loop { self with work := w } g m = .ok q) :
-        Stack q.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.1 q.2.2.2.2.2 :=
+        Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2 :=
       ih { self with work := w } g m ys rest F q call
     dsimp only at call
     split at call
@@ -464,7 +464,7 @@ theorem made_part {self out : rewrite.Builder} {ps : graph.Patterns} {first last
   obtain ⟨⟨o,g1⟩,bundle,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   obtain ⟨w,push,call⟩ := returned call
-  obtain ⟨⟨a,b,w1,c,g2,m2⟩,loop,call⟩ := returned call
+  obtain ⟨⟨a,b,names,w1,c,g2,m2⟩,loop,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   cases Result.ok_injective call
   obtain ⟨step,num,rows,_⟩ := made_row P bundle

@@ -179,19 +179,24 @@ private theorem chained [Output α] [Output β] {call : Result α} {k : α → R
   exact ⟨w,o,(first a step).trans kept,last⟩
 
 private theorem last [Output β] {o : graph.Node} {k : overlay.Map → Result β}
-    (f : overlay.Map → β) (eq : ∀ u, k u = .ok (f u)) (same : ∀ u, Output.map (f u) = u) :
+    (same : ∀ u p, k u = .ok p → Output.map p = u) :
     Ends n m (Aeneas.Std.bind (overlay.Map.replace m n o) k) := by
   intro p run
   obtain ⟨u,step,rest⟩ := returned run
-  cases Result.ok_injective ((eq u).symm.trans rest)
-  exact ⟨m,o,.refl m,by rw [same]; exact step⟩
+  exact ⟨m,o,.refl m,by rw [same u p rest]; exact step⟩
 
 private theorem occurs (r g m s c i n z) :
     Ends n m (rewrite.Rewrites.occurrence r g m s c (i,n) z) := by
   unfold rewrite.Rewrites.occurrence
   simp only [uncurryPair]
   repeat' first
-    | (refine last (fun u => (_,_,u,_)) (fun _ => rfl) fun _ => rfl)
+    | (apply last
+       intro u p rest
+       obtain ⟨_,_,rest⟩ := returned rest
+       obtain ⟨_,_,rest⟩ := returned rest
+       obtain ⟨⟨_,_⟩,_,rest⟩ := returned rest
+       cases Result.ok_injective rest
+       rfl)
     | apply forward | apply children | apply demanded | apply insert_call
     | apply lifted_receiver | apply spread | apply stamp | apply confirm
     | (apply chained; rotate_left; port_arg)

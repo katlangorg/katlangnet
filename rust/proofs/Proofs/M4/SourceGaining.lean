@@ -29,14 +29,12 @@ import Proofs.M4.SourceGainingFirstNotices
 import Proofs.M4.SourceGainingIdleReports
 import Proofs.M4.SourceGainingNoticeDetection
 
-/-! The reports of the detection for the code with the planned changes, on 32 and on 64 bits.
+/-! Detection reports on both supported word sizes.
 
-The evidence pays for every claim, every reason, every dependent claim and every question from a meter
-of its own. So the storage limit bounds all its lists, and its searches end. `source_gained_evidence`
-says that it answers every question about stored bodies and names, and that it can only stop at the
-limits of the operation. After a stop it answers that a module can still decide (`source_gained_stop`).
-`detects_runs` proves that the detection walk returns. Its premise `Course` holds everything that the
-walk reads and says nothing about the first pass. `source_gained_reports` is the result for that pass.
+The evidence meter pays for claims, reasons, dependencies and queries. A stopped
+walk cannot establish a fixed answer. The operation retains its first failure.
+`source_gained_evidence` supplies the bounds for `detects_runs`, and
+`source_gained_reports` applies the walk to the initial analysis.
 
-The modules in `RustM4.Planned` say what the answers of the evidence mean. At the new extraction they
-replace the published modules with the same theorems. -/
+The names in `RustM4.Planned` refer to the first-use and evidence proofs on
+the generated kernel. They are retained for existing imports. -/

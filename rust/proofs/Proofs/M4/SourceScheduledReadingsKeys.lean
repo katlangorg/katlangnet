@@ -1,5 +1,5 @@
-import Proofs.M4.SourceScheduledChecks
-import Proofs.M4.SourceScheduleApplications
+import Proofs.M4.SourceScheduledChecksChildren
+import Proofs.M4.SourceScheduledSettlement
 
 /-! Tables with keys from a fixed grid. Every new entry takes one pair of
 the grid, so the pairs that are still free bound the entries to come. A

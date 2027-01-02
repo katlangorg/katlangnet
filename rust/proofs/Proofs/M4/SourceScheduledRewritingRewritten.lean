@@ -149,23 +149,7 @@ theorem prepared_of (wide : Usize.max ≠ 4294967295)
 
 private theorem idle_start {old root} (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.selection.finished = false := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,make,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  simp only [signature.Selection.empty,signature.System.new,scope.Index.new,catalog.Table.new,
-    catalog.Catalog.new,bind_ok] at make
-  cases Result.ok_injective make
-  rfl
+  exact (SourceSettling.begin_idle run).1
 
 /-- A failed meter leaves the selection unfinished. -/
 private theorem stopped_choice (state : Schedule.Chosen l a s f k m g t h c n)

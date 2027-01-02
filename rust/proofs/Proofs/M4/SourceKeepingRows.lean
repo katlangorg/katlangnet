@@ -4,7 +4,7 @@ import Proofs.M4.SourceLocatingFree
 import Proofs.M4.SourceRecordingCarried
 
 /-! The open rows of a resolved program. The detection copies an open target below the same written
-expressions. The selection keeps only rows that stay inside the free expressions, so the planned
+expressions. The selection keeps only rows that stay inside the free expressions, so the metered
 rewrite does not touch the open rows. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -29,7 +29,7 @@ private theorem grown (long : Longer g h) (frame : Access.Placement.Frame g h) :
 
 /-- An occurrence of `K` changes no entry of an open row. -/
 private theorem occurred {z} (fit : Final b s T D K m g) (here : K n)
-    (run : planned.rewrite.Rewrites.occurrence e g m sc c (i,n) z = .ok (f,h,u,y))
+    (run : katlang_kernel.rewrite.Rewrites.occurrence e g m sc c (i,n) z = .ok (f,h,u,y))
     (grow : SourceSettling.Grows g h) (bodies : h.bodies = g.bodies) : Final b s T D K u h := by
   obtain ⟨w,o,kept,put⟩ := Keeping.occurrence run
   obtain ⟨q,old,write⟩ := SourceLocating.replaced_entry put
@@ -48,7 +48,7 @@ private theorem occurred {z} (fit : Final b s T D K m g) (here : K n)
     exact ⟨x',by rw [write,List.getElem?_set_ne ne]; exact now,one,two⟩
 
 /-- A new parameter list leaves the open rows alone. -/
-private theorem installed (run : planned.rewrite.Rewrites.install e g c i x = .ok (f,h,y)) :
+private theorem installed (run : katlang_kernel.rewrite.Rewrites.install e g c i x = .ok (f,h,y)) :
     Lasting g h := by
   have stay : Lasting g g := fun _ x read => ⟨x,read,rfl⟩
   have change {a back ps} (edit : graph.Graph.edit g i = .ok (a,back)) :
@@ -64,7 +64,7 @@ private theorem installed (run : planned.rewrite.Rewrites.install e g c i x = .o
       cases Option.some.inj (read.symm.trans here)
       exact ⟨_,List.getElem?_set_self (List.getElem?_eq_some_iff.mp read).choose,rfl⟩
     exact ⟨y,by rw [List.getElem?_set_ne same]; exact here,rfl⟩
-  unfold planned.rewrite.Rewrites.install at run
+  unfold katlang_kernel.rewrite.Rewrites.install at run
   obtain ⟨o,_,run⟩ := returned run
   cases o with
   | none => cases Result.ok_injective run; exact stay
@@ -85,7 +85,7 @@ private theorem installed (run : planned.rewrite.Rewrites.install e g c i x = .o
       cases Result.ok_injective run
       exact change edit
 
-/-- Every step of a planned rewrite keeps the entries of the open rows final. -/
+/-- Every step of a metered rewrite keeps the entries of the open rows final. -/
 private theorem finals {fs : «structure».Facts} (plans : ∀ x ∈ c.plans.val, Q x.parameters) :
     Carries (fun n => n.val < N ∧ K n) sc fs c
       (fun e g m _ => Passing S N Q g0 e g m ∧ Final b s T D K m g) where
@@ -179,7 +179,7 @@ theorem source_kept_targets (q : Assured) (rows : RowRoom) {l : Loaded} {a b : A
             obtain ⟨_,p,place,origin⟩ := tree.kept
             exact ⟨p,place,fun q eq => (origin q eq).2⟩,own,tops,opened⟩) R.rewrote).2.opened
     · have run := R.rewrote
-      unfold planned.rewrite.apply at run
+      unfold katlang_kernel.rewrite.apply at run
       obtain ⟨_,_,run⟩ := returned run
       rw [ite_eq_right done] at run
       have same := Result.ok_injective run

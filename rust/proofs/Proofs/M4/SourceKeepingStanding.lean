@@ -2,9 +2,9 @@ import Proofs.M4.SourceKeepingRows
 import Proofs.M4.SourceRecordingFiling
 import Proofs.M4.SourceScheduledReportsStage
 
-/-! What validation and classification read of a resolution with the planned functions. The scopes
+/-! What validation and classification read of a resolution with the generated functions. The scopes
 and the structural facts are those of the settlement. The program and its map come from the
-detection, the planned selection and the planned rewrite. -/
+detection, the metered selection and the metered rewrite. -/
 
 namespace RustM4.Configured.SourceKeeping
 
@@ -47,7 +47,7 @@ private theorem Reached.imports (R : Reached l a b k m g t h c n e o) :
   have cap : 4294967295 ≤ Usize.max := RustM3.Driver.platform
   exact ⟨last.1,by omega⟩
 
-/-- **A planned resolution within its limits leaves everything that the later stages read.** -/
+/-- **A metered resolution within its limits leaves everything that the later stages read.** -/
 theorem source_kept_standing (q : Assured) (rows : RowRoom) (state : Stood l a b) (light : Light b) :
     SourceScheduledChecks.Standing a b := by
   have targets := source_kept_targets q rows state

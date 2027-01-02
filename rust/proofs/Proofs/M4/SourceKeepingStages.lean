@@ -1,7 +1,7 @@
 import Proofs.M4.SourceKeepingStates
 import Proofs.M4.SourceSettlingStanding
 
-/-! The stages of a resolution with the planned functions. A clean meter at the end was clean after
+/-! The stages of a resolution with the generated functions. A clean meter at the end was clean after
 the settlement, and the rewrite leaves a program with at most 1518338048 cells. Its receiver chains
 end. -/
 
@@ -46,13 +46,12 @@ private theorem detection (narrow : NarrowRoom) (few : FallbackRoom)
   have := lists.room
   exact ⟨base,falls,moved,named,by omega,none⟩
 
-
 /-- The pass over all selected bodies returns. Its receiver chains end, and it is small while its meter is clean. -/
 private theorem prepares (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (state : Schedule.Mapped l a s f k m g t) (clean : m.failure = none) (wider : Widened g h)
     (choose : Elected h c) (short : Concise h c) (listed : ∀ i ∈ c.system.order.val, i ∈ s.order.val)
     (limit : n.max_storage.val ≤ 16777216) (empty : rewrite.Rewrites.empty = .ok e) :
-    ∃ p u z r, planned.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Falls p ∧ Later n z ∧
+    ∃ p u z r, katlang_kernel.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Falls p ∧ Later n z ∧
       (z.failure = none → cells p ≤ cells h + 167772160) := by
   obtain ⟨base,falls,moved,named,_⟩ := detection narrow few state clean
   have small := rows _ _ _ _ _ _ state.toSettled clean
@@ -137,7 +136,7 @@ private theorem prepares (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowR
   have state := last.state
   have under := state.under
   have same : p.patterns = ps := move.patterns
-  refine ⟨p,u,z,r,by unfold planned.rewrite.prepared; exact done,state.falls inside fallen,later,
+  refine ⟨p,u,z,r,by unfold katlang_kernel.rewrite.prepared; exact done,state.falls inside fallen,later,
     fun good => ?_⟩
   have cost := last.size good
   have one := under.count
@@ -155,7 +154,7 @@ private theorem Solved.fine (q : Assured) (state : Solved l a b k m g t h c n v 
   by_contra stop
   obtain ⟨_,same,idle⟩ := (source_choice_suffices q).skipped _ _ _ _ _ _ _ _ _ _ _ state.chosen stop
   have run := state.rewrote
-  unfold planned.rewrite.apply at run
+  unfold katlang_kernel.rewrite.apply at run
   obtain ⟨_,_,last⟩ := returned run
   rw [idle] at last
   have eq : n = b.meter := congrArg (fun p => p.2.2.2) (Result.ok_injective last)
@@ -177,7 +176,7 @@ private theorem Solved.rewritten (q : Assured) (rows : RowRoom)
     rw [← one,← two]
     exact ⟨same,.refl n,fun _ => Nat.le_add_right _ _⟩
   have run := state.rewrote
-  unfold planned.rewrite.apply at run
+  unfold katlang_kernel.rewrite.apply at run
   obtain ⟨e,new,last⟩ := returned run
   split at last
   · rename_i finished
@@ -197,7 +196,7 @@ private theorem Solved.rewritten (q : Assured) (rows : RowRoom)
       exact ⟨falls,later,size⟩
   · exact idle (congrArg (fun p => (p.2.1,p.2.2.2)) (Result.ok_injective last))
 
-/-- All stages of a planned resolution within its limits. -/
+/-- All stages of a metered resolution within its limits. -/
 structure Reached (l : Loaded) (a b : Analysis) (k : «structure».solve.Layers) (m : budget.Meter)
     (g : graph.Graph) (t : overlay.Map) (h : graph.Graph) (c : signature.Selection)
     (n : budget.Meter) (e o : reports.Reports) : Prop extends Solved l a b k m g t h c n e o where
@@ -217,7 +216,7 @@ structure Reached (l : Loaded) (a b : Analysis) (k : «structure».solve.Layers)
   links : a.program.links.val <+: b.program.links.val
   patterns : a.program.patterns.val <+: b.program.patterns.val
 
-/-- Every planned resolution within its limits has these stages. -/
+/-- Every metered resolution within its limits has these stages. -/
 theorem reached (q : Assured) (rows : RowRoom) (state : Stood l a b) :
     ∃ k m g t h c n e o, Reached l a b k m g t h c n e o := by
   obtain ⟨⟨k,m,g,t,h,c,n,e,o,solved⟩,clean⟩ := state

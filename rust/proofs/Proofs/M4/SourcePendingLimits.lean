@@ -1,3 +1,4 @@
+import Proofs.M4.AdmissionSequence
 import Proofs.M4.SourcePendingChecks
 
 /-! Locate the pending-body limit question at publication. After

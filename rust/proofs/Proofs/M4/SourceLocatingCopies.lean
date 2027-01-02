@@ -1,5 +1,5 @@
 import Proofs.M4.SourceSettlingTrees
-import Proofs.M4.SourceScheduledChecksRefused
+import Proofs.M4.SourceScheduledChecksAims
 
 /-! The detection copies every recorded expression. A copy has at most twice as many levels as
 its source, and everything below it comes from the parts of the source. An open expression is

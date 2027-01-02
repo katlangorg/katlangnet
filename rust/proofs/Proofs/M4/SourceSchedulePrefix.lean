@@ -1,5 +1,6 @@
 import Proofs.M4.SourceScheduleGate
-import Proofs.M4.SourceScheduleWrapper
+import Proofs.M4.SourceScanZone
+import Proofs.M4.SourceSchedulePublish
 import Proofs.M4.SourceSequence
 import Proofs.M4.AdmissionPrefix
 import Proofs.M4.CoherentStorage

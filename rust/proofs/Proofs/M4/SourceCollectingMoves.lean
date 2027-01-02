@@ -1,7 +1,7 @@
 import Proofs.M4.SourceCollectingGrow
 import Proofs.M4.SourceScheduledReadingsStarts
 
-/-! Every planned call that moves a path. A paid unit of work grants one
+/-! Every metered call that moves a path. A paid unit of work grants one
 path, and one owner that a check records. So neither the requirements of
 the stored checks nor the owners need a premise. -/
 
@@ -102,9 +102,9 @@ private theorem record_loop {b : Nat} : ∀ (xs : List exposure.Requirement) it
 
 private theorem record_runs (h : Calm g P e x) (low : i.val < x.paths.val.length) {c : Selected}
     (ok : Chosen g c) :
-    planned.exposure.crossing.Crossings.record x a i c ⦃ y => Moved g P e x y ⦄ := by
+    katlang_kernel.exposure.crossing.Crossings.record x a i c ⦃ y => Moved g P e x y ⦄ := by
   have still : Moved g P e x x := Moved.refl h
-  unfold planned.exposure.crossing.Crossings.record
+  unfold katlang_kernel.exposure.crossing.Crossings.record
   go path_runs low as q read
   dsimp only
   split
@@ -154,13 +154,13 @@ private theorem record_runs (h : Calm g P e x) (low : i.val < x.paths.val.length
 
 private theorem cross_loop {i j : Usize} : ∀ N (k : Usize) (x : exposure.crossing.Crossings),
     left x.clock < N → Calm g P e x → i.val < x.paths.val.length → j.val < x.paths.val.length →
-      planned.exposure.crossing.Crossings.cross_loop k x a i j ⦃ y => Moved g P e x y ⦄ := by
+      katlang_kernel.exposure.crossing.Crossings.cross_loop k x a i j ⦃ y => Moved g P e x y ⦄ := by
   intro N
   induction N with
   | zero => intro k x bad; omega
   | succ N ih =>
     intro k x fuel h low low'
-    rw [planned.exposure.crossing.Crossings.cross_loop.eq_def]
+    rw [katlang_kernel.exposure.crossing.Crossings.cross_loop.eq_def]
     obtain ⟨o,run,ok⟩ := finishes (SourceScheduledReadings.check_runs h.base low' k)
     rw [show exposure.crossing.Crossings.check x j k = .ok o from run,bind_ok]
     cases o with
@@ -184,8 +184,8 @@ private theorem cross_loop {i j : Usize} : ∀ N (k : Usize) (x : exposure.cross
 
 private theorem cross_runs {j : Usize} (h : Calm g P e x) (low : i.val < x.paths.val.length)
     (low' : j.val < x.paths.val.length) :
-    planned.exposure.crossing.Crossings.cross x a i j ⦃ y => Moved g P e x y ⦄ := by
-  unfold planned.exposure.crossing.Crossings.cross
+    katlang_kernel.exposure.crossing.Crossings.cross x a i j ⦃ y => Moved g P e x y ⦄ := by
+  unfold katlang_kernel.exposure.crossing.Crossings.cross
   go path_runs low' as q _
   split
   · exact cross_loop _ 0#usize x (Nat.lt_succ_self _) h low low'
@@ -206,9 +206,9 @@ private theorem structure_runs (h : View p g s f) (c : Calm g P e x)
 
 private theorem advance_runs (h : Mapped p g s f map) (c : Calm g P e x)
     (low : i.val < x.paths.val.length) (inside : id.val < p.bodies.val.length) :
-    planned.exposure.crossing.Crossings.advance x g ⟨s,f,map⟩ a i id ⦃ _ y =>
+    katlang_kernel.exposure.crossing.Crossings.advance x g ⟨s,f,map⟩ a i id ⦃ _ y =>
       Moved g P e x y ⦄ := by
-  unfold planned.exposure.crossing.Crossings.advance
+  unfold katlang_kernel.exposure.crossing.Crossings.advance
   go path_runs low as q _
   obtain ⟨o,run,from'⟩ := finishes (c.base.begun_runs id q.view)
   rw [show exposure.crossing.Crossings.begun x id q.view = .ok o from run,bind_ok]
@@ -328,14 +328,14 @@ private theorem run_loop (h : Mapped p g s f map) (ends : Ending g)
     ∀ N (w : walk.Pending Usize) (x : exposure.crossing.Crossings) c, left x.clock < N →
       Calm g P e x → Pile (fun i : Usize => i.val < x.paths.val.length) M c w →
       c + owed x.known (fun _ _ => 1) g.bodies.val.length 3 ≤ M →
-        planned.exposure.crossing.Crossings.run_loop w x g s f map a ⦃ y =>
+        katlang_kernel.exposure.crossing.Crossings.run_loop w x g s f map a ⦃ y =>
           Calm g P e y ∧ Onward x y ⦄ := by
   intro N
   induction N with
   | zero => intro w x c bad; omega
   | succ N ih =>
     intro w x c fuel calm pile room
-    rw [planned.exposure.crossing.Crossings.run_loop.eq_def]
+    rw [katlang_kernel.exposure.crossing.Crossings.run_loop.eq_def]
     go pile.pop_runs as ⟨o,w1⟩ ⟨_,each⟩
     simp only [uncurry_apply_pair]
     cases o with
@@ -356,19 +356,19 @@ private theorem run_loop (h : Mapped p g s f map) (ends : Ending g)
           Onward x y → left y.clock ≤ left m →
           Pile (fun i : Usize => i.val < y.paths.val.length) M c' v →
           c' + owed y.known (fun _ _ => 1) g.bodies.val.length 3 ≤ M →
-          planned.exposure.crossing.Crossings.run_loop v y g s f map a ⦃ y =>
+          katlang_kernel.exposure.crossing.Crossings.run_loop v y g s f map a ⦃ y =>
             Calm g P e y ∧ Onward x y ⦄ := by
         intro y v c' ok on low' pile' room'
         obtain ⟨z,run,ok',on'⟩ := finishes (ih v y c' (by omega) ok pile' room')
         exact returns run ⟨ok',on.trans on'⟩
       -- One step along the path, which waits again unless it has ended.
       have forward : ∀ id : graph.Instance, id.val < p.bodies.val.length → (do
-          let (b,y) ← planned.exposure.crossing.Crossings.advance {x with clock := m} g ⟨s,f,map⟩ a
+          let (b,y) ← katlang_kernel.exposure.crossing.Crossings.advance {x with clock := m} g ⟨s,f,map⟩ a
             i id
           if b then do
             let v ← walk.Pending.push w1 i
-            planned.exposure.crossing.Crossings.run_loop v y g s f map a
-          else planned.exposure.crossing.Crossings.run_loop w1 y g s f map a) ⦃ y =>
+            katlang_kernel.exposure.crossing.Crossings.run_loop v y g s f map a
+          else katlang_kernel.exposure.crossing.Crossings.run_loop w1 y g s f map a) ⦃ y =>
             Calm g P e y ∧ Onward x y ⦄ := by
         intro id inside
         obtain ⟨⟨b,y⟩,run,⟨ok,on,size,same'⟩⟩ := finishes
@@ -426,11 +426,11 @@ private theorem run_loop (h : Mapped p g s f map) (ends : Ending g)
 private theorem run_runs (h : Mapped p g s f map) (ends : Ending g)
     (few : g.bodies.val.length * 3 < Usize.max) (cap : P ≤ Usize.max) (calm : Calm g P e x)
     (low : i.val < x.paths.val.length) :
-    planned.exposure.crossing.Crossings.run x g ⟨s,f,map⟩ a i ⦃ y =>
+    katlang_kernel.exposure.crossing.Crossings.run x g ⟨s,f,map⟩ a i ⦃ y =>
       Calm g P e y ∧ Onward x y ⦄ := by
   have full := calm.base.known.full
   dsimp only at full
-  unfold planned.exposure.crossing.Crossings.run
+  unfold katlang_kernel.exposure.crossing.Crossings.run
   go pile_new (fun i : Usize => i.val < x.paths.val.length) (1 + g.bodies.val.length * 3) as w none
   go none.push_runs (y := i) low (by omega) (by omega) as w one
   exact run_loop h ends few cap (by omega) _ w x (0+1) (Nat.lt_succ_self _) calm one (by omega)
@@ -439,11 +439,11 @@ private theorem run_runs (h : Mapped p g s f map) (ends : Ending g)
 theorem follow_runs (h : Mapped p g s f map) (ends : Ending g)
     (few : g.bodies.val.length * 3 < Usize.max) (cap : P ≤ Usize.max) (calm : Calm g P (e+1) x)
     (fin : Finite g n) (v : exposure.crossing.View) (open_ : Bool) :
-    planned.exposure.crossing.Crossings.follow x g ⟨s,f,map⟩ a n v open_ ⦃ j y =>
+    katlang_kernel.exposure.crossing.Crossings.follow x g ⟨s,f,map⟩ a n v open_ ⦃ j y =>
       j.val < y.paths.val.length ∧ Calm g P e y ∧ Onward x y ⦄ := by
   have room := calm.base.room
   dsimp only at room
-  unfold planned.exposure.crossing.Crossings.follow
+  unfold katlang_kernel.exposure.crossing.Crossings.follow
   go begin_runs (x := x) h fin (by omega) v open_ as ⟨j,y⟩ ⟨q,w,laid,last,same,all⟩
   subst same
   simp only [uncurry_apply_pair]
@@ -456,10 +456,10 @@ theorem follow_runs (h : Mapped p g s f map) (ends : Ending g)
 theorem place_runs (h : Mapped p g s f map) (ends : Ending g)
     (few : g.bodies.val.length * 3 < Usize.max) (cap : P ≤ Usize.max) (calm : Calm g P e x)
     (inside : id.val < p.bodies.val.length) (v : exposure.crossing.View) :
-    planned.exposure.crossing.Crossings.place x g ⟨s,f,map⟩ a id v ⦃ o y =>
+    katlang_kernel.exposure.crossing.Crossings.place x g ⟨s,f,map⟩ a id v ⦃ o y =>
       Placed p o ∧ Calm g P e y ∧ Onward x y ⦄ := by
   have low : id.val < g.bodies.val.length := h.count.symm ▸ inside
-  unfold planned.exposure.crossing.Crossings.place
+  unfold katlang_kernel.exposure.crossing.Crossings.place
   go referred_runs h.toView ends inside as o fin
   refine via (fun q : exposure.crossing.Crossings × graph.Instance =>
     q.2 = id ∧ Calm g P e q.1 ∧ Onward x q.1) ?_ fun ⟨y,j⟩ ⟨same,ok,on⟩ => ?_

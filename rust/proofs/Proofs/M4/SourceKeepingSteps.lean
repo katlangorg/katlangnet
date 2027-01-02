@@ -1,8 +1,8 @@
 import Proofs.M4.SourceKeepingLoop
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 import Proofs.M4.SourceLocatingCopies
 
-/-! A planned rewrite gives a new copy to the occurrence that it handles. Its other functions keep
+/-! A metered rewrite gives a new copy to the occurrence that it handles. Its other functions keep
 the copies of all old places, and none of them changes a name or a declaration. -/
 
 namespace RustM4.Configured.SourceKeeping.Keeping
@@ -100,46 +100,46 @@ private theorem generated (g m t x) : Keeps m (rewrite.generated g m t x) := by
   repeat' first | apply associate | still
 
 private theorem emit (b g m k own parent) :
-    Keeps m (planned.rewrite.Builder.emit b g m k own parent) := by
-  unfold planned.rewrite.Builder.emit
+    Keeps m (katlang_kernel.rewrite.Builder.emit b g m k own parent) := by
+  unfold katlang_kernel.rewrite.Builder.emit
   repeat' first | apply generated | still
 
 private theorem grouped (g m r l) : Keeps m (rewrite.group g m r l) := by
   unfold rewrite.group
   repeat' first | apply generated | still
 
-private theorem part_loop (ps e) : ∀ b g m, Keeps m (planned.rewrite.Builder.part_loop b g m ps e) := by
-  apply planned.rewrite.Builder.part_loop.fixpoint_induct ps e
+private theorem part_loop (ps e) : ∀ b g m, Keeps m (katlang_kernel.rewrite.Builder.part_loop b g m ps e) := by
+  apply katlang_kernel.rewrite.Builder.part_loop.fixpoint_induct ps e
     (motive := fun loop => ∀ b g m, Keeps m (loop b g m))
   · frame_admissible
   intro loop ih b g m
   dsimp only
   repeat' first | apply ih | apply emit | apply grouped | still
 
-private theorem part (b g m ps i j) : Keeps m (planned.rewrite.Builder.part b g m ps i j) := by
-  unfold planned.rewrite.Builder.part
+private theorem part (b g m ps i j) : Keeps m (katlang_kernel.rewrite.Builder.part b g m ps i j) := by
+  unfold katlang_kernel.rewrite.Builder.part
   repeat' first | apply part_loop | still
 
-private theorem build (b g m ps) : Keeps m (planned.rewrite.Builder.build b g m ps) := by
-  unfold planned.rewrite.Builder.build
+private theorem build (b g m ps) : Keeps m (katlang_kernel.rewrite.Builder.build b g m ps) := by
+  unfold katlang_kernel.rewrite.Builder.build
   repeat' first | apply part | still
 
-private theorem suffix (r g m b ps t) : Keeps m (planned.rewrite.Rewrites.suffix r g m b ps t) := by
-  unfold planned.rewrite.Rewrites.suffix
+private theorem suffix (r g m b ps t) : Keeps m (katlang_kernel.rewrite.Rewrites.suffix r g m b ps t) := by
+  unfold katlang_kernel.rewrite.Rewrites.suffix
   repeat' first | apply part | still
 
 private theorem composed (r g m b ps t) :
-    Keeps m (planned.rewrite.Rewrites.composed r g m b ps t) := by
-  unfold planned.rewrite.Rewrites.composed
+    Keeps m (katlang_kernel.rewrite.Rewrites.composed r g m b ps t) := by
+  unfold katlang_kernel.rewrite.Rewrites.composed
   repeat' first | apply part | apply suffix | still
 
-private theorem share (r g m b c i d) : Keeps m (planned.rewrite.Rewrites.share r g m b c i d) := by
-  unfold planned.rewrite.Rewrites.share
+private theorem share (r g m b c i d) : Keeps m (katlang_kernel.rewrite.Rewrites.share r g m b c i d) := by
+  unfold katlang_kernel.rewrite.Rewrites.share
   repeat' first | apply build | apply composed | still
 
 private theorem demanded (r g m s c i z) :
-    Keeps m (planned.rewrite.Rewrites.demanded r g m s c i z) := by
-  unfold planned.rewrite.Rewrites.demanded
+    Keeps m (katlang_kernel.rewrite.Rewrites.demanded r g m s c i z) := by
+  unfold katlang_kernel.rewrite.Rewrites.demanded
   repeat' first | apply share | still
 
 private theorem invoke (g m n r) : Keeps m (rewrite.invoke g m n r) := by
@@ -157,8 +157,8 @@ private theorem lifted_receiver (g m c n o) :
   repeat' first | apply copied | apply spread | still
 
 private theorem forward (r g m s c i z) :
-    Keeps m (planned.rewrite.forward.Rewrites.forwards r g m s c i z) := by
-  unfold planned.rewrite.forward.Rewrites.forwards
+    Keeps m (katlang_kernel.rewrite.forward.Rewrites.forward r g m s c i z) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward
   repeat' first | apply build | apply invoke | still
 
 /-- The call keeps all old copies and replaces the copy of `n` at its end. -/
@@ -191,7 +191,7 @@ private theorem last [Output β] {o : graph.Node} {k : overlay.Map → Result β
 
 private theorem charged (r : rewrite.Rewrites) (g : graph.Graph) (z : budget.Meter) (i : Usize)
     (u : overlay.Map) : Returns (fun p => Output.map p = u) (do
-      let i1 ← planned.rewrite.records g
+      let i1 ← katlang_kernel.rewrite.records g
       let i2 ← lift (core.num.Usize.saturating_sub i1 i)
       let (_, z1) ← budget.Meter.allocate z i2
       ok (r,g,u,z1)) := by
@@ -203,8 +203,8 @@ private theorem charged (r : rewrite.Rewrites) (g : graph.Graph) (z : budget.Met
   rfl
 
 private theorem occurs (r g m s c i n z) :
-    Ends n m (planned.rewrite.Rewrites.occurrence r g m s c (i,n) z) := by
-  unfold planned.rewrite.Rewrites.occurrence
+    Ends n m (katlang_kernel.rewrite.Rewrites.occurrence r g m s c (i,n) z) := by
+  unfold katlang_kernel.rewrite.Rewrites.occurrence
   simp only [uncurryPair]
   repeat' first
     | (refine last fun u => ?_; exact charged _ _ _ _ u)
@@ -216,7 +216,7 @@ private theorem occurs (r g m s c i n z) :
 
 /-- An occurrence keeps all old copies and replaces its own one at the end. -/
 theorem occurrence {r g s c i z p}
-    (run : planned.rewrite.Rewrites.occurrence r g m s c (i,n) z = .ok p) :
+    (run : katlang_kernel.rewrite.Rewrites.occurrence r g m s c (i,n) z = .ok p) :
     ∃ w o, Steady m w ∧ overlay.Map.replace w n o = .ok p.2.2.1 := occurs _ _ _ _ _ _ _ _ p run
 
 end RustM4.Configured.SourceKeeping.Keeping

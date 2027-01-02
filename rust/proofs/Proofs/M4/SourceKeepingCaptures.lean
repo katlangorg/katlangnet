@@ -1,6 +1,6 @@
 import Proofs.M4.SourceScheduledEntry
 import Proofs.M4.SourceScheduleVolume
-import Proofs.M4.SourceScheduleEntry
+import Proofs.M4.SourceScheduleOpening
 import Proofs.M4.SourceSettlingLists
 import Proofs.M4.SourceParserActions
 
@@ -60,21 +60,7 @@ private theorem build_half (space : TraversalSpace g cost) (data : Outer g p bas
 private theorem begin_scopes {l : Loaded} {a : Analysis} {old}
     (start : katlang_kernel.begin l = .ok (a,old,l.root)) :
     scope.build l.program l.prelude l.root = .ok a.scopes := by
-  rw [katlang_kernel.begin] at start
-  obtain ⟨⟨_,_,_⟩,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨⟨_,root⟩,_,start⟩ := returned start
-  obtain ⟨_,built,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  obtain ⟨_,_,start⟩ := returned start
-  have same : root = l.root := congrArg (fun p => p.2.2) (Result.ok_injective start)
-  rw [← congrArg (fun p => p.1.scopes) (Result.ok_injective start),← same]
-  exact built
+  exact (Route.begin_frame start).scopes
 
 /-- **The names that the first scopes record fill at most half of a table.** -/
 theorem begin_captures {l : Loaded} {a : Analysis} {old} (input : Schedule.Input l)

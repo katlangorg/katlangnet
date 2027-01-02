@@ -1,9 +1,9 @@
 import Proofs.M4.SourceCollectingReader
 import Proofs.M4.SourceCollectingEmit
 import Proofs.M4.SourceScheduledReadingsSigned
-import Proofs.M4.SourceScheduledReadingsWanted
+import Proofs.M4.SourceScheduledReadingsStructure
 
-/-! The planned reader of the clauses on the state of a derived program. Its
+/-! The metered reader of the clauses on the state of a derived program. Its
 clock starts anew with the limit of the resolution. That limit, the number
 of ordered bodies and the number of all bodies bound every table. -/
 

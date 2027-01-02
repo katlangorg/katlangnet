@@ -32,48 +32,59 @@ theorem Moves.shift (a : Moves m g u h) : Shifts m g u h := ⟨a.under,a.pattern
 
 /-! ## New parameter lists -/
 
-/-- The names of one installed list. This lemma alone bounds them. -/
+/-- At most one new name per pattern, including when a charge fails. -/
 theorem install_loop : ∀ (ys : List graph.Pattern)
-    (w : walk.PatternWalk) (t : rewrite.Rewrites) (z : Nat), Ready g w ys → Noted g t z →
+    (w : walk.PatternWalk) (t : rewrite.Rewrites) (z : Nat) (mt : budget.Meter),
+      Ready g w ys → Noted g t z →
       z + ys.length ≤ Usize.max →
-      rewrite.Rewrites.install_loop g t id w ⦃ t' => Noted g t' (z + ys.length) ⦄ := by
+      rewrite.Rewrites.install_loop g t id mt w ⦃ t' _mt => Noted g t' (z + ys.length) ⦄ := by
   intro ys
   induction ys with
   | nil =>
-    intro w t z ready note room
+    intro w t z mt ready note room
     obtain ⟨d,get,_⟩ := Patterns.advance ready
     rw [rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
     exact returns rfl note
   | cons a ys ih =>
-    intro w t z ready note room
+    intro w t z mt ready note room
     obtain ⟨d,get,next⟩ := Patterns.advance ready
     simp only [List.length_cons] at room ⊢
     rw [rewrite.Rewrites.install_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
-    have skip := ih d t (z+1) next (note.move (.refl g) (Nat.le_succ z)) (by omega)
+    have skip := fun m => ih d t (z+1) m next (note.move (.refl g) (Nat.le_succ z)) (by omega)
     rw [show z + 1 + ys.length = z + (ys.length + 1) by omega] at skip
     cases kind : a.kind with
     | Bind b1 =>
       dsimp only
-      obtain ⟨⟨f,l⟩,run,few,_⟩ := finishes (note.lifted.insert id b1.name
-        ({owner := id, mode := b1.mode} : rewrite.Source) (by omega))
+      obtain ⟨o,run,_⟩ := finishes (note.lifted.get id b1.name)
       rw [run,bind_ok]
-      simp only [uncurry_apply_pair]
-      have up := note.move (.refl g) (Nat.le_succ z)
-      obtain ⟨t',run,ok⟩ := finishes (ih d {t with lifted := l} (z+1) next
-        ⟨few,up.ordinary,up.arranged,up.calls,up.applications,up.issues,up.omissions⟩ (by omega))
-      exact returns run (ok.move (.refl g) (by omega))
-    | _ => exact skip
+      split
+      · obtain ⟨paid,mt1,run⟩ := allocate_ends mt 1#usize
+        rw [run,bind_ok]
+        simp only [uncurry_apply_pair]
+        split
+        · obtain ⟨⟨f,l⟩,run,few,_⟩ := finishes (note.lifted.insert id b1.name
+            ({owner := id, mode := b1.mode} : rewrite.Source) (by omega))
+          rw [run,bind_ok]
+          simp only [uncurry_apply_pair]
+          have up := note.move (.refl g) (Nat.le_succ z)
+          obtain ⟨⟨t',mt'⟩,run,ok⟩ := finishes (ih d {t with lifted := l} (z+1) mt1 next
+            ⟨few,up.ordinary,up.arranged,up.calls,up.applications,up.issues,up.omissions⟩ (by omega))
+          exact returns run (ok.move (.refl g) (by omega))
+        · exact skip mt1
+      · exact skip mt
+    | _ => exact skip mt
 
 theorem Reads.shift (q : Reads h g) (move : Shifts m g u k) : Reads h k :=
   ⟨q.lists,move.patterns.trans q.patterns,move.under.stable.names.trans q.names⟩
 
 /-- The selected parameter list of one body. -/
 theorem install_runs (lists : Reads h g) (choose : Elected h s) (p : State Q h x y m g i r c)
-    (note : Noted g t z) (low : id.val < h.bodies.val.length) (room : z + 268435456 ≤ Usize.max) :
-    rewrite.Rewrites.install t g s id ⦃ t' g' => Noted g' t' (z + 268435456) ∧
+    (note : Noted g t z) (low : id.val < h.bodies.val.length) (room : z + 268435456 ≤ Usize.max)
+    (mt : budget.Meter) :
+    rewrite.Rewrites.install t g s id mt ⦃ t' g' _mt => Noted g' t' (z + 268435456) ∧
       State Q h x y m g' i r c ∧ Shifts m g m g' ⦄ := by
-  have keep : (Result.ok (t,g)) ⦃ t' g' => Noted g' t' (z + 268435456) ∧
+  have keep : (Result.ok (t,g,mt)) ⦃ t' g' _mt => Noted g' t' (z + 268435456) ∧
       State Q h x y m g' i r c ∧ Shifts m g m g' ⦄ :=
     returns rfl ⟨note.move (.refl g) (by omega),p,.refl m g⟩
   unfold rewrite.Rewrites.install
@@ -101,7 +112,7 @@ theorem install_runs (lists : Reads h g) (choose : Elected h s) (p : State Q h x
       split
       · obtain ⟨ys,w,few,run,ready,_⟩ := (lists.shift move).walk new
         rw [run,bind_ok]
-        obtain ⟨t',run,ok'⟩ := finishes (install_loop (id := id) ys w t z
+        obtain ⟨⟨t',mt'⟩,run,ok'⟩ := finishes (install_loop (id := id) ys w t z mt
           ready (note.move under le_rfl) (by omega))
         rw [run,bind_ok]
         exact returns rfl ⟨ok'.move (.refl _) (by omega),state,move⟩
@@ -123,7 +134,8 @@ theorem rows_loop (loose : Loose Q) (q : Reaches h sc used) (lists : Readable h)
       rewrite.Rewrites.body_loop1 t g m sc s.finished s.system.units s.system.equations
         s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
         s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
-        s.rounds s.classifications s.interrupted id mt order j
+        s.rounds s.classifications s.interrupted id mt.work mt.reads mt.entries mt.storage
+        mt.max_work mt.max_reads mt.max_entries mt.max_storage mt.failure mt.cancel_at order j
         ⦃ t' g' m' _mt => Noted g' t' (z + d * entriesEach) ∧ State Q h x y m' g' i r c ∧
           Shifts m g m' g' ⦄ := by
   intro d
@@ -161,7 +173,8 @@ theorem rows_loop (loose : Loose Q) (q : Reaches h sc used) (lists : Readable h)
           rewrite.Rewrites.body_loop1 t1 g1 m1 sc s.finished s.system.units s.system.equations
             s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
             s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
-            s.rounds s.classifications s.interrupted id mt1 order
+            s.rounds s.classifications s.interrupted id mt1.work mt1.reads mt1.entries mt1.storage
+            mt1.max_work mt1.max_reads mt1.max_entries mt1.max_storage mt1.failure mt1.cancel_at order
               (core.num.Usize.saturating_sub j 1#usize)
             ⦃ t' g' m' _mt => Noted g' t' (z + (d * entriesEach + entriesEach)) ∧
               State Q h x y m' g' i r c ∧ Shifts m g m' g' ⦄ := by
@@ -231,18 +244,25 @@ theorem selected_runs (loose : Loose Q) (q : Reaches h sc used) (lists : Readabl
       Noted g' t' (z + 268435456 + v.val.length * entriesEach) ∧ State Q h x y m' g' i r c ∧
         Shifts m g m' g' ⦄ := by
   unfold rewrite.Rewrites.body
-  obtain ⟨⟨t1,g1⟩,run,note1,p1,move1⟩ := finishes (install_runs (id := id)
-    ⟨lists,same,p.under.stable.names⟩ choose p note low (by omega))
+  obtain ⟨⟨t1,g1,mt1⟩,run,note1,p1,move1⟩ := finishes (install_runs (id := id)
+    ⟨lists,same,p.under.stable.names⟩ choose p note low (by omega) mt)
   rw [run,bind_ok]
   simp only [uncurry_apply_pair,fetch,deref_val,bind_ok]
   rw [row]
   dsimp only
   have titled1 : Titled m g1 := ⟨titled.aligned,fun n hit => move1.under.written (titled.written n hit)⟩
-  obtain ⟨⟨t2,g2,m2,mt2⟩,run,note2,p2,move2⟩ := finishes (rows_loop (i := i)
+  refine via (fun w => Noted g1 w (z + 268435456)) ?_ ?_
+  · split
+    · exact returns rfl ⟨note1.lifted,note1.ordinary,note1.arranged,note1.calls,note1.applications,
+        note1.issues,note1.omissions⟩
+    · exact returns rfl note1
+  intro w known
+  obtain ⟨⟨t2,g2,m2,k1,k2,k3,k4,k5,k6,k7,k8,k9,k10⟩,run,note2,p2,move2⟩ := finishes
+    (rows_loop (i := i)
     (r := r + 2 * (turns id id l.written.val + 1)) (c := c) loose q lists choose base mine low fit v
-    (choose.nodes v (List.mem_of_getElem? row)) v.val.length (alloc.vec.Vec.len v) t1 g1 m mt
+    (choose.nodes v (List.mem_of_getElem? row)) v.val.length (alloc.vec.Vec.len v) w g1 m mt1
     (z + 268435456) (by simp) le_rfl (move1.patterns.trans same)
-    (p1.weaken (by omega) (by omega) (by omega)) note1 titled1 room)
+    (p1.weaken (by omega) (by omega) (by omega)) known titled1 room)
   rw [run,bind_ok]
   simp only [uncurry_apply_pair]
   rw [(SourceScheduledTables.level_iff _).mpr read,bind_ok]

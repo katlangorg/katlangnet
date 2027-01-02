@@ -67,7 +67,7 @@ private theorem prepares (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowR
     (state : Schedule.Mapped l a s f k m g t) (clean : m.failure = none) (wider : Widened g h)
     (choose : Elected h c) (short : Concise h c) (listed : ∀ i ∈ c.system.order.val, i ∈ s.order.val)
     (limit : n.max_storage.val ≤ 16777216) (empty : rewrite.Rewrites.empty = .ok e) :
-    ∃ p u z r, planned.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Renewed h t r p u ∧
+    ∃ p u z r, katlang_kernel.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Renewed h t r p u ∧
       (z.failure = none → cells p ≤ cells h + 167772160) ∧
         (∀ x ∈ r.issues.val, ∀ i, reports.formation.fault_node x.problem = .ok i →
           ∃ v ∈ c.system.rows.val, i ∈ v.val) ∧ Later n z := by
@@ -155,7 +155,7 @@ private theorem prepares (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowR
   have under := state.under
   have same : p.patterns = ps := move.patterns
   have names : p.names = g.names := under.stable.names
-  refine ⟨p,u,z,r,by unfold planned.rewrite.prepared; exact done,⟨under.stable,under.nodes,
+  refine ⟨p,u,z,r,by unfold katlang_kernel.rewrite.prepared; exact done,⟨under.stable,under.nodes,
     under.rows,under.links,move.patterns,⟨?_,state.inside.chains,state.inside.bodies,
       state.inside.terms,state.inside.rows,state.inside.operands,?_⟩,state.placed.length,move.holds,
     fun y hit n eq => ?_,state.placed.targets,fun y hit q eq => ?_,move.named,note.lifted,
@@ -189,7 +189,7 @@ theorem source_planned_prepared (narrow : NarrowRoom) (few : FallbackRoom) (rows
     (state : Schedule.Mapped l a s f k m g t) (clean : m.failure = none) (wider : Widened g h)
     (choose : Elected h c) (short : Concise h c) (listed : ∀ i ∈ c.system.order.val, i ∈ s.order.val)
     (limit : n.max_storage.val ≤ 16777216) (empty : rewrite.Rewrites.empty = .ok e) :
-    ∃ p u z r, planned.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Renewed h t r p u ∧
+    ∃ p u z r, katlang_kernel.rewrite.prepared h t s f c n e = .ok (p,u,z,r) ∧ Renewed h t r p u ∧
       (z.failure = none → cells p ≤ cells h + 167772160) ∧
         ∀ x ∈ r.issues.val, ∀ i, reports.formation.fault_node x.problem = .ok i →
           ∃ v ∈ c.system.rows.val, i ∈ v.val := by
@@ -221,7 +221,7 @@ private theorem unchanged (narrow : NarrowRoom) (few : FallbackRoom)
 /-- The whole step, with everything that the later theorems read. -/
 private theorem applies (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom) (elect : Electing)
     (enough : Sufficing) (state : Decided l a s f k m g t h c n) :
-    ∃ r p u z, planned.rewrite.apply h t s f c n = .ok (r,p,u,z) ∧ Later n z ∧
+    ∃ r p u z, katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z) ∧ Later n z ∧
       (m.failure = none → Renewed h t r p u ∧ (z.failure = none → cells p ≤ cells h + 167772160) ∧
         ∀ x ∈ r.issues.val, c.finished = true ∧
           ∀ i, reports.formation.fault_node x.problem = .ok i → ∃ v ∈ c.system.rows.val, i ∈ v.val) := by
@@ -232,7 +232,7 @@ private theorem applies (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRo
     fun clean => ⟨unchanged narrow few state.toMapped clean
       (elect.widened _ _ _ _ _ _ _ _ _ _ _ state clean) new,fun _ => Nat.le_add_right _ _,
       fun x hit => by rw [untouched h new] at hit; cases hit⟩
-  unfold planned.rewrite.apply
+  unfold katlang_kernel.rewrite.apply
   rw [new,bind_ok]
   split
   · rename_i finished
@@ -257,34 +257,34 @@ private theorem applies (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRo
         ok.issues⟩,size,fun x hit => ⟨finished,kept x hit⟩⟩⟩
   · exact ⟨e,h,t,n,rfl,.refl n,idle⟩
 
-/-- **Every planned rewrite returns**, for every meter and on both address widths. -/
+/-- **Every metered rewrite returns**, for every meter and on both address widths. -/
 theorem source_planned_rewriting (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n) :
-    ∃ r p u z, planned.rewrite.apply h t s f c n = .ok (r,p,u,z) := by
+    ∃ r p u z, katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z) := by
   obtain ⟨r,p,u,z,run,_⟩ := applies narrow few rows elect enough state
   exact ⟨r,p,u,z,run⟩
 
-/-- **A planned rewrite keeps the limits of its meter** and an earlier failure. -/
+/-- **A metered rewrite keeps the limits of its meter** and an earlier failure. -/
 theorem source_planned_later (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) : Later n z := by
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) : Later n z := by
   obtain ⟨_,_,_,_,again,later,_⟩ := applies narrow few rows elect enough state
   cases Result.ok_injective (again.symm.trans run)
   exact later
 
-/-- **What a planned rewrite leaves behind**, complete or stopped. -/
+/-- **What a metered rewrite leaves behind**, complete or stopped. -/
 theorem source_planned_state (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
     Renewed h t r p u := by
   obtain ⟨_,_,_,_,again,_,ok⟩ := applies narrow few rows elect enough state
   cases Result.ok_injective (again.symm.trans run)
   exact (ok clean).1
 
-/-- **A planned rewrite within its limits leaves a program with spare capacity.** -/
+/-- **A metered rewrite within its limits leaves a program with spare capacity.** -/
 theorem source_planned_arena (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : z.failure = none) :
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : z.failure = none) :
     Schedule.Arena p := by
   obtain ⟨_,_,_,_,again,later,ok⟩ := applies narrow few rows elect enough state
   cases Result.ok_injective (again.symm.trans run)
@@ -335,10 +335,10 @@ private theorem reprints (narrow : NarrowRoom) (few : FallbackRoom)
     cases Option.some.inj (again.symm.trans read)
     exact wrote i (known i (same.symm.trans eq))
 
-/-- **What the reports read after a planned rewrite.** -/
+/-- **What the reports read after a metered rewrite.** -/
 theorem source_planned_prints (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (elect : Electing) (enough : Sufficing) (state : Decided l a s f k m g t h c n)
-    (run : planned.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
+    (run : katlang_kernel.rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : m.failure = none) :
     Reprinted a h t r p u := by
   obtain ⟨_,_,_,_,again,_,ok⟩ := applies narrow few rows elect enough state
   cases Result.ok_injective (again.symm.trans run)
@@ -353,9 +353,9 @@ theorem source_planned_prints (narrow : NarrowRoom) (few : FallbackRoom) (rows :
 theorem source_planned_resumes (narrow : NarrowRoom) (few : FallbackRoom) (rows : RowRoom)
     (revive : Reviving) (state : Decided l a s f k m g t h c n) (cut : c.interrupted ≠ none)
     (fresh : budget.Meter.apart n = .ok b)
-    (again : planned.signature.prepare_rewrite h s f t c b = .ok (p,d,z)) (clean : z.failure = none)
+    (again : katlang_kernel.signature.prepare_rewrite h s f t c b = .ok (p,d,z)) (clean : z.failure = none)
     (empty : rewrite.Rewrites.empty = .ok e) :
-    ∃ q w y r, planned.rewrite.prepared p t s f d z e = .ok (q,w,y,r) ∧ Reprinted a p t r q w := by
+    ∃ q w y r, katlang_kernel.rewrite.prepared p t s f d z e = .ok (q,w,y,r) ∧ Reprinted a p t r q w := by
   obtain ⟨good,wider,choose,short,limit,listed,visited⟩ :=
     revive _ _ _ _ _ _ _ _ _ _ _ state cut b fresh p d z again clean
   obtain ⟨q,w,y,r,run,made,_,kept⟩ := source_planned_prepared narrow few rows state.toMapped good wider

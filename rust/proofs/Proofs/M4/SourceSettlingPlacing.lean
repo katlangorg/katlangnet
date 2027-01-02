@@ -1,6 +1,6 @@
 import Proofs.M4.SourceSettlingWalk
-import Proofs.M4.SourceActualSites
-import Proofs.M4.LookupForest
+import Proofs.M4.SourceDocumentSites
+import Proofs.M4.OriginRank
 
 /-! A body that only holds the right side of a deconstruction is never entered,
 in a source with parse errors as well. So the recorded parents form a forest. -/

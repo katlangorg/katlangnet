@@ -32,34 +32,39 @@ theorem parts_of (h : Mapped p g s f map) {b : graph.Expression}
   obtain ⟨xs,ordered,_,all⟩ := h.children_listed (loose g) (h.terms b (List.mem_of_getElem? read))
   exact ⟨xs,ordered,by simp [fan,read,ordered],all⟩
 
-/-- Every copy of the child loop pushes the children in order. -/
+/-- The loop pushes a prefix of the children in order. A failed charge ends the walk. -/
 private theorem child_steps {t : graph.Term} {xs : List Address}
     (ordered : children g t = some xs) (all : ∀ x ∈ xs, Stored g x.1) (wide : M ≤ Usize.max)
     (top : xs.length ≤ Usize.max)
-    {L : Usize → walk.Pending graph.Node → Result (walk.Pending graph.Node)}
-    (step : ∀ i w, L i w = (do
+    {L : Usize → Clause → walk.Pending graph.Node → Result (Clause × walk.Pending graph.Node)}
+    (step : ∀ i c w, L i c w = (do
       let o ← walk.child g t i
       match o with
-      | none => ok w
+      | none => ok (c,w)
       | some x =>
         let (node,_) := x
-        let w1 ← walk.Pending.push w node
-        let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-        L i1 w1)) (r : Nat) :
-    ∀ (i : Usize) {w : walk.Pending graph.Node} {m : Nat}, i.val + r = xs.length →
-      Pile (Stored g) M m w → m + r ≤ M → L i w ⦃ z => Pile (Stored g) M (m+r) z ⦄ := by
-  induction r with
+        let (b,m) ← budget.Meter.spend c.paths.clock 1#usize
+        if b then
+          let w1 ← walk.Pending.push w node
+          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+          L i1 {c with paths := {c.paths with clock := m}} w1
+        else ok ({c with paths := {c.paths with clock := m}},w))) (d : Nat) :
+    ∀ (i : Usize) {c : Clause} {w : walk.Pending graph.Node} {m : Nat},
+      i.val + d = xs.length → Clear g P e r k c → Pile (Stored g) M m w → m + d ≤ M →
+      L i c w ⦃ y z => (Clear g P e r k y ∧ Later c y) ∧
+        ∃ l, l ≤ m + d ∧ Pile (Stored g) M l z ⦄ := by
+  induction d with
   | zero =>
-    intro i w m eq pile _
+    intro i c w m eq fine pile _
     rw [step]
     obtain ⟨o,run,at_⟩ := child_order ordered i
     rw [run,bind_ok]
     rw [List.getElem?_eq_none (by omega)] at at_
     cases o with
-    | none => exact returns rfl pile
+    | none => exact returns rfl ⟨⟨fine,.refl c⟩,m,le_rfl,pile⟩
     | some x => cases at_
-  | succ r ih =>
-    intro i w m eq pile room
+  | succ d ih =>
+    intro i c w m eq fine pile room
     rw [step]
     obtain ⟨o,run,at_⟩ := child_order ordered i
     rw [run,bind_ok]
@@ -76,16 +81,20 @@ private theorem child_steps {t : graph.Term} {xs : List Address}
         exact one
       dsimp only
       simp only [uncurry_apply_pair]
+      go spends_runs c.paths.clock 1#usize as ⟨paid,clock⟩ ⟨le,_⟩
+      simp only [uncurry_apply_pair]
+      have moved := fine.tick (m := clock) (u := 0) le
+      have on := later_tick (c := c) le
+      split
+      case isFalse => exact returns rfl ⟨⟨moved,on⟩,m,by omega,pile⟩
       go pile.push_runs ok' (by omega) wide as z next
       simp only [lift,bind_ok]
-      obtain ⟨y,last,good⟩ := finishes (ih (core.num.Usize.saturating_add i 1#usize) (w := z)
-        (m := m+1) (by
+      obtain ⟨⟨y,z'⟩,last,⟨done,later⟩,l,size,good⟩ := finishes
+        (ih (core.num.Usize.saturating_add i 1#usize) (w := z) (m := m+1) (by
           have one : (1#usize : Usize).val = 1 := rfl
           rw [RustM3.add_val _ _ (by omega)]
-          omega) next (by omega))
-      refine returns last ?_
-      rw [show m + (r+1) = m + 1 + r by omega]
-      exact good
+          omega) moved next (by omega))
+      exact returns last ⟨⟨done,on.trans later⟩,l,by omega,good⟩
 
 theorem directive_runs (h : View p g s f) (low : Stored g n) (w : graph.Name) :
     modules.directive g w n ⦃ _ => True ⦄ := by
@@ -137,33 +146,35 @@ theorem expression_runs (h : Mapped p g s f map) (sign : Signed p f) (ok : Clear
   go stored_runs inside as b read
   obtain ⟨xs,ordered,count,all⟩ := parts_of h read
   have same : m ≤ m + fan g n.val := Nat.le_add_right _ _
-  have plain : ∀ {L : Usize → walk.Pending graph.Node → Result (walk.Pending graph.Node)},
-      (∀ i w, L i w = (do
+  have plain : ∀ {L : Usize → Clause → walk.Pending graph.Node → Result (Clause × walk.Pending graph.Node)},
+      (∀ i c w, L i c w = (do
         let o ← walk.child g b.term i
         match o with
-        | none => .ok w
+        | none => .ok (c,w)
         | some x =>
           let (node,_) := x
-          let w1 ← walk.Pending.push w node
-          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-          L i1 w1)) → (do
+          let (paid,m) ← budget.Meter.spend c.paths.clock 1#usize
+          if paid then
+            let w1 ← walk.Pending.push w node
+            let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+            L i1 {c with paths := {c.paths with clock := m}} w1
+          else .ok ({c with paths := {c.paths with clock := m}},w))) → (do
         let q ← graph.Graph.property g f.prelude.directive
         let o ← modules.directive g q.name n
         if core.option.Option.is_some o then do
           let c1 ← Clause.change c t.reader.value
           .ok (c1,w)
-        else do
-          let w1 ← L 0#usize w
-          .ok (c,w1)) ⦃ d z => (Clear g P e r k d ∧ Later c d) ∧
-            ∃ l, l ≤ m + fan g n.val ∧ Pile (Stored g) M l z ⦄ := by
+        else L 0#usize c w) ⦃ d z => (Clear g P e r k d ∧ Later c d) ∧
+          ∃ l, l ≤ m + fan g n.val ∧ Pile (Stored g) M l z ⦄ := by
     intro L step
     go h.property h.directive as q _
     go directive_runs h.toView inside q.name as o _
     split
     · go changed_runs idle t.reader.value as d hit
       exact returns rfl ⟨hit,m,same,pile⟩
-    · go child_steps ordered all wide (by omega) step xs.length 0#usize (by simp) pile (by omega) as z next
-      exact returns rfl ⟨⟨idle,.refl c⟩,_,by omega,next⟩
+    · rw [← count]
+      exact child_steps ordered all wide (by omega) step xs.length 0#usize (by simp) idle pile
+        (by omega)
   cases eq : b.term <;> rw [eq] at plain
   case Read x =>
     dsimp only
@@ -221,67 +232,74 @@ theorem expression_runs (h : Mapped p g s f map) (sign : Signed p f) (ok : Clear
       dsimp only
       unfold Clause.slots
       go bundle_runs (three q2 rfl) as ys ⟨zs,row,list⟩
+      dsimp only
+      go spends_runs d.paths.clock (Slice.len ys) as ⟨paid,clock⟩ ⟨bound,_⟩
+      simp only [uncurry_apply_pair]
+      have done := hit.1.tick (m := clock) (u := 0) bound
+      have on := hit.2.trans (later_tick (c := d) bound)
+      split
+      case isFalse => exact returns rfl ⟨⟨done,on⟩,l,by omega,pile⟩
       go slice_runs ys as it rest
       rw [list] at rest
       have fan_ : fan g n.val = 2 + zs.val.length := by rw [size]; simp [row]
       go slots_loop wide zs.val it v l rest (h.rows zs (List.mem_of_getElem? row)) pile (by omega)
         as z next
-      exact returns rfl ⟨hit,_,by omega,next⟩
+      exact returns rfl ⟨⟨done,on⟩,_,by omega,next⟩
   case Number a =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop0 i g w a)
-      fun i w => Clause.expression_loop0.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop0 i c g w a)
+      fun i c w => Clause.expression_loop0.eq_def ..
   case Text a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop1 i g w a b)
-      fun i w => Clause.expression_loop1.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop1 i c g w a b)
+      fun i c w => Clause.expression_loop1.eq_def ..
   case Boolean a =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop2 i g w a)
-      fun i w => Clause.expression_loop2.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop2 i c g w a)
+      fun i c w => Clause.expression_loop2.eq_def ..
   case Empty =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop3 i g w)
-      fun i w => Clause.expression_loop3.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop3 i c g w)
+      fun i c w => Clause.expression_loop3.eq_def ..
   case Hole =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop4 i g w)
-      fun i w => Clause.expression_loop4.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop4 i c g w)
+      fun i c w => Clause.expression_loop4.eq_def ..
   case Grace a b x =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop5 i g w a b x)
-      fun i w => Clause.expression_loop5.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop5 i c g w a b x)
+      fun i c w => Clause.expression_loop5.eq_def ..
   case Capture a =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop6 i g w a)
-      fun i w => Clause.expression_loop6.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop6 i c g w a)
+      fun i c w => Clause.expression_loop6.eq_def ..
   case List a =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop7 i g w a)
-      fun i w => Clause.expression_loop7.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop7 i c g w a)
+      fun i c w => Clause.expression_loop7.eq_def ..
   case Call a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop8 i g w a b)
-      fun i w => Clause.expression_loop8.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop8 i c g w a b)
+      fun i c w => Clause.expression_loop8.eq_def ..
   case Select a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop9 i g w a b)
-      fun i w => Clause.expression_loop9.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop9 i c g w a b)
+      fun i c w => Clause.expression_loop9.eq_def ..
   case Spread a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop10 i g w a b)
-      fun i w => Clause.expression_loop10.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop10 i c g w a b)
+      fun i c w => Clause.expression_loop10.eq_def ..
   case Unary a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop11 i g w a b)
-      fun i w => Clause.expression_loop11.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop11 i c g w a b)
+      fun i c w => Clause.expression_loop11.eq_def ..
   case Binary a b x =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop12 i g w a b x)
-      fun i w => Clause.expression_loop12.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop12 i c g w a b x)
+      fun i c w => Clause.expression_loop12.eq_def ..
   case Comparison a b =>
     dsimp only
-    exact plain (L := fun i w => Clause.expression_loop13 i g w a b)
-      fun i w => Clause.expression_loop13.eq_def ..
+    exact plain (L := fun i c w => Clause.expression_loop13 i c g w a b)
+      fun i c w => Clause.expression_loop13.eq_def ..
 
 end RustM4.Configured.SourceScheduledReadings

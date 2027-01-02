@@ -1,7 +1,7 @@
 import Proofs.M4.SourceCollectingPaths
-import Proofs.M4.SourceScheduledChecksExpression
+import Proofs.M4.SourceScheduledChecksChildren
 
-/-! The expression walk of the planned collection. A paid task leaves at
+/-! The expression walk of the metered collection. A paid task leaves at
 most two operands without a payment of their own, and every other operand
 pays before it waits. So three places for each unit of work hold the
 stack. -/
@@ -73,12 +73,12 @@ theorem bundle_runs (h : Mapped p g s f map) (v : Grows g s paths N F (j+1) d)
     (inside : r.val < F.sets.val.length) {n : graph.Rows} {xs : alloc.vec.Vec graph.Node}
     (read : g.rows.val[n.val]? = some xs) (items : ∀ x ∈ xs.val, Q x)
     {w : walk.Pending (graph.Node × exposure.Slot)} (wide : Wide Q F z w) :
-    planned.exposure.collect.Flow.bundle F g i r n w ⦃ t y => After g s paths N F j d t ∧
+    katlang_kernel.exposure.collect.Flow.bundle F g i r n w ⦃ t y => After g s paths N F j d t ∧
       Wide Q t z y ⦄ := by
   have take : graph.Graph.bundle_items g n = .ok (alloc.vec.Vec.deref xs) := by
     simp [graph.Graph.bundle_items,fetch,deref_val,read]
   have stay := v.still.weaken (Nat.le_succ j) le_rfl
-  unfold planned.exposure.collect.Flow.bundle
+  unfold katlang_kernel.exposure.collect.Flow.bundle
   simp only [take,bind_ok,core.slice.Slice.is_empty]
   split
   · exact returns rfl ⟨stay,wide⟩
@@ -193,7 +193,7 @@ theorem descend_runs (h : Mapped p g s f map) (v : Grows g s paths N F (j+1) d)
     (low : Host.Storage.TermAddress g g.bodies.val.length e)
     (own : ∀ xs, children g e = some xs → ∀ x ∈ xs, Q x.1)
     {w : walk.Pending (graph.Node × exposure.Slot)} (wide : Wide Q F (z+1) w) :
-    planned.exposure.collect.Flow.descend F g i r e w ⦃ t y => After g s paths N F j d t ∧
+    katlang_kernel.exposure.collect.Flow.descend F g i r e w ⦃ t y => After g s paths N F j d t ∧
       Wide Q t z y ⦄ := by
   obtain ⟨xs,ordered,_⟩ := h.children_listed (listed g) low
   have steps := fun (L : Usize → Access.Flow → walk.Pending (graph.Node × exposure.Slot) →
@@ -202,11 +202,11 @@ theorem descend_runs (h : Mapped p g s f map) (v : Grows g s paths N F (j+1) d)
       (v.weaken (Nat.le_succ j) le_rfl) (Nat.lt_succ_self _) inside (wide.weaken (Nat.le_succ z))
   have bundled {r' : graph.Rows} (at_ : r'.val < g.rows.val.length) (eq : rowed e = some r')
       {w : walk.Pending (graph.Node × exposure.Slot)} (wide : Wide Q F z w) :
-      planned.exposure.collect.Flow.bundle F g i r r' w ⦃ t y => After g s paths N F j d t ∧
+      katlang_kernel.exposure.collect.Flow.bundle F g i r r' w ⦃ t y => After g s paths N F j d t ∧
         Wide Q t z y ⦄ := by
     obtain ⟨ys,read,_⟩ := h.toView.row_read (listed g) at_
     exact bundle_runs h v site inside read (row_own eq read own) wide
-  unfold planned.exposure.collect.Flow.descend
+  unfold katlang_kernel.exposure.collect.Flow.descend
   cases e
   case Block id =>
     have at_ : id.val < F.sets.val.length := by
@@ -236,44 +236,44 @@ theorem descend_runs (h : Mapped p g s f map) (v : Grows g s paths N F (j+1) d)
         (by simp [children,read]) (tagged .Selected x) List.mem_cons_self) inside as y next
     exact bundled at_ rfl next
   case Number a =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop0 i F g r a w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop0.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop0 i F g r a w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop0.eq_def ..)
   case Text a b =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop1 i F g r a b w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop1.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop1 i F g r a b w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop1.eq_def ..)
   case Boolean a =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop2 i F g r a w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop2.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop2 i F g r a w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop2.eq_def ..)
   case Empty =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop3 i F g r w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop3.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop3 i F g r w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop3.eq_def ..)
   case Read a =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop4 i F g r a w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop4.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop4 i F g r a w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop4.eq_def ..)
   case Parameter a =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop5 i F g r a w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop5.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop5 i F g r a w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop5.eq_def ..)
   case Hole =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop6 i F g r w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop6.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop6 i F g r w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop6.eq_def ..)
   case Grace a b c =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop7 i F g r a b c w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop7.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop7 i F g r a b c w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop7.eq_def ..)
   case Dot a b c x y =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop8 i F g r a b c x y w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop8.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop8 i F g r a b c x y w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop8.eq_def ..)
   case Spread a b =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop9 i F g r a b w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop9.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop9 i F g r a b w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop9.eq_def ..)
   case Unary a b =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop10 i F g r a b w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop10.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop10 i F g r a b w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop10.eq_def ..)
   case Binary a b c =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop11 i F g r a b c w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop11.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop11 i F g r a b c w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop11.eq_def ..)
   case Comparison a b =>
-    exact steps (fun i F w => planned.exposure.collect.Flow.descend_loop12 i F g r a b w)
-      (fun i F w => planned.exposure.collect.Flow.descend_loop12.eq_def ..)
+    exact steps (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop12 i F g r a b w)
+      (fun i F w => katlang_kernel.exposure.collect.Flow.descend_loop12.eq_def ..)
 
 /-- A paid task has two entries and three places to give. -/
 theorem taken_runs (v : Grows g s paths N F 0 0) {w : walk.Pending (graph.Node × exposure.Slot)}
@@ -309,13 +309,13 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (l : Nat) : ∀ {F : Access.Flow},
       Grows g s paths N F 0 0 → left F.clock < l →
         ∀ {w : walk.Pending (graph.Node × exposure.Slot)}, Wide (Stored g) F 0 w →
-          planned.exposure.collect.Flow.expression_loop w F g s f map i
+          katlang_kernel.exposure.collect.Flow.expression_loop w F g s f map i
             ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction l with
   | zero => exact fun _ bound => absurd bound (Nat.not_lt_zero _)
   | succ l ih =>
     intro F v bound w wide
-    rw [planned.exposure.collect.Flow.expression_loop.eq_def]
+    rw [katlang_kernel.exposure.collect.Flow.expression_loop.eq_def]
     go pop_runs wide as ⟨o,y⟩ ⟨rest,hit⟩
     simp only [uncurry_apply_pair]
     cases o with
@@ -336,7 +336,7 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
         have term := h.terms e (List.mem_of_getElem? read)
         have again {T : Access.Flow} {y : walk.Pending (graph.Node × exposure.Slot)} {j d z : Nat}
             (a : After g s paths N {F with clock := u} j d T) (next : Wide (Stored g) T z y) :
-            planned.exposure.collect.Flow.expression_loop y T g s f map i
+            katlang_kernel.exposure.collect.Flow.expression_loop y T g s f map i
               ⦃ t => After g s paths N F 0 0 t ⦄ := by
           have fewer : left T.clock ≤ left u := a.spent
           obtain ⟨t,run,last⟩ := finishes (ih (a.flow.weaken (Nat.zero_le j) (Nat.zero_le d))
@@ -344,8 +344,8 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
           exact returns run (plain.then ((a.weaken (Nat.zero_le j) (Nat.zero_le d)).then last))
         have down (term : Host.Storage.TermAddress g g.bodies.val.length e.term) :
             (do
-              let (T,y) ← planned.exposure.collect.Flow.descend {F with clock := u} g i r e.term y
-              planned.exposure.collect.Flow.expression_loop y T g s f map i)
+              let (T,y) ← katlang_kernel.exposure.collect.Flow.descend {F with clock := u} g i r e.term y
+              katlang_kernel.exposure.collect.Flow.expression_loop y T g s f map i)
               ⦃ t => After g s paths N F 0 0 t ⦄ := by
           go descend_runs h good site inside term (Q := Stored g)
             (fun ys ordered x hit => (by
@@ -360,8 +360,8 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
           go h.selection_runs low as q ok
           have named (q : «structure».Resolution) (ok : Selected p q) :
               (do
-                let T ← planned.exposure.paths.Flow.opened_name {F with clock := u} g s i r q
-                planned.exposure.collect.Flow.expression_loop y T g s f map i)
+                let T ← katlang_kernel.exposure.paths.Flow.opened_name {F with clock := u} g s i r q
+                katlang_kernel.exposure.collect.Flow.expression_loop y T g s f map i)
                 ⦃ t => After g s paths N F 0 0 t ⦄ := by
             go name_runs h good site inside ok as t next
             exact again next (room.after next)
@@ -384,7 +384,7 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
           refine via (fun x : Access.Flow × walk.Pending (graph.Node × exposure.Slot) =>
             After g s paths N {F with clock := u} 2 4096 x.1 ∧ Wide (Stored g) x.1 1 x.2) ?_ ?_
           · split
-            · unfold planned.exposure.paths.Flow.path
+            · unfold katlang_kernel.exposure.paths.Flow.path
               simp only [uncurry_apply_pair]
               go trail_runs h good site inside low .Value as t next
               exact returns rfl ⟨next,(room.after next).weaken (by omega)⟩
@@ -416,9 +416,9 @@ private theorem expression_steps (h : Mapped p g s f map) {i : graph.Instance}
 theorem expression_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {r : exposure.Slot}
     (inside : r.val < F.sets.val.length) {x : graph.Node} (low : x.val < g.nodes.val.length) :
-    planned.exposure.collect.Flow.expression F g s f map (i,r) x
+    katlang_kernel.exposure.collect.Flow.expression F g s f map (i,r) x
       ⦃ t => After g s paths N F 0 0 t ⦄ := by
-  unfold planned.exposure.collect.Flow.expression
+  unfold katlang_kernel.exposure.collect.Flow.expression
   simp only [uncurry_apply_pair]
   go first_runs (Stored g) v as w none
   go none.push_runs (x := x) low inside as w one

@@ -11,20 +11,6 @@ open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership SourceScheduledSet
 variable {p g : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {map : overlay.Map}
   {paths : Access.Site} {F T : Access.Flow} {c n k : Nat} {Q : graph.Node → Prop}
 
-/-- A task of a traversal: an expression and the slot that reads it. -/
-def Queued (Q : graph.Node → Prop) (F : Access.Flow) (x : graph.Node × exposure.Slot) : Prop :=
-  Q x.1 ∧ x.2.val < F.sets.val.length
-
-theorem moved {α : Type} {P R : α → Prop} {m : Nat} {x : walk.Pending α}
-    (h : SourceScheduledSettlement.Stack P m x) (imp : ∀ y, P y → R y) :
-    SourceScheduledSettlement.Stack R m x := ⟨h.fits,h.size,fun y hit => imp y (h.all y hit)⟩
-
-theorem carried {m : Nat} {x : walk.Pending (graph.Node × exposure.Slot)}
-    (h : SourceScheduledSettlement.Stack (Queued Q F) m x)
-    (le : F.sets.val.length ≤ T.sets.val.length) :
-    SourceScheduledSettlement.Stack (Queued Q T) m x :=
-  moved h fun _ ok => ⟨ok.1,ok.2.trans_le le⟩
-
 private def blankSlot (o : exposure.Filter) : exposure.Set :=
   ⟨o,alloc.vec.Vec.new exposure.Need,alloc.vec.Vec.new exposure.Slot⟩
 

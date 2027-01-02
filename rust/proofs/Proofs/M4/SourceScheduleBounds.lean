@@ -1,6 +1,7 @@
 import Proofs.M4.SourceScheduleArena
 import Proofs.M4.SourceVerdictNames
 import Proofs.M4.PassedEntry
+import Proofs.M4.SourceScheduleBlock
 
 /-! One set of pre-admission bounds for the totality and verdict proofs.
 The admission result is used only to recover the call that occurred,

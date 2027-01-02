@@ -1,5 +1,5 @@
 import Proofs.M4.SourceKeepingLoop
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 import Proofs.M4.SourceChoosingClock
 
 /-! An occurrence and everything that it calls only charge the meter. So its limits stay, its
@@ -111,9 +111,9 @@ private theorem refused (r g s i d m) :
   repeat' first | apply ordinary | apply remaining | apply allocate | still
 
 private theorem arguments_loop (v b o v1 i i1 t c v3 g s n own first items) :
-    ∀ v2 m missing b1 supplied i2, Turns m (planned.rewrite.forward.Rewrites.arguments_loop
+    ∀ v2 m missing b1 supplied i2, Turns m (katlang_kernel.rewrite.forward.Rewrites.arguments_loop
       v b o v1 v2 i i1 t c v3 g s n m own missing b1 supplied first items i2) := by
-  apply planned.rewrite.forward.Rewrites.arguments_loop.fixpoint_induct
+  apply katlang_kernel.rewrite.forward.Rewrites.arguments_loop.fixpoint_induct
     v b o v1 i i1 t c v3 g s n own first items
     (motive := fun loop => ∀ v2 m missing b1 supplied i2, Turns m (loop v2 m missing b1 supplied i2))
   · frame_admissible
@@ -122,13 +122,13 @@ private theorem arguments_loop (v b o v1 i i1 t c v3 g s n own first items) :
   repeat' first | apply ih | apply spend | apply allocate | still
 
 private theorem arguments (r g s i d m) :
-    Turns m (planned.rewrite.forward.Rewrites.arguments r g s i d m) := by
-  unfold planned.rewrite.forward.Rewrites.arguments
+    Turns m (katlang_kernel.rewrite.forward.Rewrites.arguments r g s i d m) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.arguments
   repeat' first | apply refused | apply arguments_loop | still
 
 private theorem sources_loop (g r s i) :
-    ∀ m b w, Turns m (planned.rewrite.forward.Rewrites.sources_loop g r s i m b w) := by
-  apply planned.rewrite.forward.Rewrites.sources_loop.fixpoint_induct g r s i
+    ∀ m b w, Turns m (katlang_kernel.rewrite.forward.Rewrites.sources_loop g r s i m b w) := by
+  apply katlang_kernel.rewrite.forward.Rewrites.sources_loop.fixpoint_induct g r s i
     (motive := fun loop => ∀ m b w, Turns m (loop m b w))
   · frame_admissible
   intro loop ih m b w
@@ -136,28 +136,28 @@ private theorem sources_loop (g r s i) :
   repeat' first | apply ih | apply spend | still
 
 private theorem sources (r g s i d m) :
-    Turns m (planned.rewrite.forward.Rewrites.sources r g s i d m) := by
-  unfold planned.rewrite.forward.Rewrites.sources
+    Turns m (katlang_kernel.rewrite.forward.Rewrites.sources r g s i d m) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.sources
   repeat' first | apply sources_loop | still
 
 private theorem forward (r g u s c i m) :
-    Turns m (planned.rewrite.forward.Rewrites.forwards r g u s c i m) := by
-  unfold planned.rewrite.forward.Rewrites.forwards
+    Turns m (katlang_kernel.rewrite.forward.Rewrites.forward r g u s c i m) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward
   repeat' first | apply arguments | apply allocate | still
 
 private theorem demanded (r g u s c i m) :
-    Turns m (planned.rewrite.Rewrites.demanded r g u s c i m) := by
-  unfold planned.rewrite.Rewrites.demanded
+    Turns m (katlang_kernel.rewrite.Rewrites.demanded r g u s c i m) := by
+  unfold katlang_kernel.rewrite.Rewrites.demanded
   repeat' first | apply sources | apply spend | still
 
 private theorem occurs (r g u s c i m) :
-    Turns m (planned.rewrite.Rewrites.occurrence r g u s c i m) := by
-  unfold planned.rewrite.Rewrites.occurrence
+    Turns m (katlang_kernel.rewrite.Rewrites.occurrence r g u s c i m) := by
+  unfold katlang_kernel.rewrite.Rewrites.occurrence
   repeat' first | apply forward | apply demanded | apply allocate | still
 
 /-- An occurrence only charges the meter. -/
 theorem occurrence {r g u s c i p}
-    (run : planned.rewrite.Rewrites.occurrence r g u s c i m = .ok p) : Later m p.2.2.2 :=
+    (run : katlang_kernel.rewrite.Rewrites.occurrence r g u s c i m = .ok p) : Later m p.2.2.2 :=
   occurs _ _ _ _ _ _ _ p run
 
 end RustM4.Configured.SourceKeeping.Metering

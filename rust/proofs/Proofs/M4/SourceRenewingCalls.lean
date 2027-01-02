@@ -12,7 +12,7 @@ open Patterns (Expansion Contents child Ready)
 
 variable {K : graph.Node → Prop} {b g h k g0 p : graph.Graph} {m u v m0 : overlay.Map}
   {n : graph.Node} {Q : Nat → overlay.Origin → Prop} {x y i r c j z e P : Nat}
-  {t : rewrite.Rewrites} {w : planned.rewrite.Builder} {ps : graph.Patterns}
+  {t : rewrite.Rewrites} {w : katlang_kernel.rewrite.Builder} {ps : graph.Patterns}
   {s : signature.Selection} {sc : scope.Scopes} {used : graph.Instance → Prop}
   {id : graph.Instance} {a : graph.Pattern} {d : signature.seal.Demand} {mt mt' : budget.Meter}
 
@@ -122,11 +122,11 @@ private theorem arguments_loop (note : Booked K g t z) (q : Reaches h sc used) (
     (items : Slice graph.Pattern) (kids : ∀ a ∈ items.val, Snug h a) {B : Nat} (most : B < Usize.max)
     (first : Usize) :
     ∀ (n : Nat) (v2 : alloc.vec.Vec rewrite.forward.Omission) (mt : budget.Meter)
-      (missing : catalog.Catalog) (b1 : planned.rewrite.Builder) (supplied : Bool) (i2 : Usize)
+      (missing : catalog.Catalog) (b1 : katlang_kernel.rewrite.Builder) (supplied : Bool) (i2 : Usize)
       (e : Nat) (zs : List graph.Pattern),
       i2.val + n = items.val.length → Owes first v2 mt B → Few missing i2.val → Supplied b1 e →
       Expansion h (items.val.drop i2.val) zs → e + zs.length ≤ 402653184 →
-      WP.spec (planned.rewrite.forward.Rewrites.arguments_loop t.applications t.complete t.stopped
+      WP.spec (katlang_kernel.rewrite.forward.Rewrites.arguments_loop t.applications t.complete t.stopped
         t.issues v2 t.ordinary t.lifted t.arranged t.calls t.bundles g sc id mt own missing b1
         supplied first items i2) fun r => Later mt r.2.1 ∧ Owes first r.1 r.2.1 B ∧
           Supplied r.2.2.1 402653184 := by
@@ -135,7 +135,7 @@ private theorem arguments_loop (note : Booked K g t z) (q : Reaches h sc used) (
   induction n with
   | zero =>
     intro v2 mt missing b1 supplied i2 e zs at_ size few' sound _ room
-    rw [planned.rewrite.forward.Rewrites.arguments_loop.eq_def]
+    rw [katlang_kernel.rewrite.forward.Rewrites.arguments_loop.eq_def]
     dsimp only
     rw [ite_eq_right (by scalar_tac)]
     exact returns rfl ⟨.refl mt,size,sound.more (by omega)⟩
@@ -144,10 +144,10 @@ private theorem arguments_loop (note : Booked K g t z) (q : Reaches h sc used) (
     have inside : i2.val < items.val.length := by omega
     have bound := items.property
     have stop := returns (P := fun r : alloc.vec.Vec rewrite.forward.Omission × budget.Meter ×
-      planned.rewrite.Builder × Bool => Later mt r.2.1 ∧ Owes first r.1 r.2.1 B ∧
+      katlang_kernel.rewrite.Builder × Bool => Later mt r.2.1 ∧ Owes first r.1 r.2.1 B ∧
         Supplied r.2.2.1 402653184) (x := (v2,mt,b1,supplied)) rfl
       ⟨.refl mt,size,sound.more (by omega)⟩
-    rw [planned.rewrite.forward.Rewrites.arguments_loop.eq_def]
+    rw [katlang_kernel.rewrite.forward.Rewrites.arguments_loop.eq_def]
     dsimp only
     split
     · split
@@ -163,13 +163,13 @@ private theorem arguments_loop (note : Booked K g t z) (q : Reaches h sc used) (
         | @node _ _ children under rest contents tree last =>
         simp only [List.length_cons,List.length_append] at room
         refine via (fun r : alloc.vec.Vec rewrite.forward.Omission × budget.Meter ×
-          catalog.Catalog × planned.rewrite.Builder × Bool => Later m1 r.2.1 ∧ Owes first r.1 r.2.1 B ∧
+          catalog.Catalog × katlang_kernel.rewrite.Builder × Bool => Later m1 r.2.1 ∧ Owes first r.1 r.2.1 B ∧
             Few r.2.2.1 (i2.val+1) ∧ ∃ e', Supplied r.2.2.2.1 e' ∧ e' + rest.length ≤ 402653184)
           ?_ ?_
         · have owe := size.later later
           have keep : ∀ (f : Bool), WP.spec (Result.ok (v2,m1,missing,b1,f)) (fun r :
               alloc.vec.Vec rewrite.forward.Omission × budget.Meter ×
-                catalog.Catalog × planned.rewrite.Builder × Bool => Later m1 r.2.1 ∧
+                catalog.Catalog × katlang_kernel.rewrite.Builder × Bool => Later m1 r.2.1 ∧
                   Owes first r.1 r.2.1 B ∧ Few r.2.2.1 (i2.val+1) ∧ ∃ e', Supplied r.2.2.2.1 e' ∧
                     e' + rest.length ≤ 402653184) :=
             fun f => returns rfl ⟨.refl m1,owe,few'.more (Nat.le_succ _),e,sound,by omega⟩
@@ -269,10 +269,10 @@ private theorem arguments_runs (note : Booked K g t z) (q : Reached h sc used) (
     (p : State Q h x y m g i r c) (mine : used id) (low : id.val < h.bodies.val.length)
     (from_ : d.reference.val < g.nodes.val.length) (kept : K d.reference)
     (tight : Tight h d.patterns) (paid : Paid t mt P) (most : P ≤ 16777216) :
-    planned.rewrite.forward.Rewrites.arguments t g sc id d mt ⦃ o t' m' => Booked K g t' z ∧
+    katlang_kernel.rewrite.forward.Rewrites.arguments t g sc id d mt ⦃ o t' m' => Booked K g t' z ∧
       Later mt m' ∧ Paid t' m' P ∧ ∀ w, o = some w → Supplied w 402653184 ⦄ := by
   have fit := RustM3.Driver.platform
-  unfold planned.rewrite.forward.Rewrites.arguments
+  unfold katlang_kernel.rewrite.forward.Rewrites.arguments
   obtain ⟨⟨f,t1,m1⟩,run,next,one,paid1⟩ := finishes (refused_runs note q lists p mine low from_ kept
     tight.low paid most)
   rw [run,bind_ok]
@@ -344,7 +344,7 @@ theorem forwards_runs (loose : Loose Q) (q : Reached h sc used) (lists : Views h
     (note : Booked K g t z) (mine : used id) (low : id.val < h.bodies.val.length)
     (here : n.val < h.nodes.val.length) (kept : K n) (room : z < Usize.max) (paid : Paid t mt P)
     (most : P ≤ 16777216) :
-    planned.rewrite.forward.Rewrites.forwards t g m sc s (id,n) mt ⦃ o t' z' u m' =>
+    katlang_kernel.rewrite.forward.Rewrites.forward t g m sc s (id,n) mt ⦃ o t' z' u m' =>
       o.val < z'.nodes.val.length ∧ Booked K z' t' (z+1) ∧ Later mt m' ∧ Paid t' m' P ∧
         State Q h x y u z' i r c ∧ Moves m g u z' ∧ Swells g z' 0 ⦄ := by
   have fit := RustM3.Driver.platform
@@ -357,7 +357,7 @@ theorem forwards_runs (loose : Loose Q) (q : Reached h sc used) (lists : Views h
     fun t' m' ok after cost => returns rfl ⟨here',ok.move (.refl g) (Nat.le_succ z),after,cost,less,
       .refl m g,.same rfl⟩
   have same := keep t mt note (.refl mt) paid
-  unfold planned.rewrite.forward.Rewrites.forwards
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward
   simp only [uncurry_apply_pair]
   obtain ⟨usage,run,mem⟩ := finishes (usage_runs choose here)
   rw [run,bind_ok]

@@ -1,6 +1,7 @@
 import Proofs.M4.RunPlan
 import Proofs.M4.ProjectionPublished
 import Proofs.M4.ProjectionBinding
+import Proofs.M4.SourceCutoff
 
 /-! Use the plan obtained from the parser at this precise input.
 A graph refusal returns its own limit. A successful comparison

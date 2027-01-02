@@ -1,6 +1,6 @@
 import Proofs.M4.SourceReplayingRewrite
 
-/-! A planned selection stays within the limits of its rewrite. The same holds for the recovery of a
+/-! A metered selection stays within the limits of its rewrite. The same holds for the recovery of a
 selection that stopped at a clause that waits. -/
 
 namespace RustM4.Configured.SourceReplaying

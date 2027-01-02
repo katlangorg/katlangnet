@@ -15,14 +15,14 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 /-- The evidence `e` with the uses `u`. At least `b` is paid. The open
 questions and the storage that can still be paid are at most `n` together. -/
 structure Ready (g : graph.Graph) (s : scope.Scopes) (z : budget.Meter) (b n : Nat)
-    (u : planned.«structure».gain.Uses) (e : «structure».gain.Evidence) : Prop where
+    (u : katlang_kernel.«structure».gain.Uses) (e : «structure».gain.Evidence) : Prop where
   uses : Indexed g s z u
   paid : b ≤ u.meter.storage.val
   proof : ∃ ts rs, Backed g u.meter.storage.val e ts rs ∧
     ts.length + (z.max_storage.val - u.meter.storage.val) ≤ n
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {b n : Nat} {u : planned.«structure».gain.Uses} {e : «structure».gain.Evidence}
+  {b n : Nat} {u : katlang_kernel.«structure».gain.Uses} {e : «structure».gain.Evidence}
 
 /-- The storage of the evidence stays far below the address space. -/
 theorem small (limit : z.max_storage.val ≤ 16777216) : z.max_storage.val + 1328 < Usize.max := by
@@ -50,7 +50,7 @@ theorem Ready.spend (h : Ready g s z b n u e) :
 theorem Ready.index (h : Ready g s z b n u e) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) {i : graph.Instance}
     (low : i.val < g.bodies.val.length) :
-    planned.«structure».gain.Uses.index u p s f i ⦃ t => Ready g s z b n t e ∧ t.meter = u.meter ⦄ := by
+    katlang_kernel.«structure».gain.Uses.index u p s f i ⦃ t => Ready g s z b n t e ∧ t.meter = u.meter ⦄ := by
   obtain ⟨t,run,good,same⟩ := finishes (h.uses.index v few low)
   refine returns run ⟨⟨good,?_,?_⟩,same⟩
   · rw [same]
@@ -80,12 +80,12 @@ theorem known_runs (e : «structure».gain.Evidence) (i : Usize) :
 evidence stays as it is. -/
 theorem Ready.support (h : Ready g s z b n u e) (limit : z.max_storage.val ≤ 16777216) (i : Usize)
     (needs : Slice «structure».gain.Check) (ok : ∀ c ∈ needs.val, Asked g c) :
-    planned.«structure».gain.Evidence.support e i needs u.meter
+    katlang_kernel.«structure».gain.Evidence.support e i needs u.meter
       ⦃ r => Ready g s z b n {u with meter := r.2} r.1 ⦄ := by
   obtain ⟨ts,rs,good,few⟩ := h.proof
   have space := small limit
   have stands := h.stands
-  unfold planned.«structure».gain.Evidence.support
+  unfold katlang_kernel.«structure».gain.Evidence.support
   simp only [lift,bind_ok]
   refine via _ (h.uses.clock.allocate _) ?_
   rintro ⟨c,m⟩ ⟨clock,more,paid⟩

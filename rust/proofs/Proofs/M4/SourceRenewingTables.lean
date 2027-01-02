@@ -1,6 +1,6 @@
 import Proofs.M4.SourceRenewingBuild
 
-/-! The tables of a planned rewrite. Some of them grow with the occurrences. The others get an entry
+/-! The tables of a metered rewrite. Some of them grow with the occurrences. The others get an entry
 only after a charge, so the storage limit bounds them. -/
 
 namespace RustM4.Configured.SourceRenewing
@@ -10,7 +10,7 @@ open SourceScheduledRewriting
 
 variable {K : graph.Node → Prop} {b g h k g0 p : graph.Graph} {m u v m0 : overlay.Map}
   {n : graph.Node} {Q : Nat → overlay.Origin → Prop} {x y i r c j d z e P L : Nat}
-  {t t' : rewrite.Rewrites} {w : planned.rewrite.Builder} {ps : graph.Patterns}
+  {t t' : rewrite.Rewrites} {w : katlang_kernel.rewrite.Builder} {ps : graph.Patterns}
   {s : signature.Selection} {mt mt' : budget.Meter}
 
 /-- The tables of a rewrite of `p`. The ones that grow with the occurrences have at most `z` entries.
@@ -88,11 +88,11 @@ private theorem suffix_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding l)
     (built : ∀ j, Q j .Rebuilt) (p : State Q b x y m g (i+pass) (r+pass+1) c) (s : Supplied w e) (note : Booked K g0 t z)
     (move : Moves m0 g0 m g) (room : z < Usize.max) (tight : Tight h ps)
     (f : signature.lists.Form) :
-    planned.rewrite.Rewrites.suffix t g m w ps f ⦃ o t' z' u w' => Booked K z' t' (z+1) ∧
+    katlang_kernel.rewrite.Rewrites.suffix t g m w ps f ⦃ o t' z' u w' => Booked K z' t' (z+1) ∧
       spent t' = spent t ∧ (o.val < g0.rows.val.length ∨ o.val = g.rows.val.length) ∧
       o.val < z'.rows.val.length ∧ Supplied w' e ∧ State Q b x y u z' i r c ∧ Moves m g u z' ∧
       Fresh g z' (added g z') ⦄ := by
-  unfold planned.rewrite.Rewrites.suffix
+  unfold katlang_kernel.rewrite.Rewrites.suffix
   obtain ⟨key,run,_⟩ := Ownership.pair 0#usize f.shared
   dsimp only
   rw [run,bind_ok]
@@ -175,12 +175,12 @@ private theorem composed_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding 
     (built : ∀ j, Q j .Rebuilt) (p : State Q b x y m g (i+pass+pass) (r+pass+pass+1+pass+1) c)
     (s : Supplied w e) (note : Booked K g t z) (room : z < Usize.max) (tight : Tight h ps)
     (f : signature.lists.Form) :
-    planned.rewrite.Rewrites.composed t g m w ps f ⦃ o t' z' u _w => Booked K z' t' (z+1) ∧
+    katlang_kernel.rewrite.Rewrites.composed t g m w ps f ⦃ o t' z' u _w => Booked K z' t' (z+1) ∧
       spent t' = spent t ∧ o.val < z'.rows.val.length ∧ State Q b x y u z' i r c ∧
       Moves m g u z' ∧ Swells g z' 0 ⦄ := by
   have before := p.under.rows.length_le
   have long : pass = 805306368 := rfl
-  unfold planned.rewrite.Rewrites.composed
+  unfold katlang_kernel.rewrite.Rewrites.composed
   obtain ⟨⟨one,w1,g1,m1⟩,run,at_,here,sound,state,step,few,wide1⟩ := finishes
     (part_runs q free built p s tight 0#usize f.head)
   rw [run,bind_ok]
@@ -276,10 +276,10 @@ theorem share_runs (q : Views h g) (choose : Elected h s) (free : ∀ j l, Q j (
     (room : z + 1 < Usize.max) (titled : Titled m g) {owner : graph.Instance}
     (own : owner.val < h.bodies.val.length) {d : signature.seal.Demand}
     (callee : d.callee.val < h.bodies.val.length) (tight : Tight h d.patterns) :
-    planned.rewrite.Rewrites.share t g m w s owner d ⦃ o t' z' u => Booked K z' t' (z+2) ∧
+    katlang_kernel.rewrite.Rewrites.share t g m w s owner d ⦃ o t' z' u => Booked K z' t' (z+2) ∧
       spent t' = spent t ∧ o.val < z'.rows.val.length ∧ State Q b x y u z' i r c ∧
       Moves m g u z' ∧ Swells g z' 0 ⦄ := by
-  unfold planned.rewrite.Rewrites.share
+  unfold katlang_kernel.rewrite.Rewrites.share
   obtain ⟨key,run,one,_⟩ := Ownership.pair 0#usize d.patterns
   dsimp only
   rw [run,bind_ok]
@@ -319,7 +319,7 @@ theorem share_runs (q : Views h g) (choose : Elected h s) (free : ∀ j l, Q j (
     obtain ⟨split,run,_⟩ := finishes (divided_runs choose key3)
     rw [run,bind_ok]
     have plain : (do
-        let (args1,_,arena2,map2) ← planned.rewrite.Builder.build w g m d.patterns
+        let (args1,_,arena2,map2) ← katlang_kernel.rewrite.Builder.build w g m d.patterns
         Result.ok (t,arena2,map2,args1)) ⦃ t' z' u o => Booked K z' t' (z+1) ∧ spent t' = spent t ∧
           o.val < z'.rows.val.length ∧ State Q b x y u z' i r c ∧ Moves m g u z' ∧
             Swells g z' 0 ⦄ := by

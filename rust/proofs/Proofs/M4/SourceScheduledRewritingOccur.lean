@@ -287,6 +287,8 @@ theorem occurrence_runs (loose : Loose Q) (q : Reaches h sc used) (lists : Reada
   have cost' : rowsEach = 4 * walk + 8 := rfl
   unfold rewrite.Rewrites.occurrence
   simp only [uncurry_apply_pair]
+  obtain ⟨before,run⟩ : ∃ k, rewrite.records g = .ok k := ⟨_,rfl⟩
+  rw [run,bind_ok]
   obtain ⟨usage,run,mem⟩ := finishes (usage_runs choose here)
   rw [run,bind_ok]
   -- a confirmed miss
@@ -422,6 +424,12 @@ theorem occurrence_runs (loose : Loose Q) (q : Reaches h sc used) (lists : Reada
   obtain ⟨m9,run,a1,a2⟩ := finishes (p8.replace (n := n)
     (here.trans_le p8.under.nodes.length_le) low6)
   rw [run,bind_ok]
+  obtain ⟨after,run⟩ : ∃ k, rewrite.records g6 = .ok k := ⟨_,rfl⟩
+  rw [run,bind_ok]
+  simp only [lift,bind_ok]
+  obtain ⟨paid,mt3,run⟩ := allocate_ends mt2 (core.num.Usize.saturating_sub after before)
+  rw [run,bind_ok]
+  simp only [uncurry_apply_pair]
   exact returns rfl ⟨note6.move (.refl _) (by omega),a1,move9.trans a2⟩
 
 end RustM4.Configured.SourceScheduledRewriting

@@ -10,13 +10,6 @@ open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership SourceScheduledSet
 variable {p g : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {map : overlay.Map}
   {paths : Access.Site} {F T : Access.Flow} {c n k : Nat}
 
-/-- An open target of the final program. Its depth is bounded, and a head
-that stands in the text is written. -/
-structure Aim (p g : graph.Graph) (map : overlay.Map) (x : graph.Node) : Prop where
-  deep : Deep g 1024 x
-  written : ∀ m q raw, Heads g x m → map.places.val[m.val]? = some q →
-    q.origin = .Written raw → Written p raw
-
 private theorem head_steps (h : Nat) : ∀ {x : graph.Node}, Deep g h x →
     exposure.paths.Flow.opens_loop0_loop0 g x ⦃ y => Heads g x y ∧ Deep g h y ⦄ := by
   induction h with

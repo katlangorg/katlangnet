@@ -1,6 +1,6 @@
 import Proofs.M4.SourceScheduledChecksPaths
 import Proofs.M4.SourceScheduledChecksDepth
-import Proofs.M4.SourceScheduleApplications
+import Proofs.M4.SourceScheduleSpace
 import Proofs.M4.ExposureRoute
 import Proofs.M4.ScopeCensus
 import Relations.M4.Forest
@@ -72,9 +72,6 @@ structure Standing (a b : Analysis) : Prop where
 def Standings : Prop :=
   ∀ l, Schedule.Input l → ∀ a old, katlang_kernel.begin l = .ok (a,old,l.root) →
     ∀ b, resolve a l.root = .ok b → b.meter.failure = none → Standing a b
-
-theorem rewritten (facts : Standings) : Schedule.Rewritten :=
-  fun l input _ a old start b run trace _ => (facts l input a old start b run trace.clear).arena
 
 /-- A resolution whose meter is still running. -/
 structure Stood (l : Loaded) (a b : Analysis) : Prop where

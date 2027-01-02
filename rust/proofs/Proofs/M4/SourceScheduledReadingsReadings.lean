@@ -1,4 +1,6 @@
-import Proofs.M4.SourceScheduledReadingsWanted
+import Proofs.M4.SourceScheduledReadingsResolved
+import Proofs.M4.SourceScheduledReadingsStructure
+import Proofs.M4.SourceScheduledChecksAims
 import Proofs.M4.SourceScheduledReadingsReader
 
 /-! The reader of clauses on the state of an inspected program. -/
@@ -36,10 +38,19 @@ private theorem aimed_body (h : Exposed l a b d g s r e m i) {x : graph.Algorith
   have one := congrArg graph.Algorithm.opens eq
   exact ⟨y,old,one⟩
 
+/-- The properties of all bodies are the members. -/
+theorem broods (h : Exposed l a b d g s r e m i) :
+    (g.bodies.val.map fun x : graph.Algorithm => x.properties.val.length).sum =
+      g.members.val.length := by
+  rw [← h.toStamped.sized.walk,Admit.Walk.total]
+  induction g.bodies.val with
+  | nil => rfl
+  | cons x xs ih => simp only [List.map_cons,List.sum_cons,ih,List.flatMap_cons,List.length_append]
+
 /-- On 64 bit the reader has room for every part, edge and path. -/
 theorem reader_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r e m i)
     (q : Readable a b) : ∃ y, exposure.clause.read g {scopes := s, facts := b.facts, map := b.map}
-      e b.selection m = .ok y ∧ Aligned y.pieces := by
+      e b.selection m = .ok y ∧ Aligned y.1.pieces := by
   have big := SourceScheduledRewriting.wide_max wide
   have view := h.toJudged.toCovered.mapped
   have sized := h.toStamped.sized

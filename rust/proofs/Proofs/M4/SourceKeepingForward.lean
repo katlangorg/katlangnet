@@ -1,6 +1,6 @@
 import Proofs.M4.SourceKeepingCalls
 
-/-! The planned rewrite of one occurrence. Forwarding reads a caller and its callee, and only the
+/-! The metered rewrite of one occurrence. Forwarding reads a caller and its callee, and only the
 builder of the forwarded arguments and the new call touch the program. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -11,7 +11,7 @@ open SourceRecording hiding supplied_work new_work made_demanded made_part made_
 
 variable {S : graph.Node → Prop} {N : Nat} {O : Nat → Prop} {g h : graph.Graph}
   {m u : overlay.Map} {n z w : graph.Node} {r : graph.Rows} {i : graph.Instance}
-  {e f : rewrite.Rewrites} {b out : planned.rewrite.Builder} {x y : budget.Meter} {sc : scope.Scopes}
+  {e f : rewrite.Rewrites} {b out : katlang_kernel.rewrite.Builder} {x y : budget.Meter} {sc : scope.Scopes}
   {s : signature.Selection} {d : signature.seal.Demand}
 
 private theorem passed {α β : Type} {P : β → Prop} {t : Result α} {k : α → Result β}
@@ -96,10 +96,10 @@ private theorem refused_same :
   · exact passed fun v => ended ⟨rfl,rfl⟩
   · exact ended ⟨rfl,rfl⟩
 
-private theorem grouped_work : ∀ (b : planned.rewrite.Builder) c,
-    Returns (fun q => q.work = b.work) (planned.rewrite.forward.Builder.group_loop g b i c) := by
-  apply planned.rewrite.forward.Builder.group_loop.fixpoint_induct g i
-    (motive := fun loop => ∀ (b : planned.rewrite.Builder) c, Returns (fun q => q.work = b.work) (loop b c))
+private theorem grouped_work : ∀ (b : katlang_kernel.rewrite.Builder) c,
+    Returns (fun q => q.work = b.work) (katlang_kernel.rewrite.forward.Builder.group_loop g b i c) := by
+  apply katlang_kernel.rewrite.forward.Builder.group_loop.fixpoint_induct g i
+    (motive := fun loop => ∀ (b : katlang_kernel.rewrite.Builder) c, Returns (fun q => q.work = b.work) (loop b c))
   · frame_admissible
   intro loop ih b c q call
   dsimp only at call
@@ -121,13 +121,13 @@ private theorem grouped_work : ∀ (b : planned.rewrite.Builder) c,
 
 set_option maxHeartbeats 1000000 in
 private theorem arguments_work (v l o v1 i1 i2 t c v3 own first) (items : Slice graph.Pattern) :
-    ∀ v2 x missing (b : planned.rewrite.Builder) supplied j,
+    ∀ v2 x missing (b : katlang_kernel.rewrite.Builder) supplied j,
       Returns (fun q => q.2.2.1.work = b.work)
-        (planned.rewrite.forward.Rewrites.arguments_loop v l o v1 v2 i1 i2 t c v3 g sc i x own missing b
+        (katlang_kernel.rewrite.forward.Rewrites.arguments_loop v l o v1 v2 i1 i2 t c v3 g sc i x own missing b
           supplied first items j) := by
-  apply planned.rewrite.forward.Rewrites.arguments_loop.fixpoint_induct v l o v1 i1 i2 t c v3 g sc i own
+  apply katlang_kernel.rewrite.forward.Rewrites.arguments_loop.fixpoint_induct v l o v1 i1 i2 t c v3 g sc i own
     first items
-    (motive := fun loop => ∀ v2 x missing (b : planned.rewrite.Builder) supplied j,
+    (motive := fun loop => ∀ v2 x missing (b : katlang_kernel.rewrite.Builder) supplied j,
       Returns (fun q => q.2.2.1.work = b.work) (loop v2 x missing b supplied j))
   · frame_admissible
   intro loop ih v2 x missing b supplied j
@@ -146,7 +146,7 @@ private theorem arguments_work (v l o v1 i1 i2 t c v3 own first) (items : Slice 
   obtain ⟨j1,_,call⟩ := returned call
   refine (ih _ _ _ _ _ _ q call).trans ?_
   suffices all : Returns (fun q : alloc.vec.Vec rewrite.forward.Omission × budget.Meter ×
-    catalog.Catalog × planned.rewrite.Builder × Bool => q.2.2.2.1.work = b.work) _ from all _ make
+    catalog.Catalog × katlang_kernel.rewrite.Builder × Bool => q.2.2.2.1.work = b.work) _ from all _ make
   split
   swap
   · exact ended rfl
@@ -179,7 +179,7 @@ private theorem arguments_work (v l o v1 i1 i2 t c v3 own first) (items : Slice 
         rfl
       | some ps =>
         dsimp only at make
-        unfold planned.rewrite.forward.Builder.group at make
+        unfold katlang_kernel.rewrite.forward.Builder.group at make
         obtain ⟨c,_,make⟩ := returned make
         exact grouped_work _ _ _ make
     | Omit => exact ended rfl
@@ -190,10 +190,10 @@ private theorem arguments_work (v l o v1 i1 i2 t c v3 own first) (items : Slice 
       simp only [uncurry_apply_pair]
       exact ended rfl
 
-private theorem made_arguments {o : Option planned.rewrite.Builder}
-    (call : planned.rewrite.forward.Rewrites.arguments e g sc i d x = .ok (o,f,y)) :
+private theorem made_arguments {o : Option katlang_kernel.rewrite.Builder}
+    (call : katlang_kernel.rewrite.forward.Rewrites.arguments e g sc i d x = .ok (o,f,y)) :
     Alike e f ∧ ∀ b, o = some b → Stack b.work [] := by
-  unfold planned.rewrite.forward.Rewrites.arguments at call
+  unfold katlang_kernel.rewrite.forward.Rewrites.arguments at call
   obtain ⟨⟨b1,e1,x1⟩,refuse,call⟩ := returned call
   have same := refused_same _ refuse
   simp only [uncurry_apply_pair] at call
@@ -227,7 +227,7 @@ private theorem made_arguments {o : Option planned.rewrite.Builder}
     exact ⟨same,nofun⟩
 
 private theorem made_forward (P : Sited S N O g m) (K : Kept S N O g e)
-    (call : planned.rewrite.forward.Rewrites.forwards e g m sc s (i,n) x = .ok (z,f,h,u,y)) :
+    (call : katlang_kernel.rewrite.forward.Rewrites.forward e g m sc s (i,n) x = .ok (z,f,h,u,y)) :
     Step S N O g h u ∧ Kept S N O h f ∧ (Good S N O g n → Good S N O h z) := by
   have stay {e1 : rewrite.Rewrites} {y1 : budget.Meter} (same : Alike e e1)
       (call : (.ok (n,e1,g,m,y1) :
@@ -236,7 +236,7 @@ private theorem made_forward (P : Sited S N O g m) (K : Kept S N O g e)
       Step S N O g h u ∧ Kept S N O h f ∧ (Good S N O g n → Good S N O h z) := by
     cases Result.ok_injective call
     exact ⟨.refl P,K.same same.1 same.2,id⟩
-  unfold planned.rewrite.forward.Rewrites.forwards at call
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward at call
   dsimp only at call
   obtain ⟨usage,_,call⟩ := returned call
   cases role : usage.callee with
@@ -274,12 +274,12 @@ private theorem made_forward (P : Sited S N O g m) (K : Kept S N O g e)
           then ok (n1,e,g,m,x)
           else
             let (o1,self1,meter1) ←
-              planned.rewrite.forward.Rewrites.arguments e g sc i
+              katlang_kernel.rewrite.forward.Rewrites.arguments e g sc i
                 { reference := n1, callee, patterns } x
             match o1 with
             | none => ok (n1,self1,g,m,meter1)
             | some builder =>
-              let (args,_,arena1,map1) ← planned.rewrite.Builder.build builder g m patterns
+              let (args,_,arena1,map1) ← katlang_kernel.rewrite.Builder.build builder g m patterns
               let (call,arena2,map2) ← rewrite.invoke arena1 map1 n1 args
               let v ←
                 alloc.vec.Vec.push self1.applications
@@ -348,9 +348,9 @@ private theorem made_forward (P : Sited S N O g m) (K : Kept S N O g e)
 
 /-- One occurrence of a rewrite. -/
 theorem made_occurrence (P : Sited S N O g m) (K : Kept S N O g e) (low : n.val < N)
-    (call : planned.rewrite.Rewrites.occurrence e g m sc s (i,n) x = .ok (f,h,u,y)) :
+    (call : katlang_kernel.rewrite.Rewrites.occurrence e g m sc s (i,n) x = .ok (f,h,u,y)) :
     Step S N O g h u ∧ Kept S N O h f := by
-  unfold planned.rewrite.Rewrites.occurrence at call
+  unfold katlang_kernel.rewrite.Rewrites.occurrence at call
   obtain ⟨first,_,call⟩ := returned call
   obtain ⟨usage,_,call⟩ := returned call
   obtain ⟨⟨m1,certain⟩,guard,call⟩ := returned call

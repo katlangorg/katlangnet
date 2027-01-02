@@ -121,17 +121,17 @@ structure Shelved (g : graph.Graph) (names providers : scope.Index Usize)
   edges : Chained (Edged g) names edges
   targets : Chained (Written g) providers targets
 
-theorem first_use_runs {u : planned.«structure».gain.Uses} {i : graph.Instance} {k : graph.Name}
+theorem first_use_runs {u : katlang_kernel.«structure».gain.Uses} {i : graph.Instance} {k : graph.Name}
     {o : Option Usize} (run : scope.Index.get u.by_name i k = .ok o) :
-    planned.«structure».gain.Uses.first_use u i k = .ok o := by
-  unfold planned.«structure».gain.Uses.first_use
+    katlang_kernel.«structure».gain.Uses.first_use u i k = .ok o := by
+  unfold katlang_kernel.«structure».gain.Uses.first_use
   rw [run,bind_ok]
   cases o <;> rfl
 
-theorem first_target_runs {u : planned.«structure».gain.Uses} {i j : graph.Instance}
+theorem first_target_runs {u : katlang_kernel.«structure».gain.Uses} {i j : graph.Instance}
     {o : Option Usize} (run : scope.Index.get u.by_provider i j = .ok o) :
-    planned.«structure».gain.Uses.first_target u i j = .ok o := by
-  unfold planned.«structure».gain.Uses.first_target
+    katlang_kernel.«structure».gain.Uses.first_target u i j = .ok o := by
+  unfold katlang_kernel.«structure».gain.Uses.first_target
   rw [run,bind_ok]
   cases o <;> rfl
 
@@ -147,14 +147,14 @@ theorem index_loop (v : Detector g p s f) (seen : scope.Index Unit) (m : budget.
     (i : graph.Instance) : ∀ (xs : List graph.Node) (it : Iter graph.Node) names edges providers targets,
       Rest it xs → (∀ n ∈ xs, Written g n) → Shelved g names providers edges targets →
       edges.val.length + xs.length ≤ Usize.max → targets.val.length + xs.length ≤ Usize.max →
-      planned.«structure».gain.Uses.index_loop it seen names edges providers targets m p s f i
+      katlang_kernel.«structure».gain.Uses.index_loop it seen names edges providers targets m p s f i
         ⦃ z => Shelved g z.1 z.2.2.1 z.2.1 z.2.2.2 ∧ z.2.1.val.length ≤ edges.val.length + xs.length ∧
           z.2.2.2.val.length ≤ targets.val.length + xs.length ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it names edges providers targets rest _ filed _ _
-    rw [planned.«structure».gain.Uses.index_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.«structure».gain.Uses.index_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨filed,le_rfl,le_rfl⟩
   | cons n xs ih =>
     intro it names edges providers targets rest low filed roomE roomT
@@ -163,7 +163,7 @@ theorem index_loop (v : Detector g p s f) (seen : scope.Index Unit) (m : budget.
     simp only [List.length_cons] at roomE roomT ⊢
     have on : ∀ names1 edges1 providers1 targets1, Shelved g names1 providers1 edges1 targets1 →
         edges1.val.length ≤ edges.val.length + 1 → targets1.val.length ≤ targets.val.length + 1 →
-        planned.«structure».gain.Uses.index_loop next seen names1 edges1 providers1 targets1 m p s f i
+        katlang_kernel.«structure».gain.Uses.index_loop next seen names1 edges1 providers1 targets1 m p s f i
         ⦃ z => Shelved g z.1 z.2.2.1 z.2.1 z.2.2.2 ∧
           z.2.1.val.length ≤ edges.val.length + (xs.length + 1) ∧
           z.2.2.2.val.length ≤ targets.val.length + (xs.length + 1) ⦄ := by
@@ -172,7 +172,7 @@ theorem index_loop (v : Detector g p s f) (seen : scope.Index Unit) (m : budget.
         (fun x hit => low x (List.mem_cons_of_mem _ hit)) ok (by omega) (by omega))
       exact returns run ⟨good,by omega,by omega⟩
     have stay := on names edges providers targets filed (Nat.le_succ _) (Nat.le_succ _)
-    rw [planned.«structure».gain.Uses.index_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.«structure».gain.Uses.index_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     refine via _ (site_runs s n) (fun o1 _ => ?_)
     cases o1 with
@@ -184,14 +184,14 @@ theorem index_loop (v : Detector g p s f) (seen : scope.Index Unit) (m : budget.
           let b1 ← «structure».gain.can_promote f word edge
           if b1
           then
-            let before ← planned.«structure».gain.Uses.first_use
+            let before ← katlang_kernel.«structure».gain.Uses.first_use
               { seen := seen, by_name := names, edges := edges, by_provider := providers,
                 targets := targets, meter := m } i word
             let i4 := alloc.vec.Vec.len edges
             let i5 ← scope.Index.replace names i word i4
             let v2 ← alloc.vec.Vec.push edges (edge, before)
-            planned.«structure».gain.Uses.index_loop next seen i5 v2 providers targets m p s f i
-          else planned.«structure».gain.Uses.index_loop next seen names edges providers targets m p s f i)
+            katlang_kernel.«structure».gain.Uses.index_loop next seen i5 v2 providers targets m p s f i
+          else katlang_kernel.«structure».gain.Uses.index_loop next seen names edges providers targets m p s f i)
           (fun z => Shelved g z.1 z.2.2.1 z.2.1 z.2.2.2 ∧
             z.2.1.val.length ≤ edges.val.length + (xs.length + 1) ∧
             z.2.2.2.val.length ≤ targets.val.length + (xs.length + 1)) := by

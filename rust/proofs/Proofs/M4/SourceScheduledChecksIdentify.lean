@@ -36,22 +36,8 @@ private theorem acquired {t d profile ops policy inputs l}
 
 private theorem kept {a b} (call : report_prefix a = .ok b) :
     b.deferred = a.deferred ∧ b.scopes = a.scopes := by
-  rw [report_prefix] at call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  simp only [uncurry_apply_pair] at call
-  split at call
-  · obtain ⟨⟨_,_,_,_⟩,_,call⟩ := returned call
-    simp only [uncurry_apply_pair] at call
-    obtain ⟨_,_,call⟩ := returned call
-    split at call
-    · obtain ⟨_,_,call⟩ := returned call
-      cases Result.ok_injective call
-      exact ⟨rfl,rfl⟩
-    cases Result.ok_injective call
-    exact ⟨rfl,rfl⟩
-  cases Result.ok_injective call
-  exact ⟨rfl,rfl⟩
+  obtain ⟨deferred,scopes,_⟩ := Route.recovery_frame call
+  exact ⟨deferred,scopes⟩
 
 private theorem retention {a root b} (call : resolve a root = .ok b) :
     ∃ k, materialization.Deferred.retain {a.deferred with layers := k} a.program b.scopes a.prelude =
