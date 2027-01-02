@@ -638,6 +638,15 @@ bound, [paid visits](proofs/Proofs/M4/SourcePrefixPrice.lean) leave
 room for all unused storage. One final visit can grow the graph
 before its last charge fails.
 
+The [publication count](proofs/Proofs/M4/SourcePublicationBound.lean)
+also follows every returned call, including reuse of an unchanged
+row. The [body budget](proofs/Proofs/M4/SourceBodyReserve.lean)
+reserves two rows per holder and owner. Under the initial size,
+site and construction bounds, the [whole rewrite](proofs/Proofs/M4/SourceRewriteSpace.lean)
+keeps the node and row total within both word sizes. The conversion
+of a body to an alias adds no record to either table. Installation,
+publication and alias conversion preserve the pattern table.
+
 Exposure charges before storing edges, pending work, open targets,
 holders and owners.
 
@@ -2922,7 +2931,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6361 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6373 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
