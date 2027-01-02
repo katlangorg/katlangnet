@@ -78,7 +78,7 @@ theorem id_runs (h : Tally g v m a b) (word : graph.Name) (room : m < Usize.max)
     obtain ⟨fresh,t,put,good,_,grown⟩ :=
       Ownership.insert h.index word 0#usize (alloc.vec.Vec.len v.values) (h.size.trans_lt room)
     obtain ⟨w,push,eq⟩ := RustM2.push v.values
-      (⟨word,none,false,0#usize,0#usize,0#usize⟩ : «structure».inputs.Vote)
+      (⟨word,none,false,0#u64,0#u64,0#usize⟩ : «structure».inputs.Vote)
       (h.values.trans_lt room)
     have more : ∀ x ∈ t.entries.val, x ∈ v.index.entries.val ∨ x = alloc.vec.Vec.len v.values := by
       intro x hit
@@ -110,10 +110,23 @@ theorem id_runs (h : Tally g v m a b) (word : graph.Name) (room : m < Usize.max)
     · exact h.first x old
     · simp
 
-private theorem checked (x y : Usize) (room : x.val + y.val ≤ Usize.max) :
-    ∃ z, Usize.checked_add x y = some z ∧ z.val = x.val + y.val := by
-  obtain ⟨z,h,hv⟩ := RustBinder.total (Usize.add_spec (x := x) (y := y) room)
-  exact ⟨z,by simp only [Usize.checked_add,core.num.checked_add_UScalar,h]; rfl,hv⟩
+/- Each Grace weight is a word, while both accumulated votes are u64.
+The old word-sized sum bound suffices on either target. -/
+private theorem checked (x : U64) (y : Usize) (room : x.val + y.val ≤ Usize.max) :
+    ∃ z, U64.checked_add x (UScalar.cast .U64 y) = some z ∧ z.val = x.val + y.val := by
+  have cast : (UScalar.cast .U64 y).val = y.val :=
+    UScalar.cast_val_mod_pow_greater_numBits_eq .U64 y
+      (by cases System.Platform.numBits_eq <;> simp [*])
+  have wide : Usize.max ≤ U64.max := by
+    rcases Usize.bounds_eq with h|h
+    · rw [h,U32.max_eq,U64.max_eq]
+      decide
+    exact h.le
+  have fits : x.val + (UScalar.cast .U64 y).val ≤ U64.max := by
+    rw [cast]
+    exact room.trans wide
+  obtain ⟨z,h,hv⟩ := RustBinder.total (U64.add_spec (x := x) (y := UScalar.cast .U64 y) fits)
+  exact ⟨z,by simp only [U64.checked_add,core.num.checked_add_UScalar,h]; rfl,by rw [hv,cast]⟩
 
 theorem marks_runs (q : Ground g s d) {n : graph.Node} (marks : Marked g s n a' b') :
     ∀ (v : «structure».inputs.Votes) (a b : Nat), Tally g v m a b →

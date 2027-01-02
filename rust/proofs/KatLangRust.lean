@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceGraphRoom
 import Proofs.M4.SourceRewriteSpace
 import Proofs.M4.SourceBodyPrefix
 import Proofs.M4.SourcePrefixPrice
@@ -1599,6 +1600,11 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Clauses.resume_when_small
+#print axioms RustM4.Configured.SourceGraphRoom.copy_load_room
+#print axioms RustM4.Configured.SourceGraphRoom.failed_request
+#print axioms RustM4.Route.begin_frame
+#print axioms RustM4.Route.recovery_frame
 #print axioms RustM4.Configured.SourceGraphRoom.source_alias_extent
 #print axioms RustM4.Configured.SourceGraphRoom.source_body_budget
 #print axioms RustM4.Configured.SourceGraphRoom.source_body_trail

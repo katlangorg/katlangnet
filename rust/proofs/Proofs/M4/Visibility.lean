@@ -15,21 +15,7 @@ private theorem resolves {a b root} (call : resolve a root = .ok b) :
 
 private theorem checked {a b} (call : check_limits a = .ok b) :
     ∃ r, b = {a with reports := r} ∧ (a.meter.failure = none → r = a.reports) := by
-  cases h : a.meter.failure with
-  | none => exact ⟨a.reports,Applied.limits_clean call (by
-      simp [check_limits,h,core.option.Option.is_some] at call
-      rwa [←call]),fun _ => rfl⟩
-  | some reason =>
-    rw [check_limits] at call
-    cases reason <;> simp only [h,core.option.Option.is_some,bind_ok,uncurry_apply_pair] at call
-    all_goals
-      first
-      | cases Result.ok_injective call
-      | obtain ⟨_,_,call⟩ := returned call; cases Result.ok_injective call
-      rw [←h]
-      refine ⟨_,rfl,?_⟩
-      intro impossible
-      cases impossible.symm.trans h
+  exact Route.limits_frame call
 
 def Visible (l : Loaded) (a : Analysis) : Prop :=
   ∃ (before : Analysis), ∃ flag exit out last,
@@ -59,26 +45,11 @@ theorem inspected {l a} (run : passes l = .ok a) :
   rw [passes] at run
   obtain ⟨⟨base,old,root₀⟩,opening,run⟩ := returned run
   have entry := opening
-  rw [katlang_kernel.begin] at opening
-  obtain ⟨⟨_,_,o⟩,rawReports,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨pre,_,opening⟩ := returned opening
-  obtain ⟨⟨meter,start⟩,startup,opening⟩ := returned opening
-  have fullRoot : pre = none → meter.failure = none → start = l.root := by
+  have frame := Route.begin_frame opening
+  have fullRoot : base.structural = none → base.meter.failure = none → root₀ = l.root := by
     intro normal clear
-    simp only [normal,core.option.Option.is_some] at startup
-    obtain ⟨_,init,startup⟩ := returned startup
-    cases Result.ok_injective startup
-    simp only [clear] at init
-    exact (Result.ok_injective init).symm
-  obtain ⟨_,built,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,empty,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  cases Result.ok_injective opening
+    simp [frame.admitted,normal,clear]
+
   obtain ⟨result,res,run⟩ := returned run
   obtain ⟨⟨deferred,g⟩,_,run⟩ := returned run
   obtain ⟨structural,_,run⟩ := returned run
@@ -88,23 +59,16 @@ theorem inspected {l a} (run : passes l = .ok a) :
   obtain ⟨⟨_,m⟩,recover,run⟩ := returned run
   obtain ⟨⟨hidden,shown⟩,display,run⟩ := returned run
   obtain ⟨z,limit,run⟩ := returned run
-  have original : old = if l.modules.missing then some l.initial else none := by
-    split at rawReports
-    · rename_i h
-      obtain ⟨_,_,rawReports⟩ := returned rawReports
-      cases Result.ok_injective rawReports
-      simp [h]
-    rename_i h
-    cases Result.ok_injective rawReports
-    simp [h]
+  have original := frame.original
+
   have selected : flag = true → result.rewrites.complete = true := by
     split at choice
     · exact fun _ => by assumption
     cases Result.ok_injective choice
     simp
   obtain ⟨root,sink⟩ := resolves res
-  change result.root = l.root at root
-  change result.withheld = none at sink
+  rw [frame.stored] at root
+  rw [frame.withheld] at sink
   let before := {result with
     deferred := deferred, program := g, scopes := scopes, structural := structural, reports := prior}
   obtain ⟨e,exit,out,last,derive,rfl,guard⟩ := Applied.classified (a := before) step
@@ -130,12 +94,14 @@ theorem inspected {l a} (run : passes l = .ok a) :
     rw [problem] at run derive active
     obtain ⟨_,_,run⟩ := returned run
     cases Result.ok_injective run
-    refine ⟨?_,_,_,_,result,entry,res,built,empty,rfl,rfl,rfl,rfl,rfl,fullRoot⟩
+    refine ⟨?_,_,_,_,result,entry,res,frame.scopes,frame.selection,frame.program,
+      rfl,rfl,rfl,rfl,fullRoot⟩
     exact ⟨before,flag,exit,out,last,rfl,rfl,rfl,rfl,rfl,root,selected,derive,guard,active,by simp⟩
   | none =>
     rw [problem] at run derive active
     cases Result.ok_injective run
-    refine ⟨?_,_,_,_,result,entry,res,built,empty,rfl,rfl,rfl,rfl,rfl,fullRoot⟩
+    refine ⟨?_,_,_,_,result,entry,res,frame.scopes,frame.selection,frame.program,
+      rfl,rfl,rfl,rfl,fullRoot⟩
     refine ⟨before,flag,exit,out,last,rfl,rfl,rfl,rfl,rfl,root,selected,derive,guard,active,?_⟩
     intro clean _
     rw [original] at display

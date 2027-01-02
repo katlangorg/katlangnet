@@ -603,6 +603,14 @@ module body. The next selection of an oversized graph keeps the waiting
 clause, makes no request and publishes nothing. See the [address bounds
 and retry witness](proofs/M4-source-addresses.md).
 
+[Entry](proofs/Proofs/M4/Route.lean) retains the original root even
+when a failure withholds it from the scope builder. The [selection
+proof](proofs/Proofs/M4/SourceClauseTail.lean) handles an oversized
+graph before the copy and load steps. When a copy fits, the
+[loader capacity proof](proofs/Proofs/M4/SourceGraphRoom.lean)
+also needs the spelling index, identity and size bounds. A request
+that fails after interning a name still spends its reserved space.
+
 Rewriting charges each newly created expression and row container once
 per occurrence. The [last storage request](proofs/Proofs/M4/SourceOccurrencePrice.lean)
 counts the net increase in both tables given address space. Reuse
@@ -2931,7 +2939,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6373 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6378 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

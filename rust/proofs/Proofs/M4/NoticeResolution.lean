@@ -23,6 +23,7 @@ private theorem recovery {a b : Analysis} (call : report_prefix a = .ok b)
   rw [report_prefix] at call
   obtain ⟨_,_,call⟩ := returned call
   obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
+  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   split at call
   · obtain ⟨⟨_,_,_,_⟩,_,call⟩ := returned call
@@ -51,12 +52,12 @@ theorem resolution {a root b} (call : resolve a root = .ok b)
   have seen : Adds a.reports r := by
     split at first
     · obtain ⟨_,_,first⟩ := returned first
-      obtain ⟨⟨_,_⟩,detectCall,first⟩ := returned first
+      obtain ⟨⟨_,_,_⟩,detectCall,first⟩ := returned first
       cases Result.ok_injective first
       split at detectCall
-      · obtain ⟨u,add,detectCall⟩ := returned detectCall
+      · obtain ⟨⟨_,_⟩,add,detectCall⟩ := returned detectCall
         cases Result.ok_injective detectCall
-        exact detection _ _ _ _ _ _ _ _ add
+        exact detection _ _ _ _ _ _ _ _ _ add
       cases Result.ok_injective detectCall
       exact .refl _
     cases Result.ok_injective first

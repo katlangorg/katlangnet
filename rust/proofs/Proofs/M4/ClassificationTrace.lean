@@ -8,18 +8,8 @@ open Aeneas.Std katlang_kernel
 
 theorem limits_clean {a b} (call : check_limits a = .ok b) (clean : b.meter.failure = none) :
     b = a := by
-  rw [check_limits] at call
-  cases bad : a.meter.failure with
-  | none =>
-    simp [bad,core.option.Option.is_some] at call
-    exact call.symm
-  | some stop =>
-    cases stop <;>
-      simp only [bad,core.option.Option.is_some,bind_ok] at call
-    all_goals
-      first
-      | cases Result.ok_injective call; cases clean
-      | obtain ⟨_,_,call⟩ := returned call; cases Result.ok_injective call; cases clean
+  obtain ⟨r,rfl,same⟩ := Route.limits_frame call
+  rw [same clean]
 
 /-- The selected region is checked only after all earlier reporting is
 clear. A resource limit preserves earlier denials. Cancellation suppresses them. -/

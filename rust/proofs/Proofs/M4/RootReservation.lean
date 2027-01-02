@@ -1,4 +1,5 @@
 import Proofs.M4.Iteration
+import Proofs.M4.Route
 import Proofs.Unicode
 import Relations.M4.Loading
 
@@ -109,19 +110,22 @@ private theorem bare {t p ops policy c d n l a x y}
   have flags := unloaded absent
   simp only [uncurry_apply_pair,flags.1,flags.2] at loaded
   cases Result.ok_injective loaded
-  simp only [katlang_kernel.begin,Bool.false_eq_true,↓reduceIte,bind_ok,uncurry_apply_pair] at build
-  obtain ⟨_,_,build⟩ := returned build
-  obtain ⟨_,_,build⟩ := returned build
-  obtain ⟨⟨_,_⟩,_,build⟩ := returned build
-  obtain ⟨_,_,build⟩ := returned build
-  obtain ⟨_,_,build⟩ := returned build
-  obtain ⟨_,_,build⟩ := returned build
-  obtain ⟨_,sel,build⟩ := returned build
-  obtain ⟨_,rwrt,build⟩ := returned build
-  obtain ⟨_,exp,build⟩ := returned build
-  cases Result.ok_injective build
-  exact ⟨rfl,rfl,rfl,rfl,rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,by simp [empty],rfl,rfl,rfl,fresh,
-    incomplete sel rwrt exp⟩
+  have frame := begin_frame build
+  have kept := frame.initial rfl
+  refine ⟨?_,?_,?_,?_,frame.stored,?_,?_,?_,?_,frame.admission,?_,
+    incomplete frame.selection frame.rewrites frame.exposure⟩
+  · rw [frame.document]
+  · rw [frame.document]; rfl
+  · rw [frame.document]; rfl
+  · rw [frame.document]; rfl
+  · rw [frame.modules]
+    exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  · rw [frame.modules]
+    simp [empty]
+  · rw [frame.modules]; rfl
+  · rw [frame.modules]
+  · rw [kept]
+    exact fresh
 
 private theorem record {r c v w} (prior : Fresh r c)
     (call : reports.Reports.error r .Loading none w = .ok v) :

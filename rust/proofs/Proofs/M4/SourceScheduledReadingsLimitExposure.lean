@@ -19,12 +19,45 @@ limit_loop exposure.collect.Flow.parameter_loop (current self arena scopes reade
   exposure.settle.Flow.include]
 limit_fun exposure.collect.Flow.parameter (self arena scopes site reader «name») at self
   [exposure.collect.Flow.parameter_loop]
-limit_fun exposure.Flow.edge (self «from» reader) at self []
+limit_fun exposure.Flow.edge (self «from» reader) at self [budget.Meter.spend]
 limit_fun exposure.Flow.slot (self filter) at self []
-limit_fun exposure.collect.Flow.bundle (self arena site reader rows work) at self [exposure.Flow.edge,
-  exposure.Flow.slot]
+limit_fun exposure.collect.Flow.bundle (self arena site reader rows work) at self [budget.Meter.spend,
+  exposure.Flow.edge,exposure.Flow.slot]
+limit_loop exposure.collect.Flow.descend_loop0 (i self arena reader n work) fixed
+  (arena reader n) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop1 (i self arena reader n b work) fixed
+  (arena reader n b) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop2 (i self arena reader b work) fixed
+  (arena reader b) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop3 (i self arena reader work) fixed
+  (arena reader) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop4 (i self arena reader n work) fixed
+  (arena reader n) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop5 (i self arena reader n work) fixed
+  (arena reader n) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop6 (i self arena reader work) fixed
+  (arena reader) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop7 (i self arena reader n i1 i2 work) fixed
+  (arena reader n i1 i2) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop8 (i self arena reader n n1 o o1 n2 work) fixed
+  (arena reader n n1 o o1 n2) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop9 (i self arena reader n o work) fixed
+  (arena reader n o) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop10 (i self arena reader k n work) fixed
+  (arena reader k n) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop11 (i self arena reader k n n1 work) fixed
+  (arena reader k n n1) over (i self work) at self [budget.Meter.spend]
+limit_loop exposure.collect.Flow.descend_loop12 (i self arena reader n c work) fixed
+  (arena reader n c) over (i self work) at self [budget.Meter.spend]
 limit_fun exposure.collect.Flow.descend (self arena site reader term work) at self [exposure.Flow.edge,
-  exposure.collect.Flow.bundle]
+  exposure.collect.Flow.bundle,
+  exposure.collect.Flow.descend_loop0,exposure.collect.Flow.descend_loop1,
+  exposure.collect.Flow.descend_loop2,exposure.collect.Flow.descend_loop3,
+  exposure.collect.Flow.descend_loop4,exposure.collect.Flow.descend_loop5,
+  exposure.collect.Flow.descend_loop6,exposure.collect.Flow.descend_loop7,
+  exposure.collect.Flow.descend_loop8,exposure.collect.Flow.descend_loop9,
+  exposure.collect.Flow.descend_loop10,exposure.collect.Flow.descend_loop11,
+  exposure.collect.Flow.descend_loop12]
 limit_fun exposure.Flow.read (self arena m reader) at self [exposure.Flow.edge]
 limit_fun exposure.paths.Flow.crossing (self arena id reader mode) at self [exposure.Flow.edge]
 limit_loop exposure.paths.Flow.opened_name_loop (current self arena scopes reader through m) fixed
@@ -82,7 +115,7 @@ limit_fun exposure.paths.Flow.reference (self arena scopes facts map id target) 
   [exposure.paths.Flow.trail]
 limit_loop exposure.collect.Flow.body_loop0 (iter self arena scopes facts map i root i1) fixed
   (arena scopes facts map i i1) over (iter self root) at self [exposure.Flow.edge,
-  exposure.Flow.slot,exposure.collect.Flow.expression]
+  budget.Meter.spend,exposure.Flow.slot,exposure.collect.Flow.expression]
 
 /-! ## The passes over one body, and the whole derivation -/
 

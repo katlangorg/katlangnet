@@ -24,6 +24,7 @@ theorem occurrence {r g m env s owner n budget r' h u final}
       Wrap graph map out h places target choice ∧
       overlay.Map.replace places n target = .ok u := by
   rw [rewrite.Rewrites.occurrence] at call
+  obtain ⟨_,_,call⟩ := returned call
   obtain ⟨usage,read,call⟩ := returned call
   obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   obtain ⟨⟨_,_,_,_,_⟩,_,call⟩ := returned call
@@ -34,6 +35,9 @@ theorem occurrence {r g m env s owner n budget r' h u final}
   obtain ⟨⟨out,graph,map⟩,receiver,call⟩ := returned call
   obtain ⟨⟨after,places,target⟩,decision,call⟩ := returned call
   obtain ⟨_,replace,call⟩ := returned call
+  obtain ⟨_,_,call⟩ := returned call
+  obtain ⟨_,_,call⟩ := returned call
+  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   cases Result.ok_injective call
   suffices all : ∃ choice, Chosen env map graph n out usage.marker choice ∧
       Wrap graph map out h places target choice by
