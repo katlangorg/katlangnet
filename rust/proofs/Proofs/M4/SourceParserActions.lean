@@ -6,7 +6,7 @@ import Proofs.M4.SourceOwnedHead
 import Proofs.M4.SourceOwnedOpen
 import Proofs.M4.SourceOwnedScope
 import Proofs.M4.SourceOwnedWriters
-import Proofs.M4.SourceScheduleEntry
+import Proofs.M4.SourceScheduleOpening
 
 /-! Every action of the parser keeps the document roots, so the parser
 obligation is closed. A document of a parser that was still running at the

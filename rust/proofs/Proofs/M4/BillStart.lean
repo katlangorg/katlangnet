@@ -46,7 +46,7 @@ theorem open_graph (read : parser.parse t cap profile = .ok d)
     obtain ⟨root,_,clear⟩ := active_entry.mp selected
     have live : initialFailure l.program l.deferred.policy = none := by
       rw [ready.config]
-      exact (initial_stop ready.start).symm.trans clear
+      exact (source_initial_stop ready.start).symm.trans clear
     obtain ⟨s,call,lookup,regions,initial⟩ := indexed read fit run image stable live
       (local_shape read fit run image (unchanged_local stable))
     obtain ⟨a,old,opened,eq⟩ := ready.enter (s := s) (by rwa [selected,←root])
@@ -67,12 +67,12 @@ theorem entered (read : parser.parse t cap profile = .ok d)
     (stable : inputs = none ∨ Unchanged l) (live : Entered l policy) :
     ∃ m a old, Absent.Prepared l policy m none ∧ Opened l m none a old ∧
       katlang_kernel.begin l = .ok (a,old,l.root) ∧ m.failure = none ∧ Start l a l.root := by
-  obtain ⟨m,first,_,cancel⟩ := meter l.program policy
+  obtain ⟨m,first,_,cancel⟩ := source_meter l.program policy
   have ready : Absent.Prepared l policy m none :=
     ⟨(Idle.settings run).1,live.2.1,first,cancel,live.2.2,
       image.outer read ParserRoom.Meter.parser_storage fit⟩
   obtain ⟨a,old,opened,tables⟩ := open_graph read fit run image stable ready
-  have clear := (initial_stop first).trans live.1
+  have clear := (source_initial_stop first).trans live.1
   have eq : entry l m none = l.root := by simp [entry,clear]
   exact ⟨m,a,old,ready,opened,eq ▸ opened.run,clear,eq ▸ tables⟩
 

@@ -1,5 +1,5 @@
 import Proofs.M4.SourceScheduledChecksPaths
-import Proofs.M4.SourceScheduleArena
+import Proofs.M4.SourceScheduleSpace
 import Proofs.M4.SourceScheduledSettlementSteps
 import Proofs.M4.SourceScheduledSettlementNames
 import Proofs.M4.SourceScheduledSettlementReads

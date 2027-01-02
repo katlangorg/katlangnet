@@ -11,12 +11,14 @@ open scoped SourceScheduledChecks
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n m : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {x : «structure».gain.Gains}
 
 private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : «structure».Facts}
-    {map : overlay.Map} (b : Board g arena scopes facts map) (e : Settling g arena scopes facts Fit)
+    {map : overlay.Map} (b : Board g arena scopes facts map) (e : Settling g arena scopes facts clock Fit)
     {gains : «structure».gain.Gains} (fit : Fit gains) {owner : graph.Instance}
     (one : owner.val < g.bodies.val.length) {core : graph.Node} (at_ : Written g core)
     (why : reports.detection.Ineffective) (supplied «open» : Bool) :
@@ -235,7 +237,7 @@ theorem Sight.fixes (v : Sight g p s f) (one : i.val < g.bodies.val.length) (n :
   · exact returns rfl trivial
 
 /-- Whether the reason of a marker stays as it is. -/
-theorem Board.marker (b : Board g p s f u) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Board.marker (b : Board g p s f u) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : i.val < g.bodies.val.length) (at_ : Written g n) (dot : Option graph.Node)
     (whole : ∀ m, dot = some m → SourceScheduledResolution.Whole g m)
     (why : reports.detection.Ineffective) :
@@ -333,7 +335,7 @@ theorem Board.reason (b : Board g p s f u) (one : i.val < g.bodies.val.length)
     all_goals exact returns rfl trivial
 
 /-- The report about a marker changes the evidence only. -/
-theorem Board.grace (b : Board g p s f u) (e : Settling g p s f Fit)
+theorem Board.grace (b : Board g p s f u) (e : Settling g p s f clock Fit)
     (y : reports.detection.State) (fit : Fit y.gains) (at_ : SourceScheduledResolution.Whole g n)
     (o : reports.Reports) :
     reports.detection.grace p s f u n y o ⦃ z => z.2.imports = o.imports ∧

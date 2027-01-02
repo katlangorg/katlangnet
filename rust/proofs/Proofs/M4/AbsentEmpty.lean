@@ -1,5 +1,5 @@
 import Proofs.M4.AbsentEntry
-import Proofs.M4.OriginLookup
+import Proofs.M4.OriginQueries
 
 /-! No syntax root, a structural rejection, or a stopped initial
 meter. All three still require the real scopes for both namespaces.
@@ -20,10 +20,8 @@ def PreludeOnly (l : Loaded) (m : budget.Meter) (reason : Option preflight.Rejec
     Completion.ScopeOrigins l.program l.prelude none a.scopes ∧
     Ownership.Queries l.program a.scopes ∧ a.scopes.regions.val = [] ∧ a.scopes.order.val = []
 
-theorem withheld {fresh : budget.Meter}
-    (initialized : budget.Meter.new l.program l.deferred.policy = .ok fresh)
-    (loader : (if l.modules.cancelled then budget.Meter.stop fresh .Cancelled
-               else Result.ok fresh) = .ok m)
+theorem withheld
+    (initialized : RootClock l.program l.deferred.policy l.modules.cancelled m)
     (measured : preflight.source l.program l.root l.modules.enabled = .ok reason)
     (data : ∃ base math, Ownership.Outer l.program l.prelude base math)
     (empty : l.root = none ∨ reason ≠ none ∨ m.failure ≠ none) :
@@ -33,7 +31,7 @@ theorem withheld {fresh : budget.Meter}
   have quiet := withheld_entry empty
   have scope : scope.build l.program l.prelude (entry l m reason) = .ok s := by
     rwa [quiet]
-  obtain ⟨a,original,first,scopes⟩ := metered_entry initialized loader measured scope
+  obtain ⟨a,original,first,scopes⟩ := metered_entry initialized measured scope
   have bounds : Ownership.Traversable l.program l.prelude none := ⟨base,math,outer,by simp⟩
   obtain ⟨dir,origins,answers⟩ := Ownership.queries bounds build
   refine ⟨a,original,first,by rw [←quiet];exact first.run,?_⟩
@@ -44,8 +42,8 @@ theorem Prepared.withheld (ready : Prepared l policy m reason)
     (empty : l.root = none ∨ reason ≠ none ∨ m.failure ≠ none) :
     PreludeOnly l m reason := by
   have start := ready.start
-  rw [←ready.config] at start
-  exact Absent.withheld start (by simp [ready.quiet]) ready.measured ready.outer empty
+  rw [←ready.config,←ready.quiet] at start
+  exact Absent.withheld start ready.measured ready.outer empty
 
 theorem cancelled_start (t : RustM3.Units) (cap : Usize) (profile : reader.Profile)
     (fit : CallerTables.Fits ops none) (halt : policy.cancel_at = some 0#usize) :

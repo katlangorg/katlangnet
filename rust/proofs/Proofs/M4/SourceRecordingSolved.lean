@@ -1,4 +1,4 @@
-import Proofs.M4.SourceSettlingStages
+import Proofs.M4.SourceScheduleResolve
 
 /-! All calls of a resolution that stayed within its limits, with the
 declarations that it kept and the reports that it made. -/
@@ -26,26 +26,36 @@ structure Solved (l : Loaded) (a b : Analysis) (k : «structure».solve.Layers) 
   selection : b.selection = c
   root : b.root = a.root
 
-/-- A rewrite with a clean meter is complete, or it never began. -/
-private theorem told (run : rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : z.failure = none) :
-    r.complete = true ∨ (r.stopped = none ∧ z = n) := by
-  unfold rewrite.apply at run
-  obtain ⟨e,new,last⟩ := returned run
-  have blank : e.stopped = none := by
-    simp only [rewrite.Rewrites.empty,scope.Index.new,catalog.Table.new,catalog.Catalog.new,
-      bind_ok] at new
-    cases Result.ok_injective new
-    rfl
-  split at last
-  · obtain ⟨b,_,last⟩ := returned last
-    split at last
-    · cases Result.ok_injective last
-      exact .inr ⟨blank,rfl⟩
-    · obtain ⟨⟨_,_,_,_⟩,_,last⟩ := returned last
-      cases Result.ok_injective last
-      exact .inl (by simp [clean])
-  · cases Result.ok_injective last
-    exact .inr ⟨blank,rfl⟩
+/-- Prefix recovery can add an unconfirmed verdict. It cannot turn a
+failed operation into a clean one. -/
+theorem prefix_clear (again : report_prefix a = .ok b) (fine : b.meter.failure = none) :
+    a.meter.failure = none := by
+  unfold report_prefix at again
+  obtain ⟨_,_,again⟩ := returned again
+  obtain ⟨⟨_,_,clock⟩,_,again⟩ := returned again
+  obtain ⟨⟨paid,why⟩,record,again⟩ := returned again
+  have back : paid.failure = none → a.meter.failure = none := by
+    cases off : clock.failure with
+    | none =>
+      rw [off] at record
+      cases Result.ok_injective record
+      exact id
+    | some stop =>
+      cases stop <;> simp only [off,bind_ok] at record <;>
+        cases Result.ok_injective record <;> first | exact id | simp
+  apply back
+  simp only [uncurry_apply_pair] at again
+  split at again
+  · obtain ⟨⟨_,_,_,_⟩,_,again⟩ := returned again
+    obtain ⟨_,_,again⟩ := returned again
+    split at again
+    · obtain ⟨_,_,again⟩ := returned again
+      cases Result.ok_injective again
+      exact fine
+    cases Result.ok_injective again
+    exact fine
+  cases Result.ok_injective again
+  exact fine
 
 /-- The calls of a resolution that stayed within its limits. -/
 theorem solved (input : Schedule.Input l) {old}
@@ -60,30 +70,60 @@ theorem solved (input : Schedule.Input l) {old}
   obtain ⟨⟨h,n,c⟩,choose,call⟩ := returned call
   obtain ⟨⟨r,p,u,z⟩,rewrote,call⟩ := returned call
   obtain ⟨⟨p',z',u',e,r'⟩,reported,tail⟩ := returned call
-  have same : p' = p ∧ z' = z ∧ u' = u ∧ r' = r ∧
-      Schedule.Detected l a s f m r p u z e := by
+  have same : p' = p ∧ u' = u ∧ r' = r ∧ Schedule.Detected l a s f m r p u z e ∧
+      (z'.failure = none → z' = z) := by
     split at reported
     · rename_i yes
       have fine : m.failure = none := by simpa [core.option.Option.is_none] using yes
       obtain ⟨b1,ask,reported⟩ := returned reported
-      obtain ⟨⟨_,_⟩,inner,reported⟩ := returned reported
+      obtain ⟨⟨_,_,_⟩,inner,reported⟩ := returned reported
       cases Result.ok_injective reported
       split at inner
       · rename_i on
-        obtain ⟨_,go,inner⟩ := returned inner
+        obtain ⟨⟨_,_⟩,go,inner⟩ := returned inner
         cases Result.ok_injective inner
-        exact ⟨rfl,rfl,rfl,rfl,fun _ => go,fun no => (no ⟨fine,on ▸ ask⟩).elim⟩
+        refine ⟨rfl,rfl,rfl,⟨fun _ => ⟨_,go⟩,fun no => (no ⟨fine,on ▸ ask⟩).elim⟩,?_⟩
+        intro free
+        by_cases stopped : z.failure = none
+        · obtain ⟨_,last,_,_,eq⟩ := EvidenceClock.source_evidence_detection go
+          rw [eq,stopped] at free ⊢
+          change last.uses.meter.failure = none at free
+          change {z with failure := last.uses.meter.failure} = z
+          rw [free,← stopped]
+        exact EvidenceClock.source_evidence_first go stopped
       · rename_i off
         cases Result.ok_injective inner
-        refine ⟨rfl,rfl,rfl,rfl,fun yes => ?_,fun _ => rfl⟩
+        refine ⟨rfl,rfl,rfl,⟨fun yes => ?_,fun _ => rfl⟩,fun _ => rfl⟩
         cases Result.ok_injective (ask.symm.trans yes.2)
         exact (off rfl).elim
     · rename_i no
       cases Result.ok_injective reported
-      refine ⟨rfl,rfl,rfl,rfl,fun yes => ?_,fun _ => rfl⟩
+      refine ⟨rfl,rfl,rfl,⟨fun yes => ?_,fun _ => rfl⟩,fun _ => rfl⟩
       simp [yes.1,core.option.Option.is_none] at no
-  obtain ⟨rfl,rfl,rfl,rfl,noted⟩ := same
+  obtain ⟨rfl,rfl,rfl,noted,saved⟩ := same
   obtain ⟨o,announce,tail⟩ := returned tail
+  have early : z'.failure = none := by
+    split at tail
+    · obtain ⟨_,_,tail⟩ := returned tail
+      cases Result.ok_injective tail
+      exact clean
+    dsimp only at tail
+    split at tail
+    case' isTrue =>
+      obtain ⟨_,_,tail⟩ := returned tail
+      split at tail
+      · obtain ⟨_,_,tail⟩ := returned tail
+        cases Result.ok_injective tail
+        exact clean
+    all_goals
+      split at tail
+      · obtain ⟨_,again,tail⟩ := returned tail
+        cases Result.ok_injective tail
+        exact prefix_clear again clean
+      cases Result.ok_injective tail
+      exact clean
+  obtain rfl := saved early
+
   have announced : Schedule.Announced s c p' e o := by
     split at announce
     · rename_i done
@@ -122,58 +162,17 @@ theorem solved (input : Schedule.Input l) {old}
         ↓reduceIte] at choose
       cases Result.ok_injective choose
       exact ⟨rfl,rfl,rfl⟩
-  have spent : ∀ v, report_prefix {a with
-      deferred := d, program := p', scopes := s, facts := f, meter := z', map := u',
-      selection := c, reports := o, rewrites := r'} = .ok v → v.meter = z' := by
-    intro v again
-    unfold report_prefix at again
-    obtain ⟨_,_,again⟩ := returned again
-    obtain ⟨⟨_,_,_⟩,_,again⟩ := returned again
-    simp only [uncurry_apply_pair] at again
-    split at again
-    · obtain ⟨⟨_,_,_,_⟩,_,again⟩ := returned again
-      obtain ⟨_,_,again⟩ := returned again
-      split at again
-      · obtain ⟨_,_,again⟩ := returned again
-        cases Result.ok_injective again
-        rfl
-      · cases Result.ok_injective again
-        rfl
-    · cases Result.ok_injective again
-      rfl
   split at tail
   · obtain ⟨_,form,tail⟩ := returned tail
     cases Result.ok_injective tail
     exact ⟨_,_,_,_,_,_,_,_,_,state,kept,noted,announced,.inr form,rfl,rfl⟩
-  rename_i open_
-  dsimp only at tail
-  split at tail
-  · rename_i halted
-    obtain ⟨_,_,tail⟩ := returned tail
-    have bad : z'.failure ≠ none := fun fine => by
-      rcases told rewrote fine with full | none
-      · exact open_ full
-      · simp [none.1] at halted
-    split at tail
-    · obtain ⟨_,_,tail⟩ := returned tail
-      cases Result.ok_injective tail
-      exact (bad clean).elim
-    split at tail
-    · obtain ⟨v,again,tail⟩ := returned tail
-      cases Result.ok_injective tail
-      exact (bad (spent v again ▸ clean)).elim
-    cases Result.ok_injective tail
-    exact (bad clean).elim
-  split at tail
-  · rename_i halted
-    obtain ⟨v,again,tail⟩ := returned tail
-    cases Result.ok_injective tail
-    have fine : z'.failure = none := spent v again ▸ clean
-    rcases told rewrote fine with full | idle
-    · exact (open_ full).elim
-    · exact (interrupted_fails state.toChosen (by
-        intro no
-        simp [no] at halted) (idle.2 ▸ fine)).elim
+  rename_i incomplete
+  obtain ⟨idle,unchanged⟩ := (Schedule.rewrite_clean rewrote early).resolve_left incomplete
+  have quiet : c.interrupted = none := by
+    by_contra halted
+    exact interrupted_fails state.toChosen halted (unchanged ▸ early)
+  simp only [idle,quiet,core.option.Option.is_some,Option.isSome_none,
+    Bool.false_eq_true,↓reduceIte] at tail
   cases Result.ok_injective tail
   exact ⟨_,_,_,_,_,_,_,_,_,state,kept,noted,announced,.inl rfl,rfl,rfl⟩
 

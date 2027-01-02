@@ -62,7 +62,7 @@ theorem settlement_at_entry {t d ops policy inputs profile l}
   obtain ⟨v,extended,proof⟩ := build cat outer opens scopes init.facts
   refine ⟨x,old,v,init,call,order,regions,by rwa [init.table],?_⟩
   rw [init.clock,init.table,init.saved]
-  exact settle order regions (clear ready.start active) init.facts (settings run).2 extended
+  exact settle order regions (source_clear ready.start active) init.facts (settings run).2 extended
 
 theorem ready_to_resolve {t d ops policy inputs profile l}
     (run : acquire t d profile ops policy inputs = .ok l)

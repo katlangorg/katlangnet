@@ -1,8 +1,7 @@
-import Proofs.M4.PlannedEvidence
+import Generated.KatlangKernel
 import Proofs.M4.SourceScheduledReportsPile
 
-/-! The steps of the detection walk that only put work aside, for the code
-with the planned changes. -/
+/-! The steps of the detection walk that only put work aside. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -14,21 +13,21 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 variable {s : scope.Scopes} {i : graph.Instance}
 
 private theorem enter_loop (list : Slice scope.Inner) : ∀ (n : Nat) (i : Usize)
-    (k : planned.reports.detection.State) (xs : List reports.detection.Step), i.val = n →
+    (k : katlang_kernel.reports.detection.State) (xs : List reports.detection.Step), i.val = n →
       n ≤ list.val.length → RustM4.Stack k.work xs → xs.length + n ≤ Usize.max →
-      planned.reports.detection.State.enter_loop k list i ⦃ z => z = {k with work := z.work} ∧
+      katlang_kernel.reports.detection.State.enter_loop k list i ⦃ z => z = {k with work := z.work} ∧
         RustM4.Stack z.work ((list.val.take n).map .Enter ++ xs) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro i k xs zero low stack room
-    rw [planned.reports.detection.State.enter_loop.eq_def]
+    rw [katlang_kernel.reports.detection.State.enter_loop.eq_def]
     have : ¬ i > 0#usize := by scalar_tac
     simp only [this,ite_false]
     exact returns rfl ⟨rfl,by simpa using stack⟩
   | succ n ih =>
     intro i k xs size low stack room
-    rw [planned.reports.detection.State.enter_loop.eq_def]
+    rw [katlang_kernel.reports.detection.State.enter_loop.eq_def]
     have : i > 0#usize := by scalar_tac
     have next := lowered i
     rw [size,Nat.add_sub_cancel] at next
@@ -43,34 +42,34 @@ private theorem enter_loop (list : Slice scope.Inner) : ∀ (n : Nat) (i : Usize
     rw [split]
     simpa using pile
 
-theorem entering_runs (list : alloc.vec.Vec scope.Inner) {k : planned.reports.detection.State}
+theorem entering_runs (list : alloc.vec.Vec scope.Inner) {k : katlang_kernel.reports.detection.State}
     {xs : List reports.detection.Step} (stack : RustM4.Stack k.work xs)
     (room : xs.length + list.val.length ≤ Usize.max) :
-    planned.reports.detection.State.enter k (alloc.vec.Vec.deref list) ⦃ z => z = {k with work := z.work} ∧
+    katlang_kernel.reports.detection.State.enter k (alloc.vec.Vec.deref list) ⦃ z => z = {k with work := z.work} ∧
       RustM4.Stack z.work (list.val.map .Enter ++ xs) ⦄ := by
-  unfold planned.reports.detection.State.enter
+  unfold katlang_kernel.reports.detection.State.enter
   have := enter_loop (alloc.vec.Vec.deref list) list.val.length
     (Slice.len (alloc.vec.Vec.deref list)) k xs (by simp) (by simp) stack room
   simpa using this
 
 private theorem nodes_loop (rows : alloc.vec.Vec scope.Row) (own : Bool) : ∀ (n : Nat) (i : Usize)
-    (k : planned.reports.detection.State) (xs : List reports.detection.Step), i.val = n →
+    (k : katlang_kernel.reports.detection.State) (xs : List reports.detection.Step), i.val = n →
       n ≤ rows.val.length → RustM4.Stack k.work xs →
         xs.length + ((rows.val.take n).filter fun r => assigned r = own).length ≤ Usize.max →
-      planned.reports.detection.State.nodes_loop k own rows i ⦃ z => z = {k with work := z.work} ∧
+      katlang_kernel.reports.detection.State.nodes_loop k own rows i ⦃ z => z = {k with work := z.work} ∧
         RustM4.Stack z.work ((((rows.val.take n).filter fun r => assigned r = own).map
           fun r => .Visit r.value) ++ xs) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro i k xs zero low stack room
-    rw [planned.reports.detection.State.nodes_loop.eq_def]
+    rw [katlang_kernel.reports.detection.State.nodes_loop.eq_def]
     have : ¬ i > 0#usize := by scalar_tac
     simp only [this,ite_false]
     exact returns rfl ⟨rfl,by simpa using stack⟩
   | succ n ih =>
     intro i k xs size low stack room
-    rw [planned.reports.detection.State.nodes_loop.eq_def]
+    rw [katlang_kernel.reports.detection.State.nodes_loop.eq_def]
     have : i > 0#usize := by scalar_tac
     have next := lowered i
     rw [size,Nat.add_sub_cancel] at next
@@ -99,13 +98,13 @@ private theorem nodes_loop (rows : alloc.vec.Vec scope.Row) (own : Bool) : ∀ (
 
 /-- The rows of one kind, in their order. -/
 theorem nodes_runs {l : scope.Level} (read : s.levels.val[i.val]? = some l) (own : Bool)
-    {k : planned.reports.detection.State} {xs : List reports.detection.Step}
+    {k : katlang_kernel.reports.detection.State} {xs : List reports.detection.Step}
     (stack : RustM4.Stack k.work xs) (room : xs.length +
       (l.written.val.filter fun r => assigned r = own).length ≤ Usize.max) :
-    planned.reports.detection.State.nodes k s i own ⦃ z => z = {k with work := z.work} ∧
+    katlang_kernel.reports.detection.State.nodes k s i own ⦃ z => z = {k with work := z.work} ∧
       RustM4.Stack z.work (((l.written.val.filter fun r => assigned r = own).map
         fun r => .Visit r.value) ++ xs) ⦄ := by
-  unfold planned.reports.detection.State.nodes
+  unfold katlang_kernel.reports.detection.State.nodes
   rw [(SourceScheduledTables.level_iff _).mpr read,bind_ok]
   have := nodes_loop l.written own l.written.val.length (alloc.vec.Vec.len l.written) k xs (by simp)
     le_rfl stack (by simpa using room)

@@ -1,7 +1,7 @@
 import Proofs.M4.SourceGainingCourse
 import Proofs.M4.SourceScheduledReportsTrip
 
-/-! The detection walk, for the code with the planned changes. It enters a
+/-! The detection walk. It enters a
 body once and expands an expression once. Between them it only takes steps
 from the stack or moves along one list. -/
 
@@ -14,13 +14,13 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {z : budget.Meter} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {y : planned.reports.detection.State}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {y : katlang_kernel.reports.detection.State}
   {o : reports.Reports} {bs ns : List Nat} {x : reports.detection.Step}
   {xs : List reports.detection.Step}
 
 /-- The entered bodies and the expanded expressions. -/
-structure Trip (g p : graph.Graph) (Fit : planned.«structure».gain.Gains → Prop) (seen : scope.Index Unit)
-    (gains : planned.«structure».gain.Gains) (imports : scope.Index graph.Site) (bs ns : List Nat) : Prop where
+structure Trip (g p : graph.Graph) (Fit : katlang_kernel.«structure».gain.Gains → Prop) (seen : scope.Index Unit)
+    (gains : katlang_kernel.«structure».gain.Gains) (imports : scope.Index graph.Site) (bs ns : List Nat) : Prop where
   sound : Aligned seen
   count : seen.entries.val.length = bs.length + ns.length
   bodies : ∀ i : Usize, i.val ∈ bs → Entry seen 0#usize i ()
@@ -121,8 +121,8 @@ theorem Trip.node {seen gains imports} (t : Trip g p Fit seen gains imports bs n
     · exact t.low.2 j old
 
 /-- The state after a step. A body or an expression is new, or less is left. -/
-def Later (g p : graph.Graph) (s : scope.Scopes) (Fit : planned.«structure».gain.Gains → Prop)
-    (bs ns : List Nat) (m : Nat) (z : planned.reports.detection.State × reports.Reports) : Prop :=
+def Later (g p : graph.Graph) (s : scope.Scopes) (Fit : katlang_kernel.«structure».gain.Gains → Prop)
+    (bs ns : List Nat) (m : Nat) (z : katlang_kernel.reports.detection.State × reports.Reports) : Prop :=
   ∃ bs' ns' xs', Trip g p Fit z.1.seen z.1.gains z.2.imports bs' ns' ∧ Todo g s bs' ns' xs' ∧
     RustM4.Stack z.1.work xs' ∧ (bs.length + ns.length < bs'.length + ns'.length ∨
       bs'.length + ns'.length = bs.length + ns.length ∧ efforts g s xs' < m)

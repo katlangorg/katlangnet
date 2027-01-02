@@ -48,7 +48,7 @@ limit_fun signature.origins.Component.roots (self path offset earlier meter) at 
 limit_fun signature.origins.Component.cycle (self current path offset cycles meter) at meter
   [signature.origins.Component.roots]
 limit_loop signature.origins.Component.trace_loop (self path cycles meter visited i) fixed (self
-  cycles meter) over (path visited i) at meter [signature.origins.Component.cycle]
+  cycles meter) over (path visited i) at meter [budget.Meter.stop,signature.origins.Component.cycle]
 limit_fun signature.origins.Component.trace (self start path cycles meter) at meter
   [signature.origins.Component.trace_loop]
 limit_loop signature.origins.Component.derive_loop (self cycles meter i) fixed () over (self cycles
@@ -69,8 +69,11 @@ limit_fun signature.origins.Directory.visit (self arena patterns meter) at meter
   [signature.origins.Directory.visit_loop]
 limit_loop signature.origins.Component.add_loop0 (iter arena dir meter) fixed (arena) over (iter dir
   meter) at meter [signature.origins.Directory.visit]
+limit_loop signature.origins.Component.add_loop1 (arena i v dir meter k own position work)
+  fixed (arena dir k own position) over (i v meter work) at meter [budget.Meter.allocate]
 limit_fun signature.origins.Component.add (self arena dir member lifts meter) at meter
-  [signature.origins.Directory.visit,signature.origins.Component.add_loop0]
+  [signature.origins.Directory.visit,signature.origins.Component.add_loop0,
+  signature.origins.Component.add_loop1]
 limit_fun signature.origins.nested.finish (arena changes copies id meter) at meter
   [budget.Meter.allocate]
 limit_loop signature.origins.nested.replaced_loop0 (work arena changes meter copies visited) fixed
@@ -89,7 +92,7 @@ limit_fun signature.replay.Replay.seal (self arena map system keys meter) at met
 limit_fun signature.lists.Lists.complete (self arena scopes eq lifts meter) at meter
   [budget.Meter.allocate]
 limit_loop signature.replay.Replay.step_loop (iter self arena scopes map system meter next) fixed
-  (scopes map system) over (iter self arena meter next) at meter [budget.Meter.spend,
+  (scopes map system) over (iter self arena meter next) at meter [budget.Meter.spend,budget.Meter.allocate,
   signature.replay.Replay.lifts,signature.lists.Lists.complete]
 limit_fun signature.replay.Replay.step (self arena scopes map system keys meter) at meter
   [signature.replay.Replay.step_loop]
@@ -109,8 +112,9 @@ limit_fun signature.replay.Replay.unit (self arena scopes map system keys meter)
 limit_loop signature.replay.resolve_loop1 (iter arena scopes map b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2
   v8 v9 v10 v11 i3 i4 o meter replay) fixed (scopes map b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10
   v11 i3 i4 o) over (iter arena meter replay) at meter [signature.replay.Replay.unit]
+limit_fun signature.replay.Replay.publish (self arena selection meter) at meter [budget.Meter.stop]
 limit_fun signature.replay.resolve (arena scopes map selection meter) at meter
-  [signature.replay.resolve_loop1]
+  [signature.replay.resolve_loop1,signature.replay.Replay.publish]
 
 /-! ## The equations of a selection keep the limit of their meter -/
 

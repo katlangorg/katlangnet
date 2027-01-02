@@ -43,13 +43,12 @@ structure Opened (l : Loaded) (m : budget.Meter) (reason : Option preflight.Reje
   idle : a.admission = none
 
 set_option maxHeartbeats 850000 in
-theorem metered_entry {fresh : budget.Meter}
-    (initialized : budget.Meter.new l.program l.deferred.policy = .ok fresh)
-    (loader : (if l.modules.cancelled then budget.Meter.stop fresh .Cancelled
-               else Result.ok fresh) = .ok m)
+theorem metered_entry
+    (initialized : RootClock l.program l.deferred.policy l.modules.cancelled m)
     (measured : preflight.source l.program l.root l.modules.enabled = .ok reason) {s}
     (build : scope.build l.program l.prelude (entry l m reason) = .ok s) :
     ∃ a original, Opened l m reason a original ∧ a.scopes = s := by
+  obtain ⟨_,_,_,_,start,cap,load,guard,stopped⟩ := initialized
   let old := if l.modules.missing then some l.initial else none
   have start : ∃ a, katlang_kernel.begin l = .ok (a,old,entry l m reason) ∧
       (if l.modules.missing then reports.Reports.with_capacity l.document.diagnostics.capacity
@@ -62,7 +61,8 @@ theorem metered_entry {fresh : budget.Meter}
       exposure.Exposure.withheld = .ok a.exposure ∧ a.admission = none := by
     cases missing : l.modules.missing <;>
       simp only [katlang_kernel.begin,old,missing,Bool.false_eq_true,↓reduceIte,
-        reports.Reports.with_capacity,bind_ok,uncurry_apply_pair,initialized,loader,measured,
+        reports.Reports.with_capacity,bind_ok,uncurry_apply_pair,start,cap,load,guard,
+        stopped,measured,
         gate,build,structure.Facts.empty,structure.opens.Offers.new,overlay.Map.empty,
         signature.Selection.empty,signature.System.new,rewrite.Rewrites.empty,
         exposure.Exposure.withheld,exposure.levels.Levels.empty,scope.Index.new,
@@ -77,7 +77,7 @@ theorem Prepared.enter (ready : Prepared l policy m reason) {s}
     (build : scope.build l.program l.prelude (entry l m reason) = .ok s) :
     ∃ a original, Opened l m reason a original ∧ a.scopes = s := by
   have start := ready.start
-  rw [←ready.config] at start
-  exact metered_entry start (by simp [ready.quiet]) ready.measured build
+  rw [←ready.config,←ready.quiet] at start
+  exact metered_entry start ready.measured build
 
 end RustM4.Configured.Absent

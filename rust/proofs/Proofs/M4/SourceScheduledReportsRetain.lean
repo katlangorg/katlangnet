@@ -1,3 +1,4 @@
+import Proofs.M4.IngressBuild
 import Proofs.M4.SourceScheduledReportsNet
 import Proofs.M4.SourceScheduledReportsProvision
 import Proofs.M4.SourceScheduledReportsSave
@@ -7,7 +8,8 @@ import Proofs.M4.SourceScheduleResolve
 import Proofs.M4.SourceParserActions
 import Proofs.M4.SourceReachedSettlementReads
 import Proofs.M4.SourceScheduledSettlementEntry
-import Proofs.M4.SourceComparisonRoom
+import Proofs.M4.SourceKeyFields
+import Proofs.M4.SourceJoinComparison
 
 /-! A document with waiting clauses saves its comparison history before the
 passes change it. The scopes come from the settlement, which keeps every
@@ -53,20 +55,7 @@ private theorem acquired {t d profile ops policy inputs l}
 
 private theorem begun {old root} (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.prelude = l.prelude := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  rfl
+  exact (Route.begin_frame run).prelude
 
 private theorem headers {g : graph.Graph} : ∀ (n : Nat) (v : alloc.vec.Vec materialization.Original),
     g.bodies.val.length - v.val.length ≤ n →

@@ -27,6 +27,8 @@ structure Board (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts)
     y.detected.val < p.nodes.val.length ∧ y.rewritten.val < p.nodes.val.length
   sited : ∀ (n : Nat) r, s.sites.val[n]? = some (some r) → r.owner.val < g.bodies.val.length
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n m : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {x : «structure».gain.Gains}
@@ -118,7 +120,7 @@ theorem Sight.tells (_ : Sight g p s f) (low : n.val < p.nodes.val.length) (o : 
   exact noted _ _ _ _
 
 /-- The report about one name. -/
-theorem Board.reads (b : Board g p s f u) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Board.reads (b : Board g p s f u) (e : Settling g p s f clock Fit) (fit : Fit x)
     (at_ : Written g n) (o : reports.Reports) :
     reports.detection.read p s f u n o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
   have low := at_.low.trans_le b.nodes.length_le

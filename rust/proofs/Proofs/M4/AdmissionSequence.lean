@@ -1,4 +1,5 @@
 import Proofs.M4.SourceDeclOrder
+import Proofs.M4.AdmissionCoverage
 
 /-! The declaration walk supplies the middle field of the source
 decision. The first conflicting written declaration and validation

@@ -1,5 +1,6 @@
 import Proofs.M4.SourceSettlingFalling
 import Proofs.M4.SourceRecordingSolved
+import Proofs.M4.SourceSettlingStages
 
 /-! The open facts about a resolved program, the two premises of the signature
 selection, and all that a resolution within its limits has settled before. -/

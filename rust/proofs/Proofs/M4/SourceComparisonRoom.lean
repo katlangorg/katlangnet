@@ -1,4 +1,6 @@
 import Proofs.M4.SourceKeyFields
+import Proofs.M4.MemberPublication
+import Proofs.M4.SourceAcquiredSites
 
 /-! No caller-supplied key capacity. The initial validation meter of
 the source graph covers the member table and all counted vector items.

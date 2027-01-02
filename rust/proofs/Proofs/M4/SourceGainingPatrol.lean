@@ -1,8 +1,7 @@
 import Proofs.M4.SourceGainingAdvance
 import Proofs.M4.SourceScheduledReportsPatrol
 
-/-! The check of a body in the detection walk, for the code with the planned
-changes. -/
+/-! The check of a body in the detection walk. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -13,7 +12,7 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {z : budget.Meter} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {y : planned.reports.detection.State}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {y : katlang_kernel.reports.detection.State}
   {o : reports.Reports} {bs ns : List Nat} {xs : List reports.detection.Step}
 
 /-- Every row is pushed once. -/
@@ -71,7 +70,7 @@ private theorem circles (c : Course g p s f u z Fit) (low : i.val < g.bodies.val
 theorem body_checks (c : Course g p s f u z Fit)
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Check i::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u (.Check i) o
+    katlang_kernel.reports.detection.State.step y p s f u (.Check i) o
       ⦃ Later g p s Fit bs ns (efforts g s (.Check i::xs)) ⦄ := by
   have here : i.val < g.bodies.val.length := h.valid _ List.mem_cons_self
   have room := (t.room c).1
@@ -89,7 +88,7 @@ theorem body_checks (c : Course g p s f u z Fit)
     rfl
   have both := halves l.written.val
   obtain ⟨properties,arms⟩ := c.parts _ (List.getElem_mem here)
-  unfold planned.reports.detection.State.step
+  unfold katlang_kernel.reports.detection.State.step
   dsimp only
   refine via _ (c.targeting here false o) (fun o1 one => ?_)
   refine via _ (truly (summary_runs c.held here)) (fun m _ => ?_)
@@ -98,15 +97,15 @@ theorem body_checks (c : Course g p s f u z Fit)
   refine via _ (c.targeting here true o2) (fun o3 three => ?_)
   refine via _ (c.body here) (fun a _ => ?_)
   refine via (fun _ : Bool => True) (by choices) (fun b1 _ => ?_)
-  refine via (fun z : planned.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
+  refine via (fun z : katlang_kernel.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
     ∃ x, Fit x ∧ z.1 = {y with gains := x}) ?_ ?_
   · have still : o3.imports = o.imports := three.trans (two.trans one)
-    have closing : planned.reports.detection.closed p s f u i o3 y.gains ⦃ z =>
+    have closing : katlang_kernel.reports.detection.closed p s f u i o3 y.gains ⦃ z =>
         z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
       obtain ⟨z,run,same,good⟩ := finishes (c.settling.closes c.toBoard t.fit here o3)
       exact returns run ⟨same.trans still,good⟩
     split
-    · refine via (fun z : planned.«structure».gain.Gains × reports.Reports =>
+    · refine via (fun z : katlang_kernel.«structure».gain.Gains × reports.Reports =>
         z.2.imports = o.imports ∧ Fit z.1) ?_ ?_
       · split
         · refine via _ closing ?_

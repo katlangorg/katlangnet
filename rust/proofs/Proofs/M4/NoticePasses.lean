@@ -16,24 +16,10 @@ def CountedAt (l : Loaded) : Prop :=
 private theorem initial {l base old root}
     (init : katlang_kernel.begin l = .ok (base,old,root)) :
     old.getD base.reports = l.initial := by
-  rw [katlang_kernel.begin] at init
-  obtain ⟨⟨d,r,o⟩,read,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨⟨_,_⟩,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  cases Result.ok_injective init
-  split at read
-  · obtain ⟨_,_,read⟩ := returned read
-    cases Result.ok_injective read
-    rfl
-  cases Result.ok_injective read
+  have frame := Route.begin_frame init
+  rw [frame.original]
+  cases missing : l.modules.missing
+  · exact frame.initial missing
   rfl
 
 set_option maxHeartbeats 1200000 in

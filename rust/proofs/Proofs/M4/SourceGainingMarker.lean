@@ -1,7 +1,7 @@
 import Proofs.M4.SourceGainingMark
 import Proofs.M4.SourceScheduledReportsMarker
 
-/-! The report about one marker, for the code with the planned changes. It
+/-! The report about one marker. It
 asks why the marker has no effect and whether a pending module can still
 change this reason. -/
 
@@ -15,11 +15,11 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
   {u : overlay.Map} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {x : planned.«structure».gain.Gains}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {x : katlang_kernel.«structure».gain.Gains}
 
 private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : «structure».Facts}
     {map : overlay.Map} (b : Board g arena scopes facts map) (e : Settling g arena scopes facts z Fit)
-    {gains : planned.«structure».gain.Gains} (fit : Fit gains) {owner : graph.Instance}
+    {gains : katlang_kernel.«structure».gain.Gains} (fit : Fit gains) {owner : graph.Instance}
     (one : owner.val < g.bodies.val.length) {core : graph.Node} (at_ : Written g core)
     (why : reports.detection.Ineffective) (supplied «open» : Bool) :
     WP.spec (do
@@ -42,10 +42,10 @@ private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : �
             | structure.Resolution.Parameter _ => ok (false, gains)
             | structure.Resolution.Direct _ => ok (false, gains)
             | structure.Resolution.Opened level _ =>
-              planned.structure.gain.Gains.opened_reason gains arena scopes facts
+              katlang_kernel.«structure».gain.Gains.opened_reason gains arena scopes facts
                 owner «name» level
             | structure.Resolution.Ambiguous level =>
-              planned.structure.gain.Gains.opened_reason gains arena scopes facts
+              katlang_kernel.«structure».gain.Gains.opened_reason gains arena scopes facts
                 owner «name» level
           | graph.Term.Parameter _ => ok (false, gains)
           | graph.Term.Hole => ok (false, gains)
@@ -69,7 +69,7 @@ private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : �
           | graph.Term.Boolean _ => ok (false, gains)
           | graph.Term.Empty => ok (false, gains)
           | graph.Term.Read «name» =>
-            planned.structure.gain.Gains.settled gains arena scopes facts owner
+            katlang_kernel.«structure».gain.Gains.settled gains arena scopes facts owner
               «name» none
           | graph.Term.Parameter _ => ok (false, gains)
           | graph.Term.Hole => ok (false, gains)
@@ -103,7 +103,7 @@ private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : �
             | structure.Resolution.Present => ok (false, gains)
             | structure.Resolution.Missing => ok (false, gains)
             | structure.Resolution.Parameter at1 =>
-              planned.structure.gain.Gains.enclosing_reason gains arena scopes
+              katlang_kernel.«structure».gain.Gains.enclosing_reason gains arena scopes
                 facts at1 «name»
             | structure.Resolution.Direct _ => ok (false, gains)
             | structure.Resolution.Opened _ _ => ok (false, gains)
@@ -129,7 +129,7 @@ private theorem reasons {arena : graph.Graph} {scopes : scope.Scopes} {facts : �
           | graph.Term.Boolean _ => ok (false, gains)
           | graph.Term.Empty => ok (false, gains)
           | graph.Term.Read «name» =>
-            planned.structure.gain.Gains.settled gains arena scopes facts owner
+            katlang_kernel.«structure».gain.Gains.settled gains arena scopes facts owner
               «name» none
           | graph.Term.Parameter _ => ok (false, gains)
           | graph.Term.Hole => ok (false, gains)
@@ -229,9 +229,9 @@ theorem Settling.marker (e : Settling g p s f z Fit) (b : Board g p s f u) (fit 
     (one : i.val < g.bodies.val.length) (at_ : Written g n) (dot : Option graph.Node)
     (whole : ∀ m, dot = some m → SourceScheduledResolution.Whole g m)
     (why : reports.detection.Ineffective) :
-    planned.reports.detection.fixed_marker p s f u (n,i) (dot,why) x ⦃ z => Fit z.2 ⦄ := by
+    katlang_kernel.reports.detection.fixed_marker p s f u (n,i) (dot,why) x ⦃ z => Fit z.2 ⦄ := by
   have tail := fun x (fit : Fit x) => reasons b e fit one at_ why
-  unfold planned.reports.detection.fixed_marker
+  unfold katlang_kernel.reports.detection.fixed_marker
   refine via _ (level_runs b.ground one) (fun l _ => ?_)
   split
   · exact returns rfl fit
@@ -270,12 +270,12 @@ theorem Settling.marker (e : Settling g p s f z Fit) (b : Board g p s f u) (fit 
 
 /-- The report about a marker changes the evidence only. -/
 theorem Settling.grace (e : Settling g p s f z Fit) (b : Board g p s f u)
-    (y : planned.reports.detection.State) (fit : Fit y.gains) (at_ : SourceScheduledResolution.Whole g n)
+    (y : katlang_kernel.reports.detection.State) (fit : Fit y.gains) (at_ : SourceScheduledResolution.Whole g n)
     (o : reports.Reports) :
-    planned.reports.detection.grace p s f u n y o ⦃ z => z.2.imports = o.imports ∧
+    katlang_kernel.reports.detection.grace p s f u n y o ⦃ z => z.2.imports = o.imports ∧
       ∃ x, Fit x ∧ z.1 = {y with gains := x} ⦄ := by
   have wide := at_.written.low.trans_le b.nodes.length_le
-  unfold planned.reports.detection.grace
+  unfold katlang_kernel.reports.detection.grace
   refine via _ (b.site n) (fun o1 home => ?_)
   cases o1 with
   | none => exact returns rfl ⟨rfl,_,fit,rfl⟩
@@ -300,13 +300,13 @@ theorem Settling.grace (e : Settling g p s f z Fit) (b : Board g p s f u)
           dsimp only
           have ask : ∀ why, WP.spec (do
               let (c,x1) ←
-                planned.reports.detection.fixed_marker p s f u (core,r.owner) (dot,why) y.gains
+                katlang_kernel.reports.detection.fixed_marker p s f u (core,r.owner) (dot,why) y.gains
               if c
               then
                 let o1 ← reports.detection.Reports.detect o p n (.Grace word why)
                 ok ({y with gains := x1},o1)
               else ok ({y with gains := x1},o))
-              (fun z : planned.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
+              (fun z : katlang_kernel.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
                 ∃ x, Fit x ∧ z.1 = {y with gains := x}) := by
             intro why
             refine via _ (e.marker b fit one low dot whole why) ?_

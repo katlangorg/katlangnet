@@ -16,8 +16,8 @@ def fee (g : graph.Graph) (s : scope.Scopes) (i : Nat) : Nat :=
 
 /-- What the walk reads, and the room that it has. -/
 structure Course (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (u : overlay.Map)
-    (Fit : «structure».gain.Gains → Prop) : Prop extends Board g p s f u where
-  settling : Settling g p s f Fit
+    (clock : budget.Meter) (Fit : «structure».gain.Gains → Prop) : Prop extends Board g p s f u where
+  settling : Settling g p s f clock Fit
   tables : g.rows.val <+: p.rows.val
   chains : g.links.val <+: p.links.val
   parts : ∀ a ∈ g.bodies.val, (∀ m ∈ a.properties.val, m.val < g.members.val.length) ∧
@@ -29,6 +29,8 @@ structure Course (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts
   files : 4 * (units p).length < Usize.max
   space : ((List.range g.bodies.val.length).map (fee g s)).sum + 4 * g.nodes.val.length + 2 ≤
     Usize.max
+
+variable {clock : budget.Meter}
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n : graph.Node} {e : graph.Expression}
@@ -63,7 +65,7 @@ private theorem dot_rows (h : SourceScheduledResolution.Whole g n)
   exact h.child read parts (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ mem))
 
 /-- The parts of a loaded expression stay its parts. -/
-theorem Course.children (c : Course g p s f u Fit) (t : graph.Term) {es : List Address}
+theorem Course.children (c : Course g p s f u clock Fit) (t : graph.Term) {es : List Address}
     (read : Ownership.children g t = some es) : Ownership.children p t = some es := by
   cases t
   case Capture | List | Call | Select =>
@@ -79,7 +81,7 @@ theorem Course.children (c : Course g p s f u Fit) (t : graph.Term) {es : List A
     exact Option.map_eq_some_iff.mpr ⟨_,ahead c.chains at_,rfl⟩
   all_goals exact read
 
-theorem Course.few (c : Course g p s f u Fit) (t : graph.Term) {es : List Address}
+theorem Course.few (c : Course g p s f u clock Fit) (t : graph.Term) {es : List Address}
     (read : Ownership.children g t = some es) : es.length < Usize.max := by
   have big := RustM2.room
   cases t
@@ -115,7 +117,7 @@ def Spent (g : graph.Graph) (s : scope.Scopes) (Fit : «structure».gain.Gains �
     ∃ ys, RustM4.Stack z.1.work (ys ++ xs) ∧ (∀ v ∈ ys, Valid g v) ∧ breadths g s ys ≤ 4
 
 /-- An expression reports at most once and puts at most four steps aside. -/
-theorem Course.expression (c : Course g p s f u Fit) {y : reports.detection.State}
+theorem Course.expression (c : Course g p s f u clock Fit) {y : reports.detection.State}
     {xs : List reports.detection.Step} (fit : Fit y.gains)
     (at_ : SourceScheduledResolution.Whole g n) (stack : RustM4.Stack y.work xs)
     (room : xs.length + 4 < Usize.max) (o : reports.Reports) :

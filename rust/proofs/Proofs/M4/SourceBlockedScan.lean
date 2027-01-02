@@ -1,4 +1,4 @@
-import Proofs.M4.SourceLoadedLookup
+import Proofs.M4.SourceLoadedStart
 import Proofs.M4.DiscoverOrigin
 
 /-! A diagnostic prevents a fetch, but an existing root can still

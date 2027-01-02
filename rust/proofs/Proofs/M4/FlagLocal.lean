@@ -79,11 +79,11 @@ theorem local_entry (read : parser.parse t cap profile = .ok d)
     ∃ m a old, Absent.Prepared l policy m none ∧ Opened l m none a old ∧
       katlang_kernel.begin l = .ok (a,old,l.root) ∧ m.failure = none ∧
       FirstLookup l a.scopes ∧ a.scopes.inferred.entries.val = [] := by
-  obtain ⟨m,first,_,cancel⟩ := meter l.program policy
+  obtain ⟨m,first,_,cancel⟩ := source_meter l.program policy
   have ready : Absent.Prepared l policy m none :=
     ⟨(Idle.settings run).1,live.2.1,first,cancel,live.2.2,
       image.outer read ParserRoom.Meter.parser_storage fit⟩
-  have clear := (initial_stop first).trans live.1
+  have clear := (source_initial_stop first).trans live.1
   have eq : entry l m none = l.root := by simp [entry,clear]
   obtain ⟨s,built,look,empty⟩ := local_scopes read fit run image localOnly live.1
   obtain ⟨a,old,opened,same⟩ := ready.enter (s := s) (by rwa [eq])

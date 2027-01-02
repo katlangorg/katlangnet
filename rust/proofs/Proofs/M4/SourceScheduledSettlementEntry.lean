@@ -42,20 +42,8 @@ theorem Reads.named {g : graph.Graph} (reads : Reads g) (edges : Edges g) : Name
 theorem opened {l a old root} (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.program = l.program ∧ «structure».Facts.empty l.prelude = .ok a.facts ∧
       scope.build l.program l.prelude root = .ok a.scopes := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,scopes,run⟩ := returned run
-  obtain ⟨_,start,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  exact ⟨rfl,start,scopes⟩
+  have start := Route.begin_frame run
+  exact ⟨start.program,start.facts,start.scopes⟩
 
 variable {g : graph.Graph} {d : Diagram} {p : prelude.Prelude} {s last : scope.Scopes}
 

@@ -1,9 +1,9 @@
 import Proofs.M4.SourceReachedSettlementLoop
 import Proofs.M4.ActiveEntry
 
-/-! The work limit of an opening. It follows from the counts of the graph
-that the meter admitted, so on a 64 bit target it leaves room for every wait
-that nobody pays for. On a 32 bit target the limit can fill the counter. -/
+/-! The work bound follows from the counts admitted by the initial
+meter. The source cap can only reduce it, and on both word sizes
+the source limit also leaves room for the uncharged waits. -/
 
 namespace RustM4.Configured.SourceReachedSettlement
 
@@ -96,37 +96,25 @@ theorem sized_work {z : budget.Size} {p : budget.Policy}
 theorem opened_work {l : Loaded} {a : Analysis} {old root}
     (run : katlang_kernel.begin l = .ok (a,old,root)) (clean : a.meter.failure = none) :
     a.meter.max_work.val ≤ 171798708224 := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨m,made,run⟩ := returned run
-  obtain ⟨m1,stop,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨m2,_⟩,pick,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  dsimp only at clean ⊢
-  have same : m2 = m1 := by
-    split at pick
-    · cases Result.ok_injective pick; rfl
-    obtain ⟨_,_,pick⟩ := returned pick
-    cases Result.ok_injective pick
-    rfl
-  subst same
-  have kept : m2 = m := by
-    split at stop
-    · obtain ⟨_,again,_,dead⟩ := finishes (Agreed.halt_runs m budget.Stop.Cancelled)
-      cases Result.ok_injective (again.symm.trans stop)
-      exact absurd clean dead
-    · exact (Result.ok_injective stop).symm
-  subst kept
+  have unchanged {b : Bool} {x y : budget.Meter} {why : budget.Stop}
+      (step : (if b then budget.Meter.stop x why else Result.ok x) = .ok y)
+      (live : y.failure = none) : y = x := by
+    split at step
+    · obtain ⟨_,again,_,dead⟩ := finishes (Agreed.halt_runs x why)
+      cases Result.ok_injective (again.symm.trans step)
+      exact absurd live dead
+    exact (Result.ok_injective step).symm
+  obtain ⟨m,capped,loaded,large,made,cap,load,_,guard⟩ := RootClock.from_begin run
+  have final := unchanged guard clean
+  rw [final] at clean ⊢
+  have same := unchanged load clean
+  rw [same] at clean ⊢
+  obtain ⟨q,call,kept,_,size⟩ := SourceGraphRoom.source_cap m
+  rw [← Result.ok_injective (call.symm.trans cap)] at clean ⊢
   rw [budget.Meter.new] at made
   obtain ⟨_,_,made⟩ := returned made
-  exact sized_work made clean
+  rw [size]
+  exact (Nat.min_le_left _ _).trans (sized_work made (kept.symm.trans clean))
 
 theorem recorded_work (run : budget.Meter.record m n = .ok (b,t)) : t.max_work = m.max_work := by
   rw [budget.Meter.record] at run

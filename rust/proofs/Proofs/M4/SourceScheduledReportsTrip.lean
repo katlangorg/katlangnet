@@ -10,6 +10,8 @@ open SourceScheduledSettlement SourceScheduledResolution
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {y : reports.detection.State} {o : reports.Reports} {bs ns : List Nat}
@@ -60,7 +62,7 @@ private theorem fee_length (xs : List Nat) : xs.length ≤ (xs.map (fee g s)).su
 
 /-- The stack and the table stay below the sizes of the program. -/
 theorem Trip.room {seen gains imports} (t : Trip g p Fit seen gains imports bs ns)
-    (c : Course g p s f u Fit) : cap g s bs ns + 1 ≤ Usize.max ∧
+    (c : Course g p s f u clock Fit) : cap g s bs ns + 1 ≤ Usize.max ∧
       seen.entries.val.length < Usize.max := by
   have one := fees_le (g := g) (s := s) t.once.1 t.low.1
   have two := below_range t.once.2 t.low.2
@@ -81,7 +83,7 @@ theorem Trip.gains {seen gains imports gains'} (t : Trip g p Fit seen gains impo
 
 /-- A body that the walk meets. -/
 theorem Trip.body {seen gains imports} (t : Trip g p Fit seen gains imports bs ns)
-    (c : Course g p s f u Fit) (low : i.val < g.bodies.val.length) :
+    (c : Course g p s f u clock Fit) (low : i.val < g.bodies.val.length) :
     ∃ fresh w, scope.Index.insert seen 0#usize i () = .ok (fresh,w) ∧
       (fresh = true → Trip g p Fit w gains imports (i.val::bs) ns) ∧ (¬fresh = true → w = seen) := by
   obtain ⟨fresh,w,put,good,new,size⟩ := Ownership.insert t.sound 0#usize i () (t.room c).2
@@ -105,7 +107,7 @@ theorem Trip.body {seen gains imports} (t : Trip g p Fit seen gains imports bs n
 
 /-- An expression that the walk meets. -/
 theorem Trip.node {seen gains imports} (t : Trip g p Fit seen gains imports bs ns)
-    (c : Course g p s f u Fit) (low : n.val < g.nodes.val.length) :
+    (c : Course g p s f u clock Fit) (low : n.val < g.nodes.val.length) :
     ∃ fresh w, scope.Index.insert seen 1#usize n () = .ok (fresh,w) ∧
       (fresh = true → Trip g p Fit w gains imports bs (n.val::ns)) ∧ (¬fresh = true → w = seen) := by
   obtain ⟨fresh,w,put,good,new,size⟩ := Ownership.insert t.sound 1#usize n () (t.room c).2

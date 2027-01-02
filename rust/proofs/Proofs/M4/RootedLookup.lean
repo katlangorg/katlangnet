@@ -1,5 +1,6 @@
 import Proofs.M4.RootlessLookup
 import Proofs.M4.RootWork
+import Proofs.M4.SelectionReceipt
 
 /-! A module history still needs construction if a parsed root
 could load a module, even when the run will not publish a result.
@@ -20,14 +21,6 @@ def LookupWitnesses : Prop :=
       Required.TwoImports a) ∧
   (∃ t : RustM3.Units, ∃ out, t.val = RustM2.Encoding.units "open Lib\nLib = { public X = 1 }\nA = X + y" ∧
     katlang_kernel.run t = .ok out ∧ Required.Provider out.input)
-
-def Fetched : Prop :=
-  ∀ t cap profile ops policy table, CallerTables.Fits ops (some table) →
-    ¬Loading.Over t (some table) → ∀ d l a,
-    parser.parse t cap profile = .ok d → d.root ≠ none → d.diagnostics.errors.val = 0 →
-    acquire t d profile ops policy (some table) = .ok l →
-    with_modules t cap profile ops policy (some table) = .ok a →
-    SourceImage.Acquired t d profile ops (some table) l
 
 def RootedLookup : Prop :=
   ∀ t cap profile ops policy inputs, CallerTables.Fits ops inputs → ¬Loading.Over t inputs →

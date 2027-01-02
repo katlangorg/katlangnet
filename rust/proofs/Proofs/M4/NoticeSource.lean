@@ -71,7 +71,9 @@ theorem history {t cap profile ops policy inputs a}
     ∃ early late, RustM3.Retains a.document.diagnostics early (min cap.val 1000) ∧
       Summary a.reports early late (min cap.val 1000) ∧
       (∀ stop, a.meter.failure = some stop → stop ≠ .Cancelled →
-        ∃ notice ∈ late, notice.reason = .StaticLimit) ∧
+        ∃ notice ∈ late, notice.reason = (match stop with
+          | .Unconfirmed i => .Unconfirmed i
+          | _ => .StaticLimit)) ∧
       (a.document.diagnostics.errors.val > 0 →
         Loading.Skipped a.modules true ∧ a.admission = none) := by
   obtain ⟨d,read,spec⟩ := RustM3.source_parser t cap profile
@@ -87,6 +89,7 @@ theorem history {t cap profile ops policy inputs a}
   refine ⟨_,_,raw,complete,?_,blocked run fits raw⟩
   intro stop hit bad
   obtain ⟨event,member,reason⟩ := limit_written hit bad
-  exact ⟨event,List.mem_append_right _ member,reason⟩
+  refine ⟨event,List.mem_append_right _ member,?_⟩
+  cases stop <;> exact reason
 
 end RustM4.Reporting

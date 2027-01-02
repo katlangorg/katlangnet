@@ -1,3 +1,4 @@
+import Proofs.M4.SourceEvidenceClock
 import Proofs.M4.SourceScheduledReportsFiling
 import Proofs.M4.NoticeCalls
 
@@ -144,13 +145,11 @@ private theorem detectionLoop (room : 4 * (units g).length < Usize.max) (s f m) 
   repeat' first | apply ih | with_reducible_and_instances apply step room | file_step
 
 /-- Whatever detection reports, the table of imports stays short. -/
-theorem detection_files {s f m root decided} (room : 4 * (units g).length < Usize.max)
+theorem detection_files {s f m root decided clock next} (room : 4 * (units g).length < Usize.max)
     (ok : Filed (units g) t.imports) {e : reports.Reports}
-    (run : reports.detection.Reports.detection t g s f m root decided = .ok e) :
+    (run : reports.detection.Reports.detection t g s f m (root,decided) clock = .ok (e,next)) :
     Filed (units g) e.imports := by
-  have all : Keeps g t (reports.detection.Reports.detection t g s f m root decided) := by
-    unfold reports.detection.Reports.detection
-    repeat' first | with_reducible_and_instances apply detectionLoop room | file_step
-  exact all e run ok
+  obtain ⟨state,last,call,_,_⟩ := EvidenceClock.source_evidence_detection run
+  exact detectionLoop room s f m t state (e,last) call ok
 
 end RustM4.Configured.SourceScheduledReports

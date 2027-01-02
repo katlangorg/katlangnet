@@ -1,8 +1,7 @@
 import Proofs.M4.SourceGainingTrip
 import Proofs.M4.SourceScheduledReportsAdvance
 
-/-! Every step of the detection walk returns and leaves less to do, for the
-code with the planned changes. -/
+/-! Every step of the detection walk returns and leaves less to do. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -13,7 +12,7 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {z : budget.Meter} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {y : planned.reports.detection.State}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {y : katlang_kernel.reports.detection.State}
   {o : reports.Reports} {bs ns : List Nat} {xs : List reports.detection.Step}
 
 private theorem visited (c : Course g p s f u z Fit) (low : i.val < g.bodies.val.length) :
@@ -29,11 +28,11 @@ private theorem fees_cons (i : Nat) (bs : List Nat) :
 theorem enters (c : Course g p s f u z Fit) {x : scope.Inner}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Enter x::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u (.Enter x) o
+    katlang_kernel.reports.detection.State.step y p s f u (.Enter x) o
       ⦃ Later g p s Fit bs ns (efforts g s (.Enter x::xs)) ⦄ := by
   have here : x.body.val < g.bodies.val.length := h.valid _ List.mem_cons_self
   have gone := t.gone h stack
-  unfold planned.reports.detection.State.step
+  unfold katlang_kernel.reports.detection.State.step
   dsimp only
   refine via _ (SourceChoosing.before_runs s x.body) (fun b _ => ?_)
   split
@@ -93,11 +92,11 @@ theorem enters (c : Course g p s f u z Fit) {x : scope.Inner}
 theorem visits (c : Course g p s f u z Fit)
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Visit n::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u (.Visit n) o
+    katlang_kernel.reports.detection.State.step y p s f u (.Visit n) o
       ⦃ Later g p s Fit bs ns (efforts g s (.Visit n::xs)) ⦄ := by
   have here : SourceScheduledResolution.Whole g n := h.valid _ List.mem_cons_self
   have gone := t.gone h stack
-  unfold planned.reports.detection.State.step
+  unfold katlang_kernel.reports.detection.State.step
   dsimp only
   obtain ⟨fresh,w,put,yes,no⟩ := t.node c here.written.low
   rw [put,bind_ok]
@@ -138,7 +137,7 @@ private theorem moves (c : Course g p s f u z Fit) {a b : reports.detection.Step
     (less : effort g s b + 1 < effort g s a) :
     (do let w ← walk.Pending.push y.work b
         let w1 ← walk.Pending.push w (.Visit m)
-        ok (({y with work := w1} : planned.reports.detection.State),o))
+        ok (({y with work := w1} : katlang_kernel.reports.detection.State),o))
       ⦃ Later g p s Fit bs ns (efforts g s (a::xs)) ⦄ := by
   have room := (t.room c).1
   have places := h.places
@@ -169,10 +168,10 @@ private theorem raised (i : Usize) (low : i.val < Usize.max) :
 theorem follows (c : Course g p s f u z Fit) {k : Usize}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Children n k::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u (.Children n k) o
+    katlang_kernel.reports.detection.State.step y p s f u (.Children n k) o
       ⦃ Later g p s Fit bs ns (efforts g s (.Children n k::xs)) ⦄ := by
   have here : SourceScheduledResolution.Whole g n := h.valid _ List.mem_cons_self
-  unfold planned.reports.detection.State.step
+  unfold katlang_kernel.reports.detection.State.step
   dsimp only
   refine via _ (c.expr here.written) (fun e ok => ?_)
   obtain ⟨es,parts⟩ := here.parts ok.1
@@ -198,12 +197,12 @@ theorem follows (c : Course g p s f u z Fit) {k : Usize}
 theorem passes (c : Course g p s f u z Fit) {r : graph.Rows} {k : Usize}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Arguments r k::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u (.Arguments r k) o
+    katlang_kernel.reports.detection.State.step y p s f u (.Arguments r k) o
       ⦃ Later g p s Fit bs ns (efforts g s (.Arguments r k::xs)) ⦄ := by
   have here : Valid g (.Arguments r k) := h.valid _ List.mem_cons_self
   obtain ⟨v,row,all⟩ := here
   have read := ahead c.tables row
-  unfold planned.reports.detection.State.step
+  unfold katlang_kernel.reports.detection.State.step
   dsimp only
   have items : graph.Graph.bundle_items p r = .ok (alloc.vec.Vec.deref v) := by
     simp [graph.Graph.bundle_items,fetch,deref_val,read]

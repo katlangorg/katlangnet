@@ -61,7 +61,7 @@ theorem structural_source (read : parser.parse t cap profile = .ok d)
       Rejected l reason z := by
   obtain ⟨clock,why,ready⟩ := prepare read fit run
   cases Result.ok_injective (ready.measured.symm.trans bad)
-  have active : clock.failure = none := (initial_stop ready.start).trans ok
+  have active : clock.failure = none := (source_initial_stop ready.start).trans ok
   obtain ⟨z,finished,result⟩ := rejected_at_entry run
     (Idle.acquired_catalogue (no_table_image read fit run)) (available read fit run).readable.opens
     ready active

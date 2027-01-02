@@ -33,7 +33,7 @@ private theorem members_loop (scale : Scale o y L M N H P E B) {changes : alloc.
       (m : budget.Meter), Rest it.iter ks → it.count.val + ks.length ≤ Usize.max →
       (∀ k ∈ ks, k.val < y.equations.val.length) → Sealed o y cs M N H P E B ns p g m z (e + ks.length) →
       (∀ k ∈ ks, Shows p (fun a => Joint g N H a.patterns) k) →
-      planned.signature.replay.Replay.seal_loop1 it p g m changes ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
+      katlang_kernel.signature.replay.Replay.seal_loop1 it p g m changes ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
         q.first = p.first ∧ q.cycles = p.cycles ∧ Adds g h ∧ Later m u ⦄ := by
   have far := scale.walk
   have wide := scale.wide
@@ -43,17 +43,17 @@ private theorem members_loop (scale : Scale o y L M N H P E B) {changes : alloc.
   induction ks with
   | nil =>
     intro it p g m rest _ _ x _
-    rw [planned.signature.replay.Replay.seal_loop1.eq_def,last rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.seal_loop1.eq_def,last rest,bind_ok]
     exact returns rfl ⟨by simpa using x.stand,rfl,rfl,.refl g,.refl m⟩
   | cons k ks ih =>
     intro it p g m rest room low x shows
     simp only [List.length_cons] at room x
     obtain ⟨j,next,rest',count⟩ := advance rest (by simpa using room)
     have later : ∀ k ∈ ks, k.val < y.equations.val.length := fun k mem => low k (List.mem_cons_of_mem _ mem)
-    have skip : planned.signature.replay.Replay.seal_loop1 j p g m changes ⦃ q h u =>
+    have skip : katlang_kernel.signature.replay.Replay.seal_loop1 j p g m changes ⦃ q h u =>
         Standing o y cs M N H P E B ns q h u z e ∧ q.first = p.first ∧ q.cycles = p.cycles ∧ Adds g h ∧ Later m u ⦄ :=
       ih j p g m rest' (by omega) later (x.less (by omega)) fun k mem => shows k (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.replay.Replay.seal_loop1.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.seal_loop1.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair,deref_val,fetch,bind_ok]
     cases read : changes.val[it.count.val]? with
     | none => exact skip
@@ -116,7 +116,7 @@ theorem source_groups_sealed (fit : Fit o y) (scale : Scale o y L M N H P E B) (
     have limit := stand.limit
     obtain ⟨K,n,_,list,same,entries⟩ := stand.tables
     cases same clear
-    unfold planned.signature.replay.Replay.seal
+    unfold katlang_kernel.signature.replay.Replay.seal
     refine WP.spec_bind (woven_new g m ns) ?_
     intro c w
     simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,bind_ok]

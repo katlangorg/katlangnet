@@ -1,5 +1,5 @@
 import Proofs.M4.SourceReplayingSifted
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 
 /-! The names that a body itself binds, as a list and as a table, and the
 entries before a place. -/
@@ -35,13 +35,13 @@ private theorem bound_loop (world : World g s f t R) {e : signature.Equation} (l
     ∀ (xs : List graph.Pattern) (z : walk.PatternWalk) (out : alloc.vec.Vec graph.Name) seen ws (within : Bool),
       Patterns.Ready g z xs → Listed ns xs → Pool (· ∈ ns) seen ws ns.length →
       out.val.length + ws.length ≤ ns.length → (∀ x ∈ out.val, x.val ∈ ns) →
-      planned.signature.lists.bound_loop g s e own l stop out seen within z ⦃ r => r.val.length ≤ ns.length ∧
+      katlang_kernel.signature.lists.bound_loop g s e own l stop out seen within z ⦃ r => r.val.length ≤ ns.length ∧
         ∀ x ∈ r.val, x.val ∈ ns ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro z out seen ws within ready _ _ few all
-    rw [planned.signature.lists.bound_loop.eq_def]
+    rw [katlang_kernel.signature.lists.bound_loop.eq_def]
     step with located_runs ready as ⟨o,d,eq,_⟩
     cases o with
     | some x => simp at eq
@@ -49,7 +49,7 @@ private theorem bound_loop (world : World g s f t R) {e : signature.Equation} (l
   | cons p xs ih =>
     intro z out seen ws within ready names pool few all
     have later : Listed ns xs := fun r mem => names r (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.lists.bound_loop.eq_def]
+    rw [katlang_kernel.signature.lists.bound_loop.eq_def]
     step with located_runs ready as ⟨o,d,eq,rest⟩
     cases o with
     | none => simp at eq
@@ -89,7 +89,7 @@ private theorem bound_loop (world : World g s f t R) {e : signature.Equation} (l
               omega
           have fresh : ∀ seen ws, Pool (· ∈ ns) seen ws ns.length → out.val.length + 1 + ws.length ≤ ns.length →
               (do let names1 ← alloc.vec.Vec.push out b.name
-                  planned.signature.lists.bound_loop g s e own l stop names1 seen inside d')
+                  katlang_kernel.signature.lists.bound_loop g s e own l stop names1 seen inside d')
                 ⦃ r => r.val.length ≤ ns.length ∧ ∀ x ∈ r.val, x.val ∈ ns ⦄ := by
             intro seen ws pool few
             obtain ⟨w,run,eq⟩ := RustM2.push out b.name (by omega)
@@ -131,8 +131,8 @@ theorem bound_runs (world : World g s f t R) {e : signature.Equation} (low : e.o
     {own : scope.Index Unit} (table : Aligned own) (names : ∀ v ∈ g.patterns.val, Listed ns v.val)
     (room : ns.length < Usize.max) (read : g.patterns.val[l.val]? = some v)
     (walk : Patterns.Expansion g v.val xs) (stop : Usize) :
-    planned.signature.lists.bound g s e own l stop ⦃ r => r.val.length ≤ ns.length ∧ ∀ x ∈ r.val, x.val ∈ ns ⦄ := by
-  unfold planned.signature.lists.bound
+    katlang_kernel.signature.lists.bound g s e own l stop ⦃ r => r.val.length ≤ ns.length ∧ ∀ x ∈ r.val, x.val ∈ ns ⦄ := by
+  unfold katlang_kernel.signature.lists.bound
   step with Pool.fresh (· ∈ ns) ns (fun _ h => h) as ⟨t,pool⟩
   obtain ⟨z,start,ready⟩ := Patterns.start read walk
   rw [start,bind_ok]

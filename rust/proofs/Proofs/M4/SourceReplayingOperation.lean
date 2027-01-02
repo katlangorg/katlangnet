@@ -1,7 +1,7 @@
 import Proofs.M4.SourceReplayingTaken
 import Proofs.M4.SourceSealingBegun
 import Proofs.M4.SourceSealingSelected
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 import Proofs.M4.SourceReplayingGroup
 
 /-! The first operation of a selection returns for every meter. The numbers hold on a machine with
@@ -16,7 +16,7 @@ open SourceScheduledRewriting (Titled)
 variable {g h k : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {t : overlay.Map} {R : graph.Node → Prop}
   {W D : graph.Instance → Nat} {T : Nat} {c d e : signature.Selection} {m u v : budget.Meter}
 
-/-- The groups of a replay can be sealed. This has no proof yet. -/
+/-- The replay uses the group construction proved in `SourceRooting.source_grouping`. -/
 def Grouping : Prop := ∀ (g : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (t : overlay.Map) (R : graph.Node → Prop)
   (y : signature.System) (L M N H P E B : Nat) (ns : List Nat), World g s f t R → Titled t g → Fit g y →
   Scale g y L M N H P E B → Worded g M N ns → ∃ Q : graph.Graph → budget.Meter → signature.origins.Directory →
@@ -324,7 +324,7 @@ theorem Lasting.flag (x : Lasting g s t R W c) (b : Bool) : Lasting g s t R W {c
 
 /-- **The first operation returns for every meter.** -/
 theorem source_operation_runs (grouping : Grouping) (x : Awaited g s f t R W D T m) (start : signature.Selection.empty = .ok c) :
-    planned.signature.complete g s f t c m ⦃ h d u => Operated g s f t R W D T m h d u ⦄ := by
+    katlang_kernel.signature.complete g s f t c m ⦃ h d u => Operated g s f t R W D T m h d u ⦄ := by
   have big := RustM3.spaceForSource
   have first := x.few
   have size := x.size
@@ -345,7 +345,7 @@ theorem source_operation_runs (grouping : Grouping) (x : Awaited g s f t R W D T
       exact ⟨xs,walk,few.trans (by omega)⟩,x.shelf.names⟩,count,low,all⟩
   obtain ⟨c1,one,opened⟩ := finishes (reopen_runs rest x.bodies)
   obtain ⟨_,_,_,idle1,free1⟩ := reopened_fields one
-  unfold planned.signature.complete
+  unfold katlang_kernel.signature.complete
   rw [one,bind_ok]
   have still : Operated g s f t R W D T m g c1 m := ⟨.refl g,.refl m,home,by omega,(fun _ => by omega),
     (fun yes => by rw [idle1] at yes; cases yes),fun no => absurd free1 no⟩

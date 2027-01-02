@@ -1,8 +1,7 @@
 import Proofs.M4.SourceGainingStates
 import Proofs.M4.SourceScheduledReportsReason
 
-/-! The reasons of a marker and the certain misses of a closed body, for the
-code with the planned changes. Each of them asks the evidence at most once
+/-! The reasons of a marker and the certain misses of a closed body. Each of them asks the evidence at most once
 and leaves it ready for the next one. -/
 
 namespace RustM4.Configured.SourceGaining
@@ -13,15 +12,15 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {site i : graph.Instance} {n : graph.Node} {Fit : planned.«structure».gain.Gains → Prop}
-  {x : planned.«structure».gain.Gains} {k : Nat}
+  {site i : graph.Instance} {n : graph.Node} {Fit : katlang_kernel.«structure».gain.Gains → Prop}
+  {x : katlang_kernel.«structure».gain.Gains} {k : Nat}
 
 private theorem ask_free (e : Settling g p s f z Fit) (fit : Fit x)
     {w : alloc.vec.Vec «structure».gain.Check} (h : Needs g k w) :
     WP.spec (do
       let s1 := alloc.vec.Vec.deref w
-      let (b2,y,u) ← planned.«structure».gain.Evidence.settle x.free p s f x.uses false s1
-      .ok (b2,({x with free := y, uses := u} : planned.«structure».gain.Gains))) (fun z => Fit z.2) := by
+      let (b2,y,u) ← katlang_kernel.«structure».gain.Evidence.settle x.free p s f x.uses false s1
+      .ok (b2,({x with free := y, uses := u} : katlang_kernel.«structure».gain.Gains))) (fun z => Fit z.2) := by
   obtain ⟨b,y,u,run,ok⟩ := e.free x fit _ h.asked
   dsimp only
   rw [run,bind_ok]
@@ -31,8 +30,8 @@ private theorem ask_behind (e : Settling g p s f z Fit) (fit : Fit x)
     {w : alloc.vec.Vec «structure».gain.Check} (h : Needs g k w) :
     WP.spec (do
       let s1 := alloc.vec.Vec.deref w
-      let (b2,y,u) ← planned.«structure».gain.Evidence.settle x.behind p s f x.uses true s1
-      .ok (b2,({x with behind := y, uses := u} : planned.«structure».gain.Gains))) (fun z => Fit z.2) := by
+      let (b2,y,u) ← katlang_kernel.«structure».gain.Evidence.settle x.behind p s f x.uses true s1
+      .ok (b2,({x with behind := y, uses := u} : katlang_kernel.«structure».gain.Gains))) (fun z => Fit z.2) := by
   obtain ⟨b,y,u,run,ok⟩ := e.behind x fit _ h.asked
   dsimp only
   rw [run,bind_ok]
@@ -81,9 +80,9 @@ theorem Settling.settled (e : Settling g p s f z Fit) (v : Detector g p s f) (fi
     (one : site.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) (through : Option graph.Instance)
     (far : ∀ l, through = some l → l.val < g.bodies.val.length) :
-    planned.«structure».gain.Gains.settled x p s f site word through ⦃ z => Fit z.2 ⦄ := by
+    katlang_kernel.«structure».gain.Gains.settled x p s f site word through ⦃ z => Fit z.2 ⦄ := by
   have cap : 4294967295 ≤ Usize.max := RustM3.Driver.platform
-  unfold planned.«structure».gain.Gains.settled planned.«structure».gain.Gains.stopped
+  unfold katlang_kernel.«structure».gain.Gains.settled katlang_kernel.«structure».gain.Gains.stopped
   rw [bind_ok]
   dsimp only
   split
@@ -109,9 +108,9 @@ theorem Settling.settled (e : Settling g p s f z Fit) (v : Detector g p s f) (fi
 theorem Settling.enclosing (e : Settling g p s f z Fit) (v : Detector g p s f) (fit : Fit x)
     (one : i.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) :
-    planned.«structure».gain.Gains.enclosing_reason x p s f i word ⦃ z => Fit z.2 ⦄ := by
+    katlang_kernel.«structure».gain.Gains.enclosing_reason x p s f i word ⦃ z => Fit z.2 ⦄ := by
   have cap : 4294967295 ≤ Usize.max := RustM3.Driver.platform
-  unfold planned.«structure».gain.Gains.enclosing_reason
+  unfold katlang_kernel.«structure».gain.Gains.enclosing_reason
   refine via _ (v.binding one) (fun b _ => ?_)
   split
   · exact returns rfl fit
@@ -123,8 +122,8 @@ theorem Settling.enclosing (e : Settling g p s f z Fit) (v : Detector g p s f) (
 
 theorem Settling.marked (e : Settling g p s f z Fit) (v : Detector g p s f) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (at_ : Written g n) (r : «structure».Route) :
-    planned.«structure».gain.Gains.marker_miss x p s f site n r ⦃ z => Fit z.2 ⦄ := by
-  unfold planned.«structure».gain.Gains.marker_miss
+    katlang_kernel.«structure».gain.Gains.marker_miss x p s f site n r ⦃ z => Fit z.2 ⦄ := by
+  unfold katlang_kernel.«structure».gain.Gains.marker_miss
   refine via _ (v.retains one at_ r) (fun b _ => ?_)
   split
   · exact returns rfl fit
@@ -141,9 +140,9 @@ theorem Settling.marked (e : Settling g p s f z Fit) (v : Detector g p s f) (fit
 theorem Settling.opens (e : Settling g p s f z Fit) (v : Detector g p s f) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) (two : i.val < g.bodies.val.length) :
-    planned.«structure».gain.Gains.opened_reason x p s f site word i ⦃ z => Fit z.2 ⦄ := by
+    katlang_kernel.«structure».gain.Gains.opened_reason x p s f site word i ⦃ z => Fit z.2 ⦄ := by
   have cap : 4294967295 ≤ Usize.max := RustM3.Driver.platform
-  unfold planned.«structure».gain.Gains.opened_reason
+  unfold katlang_kernel.«structure».gain.Gains.opened_reason
   refine via _ (v.opened one (some i)) (fun b _ => ?_)
   split
   · exact e.settled v fit one word spelled _ fun l eq => by cases eq; exact two
@@ -155,8 +154,8 @@ theorem Settling.opens (e : Settling g p s f z Fit) (v : Detector g p s f) (fit 
 theorem Settling.certain (e : Settling g p s f z Fit) (v : Detector g p s f) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (o : Option graph.Node)
     (at_ : ∀ n, o = some n → Written g n) :
-    planned.«structure».gain.Gains.certain_miss x p s f site o ⦃ z => Fit z.2 ⦄ := by
-  unfold planned.«structure».gain.Gains.certain_miss
+    katlang_kernel.«structure».gain.Gains.certain_miss x p s f site o ⦃ z => Fit z.2 ⦄ := by
+  unfold katlang_kernel.«structure».gain.Gains.certain_miss
   cases o with
   | none => exact returns rfl fit
   | some n =>

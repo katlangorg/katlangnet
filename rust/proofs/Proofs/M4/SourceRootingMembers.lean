@@ -76,20 +76,20 @@ private theorem vertices_loop {o : budget.Meter} (e : Surveyed g o d) {k : signa
     {ls : alloc.vec.Vec (alloc.vec.Vec signature.lists.Lift)} (here : ks[j.val]? = some k) :
     ∀ (xs : List graph.Pattern) (z : walk.PatternWalk) (i : scope.Index Usize) (v : alloc.vec.Vec signature.origins.Vertex)
       (m : budget.Meter), Patterns.Ready g z xs → Woven g m ns ks ⟨i,v,ls⟩ →
-      planned.signature.origins.Component.add_loop1 g i v d m k own j z
+      katlang_kernel.signature.origins.Component.add_loop1 g i v d m k own j z
         ⦃ i' w u => Woven g u ns ks ⟨i',w,ls⟩ ∧ Later m u ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro z i v m ready w
-    rw [planned.signature.origins.Component.add_loop1.eq_def]
+    rw [katlang_kernel.signature.origins.Component.add_loop1.eq_def]
     step with located_at ready as ⟨o,d,eq,_,_⟩
     cases o with
     | some x => simp at eq
     | none => exact returns rfl ⟨w,.refl m⟩
   | cons p xs ih =>
     intro z i v m ready w
-    rw [planned.signature.origins.Component.add_loop1.eq_def]
+    rw [katlang_kernel.signature.origins.Component.add_loop1.eq_def]
     step with located_at ready as ⟨o,z1,eq,rest,stands⟩
     cases o with
     | none => simp at eq
@@ -199,11 +199,11 @@ private theorem add_runs (shelf : Shelf g M N) (few : g.patterns.val.length < Us
     (room : ks.length < Usize.max) {k : signature.Key} {own : graph.Patterns} {a : signature.Answer}
     (stored : own.val < g.patterns.val.length) (shelved : Shelved g a) (ls : alloc.vec.Vec signature.lists.Lift)
     (good : ∀ z ∈ ls.val, z.list.val < g.patterns.val.length ∧ z.callee.val < g.bodies.val.length) :
-    planned.signature.origins.Component.add c g d (k,own,a) ls m ⦃ c' d' u =>
+    katlang_kernel.signature.origins.Component.add c g d (k,own,a) ls m ⦃ c' d' u =>
       Woven g u ns (ks ++ [k]) c' ∧ Surveyed g u d' ∧ Later m u ⦄ := by
   have v : (alloc.vec.Vec.deref ls).val = ls.val := Slice.from_val _ _
   have len : (alloc.vec.Vec.len c.lifts).val = ks.length := by simp [w.lifts]
-  unfold planned.signature.origins.Component.add
+  unfold katlang_kernel.signature.origins.Component.add
   refine WP.spec_bind (visit_runs shelf few e stored) ?_
   rintro ⟨d1,m1⟩ ⟨e1,later1⟩
   simp only [uncurry_apply_pair,core.slice.Slice.iter,bind_ok] at e1 later1 ⊢
@@ -231,13 +231,13 @@ private theorem members_loop (fit : Fit g y) (shelf : Shelf g M N) (few : g.patt
       (c : signature.origins.Component), Rest it ks → Listing g N H S p.lists n → Celled g y p → p.classes = cs →
       (∀ k ∈ ks, k.val < y.equations.val.length) → (∀ k ∈ ks, Ready t g y cs (Has p.lists.views) k) →
       Surveyed g m p.first → Woven g m ns done c → done.length + ks.length ≤ Usize.max →
-      planned.signature.replay.Replay.seal_loop0 it p g t y m c ⦃ q h u d => h = g ∧ q = {p with first := q.first} ∧
+      katlang_kernel.signature.replay.Replay.seal_loop0 it p g t y m c ⦃ q h u d => h = g ∧ q = {p with first := q.first} ∧
         Surveyed g u q.first ∧ Woven g u ns (done ++ ks) d ∧ Later m u ⦄ := by
   intro ks
   induction ks with
   | nil =>
     intro done it p m c rest _ _ _ _ _ e w _
-    rw [planned.signature.replay.Replay.seal_loop0.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.seal_loop0.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨rfl,rfl,e,by simpa using w,.refl m⟩
   | cons k ks ih =>
     intro done it p m c rest list cells same low ready e w room
@@ -245,7 +245,7 @@ private theorem members_loop (fit : Fit g y) (shelf : Shelf g M N) (few : g.patt
     obtain ⟨j,next,rest'⟩ := more rest
     have here := low k List.mem_cons_self
     obtain ⟨x,found,read,_,stored,reads⟩ := finishes (equation_fit fit here)
-    rw [planned.signature.replay.Replay.seal_loop0.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.seal_loop0.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     refine WP.spec_bind (lifts_again fit list cells read bodies (by rw [same]; exact ready k List.mem_cons_self x read)) ?_
     rintro ⟨ls,p1,g1,m1⟩ ⟨rfl,rfl,lifted,_,later1⟩
@@ -271,7 +271,7 @@ theorem source_members_added (fit : Fit g y) (shelf : Shelf g M N) (few : g.patt
     (bodies : g.bodies.val.length < Usize.max) (list : Listing g N H S p.lists n) (cells : Celled g y p)
     (ks : Slice signature.Key) (low : ∀ k ∈ ks.val, k.val < y.equations.val.length)
     (ready : ∀ k ∈ ks.val, Ready t g y p.classes (Has p.lists.views) k) (e : Surveyed g m p.first) (w : Woven g m ns [] c) :
-    planned.signature.replay.Replay.seal_loop0 ⟨ks,0⟩ p g t y m c ⦃ q h u d => h = g ∧ q = {p with first := q.first} ∧
+    katlang_kernel.signature.replay.Replay.seal_loop0 ⟨ks,0⟩ p g t y m c ⦃ q h u d => h = g ∧ q = {p with first := q.first} ∧
       Surveyed g u q.first ∧ Woven g u ns ks.val d ∧ Later m u ⦄ :=
   members_loop fit shelf few bodies ks.val [] ⟨ks,0⟩ p m c (rest_start ks) list cells rfl low ready e w (by simp)
 

@@ -61,7 +61,7 @@ theorem prepared (read : parser.parse t cap profile = .ok d)
     (fit : CallerTables.Fits ops inputs) (run : acquire t d profile ops policy inputs = .ok l)
     (idle : Rootless t d profile ops inputs l) :
     ∃ m, Absent.Prepared l policy m none ∧ Absent.PreludeOnly l m none := by
-  obtain ⟨clock,start,_,stop⟩ := meter l.program policy
+  obtain ⟨clock,start,_,stop⟩ := source_meter l.program policy
   have ready : Absent.Prepared l policy clock none :=
     ⟨(settings run).1,idle.quiet,start,stop,by simp [idle.root,preflight.source],
       idle.image.outer read Meter.parser_storage fit⟩

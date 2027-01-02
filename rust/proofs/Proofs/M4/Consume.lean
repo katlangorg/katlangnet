@@ -1,96 +1,16 @@
 import Proofs.M4.Insert
 import Proofs.M4.Wrap
+import Proofs.M4.DemandWork
+import Proofs.M4.DemandView
 
-/-! A VALUE use is decided by the sealed table and consumes exactly
-that demand and that owner's supply. The resulting node is the input
-of receiver adjustment, followed by output spreading and replacement. -/
+/-! The selected demand admits a stage at the final meter. The actual
+preparation and charge, including a possible first storage failure after
+insertion, are recorded separately by `Spread.occurrence_steps`. A stage
+at the final meter is an existential, not an execution history. -/
 
 namespace RustM4.Lifting
 
 open Aeneas.Std katlang_kernel
-
-structure Site where
-  program : graph.Graph
-  overlay : overlay.Map
-  log : rewrite.Rewrites
-  meter : budget.Meter
-  node : graph.Node
-
-/-- The sealed owner and pattern handle determine the key. If the
-signature is not uniform, the reference's captured view refines it. -/
-structure Checked (s : signature.Selection) (i : graph.Instance) (a : Site)
-    (d : Demand) (k : catalog.Key) (b : Bool) (t : budget.Meter) : Prop where
-  key : ∃ base uniform, scope.pair i d.patterns = .ok base ∧
-    signature.Selection.uniform s d = .ok uniform ∧
-    (if uniform then Result.ok base else overlay.Map.view_key a.overlay a.program d.reference base) = .ok k
-  paid : budget.Meter.spend a.meter (alloc.vec.Vec.len k.symbols) = .ok (b,t)
-
-inductive PreparedRows (env : scope.Scopes) (s : signature.Selection) (i : graph.Instance) :
-    Site → Bool → Option Demand → Option (Demand × graph.Rows) → Site → Prop where
-  | none {a b} : PreparedRows env s i a b Option.none Option.none a
-  | blocked {a d} : PreparedRows env s i a true (some d) Option.none a
-  | stopped {a d k t} : Checked s i a d k false t →
-      PreparedRows env s i a false (some d) Option.none {a with meter := t}
-  | reused {a : Site} {d k t args} : Checked s i a d k true t →
-      catalog.Table.get a.log.arranged k = .ok (some args) →
-      PreparedRows env s i a false (some d) (some (d,args)) {a with meter := t}
-  | missing {a : Site} {d k t m} : Checked s i a d k true t →
-      catalog.Table.get a.log.arranged k = .ok Option.none →
-      rewrite.forward.Rewrites.sources a.log a.program env i d t = .ok (Option.none,m) →
-      PreparedRows env s i a false (some d) Option.none {a with meter := m}
-  | built {a : Site} {d k t b m args r g u table} : Checked s i a d k true t →
-      catalog.Table.get a.log.arranged k = .ok Option.none →
-      rewrite.forward.Rewrites.sources a.log a.program env i d t = .ok (some b,m) →
-      rewrite.Rewrites.share a.log a.program a.overlay b s i d = .ok (args,r,g,u) →
-      catalog.Table.insert r.arranged k args = .ok table →
-      PreparedRows env s i a false (some d) (some (d,args))
-        ⟨g,u,{r with arranged := table},m,a.node⟩
-
-theorem prepare {env i} {s : signature.Selection} {n : graph.Node} {u : signature.Use} {a : Site}
-    {choice log g o t} (read : signature.System.usage s.system n = .ok u)
-    (h : rewrite.Rewrites.demanded a.log a.program a.overlay env s (i,n) a.meter =
-      .ok (choice,log,g,o,t)) :
-    PreparedRows env s i a u.blocked u.demand choice ⟨g,o,log,t,a.node⟩ := by
-  rw [rewrite.Rewrites.demanded] at h
-  simp only [uncurry_apply_pair,read,bind_ok] at h
-  cases hd : u.demand with
-  | none =>
-    rw [hd] at h
-    cases Result.ok_injective h
-    exact .none
-  | some d =>
-    rw [hd] at h
-    cases hb : u.blocked
-    · simp only [hb,Bool.false_eq_true,↓reduceIte] at h
-      obtain ⟨base,fromOwner,h⟩ := returned h
-      obtain ⟨uniform,fixed,h⟩ := returned h
-      obtain ⟨k,view,h⟩ := returned h
-      obtain ⟨⟨b,w⟩,spent,h⟩ := returned h
-      have check : Checked s i a d k b w := ⟨⟨base,uniform,fromOwner,fixed,view⟩,spent⟩
-      cases b
-      · cases Result.ok_injective h
-        exact .stopped check
-      obtain ⟨old,find,h⟩ := returned h
-      cases old
-      · obtain ⟨⟨bundle,m⟩,sources,h⟩ := returned h
-        cases bundle
-        · cases Result.ok_injective h
-          exact .missing check find sources
-        obtain ⟨⟨_,_,_,_⟩,built,h⟩ := returned h
-        obtain ⟨_,saved,h⟩ := returned h
-        cases Result.ok_injective h
-        exact .built check find sources built saved
-      cases Result.ok_injective h
-      exact .reused check find
-    rw [hb] at h
-    cases Result.ok_injective h
-    exact .blocked
-
-inductive Inserted (i : graph.Instance) : Site → Option (Demand × graph.Rows) → Site → Prop where
-  | none {a} : Inserted i a Option.none a
-  | call {a : Site} {d args call r g u} :
-      rewrite.Rewrites.insert_call a.log a.program a.overlay i d a.node args = .ok (call,r,g,u) →
-      Inserted i a (some (d,args)) ⟨g,u,r,a.meter,call⟩
 
 def Stage (env : scope.Scopes) (s : signature.Selection) (i : graph.Instance)
     (n : graph.Node) (d : Option Demand) (r : rewrite.Rewrites) (meter : budget.Meter) :
@@ -101,37 +21,122 @@ def Stage (env : scope.Scopes) (s : signature.Selection) (i : graph.Instance)
     c.log = r ∧ c.meter = meter ∧
     ∃ out g m, rewrite.Rewrites.lifted_receiver c.program c.overlay s n c.node = .ok (out,g,m)
 
+section
+
+variable {env : scope.Scopes} {s : signature.Selection} {i : graph.Instance}
+    {a b c : Site} {block : Bool} {d : Option Demand} {items : Option (Demand × graph.Rows)}
+
+private def priced (a : Site) (x : Usize) : Site :=
+  {a with meter := {a.meter with storage := x}}
+
+private theorem Checked.priced {d k yes t} (check : Checked s i a d k yes t) (x : Usize) :
+    Checked s i (Lifting.priced a x) d k yes {t with storage := x} :=
+  ⟨check.key,DemandWork.reprice check.paid x⟩
+
+private theorem reprice (prep : PreparedRows env s i a block d items b) (x : Usize) :
+    PreparedRows env s i (priced a x) block d items (priced b x) := by
+  cases prep with
+  | none => exact .none
+  | blocked => exact .blocked
+  | stopped check => exact .stopped (check.priced x)
+  | reused check hit => exact .reused (check.priced x) hit
+  | missing check miss walk =>
+    exact .missing (check.priced x) miss ((DemandWork.sources walk).2 x)
+  | built check miss walk make save =>
+    exact .built (check.priced x) miss ((DemandWork.sources walk).2 x) make save
+
+private theorem reinsert (step : Inserted i b items c) (x : Usize) :
+    Inserted i (priced b x) items (priced c x) := by
+  cases step with
+  | none => exact .none
+  | call built => exact .call built
+
+private def Views (a b : Site) : Prop :=
+  ∀ n k t, overlay.Map.view_key a.overlay a.program n k = .ok t →
+    overlay.Map.view_key b.overlay b.program n k = .ok t
+
+private theorem prepared_views (prep : PreparedRows env s i a block d items b) : Views a b := by
+  intro n k t seen
+  cases prep with
+  | built _ _ _ make _ => exact DemandView.share_key make seen
+  | _ => exact seen
+
+private theorem inserted_views (step : Inserted i b items c) : Views b c := by
+  intro n k t seen
+  cases step with
+  | none => exact seen
+  | call built => exact DemandView.insert_key built seen
+
+/-- Only the checked cost is needed. A clean walk can only increase
+the available work count and keeps it within the original cap. -/
+private theorem checked_cost {d}
+    (prep : PreparedRows env s i a false (some d) items b) (ok : b.meter.failure = none) :
+    ∃ k t, Checked s i a d k true t ∧ DemandWork.Fits (alloc.vec.Vec.len k.symbols) b.meter := by
+  cases prep with
+  | stopped check => exact (DemandWork.not_clean check.paid ok).elim
+  | reused check _ => exact ⟨_,_,check,DemandWork.fits check.paid⟩
+  | missing check _ walk | built check _ walk _ _ =>
+    exact ⟨_,_,check,(DemandWork.sources walk).1 ok _ (DemandWork.fits check.paid)⟩
+
+private theorem Checked.transport {d k yes t prior final}
+    (check : Checked s i a d k yes t) (keep : Views a c)
+    (pay : budget.Meter.spend prior (alloc.vec.Vec.len k.symbols) = .ok (false,final)) :
+    Checked s i {c with meter := prior} d k false final := by
+  obtain ⟨base,uniform,pair,fixed,view⟩ := check.key
+  refine ⟨⟨base,uniform,pair,fixed,?_⟩,pay⟩
+  by_cases same : uniform = true
+  · rw [ite_eq_left same] at view ⊢
+    exact view
+  rw [ite_eq_right same] at view ⊢
+  exact keep _ _ _ view
+
+/-- In the fresh failure case, use the actual key and the actual
+receiver input. The stopped spend witnesses the existential only. -/
+private theorem refused {final : budget.Meter}
+    (prep : PreparedRows env s i a block d items b) (step : Inserted i b items c)
+    (clean : c.meter.failure = none)
+    (stopped : final = {c.meter with failure := some (.Storage c.meter.max_storage)}) :
+    ∃ x, PreparedRows env s i x block d none {c with meter := final} := by
+  cases d with
+  | none => exact ⟨_,.none⟩
+  | some d =>
+    cases block
+    case true => exact ⟨_,.blocked⟩
+    have same : c.meter = b.meter := by cases step <;> rfl
+    rw [same] at clean
+    obtain ⟨k,t,check,room⟩ := checked_cost prep clean
+    have work : DemandWork.Fits (alloc.vec.Vec.len k.symbols) final := by
+      rw [stopped,same]
+      exact room
+    obtain ⟨prior,pay⟩ := DemandWork.preimage work (by simp [stopped])
+    have keep : Views a c := fun _ _ _ view =>
+      inserted_views step _ _ _ (prepared_views prep _ _ _ view)
+    exact ⟨{c with meter := prior},.stopped (check.transport keep pay)⟩
+
+private theorem stage_after {amount flag final}
+    (prep : PreparedRows env s i a block d items b) (step : Inserted i b items c)
+    (debit : budget.Meter.allocate c.meter amount = .ok (flag,final)) :
+    ∃ x y choice, PreparedRows env s i x block d choice y ∧
+      Inserted i y choice {c with meter := final} := by
+  rcases DemandWork.allocation debit with same | ⟨clean,stopped⟩
+  · rw [same]
+    exact ⟨_,_,_,reprice prep final.storage,reinsert step final.storage⟩
+  obtain ⟨x,rows⟩ := refused prep step clean stopped
+  exact ⟨x,_,none,rows,.none⟩
+
+end
+
 theorem consume {r g m env owner budget r' h u final} {s : signature.Selection} {n : graph.Node}
     {useAt : signature.Use} (read : s.system.uses.val[n.val]? = some useAt)
     (call : rewrite.Rewrites.occurrence r g m env s (owner,n) budget = .ok (r',h,u,final)) :
     Stage env s owner n useAt.demand r' final := by
-  rw [rewrite.Rewrites.occurrence] at call
-  obtain ⟨usage,first,call⟩ := returned call
+  obtain ⟨usage,_,_,c,_,out,graph,map,_,_,_,_,_,_,first,_,_,prep,step,log,_,receiver,
+    _,_,_,_,_,debit⟩ := Spread.occurrence_steps call
   have actualUse := Result.ok_injective (first.symm.trans (Spread.usage read))
   subst usage
-  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
-  obtain ⟨⟨_,r1,_,_,meter⟩,_,call⟩ := returned call
-  obtain ⟨⟨g2,_,out1⟩,_,call⟩ := returned call
-  obtain ⟨m4,_,call⟩ := returned call
-  obtain ⟨⟨choice,r2,g3,m5,t⟩,applyDemand,call⟩ := returned call
-  obtain ⟨⟨_,before,links,head⟩,insert,call⟩ := returned call
-  obtain ⟨⟨out,graph,map⟩,receiver,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  let a : Site := ⟨g2,m4,r1,meter,out1⟩
-  have prep := prepare (a := a) (s := s) first applyDemand
-  refine ⟨a,⟨g3,m5,r2,final,out1⟩,⟨before,links,r',final,head⟩,useAt,choice,read,rfl,
-    prep,?_,rfl,rfl,out,graph,map,receiver⟩
-  cases choice with
-  | none =>
-    cases Result.ok_injective insert
-    exact .none
-  | some pair =>
-    cases pair
-    obtain ⟨⟨_,_,_,_⟩,built,insert⟩ := returned insert
-    cases Result.ok_injective insert
-    exact .call built
+  obtain ⟨x,y,choice,rows,added⟩ := stage_after prep step debit
+  exact ⟨x,y,{c with meter := final},useAt,choice,read,rfl,rows,added,log,rfl,
+    out,graph,map,receiver⟩
 
 theorem selected_use {r g m env s t owner budget r' h u final original} {n : graph.Node}
     (sealed : Sealed s t original)

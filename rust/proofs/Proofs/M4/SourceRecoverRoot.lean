@@ -1,3 +1,4 @@
+import Proofs.M4.RootPromote
 import Proofs.M4.SourceFrontierOperand
 
 /-! Before a primary reads its token, the parser may recover a missing

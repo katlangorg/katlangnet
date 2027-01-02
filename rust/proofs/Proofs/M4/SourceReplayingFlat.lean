@@ -117,18 +117,18 @@ theorem Listing.adds (e : Listing g N H S x n) (shelf : Shelf g M N) (a : Adds g
 private theorem flat_loop (l : graph.Patterns) : ∀ (ps : List graph.Pattern) (it : Cursor graph.Pattern)
     (k : catalog.Key) (done : List graph.Pattern), Rest it.iter ps → it.count.val + ps.length ≤ Usize.max →
       Coded done k.symbols.val → k.symbols.val.length + 4 * ps.length ≤ Usize.max →
-      planned.signature.lists.Lists.flat_loop it l k ⦃ u => Coded (done ++ ps) u.symbols.val ⦄ := by
+      katlang_kernel.signature.lists.Lists.flat_loop it l k ⦃ u => Coded (done ++ ps) u.symbols.val ⦄ := by
   intro ps
   induction ps with
   | nil =>
     intro it k done rest _ code _
-    rw [planned.signature.lists.Lists.flat_loop.eq_def,last rest,bind_ok]
+    rw [katlang_kernel.signature.lists.Lists.flat_loop.eq_def,last rest,bind_ok]
     exact returns rfl (by simpa using code)
   | cons p ps ih =>
     intro it k done rest size code room
     simp only [List.length_cons] at size room
     obtain ⟨j,next,after,count⟩ := advance rest (by simpa using size)
-    rw [planned.signature.lists.Lists.flat_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.lists.Lists.flat_loop.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     step with mark_runs p l it.count k (by omega) as ⟨u,m,one,eq⟩
     have small := one.size
@@ -139,7 +139,7 @@ private theorem flat_loop (l : graph.Patterns) : ∀ (ps : List graph.Pattern) (
 /-- The one shared list with exactly the entries of a stored list. -/
 theorem flat_runs (e : Listing g N H S x n) (shelf : Shelf g M N) (wide : 4 * M ≤ Usize.max)
     (read : g.patterns.val[l.val]? = some v) (j : Joint g N H l) (room : n < Usize.max) :
-    planned.signature.lists.Lists.flat x g l ⦃ p y => Listing g N H S y (n+1) ∧
+    katlang_kernel.signature.lists.Lists.flat x g l ⦃ p y => Listing g N H S y (n+1) ∧
       ∃ w, g.patterns.val[p.val]? = some w ∧ Alike v.val w.val ⦄ := by
   have small : v.val.length ≤ M := by
     obtain ⟨xs,walk,few⟩ := shelf.finite v (List.mem_of_getElem? read)
@@ -150,7 +150,7 @@ theorem flat_runs (e : Listing g N H S x n) (shelf : Shelf g M N) (wide : 4 * M 
       | empty => simp
       | node _ _ _ _ ih => simp only [List.length_cons,List.length_append]; omega
     omega
-  unfold planned.signature.lists.Lists.flat
+  unfold katlang_kernel.signature.lists.Lists.flat
   refine via (fun k : catalog.Key => k.symbols.val = []) ?_ ?_
   · unfold catalog.Key.new; exact returns rfl rfl
   intro k blank
@@ -176,8 +176,8 @@ theorem flat_runs (e : Listing g N H S x n) (shelf : Shelf g M N) (wide : 4 * M 
 /-- The shared list, unless the list is empty. -/
 theorem remaining_runs (e : Listing g N H S x n) (shelf : Shelf g M N) (wide : 4 * M ≤ Usize.max)
     (j : Joint g N H l) (room : n < Usize.max) :
-    planned.signature.lists.Lists.remaining x g l ⦃ o y => Listing g N H S y (n+1) ∧ ∀ p, o = some p → Joint g N H p ⦄ := by
-  unfold planned.signature.lists.Lists.remaining
+    katlang_kernel.signature.lists.Lists.remaining x g l ⦃ o y => Listing g N H S y (n+1) ∧ ∀ p, o = some p → Joint g N H p ⦄ := by
+  unfold katlang_kernel.signature.lists.Lists.remaining
   obtain ⟨v,read⟩ : ∃ v, g.patterns.val[l.val]? = some v := ⟨_,List.getElem?_eq_getElem j.here⟩
   step with items_low j.here as ⟨s,u,_,_⟩
   step with emptiness as ⟨b⟩

@@ -156,7 +156,7 @@ theorem source_directory_reads (shelf : Shelf g M N) (names : ∀ v ∈ g.patter
     (few : g.patterns.val.length < Usize.max) (e : Surveyed g m d) (low : l.val < g.patterns.val.length) :
     signature.origins.Directory.visit d g l m ⦃ i u => Surveyed g u i ∧ Later m u ∧ ∀ ps n,
       signature.origins.Directory.lookup i ps n ⦃ o => ∀ x, o = some x → Placed g n x ∧
-        planned.signature.origins.Address.read x g ⦃ p => Leafy ns p ⦄ ⦄ ⦄ := by
+        katlang_kernel.signature.origins.Address.read x g ⦃ p => Leafy ns p ⦄ ⦄ ⦄ := by
   refine WP.spec_mono (visit_runs shelf few e low) ?_
   rintro ⟨i,u⟩ ⟨good,later⟩
   refine ⟨good,later,fun ps n => WP.spec_mono (lookup_runs good ps n) fun o found x eq => ?_⟩

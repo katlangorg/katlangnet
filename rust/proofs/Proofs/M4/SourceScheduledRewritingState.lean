@@ -1,5 +1,5 @@
 import Proofs.M4.SourceScheduledResolution
-import Proofs.M4.SourceScheduleArena
+import Proofs.M4.SourceScheduleSpace
 import Relations.M4.Patterns
 
 /-! What detection, selection and rewriting leave behind. Detection and

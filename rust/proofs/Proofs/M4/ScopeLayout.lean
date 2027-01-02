@@ -42,6 +42,6 @@ theorem spaced_scopes (t : RustM3.Units) (cap : Usize) (profile : reader.Profile
   have clear : m.failure = none := by
     by_contra stopped
     exact active (withheld_entry (.inr (.inr stopped)))
-  exact scope_space read fit run ((initial_stop ready.start).symm.trans clear) (shape active)
+  exact scope_space read fit run ((source_initial_stop ready.start).symm.trans clear) (shape active)
 
 end RustM4.Configured.Absent

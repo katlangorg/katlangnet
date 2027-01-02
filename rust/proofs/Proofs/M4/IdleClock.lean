@@ -18,7 +18,10 @@ structure Clear (m : budget.Meter) : Prop where
 
 theorem clear {p : budget.Policy} (start : budget.Meter.new g p = .ok m)
     (active : m.failure = none) : Clear m := by
-  have later := (Absent.clear_iff.mp ((initial_stop start).symm.trans active)).1
+  have later : p.cancel_at ≠ some 0#usize := by
+    intro cancelled
+    have result := initial_stop start
+    simp [active,cancelled] at result
   rw [budget.Meter.new] at start
   obtain ⟨_,_,start⟩ := returned start
   rw [budget.Meter.sized] at start
@@ -47,6 +50,13 @@ theorem clear {p : budget.Policy} (start : budget.Meter.new g p = .ok m)
     obtain ⟨_,_,test⟩ := returned test
     cases Result.ok_injective test
     rwa [h] at later
+
+/-- The extra source-only checks keep work and cancellation settings. -/
+theorem source_clear {p : budget.Policy} (start : RootClock g p false m)
+    (active : m.failure = none) : Clear m := by
+  refine ⟨active,start.result.2.1,?_⟩
+  rw [start.result.2.2.1]
+  exact (start.clear.mp active).1
 
 theorem plus_zero (i : Usize) : core.num.Usize.saturating_add i 0#usize = i := by
   apply UScalar.eq_of_val_eq

@@ -11,10 +11,12 @@ open katlang_kernel.«structure».deferred (View Place Shape Question)
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {site i : graph.Instance}
   {n m : graph.Node} {Fit : «structure».gain.Gains → Prop} {x : «structure».gain.Gains} {k : Nat}
 
-private theorem ask_free (e : Settling g p s f Fit) (fit : Fit x)
+private theorem ask_free (e : Settling g p s f clock Fit) (fit : Fit x)
     {w : alloc.vec.Vec «structure».gain.Check} (h : Needs g k w) :
     WP.spec (do
       let s1 := alloc.vec.Vec.deref w
@@ -25,7 +27,7 @@ private theorem ask_free (e : Settling g p s f Fit) (fit : Fit x)
   rw [run,bind_ok]
   exact returns rfl ok
 
-private theorem ask_behind (e : Settling g p s f Fit) (fit : Fit x)
+private theorem ask_behind (e : Settling g p s f clock Fit) (fit : Fit x)
     {w : alloc.vec.Vec «structure».gain.Check} (h : Needs g k w) :
     WP.spec (do
       let s1 := alloc.vec.Vec.deref w
@@ -75,13 +77,17 @@ private theorem looked (v : Sight g p s f) (one : site.val < g.bodies.val.length
   · exact returns rfl trivial
 
 /-- Whether the lookup of a name stays as it is. -/
-theorem Detector.settled (v : Detector g p s f) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Detector.settled (v : Detector g p s f) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) (through : Option graph.Instance)
     (far : ∀ l, through = some l → l.val < g.bodies.val.length) :
     «structure».gain.Gains.settled x p s f site word through ⦃ z => Fit z.2 ⦄ := by
   have cap : 4294967295 ≤ Usize.max := RustM3.Driver.platform
-  unfold «structure».gain.Gains.settled
+  unfold «structure».gain.Gains.settled «structure».gain.Gains.stopped
+  rw [bind_ok]
+  dsimp only
+  split
+  · exact returns rfl fit
   refine via _ (looked v.toSight one word through far) (fun b _ => ?_)
   split
   · exact returns rfl fit
@@ -100,7 +106,7 @@ theorem Detector.settled (v : Detector g p s f) (e : Settling g p s f Fit) (fit 
       exact ask_behind e fit h
   · exact returns rfl fit
 
-theorem Detector.enclosing (v : Detector g p s f) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Detector.enclosing (v : Detector g p s f) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : i.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) :
     «structure».gain.Gains.enclosing_reason x p s f i word ⦃ z => Fit z.2 ⦄ := by
@@ -125,7 +131,7 @@ theorem Detector.retains (v : Detector g p s f) (one : site.val < g.bodies.val.l
   · exact v.fixed one at_ _ (.inr (.inl rfl))
   · exact returns rfl trivial
 
-theorem Detector.marked (v : Detector g p s f) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Detector.marked (v : Detector g p s f) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (at_ : Written g n) (r : «structure».Route) :
     «structure».gain.Gains.marker_miss x p s f site n r ⦃ z => Fit z.2 ⦄ := by
   unfold «structure».gain.Gains.marker_miss
@@ -142,7 +148,7 @@ theorem Detector.marked (v : Detector g p s f) (e : Settling g p s f Fit) (fit :
     · exact returns rfl fit
   · exact returns rfl fit
 
-theorem Detector.opens (v : Detector g p s f) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Detector.opens (v : Detector g p s f) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) (two : i.val < g.bodies.val.length) :
     «structure».gain.Gains.opened_reason x p s f site word i ⦃ z => Fit z.2 ⦄ := by
@@ -172,7 +178,7 @@ theorem Sight.independent (v : Sight g p s f) (one : i.val < g.bodies.val.length
   · split <;> exact returns rfl trivial
 
 /-- Whether an open name certainly stays without a declaration. -/
-theorem Detector.certain (v : Detector g p s f) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Detector.certain (v : Detector g p s f) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : site.val < g.bodies.val.length) (o : Option graph.Node)
     (at_ : ∀ n, o = some n → Written g n) :
     «structure».gain.Gains.certain_miss x p s f site o ⦃ z => Fit z.2 ⦄ := by

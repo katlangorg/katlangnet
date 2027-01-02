@@ -103,7 +103,7 @@ theorem step_loop (world : World o s f t R) (titled : Titled t o) (fit : Fit o y
       (∀ k ∈ ks, k.val < y.equations.val.length) → Standing o y cs M N H P E B ns p g m z e →
       (∀ a ∈ next.val, Shelved g a) → (m.failure = none → ∀ a ∈ next.val, Joint g N H a.patterns) →
       next.val.length + ks.length ≤ Usize.max →
-      planned.signature.replay.Replay.step_loop it p g s t y m next ⦃ out q h u =>
+      katlang_kernel.signature.replay.Replay.step_loop it p g s t y m next ⦃ out q h u =>
         Standing o y cs M N H P E B ns q h u z e ∧ Went t y cs p g m q h u ∧ (∀ a ∈ out.val, Shelved h a) ∧
         out.val.length ≤ next.val.length + ks.length ∧
         (u.failure = none → (∀ a ∈ out.val, Joint h N H a.patterns) ∧ out.val.length = next.val.length + ks.length ∧
@@ -118,14 +118,14 @@ theorem step_loop (world : World o s f t R) (titled : Titled t o) (fit : Fit o y
   induction ks with
   | nil =>
     intro it p g m next rest _ stand good joint _
-    rw [planned.signature.replay.Replay.step_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.step_loop.eq_def,exhausted rest,bind_ok]
     simp only [uncurry_apply_pair]
     exact returns rfl ⟨stand,.refl ..,good,by simp,fun clear => ⟨joint clear,by simp,by simp,fun no => absurd rfl no⟩⟩
   | cons k ks ih =>
     intro it p g m next rest low stand good joint room
     simp only [List.length_cons] at room
     obtain ⟨j,turn,rest'⟩ := RustM2.more rest
-    rw [planned.signature.replay.Replay.step_loop.eq_def,turn,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.step_loop.eq_def,turn,bind_ok]
     simp only [uncurry_apply_pair]
     have fits := fit.adds stand.adds
     have lowK := low k List.mem_cons_self

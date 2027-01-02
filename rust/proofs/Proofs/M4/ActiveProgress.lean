@@ -38,7 +38,7 @@ theorem remaining : Total ↔ ActiveSource ∧ WithTable := by
       obtain ⟨_,z,_,done,_⟩ := Absent.stopped_source read fit run decision
       exact ⟨z,done⟩
     | none =>
-      obtain ⟨later,fits⟩ := Absent.clear_iff.mp decision
+      obtain ⟨later,fits⟩ := Absent.clear_limits decision
       obtain ⟨a,ok⟩ := active t cap profile ops policy fit later d l read run fits
       exact ⟨a,by simp [with_modules,read,run,ok]⟩
 

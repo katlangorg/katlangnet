@@ -9,6 +9,8 @@ open SourceScheduledSettlement SourceScheduledResolution
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {y : reports.detection.State} {o : reports.Reports} {bs ns : List Nat}
@@ -23,7 +25,7 @@ private theorem halves (rows : List scope.Row) :
   | cons x rows ih => cases h : assigned x <;> simp_all <;> omega
 
 /-- The problem of a body whose inputs stay undecided. -/
-private theorem circles (c : Course g p s f u Fit) (low : i.val < g.bodies.val.length)
+private theorem circles (c : Course g p s f u clock Fit) (low : i.val < g.bodies.val.length)
     (o : reports.Reports) (b : Bool) :
     (if b = true then ok o else do
       let l ← scope.Scopes.level s i
@@ -66,7 +68,7 @@ private theorem circles (c : Course g p s f u Fit) (low : i.val < g.bodies.val.l
   · exact returns rfl rfl
 
 /-- A body is checked once. Then its rows and the bodies it declares wait. -/
-theorem body_checks (c : Course g p s f u Fit)
+theorem body_checks (c : Course g p s f u clock Fit)
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Check i::xs))
     (stack : RustM4.Stack y.work xs) :
     reports.detection.State.step y p s f u (.Check i) o

@@ -15,15 +15,16 @@ variable {g : graph.Graph} {s : scope.Scopes} {f v : «structure».Facts}
 variable {a : signature.Selection}
 
 theorem detection (r : reports.Reports) (g : graph.Graph) (s : scope.Scopes)
-    (f : «structure».Facts) (map : overlay.Map) (flag : Bool) :
-    reports.detection.Reports.detection r g s f map none flag = .ok r := by
+    (f : «structure».Facts) (map : overlay.Map) (flag : Bool) (z : budget.Meter) :
+    reports.detection.Reports.detection r g s f map (none,flag) z = .ok (r,z) := by
   obtain ⟨_,new,blank⟩ := Stack.fresh reports.detection.Step
   obtain ⟨_,one,_⟩ := Stack.fresh (Usize × «structure».gain.Check)
   obtain ⟨_,two,_⟩ := Stack.fresh Usize
   simp only [reports.detection.Reports.detection,new,bind_ok,scope.Index.new,catalog.Catalog.new,
-    «structure».gain.Gains.new,«structure».gain.Evidence.new,«structure».gain.Uses.new,one,two]
-  rw [reports.detection.Reports.detection_loop,Stack.nil blank]
-  simp
+    «structure».gain.Gains.new,«structure».gain.Evidence.new,budget.Meter.apart,
+    «structure».gain.Uses.new,one,two,uncurry_apply_pair]
+  rw [reports.detection.Reports.detection_loop.eq_def]
+  simp [«structure».gain.Gains.stopped,core.option.Option.is_none,blank.nil]
 
 theorem selection (r : reports.Reports) (g : graph.Graph) (empty : s.order.val = [])
     (range : a.ranges = recorded) :

@@ -1,5 +1,5 @@
 import Proofs.M4.SourceReplayingSifted
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 
 /-! The key of a list. Each entry gives its kind, its declaration and, for a
 name, its entry. Two lists with one key open the same groups, so their walks
@@ -90,12 +90,12 @@ theorem Code.size {m : List Usize} (h : Code p m) : m.length ≤ 4 := by
 
 /-- The kind, the declaring list and the place of an entry. -/
 theorem declaration_runs (p : graph.Pattern) (l : graph.Patterns) (i : Usize) :
-    planned.signature.lists.declaration p (l,i) ⦃ k x _y =>
+    katlang_kernel.signature.lists.declaration p (l,i) ⦃ k x _y =>
       match p.kind with
       | .Bind _ => k.val ≤ 3 ∨ k.val = 7
       | .Sequence d | .List d | .Unpack d => x = d ∧ 4 ≤ k.val ∧ k.val ≤ 6
       | _ => k.val = 8 ⦄ := by
-  unfold planned.signature.lists.declaration
+  unfold katlang_kernel.signature.lists.declaration
   cases kind : p.kind
   case Bind b =>
     dsimp only
@@ -105,8 +105,8 @@ theorem declaration_runs (p : graph.Pattern) (l : graph.Patterns) (i : Usize) :
 /-- An entry is written behind the earlier ones. -/
 theorem mark_runs (p : graph.Pattern) (l : graph.Patterns) (i : Usize) (k : catalog.Key)
     (room : k.symbols.val.length + 4 ≤ Usize.max) :
-    planned.signature.lists.mark p (l,i) k ⦃ u => ∃ m, Code p m ∧ u.symbols.val = k.symbols.val ++ m ⦄ := by
-  unfold planned.signature.lists.mark planned.signature.lists.declare
+    katlang_kernel.signature.lists.mark p (l,i) k ⦃ u => ∃ m, Code p m ∧ u.symbols.val = k.symbols.val ++ m ⦄ := by
+  unfold katlang_kernel.signature.lists.mark katlang_kernel.signature.lists.declare
   refine via (fun u : catalog.Key => ∃ a b c, u.symbols.val = k.symbols.val ++ [a,b,c] ∧
     match p.kind with
     | .Bind _ => a.val ≤ 3 ∨ a.val = 7

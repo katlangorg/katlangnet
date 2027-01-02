@@ -52,7 +52,7 @@ theorem Roots.budget (h : Roots g front) {policy}
   refine ⟨fun i => if i ∈ front then weight i else 0,?_,?_⟩
   · have all := (reserve space.once weight front).trans totalSize
     rw [all_widths] at all
-    have size := (Configured.Absent.clear_iff.mp clear).2
+    have size := (Configured.Absent.clear_limits clear).2
     have := RustM3.Driver.platform
     simp only [Configured.Excess,Configured.bytes,HostRules.linkUnits] at size
     unfold slotsOf at all

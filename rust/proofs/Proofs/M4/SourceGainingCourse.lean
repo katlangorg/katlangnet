@@ -2,8 +2,7 @@ import Proofs.M4.SourceGainingClosed
 import Proofs.M4.SourceGainingPile
 import Proofs.M4.SourceScheduledReportsCourse
 
-/-! One expression of the detection walk, for the code with the planned
-changes. It reports what it names and puts at most four steps aside. -/
+/-! One expression of the detection walk. It reports what it names and puts at most four steps aside. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -14,11 +13,11 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {z : budget.Meter} {n : graph.Node} {e : graph.Expression}
-  {Fit : planned.«structure».gain.Gains → Prop}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop}
 
 /-- What the walk reads, and the room that it has. -/
 structure Course (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts) (u : overlay.Map)
-    (z : budget.Meter) (Fit : planned.«structure».gain.Gains → Prop) : Prop extends Board g p s f u where
+    (z : budget.Meter) (Fit : katlang_kernel.«structure».gain.Gains → Prop) : Prop extends Board g p s f u where
   settling : Settling g p s f z Fit
   tables : g.rows.val <+: p.rows.val
   chains : g.links.val <+: p.links.val
@@ -106,27 +105,27 @@ theorem Course.few (c : Course g p s f u z Fit) (t : graph.Term) {es : List Addr
     omega
 
 /-- What one expression does to the walk. -/
-def Spent (g : graph.Graph) (s : scope.Scopes) (Fit : planned.«structure».gain.Gains → Prop)
-    (y : planned.reports.detection.State) (o : reports.Reports) (xs : List reports.detection.Step)
-    (z : planned.reports.detection.State × reports.Reports) : Prop :=
+def Spent (g : graph.Graph) (s : scope.Scopes) (Fit : katlang_kernel.«structure».gain.Gains → Prop)
+    (y : katlang_kernel.reports.detection.State) (o : reports.Reports) (xs : List reports.detection.Step)
+    (z : katlang_kernel.reports.detection.State × reports.Reports) : Prop :=
   z.2.imports = o.imports ∧ z.1.seen = y.seen ∧ Fit z.1.gains ∧ z.1.decided = y.decided ∧
     ∃ ys, RustM4.Stack z.1.work (ys ++ xs) ∧ (∀ v ∈ ys, Valid g v) ∧ breadths g s ys ≤ 4
 
 /-- An expression reports at most once and puts at most four steps aside. -/
-theorem Course.expression (c : Course g p s f u z Fit) {y : planned.reports.detection.State}
+theorem Course.expression (c : Course g p s f u z Fit) {y : katlang_kernel.reports.detection.State}
     {xs : List reports.detection.Step} (fit : Fit y.gains)
     (at_ : SourceScheduledResolution.Whole g n) (stack : RustM4.Stack y.work xs)
     (room : xs.length + 4 < Usize.max) (o : reports.Reports) :
-    planned.reports.detection.State.expression y p s f u n o ⦃ Spent g s Fit y o xs ⦄ := by
+    katlang_kernel.reports.detection.State.expression y p s f u n o ⦃ Spent g s Fit y o xs ⦄ := by
   have stay : Spent g s Fit y o xs (y,o) :=
     ⟨rfl,rfl,fit,rfl,[],stack,by simp,by simp⟩
   have one : ∀ v, Valid g v → breadth g s v = 1 →
       (do let w ← walk.Pending.push y.work v
-          ok (({y with work := w} : planned.reports.detection.State),o)) ⦃ Spent g s Fit y o xs ⦄ := by
+          ok (({y with work := w} : katlang_kernel.reports.detection.State),o)) ⦃ Spent g s Fit y o xs ⦄ := by
     intro v good size
     refine via _ (stacked stack v (by omega)) (fun w pile => ?_)
     exact returns rfl ⟨rfl,rfl,fit,rfl,[v],pile,by simpa using good,by simp [size]⟩
-  unfold planned.reports.detection.State.expression
+  unfold katlang_kernel.reports.detection.State.expression
   refine via _ (c.expr at_.written) (fun e ok => ?_)
   obtain ⟨read,sound⟩ := ok
   cases term : e.term
@@ -141,7 +140,7 @@ theorem Course.expression (c : Course g p s f u z Fit) {y : planned.reports.dete
     have inside := at_.mark read term
     dsimp only
     refine via _ (c.edge n) (fun o1 _ => ?_)
-    refine via (fun z : planned.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
+    refine via (fun z : katlang_kernel.reports.detection.State × reports.Reports => z.2.imports = o.imports ∧
       ∃ x, Fit x ∧ z.1 = {y with gains := x}) ?_ ?_
     · split
       · exact c.settling.grace c.toBoard y fit at_ o

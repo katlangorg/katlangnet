@@ -63,7 +63,7 @@ private theorem cycle_runs (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (
     (path : Slice Usize) (low : ∀ v ∈ path.val, v.val < c.nodes.val.length) (few : path.val.length ≤ c.nodes.val.length)
     (top : c.nodes.val.length < Usize.max) {offset i : Usize} (inside : offset.val < path.val.length)
     (here : i.val < c.nodes.val.length) (room : v.val.length < Usize.max) :
-    planned.signature.origins.Component.cycle c i path offset v m ⦃ p v' u => Leafy ns p ∧ Recorded ns v' ∧
+    katlang_kernel.signature.origins.Component.cycle c i path offset v m ⦃ p v' u => Leafy ns p ∧ Recorded ns v' ∧
       v'.val.length ≤ v.val.length + 1 ∧ Later m u ∧
       (u.failure = none → u.max_work.val - u.work.val < m.max_work.val - m.work.val) ⦄ := by
   have same : (alloc.vec.Vec.deref v).val = v.val := Slice.from_val _ _
@@ -71,7 +71,7 @@ private theorem cycle_runs (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (
   obtain ⟨p,b,stands,kind,word⟩ := (w.nodes _ (List.getElem_mem here)).place
   have spelt := ((stands.listed names) p List.mem_cons_self).1 b.name (by simp [spelled,kind])
   rw [word] at spelt
-  unfold planned.signature.origins.Component.cycle
+  unfold katlang_kernel.signature.origins.Component.cycle
   refine WP.spec_bind (roots_runs w (previous := alloc.vec.Vec.deref v) (by rw [same]; exact known) path low few top inside) ?_
   rintro ⟨rs,m1⟩ ⟨leafy,later,less⟩
   simp only [uncurry_apply_pair] at leafy later less ⊢
@@ -148,7 +148,7 @@ private theorem trace_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (
     (top : c.nodes.val.length < Usize.max) (room : v.val.length < Usize.max) :
     ∀ (n : Nat) (path : alloc.vec.Vec Usize) (t : scope.Index Usize) (i : Usize),
       c.nodes.val.length - path.val.length = n → i.val < c.nodes.val.length → Trail c.nodes.val.length path.val t →
-      planned.signature.origins.Component.trace_loop c path v m t i ⦃ o _p w u => Traced ns m v o w u ⦄ := by
+      katlang_kernel.signature.origins.Component.trace_loop c path v m t i ⦃ o _p w u => Traced ns m v o w u ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
@@ -157,7 +157,7 @@ private theorem trace_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (
     have read := List.getElem?_eq_getElem here
     have node := w.nodes _ (List.getElem_mem here)
     have d : (alloc.vec.Vec.deref path).val = path.val := Slice.from_val _ _
-    rw [planned.signature.origins.Component.trace_loop.eq_def,at_runs read,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.trace_loop.eq_def,at_runs read,bind_ok]
     cases done : c.nodes.val[i.val].resolved with
     | some p => exact returns rfl ⟨fun q eq => by cases eq; exact node.resolved p done,known,Nat.le_succ _,.refl m,fun _ => le_rfl⟩
     | none =>
@@ -219,9 +219,9 @@ private theorem trace_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (
 
 private theorem trace_runs (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (w : Woven g m ns ks c) (known : Recorded ns v)
     (top : c.nodes.val.length < Usize.max) (room : v.val.length < Usize.max) {i : Usize} (here : i.val < c.nodes.val.length) :
-    planned.signature.origins.Component.trace c i (alloc.vec.Vec.new Usize) v m ⦃ o _p w u => Traced ns m v o w u ⦄ := by
+    katlang_kernel.signature.origins.Component.trace c i (alloc.vec.Vec.new Usize) v m ⦃ o _p w u => Traced ns m v o w u ⦄ := by
   obtain ⟨t,run,ok',empty,none'⟩ := Ownership.empty Usize
-  unfold planned.signature.origins.Component.trace
+  unfold katlang_kernel.signature.origins.Component.trace
   rw [run,bind_ok]
   exact trace_loop names w known top room _ _ t i rfl here
     ⟨ok',by simp [empty],by simp,by simp,by simp,fun a x hit => nomatch (none' a _ x).mpr hit⟩
@@ -276,14 +276,14 @@ private theorem fill_loop {p : graph.Pattern} (leaf : Leafy ns p) : ∀ (xs : Li
 private theorem derive_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (wide : E < Usize.max) :
     ∀ (n : Nat) (c : signature.origins.Component) (v : alloc.vec.Vec signature.origins.Cycle) (m : budget.Meter) (i : Usize),
       c.nodes.val.length ≤ i.val + n → Woven g m ns ks c → Rooted E ns g m d v → m.max_storage.val < Usize.max →
-      planned.signature.origins.Component.derive_loop c v m i
+      katlang_kernel.signature.origins.Component.derive_loop c v m i
         ⦃ a b l w u => Woven g u ns ks ⟨a,b,l⟩ ∧ Rooted E ns g u d w ∧ Later m u ⦄ := by
   intro n
   induction n with
   | zero =>
     intro c v m i less w r _
     have len : (alloc.vec.Vec.len c.nodes).val = c.nodes.val.length := by simp
-    rw [planned.signature.origins.Component.derive_loop.eq_def]
+    rw [katlang_kernel.signature.origins.Component.derive_loop.eq_def]
     rw [ite_eq_right (fun low : i < alloc.vec.Vec.len c.nodes => by
       have : i.val < (alloc.vec.Vec.len c.nodes).val := low
       omega)]
@@ -291,7 +291,7 @@ private theorem derive_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val) 
   | succ n ih =>
     intro c v m i less w r limit
     have len : (alloc.vec.Vec.len c.nodes).val = c.nodes.val.length := by simp
-    rw [planned.signature.origins.Component.derive_loop.eq_def]
+    rw [katlang_kernel.signature.origins.Component.derive_loop.eq_def]
     simp only
     split
     swap
@@ -349,9 +349,9 @@ cycle with several roots is recorded once. While the meter is clean each record 
 at most one more is made. -/
 theorem source_origins_derived (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (wide : E < Usize.max)
     (limit : m.max_storage.val < Usize.max) (w : Woven g m ns ks c) (r : Rooted E ns g m d v) :
-    planned.signature.origins.Component.derive c v m
+    katlang_kernel.signature.origins.Component.derive c v m
       ⦃ b v' u => Woven g u ns ks b ∧ Rooted E ns g u d v' ∧ Later m u ⦄ := by
-  unfold planned.signature.origins.Component.derive
+  unfold katlang_kernel.signature.origins.Component.derive
   refine WP.spec_bind (derive_loop names wide c.nodes.val.length c v m 0#usize (by omega) w r limit) ?_
   rintro ⟨a,b,l,w,u⟩ ⟨x,y,z⟩
   exact returns rfl ⟨x,y,z⟩

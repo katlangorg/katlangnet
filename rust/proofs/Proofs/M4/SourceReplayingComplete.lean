@@ -131,9 +131,9 @@ theorem complete_runs (world : World g s f t R) (home : Worded g M N ns) (e : Li
     (room : n + 6 < Usize.max) (lifts : Slice signature.lists.Lift)
     (low : ∀ z ∈ lifts.val, z.list.val < g.patterns.val.length) (keys : 2 * lifts.val.length + 2 ≤ Usize.max)
     (cap : m.max_storage.val ≤ H) :
-    planned.signature.lists.Lists.complete x g s eq lifts m ⦃ a y h u =>
+    katlang_kernel.signature.lists.Lists.complete x g s eq lifts m ⦃ a y h u =>
       Finished g M N H ns S (4 * g.patterns.val.length + 10) (n+7) m a y h u ⦄ := by
-  unfold planned.signature.lists.Lists.complete
+  unfold katlang_kernel.signature.lists.Lists.complete
   dsimp only
   step with pair_runs as ⟨key,size⟩
   simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,bind_ok]

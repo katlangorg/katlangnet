@@ -14,8 +14,8 @@ variable {g : graph.Graph} {ns : List Nat} {m : budget.Meter} {size n M N : Nat}
 abbrev Changed (ns : List Nat) (n : Nat) (t : scope.Index graph.Pattern) : Prop := Tabled t (fun _ p => Leafy ns p) n
 
 private theorem same_runs (p q : graph.Pattern) (l : graph.Patterns) (i : Usize) :
-    planned.signature.lists.same_declaration p q (l,i) ⦃ _ => True ⦄ := by
-  unfold planned.signature.lists.same_declaration
+    katlang_kernel.signature.lists.same_declaration p q (l,i) ⦃ _ => True ⦄ := by
+  unfold katlang_kernel.signature.lists.same_declaration
   refine WP.spec_bind (declaration_runs p l i) ?_
   rintro ⟨a,b,c⟩ _
   refine WP.spec_bind (declaration_runs q l i) ?_
@@ -26,9 +26,9 @@ private theorem same_runs (p q : graph.Pattern) (l : graph.Patterns) (i : Usize)
 
 private theorem declare_runs (p : graph.Pattern) (l : graph.Patterns) (i : Usize) (k : catalog.Key)
     (few : k.symbols.val.length = 0) :
-    planned.signature.lists.declare p (l,i) k ⦃ u => u.symbols.val.length = 3 ⦄ := by
+    katlang_kernel.signature.lists.declare p (l,i) k ⦃ u => u.symbols.val.length = 3 ⦄ := by
   have room := RustM2.room
-  unfold planned.signature.lists.declare
+  unfold katlang_kernel.signature.lists.declare
   refine WP.spec_bind (declaration_runs p l i) ?_
   rintro ⟨a,b,c⟩ _
   simp only [uncurry_apply_pair]
@@ -44,13 +44,13 @@ private theorem declare_runs (p : graph.Pattern) (l : graph.Patterns) (i : Usize
 private theorem leaf_runs {known : catalog.Table graph.Pattern} (e : Filled known (fun _ p => Leafy ns p) n)
     (room : n < Usize.max) {settled origin : graph.Pattern} (good : Leafy ns origin) (l : graph.Patterns) (i : Usize)
     (token : graph.Patterns) :
-    planned.signature.origins.leaf settled origin (l,i) token known ⦃ o k => (∀ p, o = some p → Leafy ns p) ∧
+    katlang_kernel.signature.origins.leaf settled origin (l,i) token known ⦃ o k => (∀ p, o = some p → Leafy ns p) ∧
       Filled k (fun _ p => Leafy ns p) (n+1) ⦄ := by
   have stay : Filled known (fun _ p => Leafy ns p) (n+1) := e.mono (fun _ _ q => q) (Nat.le_succ n)
   have far := RustM2.room
   have skip : (ok ((none : Option graph.Pattern),known)) ⦃ o k => (∀ p, o = some p → Leafy ns p) ∧
       Filled k (fun _ p => Leafy ns p) (n+1) ⦄ := returns rfl ⟨fun p no => (nomatch no),stay⟩
-  unfold planned.signature.origins.leaf
+  unfold katlang_kernel.signature.origins.leaf
   refine WP.spec_bind (same_runs settled origin l i) ?_
   intro b _
   split
@@ -102,13 +102,13 @@ private theorem changes_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val)
       (known : catalog.Table graph.Pattern) (out : alloc.vec.Vec (scope.Index graph.Pattern)) (n : Nat), Rest it xs →
       (∀ x ∈ xs, Node g ks ns size x) → Filled known (fun _ p => Leafy ns p) n → (∀ i ∈ out.val, Changed ns n i) →
       n + xs.length ≤ Usize.max →
-      planned.signature.origins.Component.changes_loop1 it g token known out ⦃ r => r.val.length = out.val.length ∧
+      katlang_kernel.signature.origins.Component.changes_loop1 it g token known out ⦃ r => r.val.length = out.val.length ∧
         ∀ i ∈ r.val, Changed ns (n + xs.length) i ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it known out n rest _ _ all _
-    rw [planned.signature.origins.Component.changes_loop1.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.changes_loop1.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨rfl,by simpa using all⟩
   | cons x xs ih =>
     intro it known out n rest good full all room
@@ -119,13 +119,13 @@ private theorem changes_loop (names : ∀ v ∈ g.patterns.val, Listed ns v.val)
     have wide : ∀ i ∈ out.val, Changed ns (n+1) i := fun i mem => (all i mem).mono (fun _ _ q => q) (Nat.le_succ n)
     have again : ∀ (k : catalog.Table graph.Pattern) (w : alloc.vec.Vec (scope.Index graph.Pattern)),
         Filled k (fun _ p => Leafy ns p) (n+1) → w.val.length = out.val.length → (∀ i ∈ w.val, Changed ns (n+1) i) →
-        planned.signature.origins.Component.changes_loop1 j g token k w ⦃ r => r.val.length = out.val.length ∧
+        katlang_kernel.signature.origins.Component.changes_loop1 j g token k w ⦃ r => r.val.length = out.val.length ∧
           ∀ i ∈ r.val, Changed ns (n + (xs.length + 1)) i ⦄ := by
       intro k w fill size each
       refine WP.spec_mono (ih j k w (n+1) rest' later fill each (by omega)) ?_
       rintro r ⟨a,b⟩
       exact ⟨a.trans size,fun i mem => by have := b i mem; rwa [show n + 1 + xs.length = n + (xs.length + 1) by omega] at this⟩
-    rw [planned.signature.origins.Component.changes_loop1.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.changes_loop1.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     cases origin : x.resolved with
     | none => exact again known out (full.mono (fun _ _ q => q) (Nat.le_succ n)) rfl wide
@@ -184,11 +184,11 @@ private theorem tables_loop : ∀ (ks : List signature.Key) (it : core.slice.ite
 parameters that may stand in a stored list. -/
 theorem source_origins_changed (home : Worded g M N ns) (w : Woven g m ns ks c) (room : g.patterns.val.length < Usize.max)
     (top : c.nodes.val.length < Usize.max) (keys : Slice signature.Key) :
-    planned.signature.origins.Component.changes c g keys ⦃ out h => Adds g h ∧ Worded h M N ns ∧
+    katlang_kernel.signature.origins.Component.changes c g keys ⦃ out h => Adds g h ∧ Worded h M N ns ∧
       h.patterns.val.length = g.patterns.val.length + 1 ∧ out.val.length = keys.val.length ∧
       ∀ i ∈ out.val, Changed ns c.nodes.val.length i ⦄ := by
   have v : (alloc.vec.Vec.deref c.nodes).val = c.nodes.val := Slice.from_val _ _
-  unfold planned.signature.origins.Component.changes
+  unfold katlang_kernel.signature.origins.Component.changes
   refine WP.spec_bind (signature_runs g (alloc.vec.Vec.new graph.Pattern) room) ?_
   rintro ⟨token,h⟩ laid
   simp only [uncurry_apply_pair] at laid ⊢

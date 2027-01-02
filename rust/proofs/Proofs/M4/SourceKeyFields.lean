@@ -1,6 +1,7 @@
-import Proofs.M4.SourceAcquiredSites
+import Proofs.M4.SourceRowMount
 import Proofs.M4.SourceJoinLimit
-import Proofs.M4.MemberPublication
+import Proofs.M4.PlacementFrame
+import Proofs.M4.MemberSource
 import Proofs.M4.HostAddresses
 
 /-! Address space for the source comparison keys. Distinct member

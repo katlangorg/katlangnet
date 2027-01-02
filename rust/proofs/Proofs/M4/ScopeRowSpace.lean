@@ -62,7 +62,7 @@ theorem Separate.bound {policy} (h : Separate g)
   rw [List.length_range] at links
   have left := paid g h.rows
   have right := paid g h.assignments
-  have size := (Configured.Absent.clear_iff.mp clear).2
+  have size := (Configured.Absent.clear_limits clear).2
   have := RustM3.Driver.platform
   simp only [Configured.Excess,Configured.bytes,HostRules.nodeUnits,HostRules.linkUnits] at size
   unfold StackSpace
