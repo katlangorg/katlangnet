@@ -12,20 +12,7 @@ open Aeneas.Std katlang_kernel Ownership SourceImage Lookup
 theorem starting_facts {l a old root}
     (call : katlang_kernel.begin l = .ok (a,old,root)) :
     «structure».Facts.empty l.prelude = .ok a.facts := by
-  rw [katlang_kernel.begin] at call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,fresh,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  exact fresh
+  exact (Route.begin_frame call).facts
 
 theorem active_keys {t cap profile ops policy inputs d l a}
     (read : parser.parse t cap profile = .ok d)
@@ -37,7 +24,8 @@ theorem active_keys {t cap profile ops policy inputs d l a}
     Applied.receipt call within
   cases Result.ok_injective (get.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
-  obtain ⟨_,_,_,_,_,_,_,_,_,settle,_⟩ := (ready (by rwa [←rewrites])).1.stages
+  obtain ⟨_,_,_,trace,_⟩ := (ready (by rwa [←rewrites])).1
+  obtain ⟨_,_,_,_,_,_,_,_,_,settle,_⟩ := trace.stages
   have indexed := Census.settled (starting_facts entry) settle
   rw [graph] at indexed
   rwa [facts]

@@ -134,7 +134,7 @@ theorem source_provider_answers : SourceAdmission.SourceBranches.ProviderAnswers
     Applied.receipt call legal
   cases Result.ok_injective (get.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
-  obtain ⟨trace,rfl⟩ := ready (by rwa [← rewrites])
+  obtain ⟨⟨_,_,_,trace,_⟩,rfl⟩ := ready (by rwa [← rewrites])
   obtain ⟨layers,budget,_,_,_,_,_,_,_,settle,_⟩ := trace.stages
   have evidence := initial _ build
   obtain ⟨_,_,_,members,properties,_⟩ :=

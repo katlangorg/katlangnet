@@ -102,13 +102,13 @@ private theorem reads_frame {a c : Analysis} {id} (call : check_reads a id = .ok
     exact ⟨_,_,(Result.ok_injective call).symm⟩
   exact ⟨_,a.reports,(Result.ok_injective call).symm⟩
 
-/-- A completed rewrite leaves nothing else open in its state. -/
+/-- A complete rewrite and a clear reporting meter retain the opening facts. -/
 theorem Started.resolved (start : Started l m s) (flat : l.program.levels.val = [])
-    (solve : resolve s l.root = .ok r) (complete : r.rewrites.complete = true) :
+    (solve : resolve s l.root = .ok r) (complete : r.rewrites.complete = true) (clean : r.meter.failure = none) :
     r.meter.failure = none ∧ r.structural = none ∧ r.selection.finished = true ∧
     r.program.levels.val = [] ∧ r.deferred.history = l.deferred.history ∧
     r.root = l.root := by
-  obtain ⟨⟨trace,_⟩,_⟩ := Applied.rewrite_route solve (fresh_selection start.fields.choices) complete
+  obtain ⟨⟨trace,_⟩,_⟩ := Applied.rewrite_route solve (fresh_selection start.fields.choices) complete clean
   have stable := Access.Placement.resolved trace
   obtain ⟨_,_,_,_,_,_,_,_,_,settle,retain,_⟩ := trace.stages
   have eager : r.scopes.regions.val = [] := by
@@ -141,11 +141,11 @@ theorem Stages.passed {y row c} (x : Stages t p a d b g v q l z) (e : Loads t p 
   have check := judged r solve
   have bare : l.program.levels.val = [] :=
     (Configured.Absent.available x.read blank_fits x.load).levels
-  obtain ⟨clear,sound,finished,flat,history,root⟩ := start.resolved bare solve post.complete
+  obtain ⟨clear,sound,finished,flat,history,root⟩ := start.resolved bare solve post.complete post.clear
   obtain ⟨document,provisional,_⟩ := Route.resolution_frame solve
   have root : r.root = some 0#usize := root.trans e.root
   have origin := root.trans e.root.symm
-  obtain ⟨⟨trace,_⟩,_⟩ := Applied.rewrite_route solve (fresh_selection start.fields.choices) post.complete
+  obtain ⟨⟨trace,_⟩,_⟩ := Applied.rewrite_route solve (fresh_selection start.fields.choices) post.complete post.clear
   obtain ⟨_,_,_,_,_,_,_,_,_,settle,_⟩ := trace.stages
   have stable := Access.Placement.resolved trace
   rw [start.fields.table] at stable

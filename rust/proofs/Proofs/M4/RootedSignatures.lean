@@ -22,7 +22,7 @@ def RootedSignatures : Prop :=
     EntryChecks l policy inputs →
     katlang_kernel.begin l = .ok (first,original,root) →
     resolve first root = .ok staged → a.selection = staged.selection →
-    Applied.Resolution first staged → root = l.root →
+    Applied.Reported first root staged → root = l.root →
     staged.rewrites.complete = true → SignatureAt staged
 
 private theorem from_route (all : Completion.SignatureConstruction) : RootedSignatures := by

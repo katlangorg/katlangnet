@@ -1,6 +1,7 @@
 import Proofs.M4.SourceScheduledReadingsHeaps
 import Proofs.M4.SourceScheduledReadingsStructure
 import Proofs.M4.SourceScheduledReadingsEntries
+import Proofs.M4.SourceExposureCharges
 
 /-! The walk enters a body, a bundle and a read at one site only once. The
 clock pays for every read and every refusal. The entries of a body bring
@@ -110,44 +111,98 @@ private theorem rows_loop (cap : m ≤ Usize.max) (low : site.val < g.bodies.val
       exact ih _ z less (by omega) next
     · next no => exact absurd (by scalar_tac) no
 
+/-- Member, arm and row visits can only change the clock of the
+crossing state. A refusal survives all remaining visits. -/
+structure PathCharge (x y : exposure.crossing.Crossings) : Prop where
+  frame : y = {x with clock := y.clock}
+  left : SourceScheduledChecks.left y.clock ≤ SourceScheduledChecks.left x.clock
+  sticky : x.clock.failure ≠ none → y.clock.failure = x.clock.failure
+
+namespace PathCharge
+
+variable {x y z : exposure.crossing.Crossings}
+
+theorem refl (x : exposure.crossing.Crossings) : PathCharge x x := ⟨rfl,le_rfl,fun _ => rfl⟩
+
+theorem tick {amount paid t} (charge : WorkCharge x.clock amount paid t) :
+    PathCharge x {x with clock := t} := ⟨rfl,charge.later.left,charge.sticky⟩
+
+theorem trans (a : PathCharge x y) (b : PathCharge y z) : PathCharge x z := by
+  refine ⟨b.frame.trans (congrArg (fun q : exposure.crossing.Crossings =>
+    {q with clock := z.clock}) a.frame),b.left.trans a.left,?_⟩
+  intro bad
+  exact (b.sticky (by rw [a.sticky bad]; exact bad)).trans (a.sticky bad)
+
+theorem same (h : PathCharge x y) (eq : y.clock = x.clock) : y = x :=
+  h.frame.trans (by rw [eq])
+
+theorem onward (h : PathCharge x y) : Onward x y := by
+  refine ⟨?_,?_,?_,h.left⟩
+  all_goals rw [h.frame]
+
+end PathCharge
+
+/-- Reusing a row is free. A new row is charged at its exact length
+before any work is pushed, even if the list has length zero. -/
+def RowResult (x : Walk) (g : graph.Graph) (site : graph.Instance) (row : graph.Rows)
+    (y : Walk) : Prop :=
+  ∃ fresh, scope.Index.insert x.bundles site row () = .ok (fresh,y.bundles) ∧
+    (fresh = false → y = {x with bundles := y.bundles}) ∧
+    (fresh = true → ∃ xs paid, graph.Graph.bundle_items g row = .ok xs ∧
+      WorkCharge x.paths.clock (Slice.len xs) paid y.paths.clock ∧
+      y = {x with work := y.work, bundles := y.bundles, paths := {x.paths with clock := y.paths.clock}} ∧
+      (paid = true → Walk.rows_loop x.work site xs (Slice.len xs) = .ok y.work) ∧
+      (paid = false → y.work = x.work))
+
 /-- The items of one row at one site. -/
 theorem wait_runs (cap : m ≤ Usize.max) (r : Room g m k h (u+l) x.work)
     (o : Going g P n (b+1) d e x) (low : site.val < g.bodies.val.length) {row : graph.Rows}
     (stored : row.val < g.rows.val.length) (thin : Narrow g l)
     (each : ∀ v, g.rows.val[row.val]? = some v → ∀ n ∈ v.val, Nested g h (.inr n)) :
     Walk.rows x g site row ⦃ y => Room g m k h u y.work ∧ Going g P n b d e y ∧
-      y.paths = x.paths ⦄ := by
+      PathCharge x.paths y.paths ∧ RowResult x g site row y ⦄ := by
   have room := o.bundles.2
   unfold Walk.rows
-  go insert_any o.bundles.1 site row () (by omega) as ⟨fresh,t⟩ ⟨ok,old,new⟩
+  obtain ⟨⟨fresh,t⟩,insert,ok,old,new⟩ :=
+    finishes (insert_any o.bundles.1 site row () (by omega))
+  rw [insert,bind_ok]
   simp only [uncurry_apply_pair]
   have next : Going g P n b d e {x with bundles := t} := o.bundle ok (by
     cases fresh with
     | false => rw [old rfl]; exact Nat.le_succ _
     | true => rw [(new rfl).2.1,List.length_append]; exact le_rfl)
-  split
-  · go bundle_runs stored as xs ⟨v,read,same⟩
-    have size := thin.rows v (List.mem_of_getElem? read)
-    go rows_loop (u := u) cap low (items := xs) (by rw [same]; exact each v read) xs.val.length
-      (Slice.len xs) x.work (by simp) le_rfl (r.less (by rw [same]; omega)) as z left
-    exact returns rfl ⟨left,next.task z,rfl⟩
-  · exact returns rfl ⟨r.less (by omega),next,rfl⟩
+  cases fresh
+  · exact returns rfl ⟨r.less (by omega),next,.refl _,false,insert,fun _ => rfl,by simp⟩
+  simp only [↓reduceIte]
+  obtain ⟨xs,items,v,read,same⟩ := finishes (bundle_runs stored)
+  obtain ⟨⟨paid,z⟩,run,bill⟩ := finishes (work_charge x.paths.clock (Slice.len xs))
+  rw [items,bind_ok,run,bind_ok]
+  have progress := next.path (o.paths.clock z)
+  cases paid
+  · exact returns rfl ⟨r.less (by omega),progress,.tick bill,true,insert,by simp,
+      fun _ => ⟨xs,false,items,bill,rfl,by simp,fun _ => rfl⟩⟩
+  have size := thin.rows v (List.mem_of_getElem? read)
+  obtain ⟨w,pushed,less⟩ := finishes (rows_loop (u := u) cap low (items := xs)
+    (by rw [same]; exact each v read) xs.val.length (Slice.len xs) x.work (by simp)
+    le_rfl (r.less (by rw [same]; omega)))
+  simp only [pushed,bind_ok]
+  exact returns rfl ⟨less,progress.task w,.tick bill,true,insert,by simp,
+    fun _ => ⟨xs,true,items,bill,rfl,fun _ => pushed,by simp⟩⟩
 
 private theorem contents_loop (cap : m ≤ Usize.max) {v : alloc.vec.Vec graph.Arm}
     (each : ∀ z ∈ v.val, Nested g h (.inl z.body)) :
-    ∀ j (i : Usize) (x : Walk), i.val = j → j ≤ v.val.length → Room g m k h (u+j) x.work →
-      Going g P n b d e x → Walk.contents_loop x v i ⦃ y => Room g m k h u y.work ∧
-        Going g P n b d e y ∧ y.paths = x.paths ⦄ := by
+    ∀ j (i : Usize) (w : walk.Pending Task), i.val = j → j ≤ v.val.length →
+      Room g m k h (u+j) w → Walk.contents_loop w v i ⦃ y => Room g m k h u y ⦄ := by
   intro j
   induction j with
   | zero =>
-    intro i x eq _ r o
+    intro i w eq _ r
     rw [Walk.contents_loop.eq_def]
     split
     · next more => exact absurd more (by scalar_tac)
-    · exact returns rfl ⟨r,o,rfl⟩
+    · exact returns rfl r
   | succ j ih =>
-    intro i x eq le r o
+    intro i w eq le r
     rw [Walk.contents_loop.eq_def]
     split
     · simp only [lift,bind_ok]
@@ -159,8 +214,7 @@ private theorem contents_loop (cap : m ≤ Usize.max) {v : alloc.vec.Vec graph.A
       dsimp only
       go Room.push_runs (u := u+j) r cap (t := .Body n.body)
         (each n (List.mem_of_getElem? read)) as z next
-      obtain ⟨y,run,ok⟩ := finishes (ih _ {x with work := z} less (by omega) next (o.task z))
-      exact returns run ok
+      exact ih _ z less (by omega) next
     · next no => exact absurd (by scalar_tac) no
 
 private theorem body_is {c : graph.Algorithm} (read : g.bodies.val[id.val]? = some c) :
@@ -170,7 +224,7 @@ theorem contents_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (u+(l
     (o : Going g P n (b+1) d e x) {c : graph.Algorithm} (read : g.bodies.val[id.val]? = some c)
     (inner : Parts g h c) :
     Walk.contents x g id ⦃ y => Room g m k h u y.work ∧ Going g P n b d e y ∧
-      y.paths = x.paths ⦄ := by
+      PathCharge x.paths y.paths ⦄ := by
   have mem := List.mem_of_getElem? read
   have low : id.val < g.bodies.val.length := (List.getElem?_eq_some_iff.mp read).choose
   have stored := (z.view.bodies c mem).2.1
@@ -180,23 +234,31 @@ theorem contents_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (u+(l
   case Family =>
     dsimp only
     have size := z.thin.arms c mem
-    obtain ⟨y,run,ok⟩ := finishes (contents_loop (u := u) z.top (inner.arms eq) c.arms.val.length
-      (alloc.vec.Vec.len c.arms) x (by simp) le_rfl (r.less (by omega)) (o.less le_rfl
-        (Nat.le_succ b) le_rfl le_rfl))
-    exact returns run ok
+    obtain ⟨⟨paid,t⟩,call,charge⟩ := finishes (work_charge x.paths.clock (alloc.vec.Vec.len c.arms))
+    rw [call,bind_ok]
+    have progress := (o.less le_rfl (Nat.le_succ b) le_rfl le_rfl).path (o.paths.clock t)
+    cases paid
+    · exact returns rfl ⟨r.less (by omega),progress,.tick charge⟩
+    obtain ⟨w,run,next⟩ := finishes (contents_loop (u := u) z.top (inner.arms eq) c.arms.val.length
+      (alloc.vec.Vec.len c.arms) x.work (by simp) le_rfl (r.less (by omega)))
+    simp only [run,bind_ok]
+    exact returns rfl ⟨next,progress.task w,.tick charge⟩
+
   case Alias t v w =>
     dsimp only
     go Room.push_runs (u := u+l) r z.top (t := .Expression id t) ⟨low,inner.target t v w eq⟩
       as z next
-    exact returns rfl ⟨next.less (by omega),(o.less le_rfl (Nat.le_succ b) le_rfl le_rfl).task z,rfl⟩
+    exact returns rfl ⟨next.less (by omega),(o.less le_rfl (Nat.le_succ b) le_rfl le_rfl).task z,.refl _⟩
   all_goals
-    exact wait_runs z.top (r.less (by omega)) o low stored z.thin (inner.output (by rw [eq]; rfl))
+    obtain ⟨y,run,room,going,paid,_⟩ := finishes (wait_runs z.top (u := u) (r.less (by omega))
+      o low stored z.thin (inner.output (by rw [eq]; rfl)))
+    exact returns run ⟨room,going,paid⟩
 
 theorem declaration_runs (z : Walked p g s f map a P m l q)
     (r : Room g m k h (u+(l+1)) x.work) (o : Going g P n (b+1) d e x)
     (low : owner.val < g.bodies.val.length) (inner : Nested g h (.inl id)) :
     Walk.declaration x g owner id ⦃ y => Room g m k h u y.work ∧ Going g P n b d e y ∧
-      y.paths = x.paths ⦄ := by
+      PathCharge x.paths y.paths ⦄ := by
   obtain ⟨j,c,height,read,parts⟩ := inner.parts
   have mem := List.mem_of_getElem? read
   have stored := (z.view.bodies c mem).2.1
@@ -207,11 +269,13 @@ theorem declaration_runs (z : Walked p g s f map a P m l q)
     | none => quick
     | some v => cases v <;> quick
   split
-  · exact wait_runs z.top (r.less (by omega)) o low stored z.thin fun v at_ n hit => by
+  · obtain ⟨y,run,room,going,paid,_⟩ := finishes (wait_runs z.top (u := u) (r.less (by omega))
+      o low stored z.thin fun v at_ n hit => by
       cases kind : rowed c.kind with
       | true => exact (parts.output kind v at_ n hit).raise (by omega)
-      | false => rw [z.silent c mem kind v at_] at hit; cases hit
+      | false => rw [z.silent c mem kind v at_] at hit; cases hit)
+    exact returns run ⟨room,going,paid⟩
   · go Room.push_runs (u := u+l) r z.top (t := .Body id) inner as v next
-    exact returns rfl ⟨next.less (by omega),(o.less le_rfl (Nat.le_succ _) le_rfl le_rfl).task v,rfl⟩
+    exact returns rfl ⟨next.less (by omega),(o.less le_rfl (Nat.le_succ _) le_rfl le_rfl).task v,.refl _⟩
 
 end RustM4.Configured.SourceScheduledReadings

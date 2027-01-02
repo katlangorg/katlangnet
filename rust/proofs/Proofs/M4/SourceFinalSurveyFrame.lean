@@ -271,7 +271,7 @@ private theorem putNode (g container n) : Quiet g (rewrite.put g container n) :=
   unfold rewrite.put
   repeat' quiet_step
 
-private theorem install (self g c i) : Quiet g (rewrite.Rewrites.install self g c i) := by
+private theorem install (self g c i m) : Quiet g (rewrite.Rewrites.install self g c i m) := by
   unfold rewrite.Rewrites.install
   repeat' quiet_step
 

@@ -84,20 +84,20 @@ structure StagesOf (s r : Analysis) (settled chosen : budget.Meter) : Prop where
   last : Edit chosen r.meter
 
 theorem meter_stages (start : Started l m s) (run : resolve s l.root = .ok r)
-    (complete : r.rewrites.complete = true) :
+    (complete : r.rewrites.complete = true) (clean : r.meter.failure = none) :
     Applied.Resolution s r ∧ ∃ t u, StagesOf s r t u := by
   obtain ⟨⟨trace,_⟩,_,_,_,_,_,_,_,settle,extend,detect,choose,apply_⟩ :=
-    Applied.rewrite_route run (fresh start.fields.choices) complete
+    Applied.rewrite_route run (fresh start.fields.choices) complete clean
   exact ⟨trace,_,_,⟨_,_,_,_,_,settle,extend,detect,choose,apply_⟩,
     (Through.structure_settle ..).run _ settle,(Through.signature_complete ..).run _ choose,
     (Finish.rewrite_apply ..).run _ apply_⟩
 
-/-- In particular, detection and reporting do not replace the meter
+/-- On a clear return, detection and reporting preserve the meter
 that passes through settlement, selection and rewriting. -/
 theorem resolution (start : Started l m s) (run : resolve s l.root = .ok r)
-    (complete : r.rewrites.complete = true) :
+    (complete : r.rewrites.complete = true) (clean : r.meter.failure = none) :
     Applied.Resolution s r ∧ History m r.meter ∧ Configured.SourceScheduledReadings.Aged m r.meter := by
-  obtain ⟨trace,_,_,h⟩ := meter_stages start run complete
+  obtain ⟨trace,_,_,h⟩ := meter_stages start run complete clean
   obtain ⟨_,_,_,_,_,settle,_,_,choose,apply_⟩ := h.calls
   rw [← start.fields.clock]
   open Configured.SourceScheduledReadings in
@@ -111,14 +111,14 @@ variable {text : Text} {p : Parsed} {g : graph.Graph} {x : graph.Algorithm}
 /-- Both limits are still those of the opening. Cancellation cannot
 occur, and only the consumption of these limits remains to be bounded. -/
 theorem limits (entry : Entered text p g l x row c) (start : Started l m s)
-    (run : resolve s l.root = .ok r) (complete : r.rewrites.complete = true) :
+    (run : resolve s l.root = .ok r) (complete : r.rewrites.complete = true) (clean : r.meter.failure = none) :
     r.meter.failure = none ∧ Within r.meter ∧
     r.meter.max_work = m.max_work ∧ r.meter.max_reads = m.max_reads ∧
     128 * work p.worksheet ≤ m.max_work.val ∧ 65536 * lookups p.worksheet ≤ m.max_reads.val := by
-  obtain ⟨trace,path,fixed⟩ := resolution start run complete
-  obtain ⟨first,_,room⟩ := allowance entry start
+  obtain ⟨trace,path,fixed⟩ := resolution start run complete clean
+  obtain ⟨_,_,room⟩ := allowance entry start
   have zero := room.less (Nat.zero_le _) (Nat.zero_le _)
-  exact ⟨trace.clear,path.within ⟨first.scope,zero.time,zero.reads⟩,fixed.work,fixed.reads,
+  exact ⟨trace.clear,path.within ⟨zero.cancel,zero.time,zero.reads⟩,fixed.work,fixed.reads,
     le_trans (Nat.le_add_left _ _) room.time,le_trans (Nat.le_add_left _ _) room.reads⟩
 
 end RustM4.Sheet.SourceSheetExposure

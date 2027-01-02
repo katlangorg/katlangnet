@@ -16,7 +16,7 @@ def FromRoot (P : Analysis → Prop) : Prop :=
     EntryChecks l policy inputs →
     katlang_kernel.begin l = .ok (first,original,root) →
     resolve first root = .ok staged → a.selection = staged.selection →
-    Applied.Resolution first staged → root = l.root →
+    Applied.Reported first root staged → root = l.root →
     staged.rewrites.complete = true → P staged
 
 def Queries (b : Analysis) : Prop :=

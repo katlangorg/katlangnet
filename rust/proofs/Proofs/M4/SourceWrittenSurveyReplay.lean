@@ -1,4 +1,5 @@
 import Proofs.M4.SourceWrittenSurveyTurns
+import Proofs.M4.SourceFinalPlansReplay
 
 /-! A clean exit from replay implies a clean exit from selection.
 Replay can extend the pattern table, but it does not edit the gates. -/
@@ -57,17 +58,6 @@ private theorem units (s t b v v1 i v2 v3 v4 v5 v6 v7 i1 a i2 v8 v9 v10 v11 i3 i
       obtain ⟨_,_,turn⟩ := returned turn
       exact fun paid => groups _ _ _ _ _ _ _ _ turn (ih _ _ _ _ _ run paid)
 
-private def Same (x y : signature.Selection) : Prop := y.gates = x.gates
-private instance : Chained Same := ⟨fun a b => b.trans a⟩
-
-private theorem publish (g) : ∀ it c, Tells Same c (signature.replay.Replay.publish_loop it g c) := by
-  apply signature.replay.Replay.publish_loop.fixpoint_induct g
-    (motive := fun loop => ∀ it c, Tells Same c (loop it c))
-  · frame_admissible
-  intro loop ih it c
-  dsimp only
-  repeat' first | apply ih | (apply finished; rfl) | run_step
-
 theorem replay {lifted}
     (call : signature.replay.resolve g s t c m = .ok (lifted,h,d,u)) :
     d.gates = c.gates ∧ (u.failure = none → m.failure = none) := by
@@ -90,13 +80,10 @@ theorem replay {lifted}
   have clean := units _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ walk
   simp only [uncurry_apply_pair] at call
   split at call
-  · obtain ⟨_,write,call⟩ := returned call
-    unfold signature.replay.Replay.publish at write
-    obtain ⟨_,_,write⟩ := returned write
-    obtain ⟨_,_,write⟩ := returned write
+  · obtain ⟨⟨_,_⟩,write,call⟩ := returned call
+    obtain ⟨result,later⟩ := SourceFinalPlans.publication write
     cases Result.ok_injective call
-    have same := publish _ _ _ _ write
-    exact ⟨same,clean⟩
+    exact ⟨congrArg signature.Selection.gates result.frame,fun ok => clean (later ok)⟩
   cases Result.ok_injective call
   exact ⟨rfl,clean⟩
 

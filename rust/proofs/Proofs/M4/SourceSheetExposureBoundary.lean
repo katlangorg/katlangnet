@@ -64,8 +64,8 @@ theorem exhausted_work {t p g l x row c s r u} (entry : Entered t p g l x row c)
     ∃ e k, exposure.derive r.program u r.facts r.map (some 0#usize) true q = .ok (e,k) ∧
       e.complete = false ∧ k.failure = some (.Work q.max_work) := by
   obtain ⟨clear,ready,_⟩ := reached entry start run post cover
-  obtain ⟨_,within,_⟩ := limits entry start run post.complete
-  obtain ⟨trace,path,_⟩ := resolution start run post.complete
+  obtain ⟨_,within,_⟩ := limits entry start run post.complete post.clear
+  obtain ⟨trace,path,_⟩ := resolution start run post.complete post.clear
   obtain ⟨_,_,_,load⟩ := entry.acquired
   have root := trace.root.trans (start.fields.root.trans load.root)
   have last := exhaust within clear

@@ -66,7 +66,7 @@ theorem steps_done (z : Walked p g s f map a P m l q)
   cases t with
   | Body i1 =>
     obtain ⟨y,run,r1,o1,same⟩ := finishes (enters_runs z (r.less (Nat.le_succ _)) rest held)
-    exact returns run ⟨r1,o1,by rw [same]; exact .refl _⟩
+    exact returns run ⟨r1,o1,same.onward⟩
   | Expression site n1 =>
     exact visits_runs z (o.less le_rfl le_rfl le_rfl (Nat.le_succ e)) own r enough held.1 held.2
   | Children site n1 v1 =>

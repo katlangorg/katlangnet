@@ -24,7 +24,7 @@ def FromRoot (P : Analysis → Prop) : Prop :=
     EntryChecks l policy inputs →
     katlang_kernel.begin l = .ok (first,original,root) →
     resolve first root = .ok staged → a.selection = staged.selection →
-    Applied.Resolution first staged → root = l.root →
+    Applied.Reported first root staged → root = l.root →
     staged.rewrites.complete = true → P staged
 
 /-- Every address that a lifting step reads is stored in the final program. -/
@@ -63,7 +63,8 @@ private theorem lifted : FromRoot fun b => Lifted b.selection b.program b.scopes
   cases Result.ok_injective (get.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
   obtain ⟨rfl,same⟩ := Prod.mk.inj (Result.ok_injective (entry.symm.trans start))
-  exact source_resolved trace empty built
+  obtain ⟨_,_,_,resolved,_⟩ := trace
+  exact source_resolved resolved empty built
 
 /-- **Readiness.** -/
 theorem source_ready_at_root : FromRoot ReadyAt := by

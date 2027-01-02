@@ -1,5 +1,5 @@
 import Proofs.M4.SourceSheetExposureShape
-import Proofs.M4.HostInitial
+import Proofs.M4.SourceOpeningBudget
 
 /-! The reserve is small compared with the policy of the *loaded*
 program. The argument bundle contributes once to the edge count.
@@ -74,23 +74,40 @@ private theorem reads {g : graph.Graph} (start : budget.Meter.new g ordinary = .
   simp [Structural.saturated] at eq ⊢
   omega
 
+/-- The source opening retains the host counters but caps work on both platforms. -/
+theorem opening_base (start : Started l m s) :
+    ∃ base, budget.Meter.new l.program ordinary = .ok base ∧
+      m = {base with max_work := m.max_work} ∧
+      m.max_work.val = min base.max_work.val (Usize.max / 16) := by
+  obtain ⟨z,base,read,sized,_,same,cap⟩ :=
+    Configured.opening_budget start.run (by rw [start.fields.clock]; exact start.clear)
+  rw [start.fields.clock] at same cap
+  rw [start.policy.config] at sized
+  exact ⟨base,by rw [budget.Meter.new,read,bind_ok]; exact sized,same,cap⟩
+
 /-- The actual opening has at least 128 times the necessary work
 and at least 65536 times the necessary lookups. -/
 theorem allowance (entry : Entered t p g l x row c) (start : Started l m s) :
-    InitialMeter l.program m ∧
+    (m.work.val = 0 ∧ m.storage.val = 0) ∧
     m.max_reads.val = min Usize.max ((nodeUnits l.program + linkUnits l.program) * 4096 + 65536) ∧
     Room m (128 * work p.worksheet) (65536 * lookups p.worksheet) := by
   obtain ⟨_,_,std,init,first⟩ := Cost.standard l.program
   have standard : budget.Policy.standard = .ok ordinary := by
     simp [budget.Policy.standard,budget.MAX_BYTES,ordinary]
   cases Result.ok_injective (std.symm.trans standard)
-  cases Result.ok_injective (init.symm.trans start.policy.start)
-  obtain ⟨zero,cap⟩ := reads start.policy.start
+  obtain ⟨base,created,frame,workCap⟩ := opening_base start
+  have equal := Result.ok_injective (init.symm.trans created)
+  rw [equal] at first
+  obtain ⟨zero,cap⟩ := reads created
+  have empty : m.work.val = 0 ∧ m.storage.val = 0 := by rw [frame]; exact first.empty
+  have readEq : m.reads = base.reads := by rw [frame]
+  have maxEq : m.max_reads = base.max_reads := by rw [frame]
   obtain ⟨few,low,one⟩ := charges entry
   have big : 4294967295 ≤ Usize.max := by scalar_tac
-  refine ⟨first,cap,start.clear,?_,?_,?_⟩
-  · rw [first.empty.1,first.work]; omega
-  · omega
-  · exact first.scope
+  rw [← maxEq] at cap
+  refine ⟨empty,cap,start.clear,?_,?_,?_⟩
+  · rw [empty.1,workCap,first.work]; omega
+  · rw [readEq,zero,cap]; omega
+  · rw [frame]; exact first.scope
 
 end RustM4.Sheet.SourceSheetExposure

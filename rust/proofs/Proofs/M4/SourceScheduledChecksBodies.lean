@@ -68,14 +68,20 @@ private theorem Mapped.rows_loop (h : Mapped p g s f map) (thin : Narrow g k)
       refine via (fun y : Access.Flow × exposure.Slot => After g s paths c F (n+3) y.1 ∧
         y.2.val < y.1.sets.val.length) ?_ ?_
       · split
-        · go v.slot_runs (by omega) (o := .At i) (by
+        · go work_charge F.clock 1#usize as ⟨paid,clock⟩ bill
+          simp only [uncurry_apply_pair]
+          have charged := v.later bill.later
+          cases paid
+          · exact returns rfl ⟨charged.weaken (by omega),here⟩
+          simp only [↓reduceIte]
+          go charged.flow.slot_runs (by omega) (o := .At i) (by
             change i.val < F.levels.links.val.length
             rw [v.links,h.wide,h.count]
             exact site) as ⟨y,t⟩ ⟨good,at_,size⟩
           have low : y.val < t.sets.val.length := by omega
           simp only [uncurry_apply_pair]
           go good.flow.row_runs (by omega) (x := y) low as w next
-          have both := good.then next
+          have both := (charged.then good).then next
           go next.flow.edge_runs (by omega) (i := y) (j := i) low (here.trans_le good.size)
             as u ⟨last,same,_⟩
           exact returns rfl ⟨both.then last,by dsimp only at same ⊢; rw [same]; exact low⟩

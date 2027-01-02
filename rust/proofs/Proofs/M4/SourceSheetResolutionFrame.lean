@@ -135,9 +135,9 @@ private theorem Editing.rewrite_put : ∀ g r n, Editing (draw g) (rewrite.put g
   cases Result.ok_injective run
   exact ⟨⟨rfl,rfl,rfl,rfl⟩,List.prefix_rfl,List.prefix_rfl,rfl⟩
 
-private theorem Editing.rewrite_Rewrites_install : ∀ r g choices i,
-    Editing (draw g) (rewrite.Rewrites.install r g choices i) := by
-  intro r g choices i
+private theorem Editing.rewrite_Rewrites_install : ∀ r g choices i m,
+    Editing (draw g) (rewrite.Rewrites.install r g choices i m) := by
+  intro r g choices i m
   refine ⟨fun _ run => ?_⟩
   rw [rewrite.Rewrites.install] at run
   obtain ⟨_,_,run⟩ := returned run

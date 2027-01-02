@@ -1,4 +1,5 @@
 import Proofs.M4.SourceFinalSurveyRuns
+import Proofs.M4.SourceFinalPlansReplay
 import Proofs.M4.SourceFinalSurveyShape
 import Proofs.M4.SourceFinalSurveyGrowth
 import Proofs.M4.SourceFinalSurveyClosing
@@ -45,72 +46,18 @@ private theorem classified (absent : signature.Answer) : ∀ it y vs ws flag,
 private def Walks (g : graph.Graph) (xs : alloc.vec.Vec (Option signature.Answer)) : Prop :=
   ∀ a, some a ∈ xs.val → ∃ ps, Roles.Group g a.patterns ps
 
-private def Published (g : graph.Graph) (c d : signature.Selection) : Prop :=
-  d = {c with answers := d.answers} ∧
-  (Walks g c.answers → Walks g d.answers)
-
-private theorem published_loop (g) : ∀ it c, Returns (Published g c)
-    (signature.replay.Replay.publish_loop it g c) := by
-  apply signature.replay.Replay.publish_loop.fixpoint_induct g
-    (motive := fun loop => ∀ it c, Returns (Published g c) (loop it c))
-  · frame_admissible
-  · intro loop ih it c out run
-    obtain ⟨⟨o,it1⟩,_,run⟩ := returned run
-    cases o with
-    | none => cases Result.ok_injective run; exact ⟨rfl,id⟩
-    | some item =>
-      obtain ⟨⟨v,back⟩,one,run⟩ := returned run
-      obtain ⟨⟨o,fill⟩,two,run⟩ := returned run
-      have slot : c.answers.val[item.1.val]? = o ∧
-          ∀ x, (back (fill x)).val = c.answers.val.set_opt item.1.val x := by
-        cases Result.ok_injective one
-        cases Result.ok_injective ((RustM3.update c.answers item.1).symm.trans two)
-        exact ⟨rfl,fun x => Slice.set_opt_val_eq _ _ x⟩
-      have next : ∀ x, loop it1 {c with answers := back (fill x)} = .ok out →
-          (∀ a, x = some (some a) → Walks g c.answers → ∃ ps, Roles.Group g a.patterns ps) →
-          Published g c out := by
-        intro x call valid
-        obtain ⟨eq,walks⟩ := ih _ _ _ call
-        refine ⟨eq,fun old => walks ?_⟩
-        intro a hit
-        change some a ∈ (back (fill x)).val at hit
-        rw [slot.2] at hit
-        cases x with
-        | none => rw [SourceLocating.unset] at hit; exact old a hit
-        | some z =>
-          have changeAt := RustM3.write_val c.answers item.1 z
-          change (c.answers.slice.set_opt item.1 (some z)).val = _ at changeAt
-          rw [Slice.set_opt_val_eq] at changeAt
-          rw [← show c.answers.slice.val = c.answers.val from rfl,changeAt] at hit
-          rcases List.mem_or_eq_of_mem_set hit with mem | rfl
-          · exact old a mem
-          · exact valid a rfl old
-      have keep : ∀ a, o = some (some a) → Walks g c.answers → ∃ ps, Roles.Group g a.patterns ps :=
-        fun a here old => old a (List.mem_of_getElem? (slot.1.trans here))
-      rcases o with _|(_|answer)
-      · exact next _ run keep
-      · exact next _ run keep
-      · obtain ⟨b,compare,run⟩ := returned run
-        obtain ⟨_,check,run⟩ := returned run
-        cases b with
-        | false => simp [massert] at check
-        | true =>
-          simp only [massert,ite_true,bind_ok] at run
-          split at run
-          · apply next _ run
-            intro a eq old
-            cases eq
-            obtain ⟨_,walk⟩ := keep _ rfl old
-            obtain ⟨ys,path,_⟩ := same_group walk compare
-            exact ⟨ys,path⟩
-          exact next _ run keep
-
-private theorem published {r} (call : signature.replay.Replay.publish r g c = .ok d) :
-    Published g c d := by
-  unfold signature.replay.Replay.publish at call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  exact published_loop _ _ _ _ call
+private theorem walks_of {r} (call : signature.replay.Replay.publish r g c m = .ok (d,u))
+    (old : Walks g c.answers) : Walks g d.answers := by
+  let P := fun o : Option signature.Answer => ∀ a, o = some a → ∃ xs, Roles.Group g a.patterns xs
+  have keep : ∀ o ∈ c.answers.val, P o := by
+    rintro _ mem a rfl
+    exact old a mem
+  have step : ∀ a b, P (some a) → signature.shapes.same g a b = .ok true → P (some b) := by
+    rintro a b prior same _ rfl
+    obtain ⟨_,walk⟩ := prior a rfl
+    obtain ⟨xs,found,_⟩ := same_group walk same
+    exact ⟨xs,found⟩
+  exact fun a hit => (SourceFinalPlans.publication call).1.preserve P keep step _ hit a rfl
 
 private structure Remains (h : graph.Graph) (c d : signature.Selection) : Prop where
   system : d.system = c.system
@@ -139,10 +86,10 @@ private theorem replay_fields {lifted}
   obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   split at call
-  · obtain ⟨_,write,call⟩ := returned call
-    obtain ⟨frame,walks⟩ := published write
+  · obtain ⟨⟨_,_⟩,write,call⟩ := returned call
+    have frame := (SourceFinalPlans.publication write).1.frame
     cases Result.ok_injective call
-    exact ⟨by rw [frame],walks⟩
+    exact ⟨congrArg signature.Selection.system frame,walks_of write⟩
   cases Result.ok_injective call
   exact ⟨rfl,id⟩
 

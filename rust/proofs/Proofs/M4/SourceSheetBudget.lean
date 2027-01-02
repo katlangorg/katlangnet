@@ -19,13 +19,15 @@ theorem source_sheet_acquired {t p g l x row c} (entered : Entered t p g l x row
 
 theorem source_sheet_budget : Size := by
   intro t p g l x row c entered
-  obtain ⟨nodes,links,_,_⟩ := source_sheet_acquired entered
-  refine Configured.Absent.clear_iff.mpr ⟨by simp [ordinary],?_⟩
-  have limit : Configured.bytes ordinary = 1073741824 := by
-    simp [Configured.bytes,ordinary]
-  unfold Configured.Excess
-  rw [limit]
-  omega
+  obtain ⟨nodes,links,cells,members⟩ := source_sheet_acquired entered
+  refine Configured.Absent.clear_iff.mpr ⟨by simp [ordinary],?_,?_⟩
+  · have limit : Configured.bytes ordinary = 1073741824 := by
+      simp [Configured.bytes,ordinary]
+    unfold Configured.Excess
+    rw [limit]
+    omega
+  · simpa [Configured.SourceGraphRoom.Fits,Configured.SourceGraphRoom.quarter,ordinary] using
+      And.intro cells members
 
 /-- Only resolution and exposure remain after the opening on a
 clean worksheet. Totality supplies a return for every input. -/

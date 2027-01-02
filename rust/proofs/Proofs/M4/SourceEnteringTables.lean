@@ -23,11 +23,9 @@ theorem passes_entered {t : Slice U16} {profile : reader.Profile}
     (yes : Eligible a) : Entered l policy := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,test,_⟩ := (Applied.join pass yes).route
   obtain ⟨_,_,_,_,_,start,run,_,empty,_,_,same,_,_,root⟩ := Access.inspected pass
-  cases root (Applied.starting run (Applied.initial_selection empty)
-    (same ▸ yes.2.2.2.2.2.1)).2 (Applied.starting run (Applied.initial_selection empty)
-    (same ▸ yes.2.2.2.2.2.1)).1.clean
-  obtain ⟨trace,clear⟩ := Applied.starting run (Applied.initial_selection empty)
+  obtain ⟨_,_,_,trace,clear,_⟩ := Applied.reported run (Applied.initial_selection empty)
     (same ▸ yes.2.2.2.2.2.1)
+  cases root clear trace.clean
   obtain ⟨fine,quiet⟩ := entry_failure start trace.clean
   rw [(Idle.settings load).1] at fine
   exact ⟨fine,quiet,test⟩
@@ -83,7 +81,7 @@ theorem source_request_tables : ∀ t cap profile ops policy inputs l b, CallerT
     obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,eq⟩ := P.trace.stages
     rw [eq]
   obtain ⟨_,_,_,m,g,h,_,v,settle,extend,detect,choose,write⟩ :=
-    Applied.rewrite_route P.run (Applied.initial_selection empty) full
+    Applied.rewrite_route P.run (Applied.initial_selection empty) full P.trace.clear
   obtain ⟨same,_⟩ := SourceScheduledSettlement.opened start
   -- Detection.
   have ground := (SourceScheduledSettlement.entry_ground actions input start

@@ -48,13 +48,13 @@ theorem targets_after_passes {l : Loaded} {a : Analysis} (pass : passes l = .ok 
     (ok : RustM3.Projection.Eligible a) (before : BeforeRewrite l) :
     ∀ j t, HostRules.target a.program j = some t → available a.program (.Body j) = true := by
   obtain ⟨_,_,_,_,_,base,res,_,_,_,_,_,build,init,blank,first,program,_,_,deferred,_,
-    env,seed,tables,sel,resolved,_,_,logs,_,_,_,ident,_⟩ := (Applied.join pass ok).route
+    env,seed,tables,sel,resolved,trace,_,logs,_,_,_,ident,_⟩ := (Applied.join pass ok).route
   have start : base.selection.finished = false := by rw [sel]; exact Applied.initial_selection first
   have done : res.rewrites.complete = true := by
     rw [logs]
     exact ok.2.2.2.2.2.1
   obtain ⟨_,_,_,_,_,_,_,_,settle,extend,detect,finish,write⟩ :=
-    Applied.rewrite_route resolved start done
+    Applied.rewrite_route resolved start done trace.clear
   rw [program,env,seed,deferred] at settle
   rw [tables,program] at extend
   rw [program] at detect

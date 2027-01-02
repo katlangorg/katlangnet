@@ -26,6 +26,7 @@ structure Run (b : Analysis) where
   picked : graph.Graph
   finished : signature.Selection
   charged : budget.Meter
+  exit : budget.Meter
   mapped : Schedule.Mapped loaded first b.scopes b.facts layers meter detected map
   empty : signature.Selection.empty = .ok first.selection
   clean : meter.failure = none
@@ -39,22 +40,22 @@ structure Run (b : Analysis) where
   result : b.selection = {finished with finished := true}
   complete : b.rewrites.complete = true
   rewrite : rewrite.apply picked map b.scopes b.facts b.selection charged =
-    .ok (b.rewrites,b.program,b.map,b.meter)
+    .ok (b.rewrites,b.program,b.map,exit)
 
 variable {a b : Analysis} {l : Loaded}
 
 private theorem run_exists (input : Schedule.Input l) {old}
-    (start : katlang_kernel.begin l = .ok (a,old,l.root)) (step : resolve a l.root = .ok b)
-    (trace : Applied.Resolution a b) (active : b.rewrites.complete = true)
+    (start : katlang_kernel.begin l = .ok (a,old,l.root))
+    (route : Applied.Reported a l.root b) (active : b.rewrites.complete = true)
     (empty : signature.Selection.empty = .ok a.selection) : Nonempty (Run b) := by
-  obtain ⟨_,k,m,t,g,h,n,x,settle,extend,detect,call,applyStep⟩ :=
-    Applied.rewrite_route step (Applied.initial_selection empty) active
-  have done := trace.finished
-  have accepted := trace.accepted
+  obtain ⟨exit,_,_,trace,_,_,_,_,_,k,m,t,g,h,n,x,settle,extend,detect,call,applyStep⟩ := route
+  have done : b.selection.finished = true := trace.finished
+  have accepted : Lifting.blocked b.selection 0#usize = false := trace.accepted
+  have settled : b.facts.settled = true := trace.settled
   unfold signature.complete at call
   obtain ⟨c,one,call⟩ := returned call
   have idle := (SourceReplaying.reopened_fields one).2.2.2.1
-  rw [trace.settled,ite_eq_left rfl] at call
+  rw [settled,ite_eq_left rfl] at call
   dsimp only at call
   split at call
   · have eq := congrArg (fun z => z.2.1.finished) (Result.ok_injective call)
@@ -100,7 +101,7 @@ private theorem run_exists (input : Schedule.Input l) {old}
   | false =>
     simp only [Bool.false_eq_true,↓reduceIte] at phase
     split at phase
-    · exact ⟨⟨l,a,k,m,g,t,g2,e,m2,p,z,u,mapped,empty,clean,
+    · exact ⟨⟨l,a,k,m,g,t,g2,e,m2,p,z,u,exit,mapped,empty,clean,
         ⟨c,y,g1,m1,d,one,two,three,fresh,select⟩,phase,final,active,applyStep⟩⟩
     rename_i failed
     cases Result.ok_injective phase
@@ -122,7 +123,7 @@ theorem source_root_run : FromRoot fun b => Nonempty (Run b) := by
     read fit within rooted load
   obtain ⟨i,head⟩ := Option.ne_none_iff_exists'.mp rooted
   exact run_exists ⟨_,_,_,_,_,_,_,i,fit,within,read,head,load,image,edges,
-    passed_entry read within load call (by rw [rwrt]; exact active)⟩ start step trace active empty
+    passed_entry read within load call (by rw [rwrt]; exact active)⟩ start trace active empty
 theorem Run.selected (x : Run b) :
     SourceChoosing.Adds x.detected x.ready ∧ Heads x.choice x.ready := by
   obtain ⟨_,_,_,_,_,one,two,three,clean,select⟩ := x.select

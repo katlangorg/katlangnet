@@ -77,7 +77,7 @@ private theorem opened_settings {l : Loaded} {a old root}
     (call : katlang_kernel.begin l = .ok (a,old,root)) : a.deferred = l.deferred := by
   rw [katlang_kernel.begin] at call
   obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  iterate 3 obtain ⟨_,_,call⟩ := returned call
+  iterate 6 obtain ⟨_,_,call⟩ := returned call
   obtain ⟨⟨_,_⟩,_,call⟩ := returned call
   iterate 6 obtain ⟨_,_,call⟩ := returned call
   cases Result.ok_injective call
@@ -180,7 +180,7 @@ theorem published_word {t cap profile ops policy table} {a : Analysis} {v}
     rw [names,kept,← key]
     exact walking.spelling
   obtain ⟨_,first,_,_,staged,enter,solve,_,empty,_,_,rewrites,_⟩ := Access.inspected pass
-  obtain ⟨trace,_⟩ := Applied.starting solve (Applied.initial_selection empty)
+  obtain ⟨_,_,_,trace,_⟩ := Applied.reported solve (Applied.initial_selection empty)
     (rewrites ▸ ready.2.2.2.2.2.1)
   obtain ⟨_,_,_,_,_,_,_,_,_,_,keep,_⟩ := trace.stages
   have settings : a.deferred.settings = l.deferred.settings := by

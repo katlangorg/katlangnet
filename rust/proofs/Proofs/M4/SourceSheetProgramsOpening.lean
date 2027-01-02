@@ -146,10 +146,10 @@ theorem Stages.opened {y row c} (x : Stages t p a d b g v q l z) (e : Loads t p 
       | call at_ _ _ => exact ⟨_,at_⟩
     exact (Host.Storage.within _ _).mpr (List.getElem?_eq_some_iff.mp hit).1
   cases exactly.mpr ((e.scene.low e.blank).fits layout flat 7 _ _ inside (by omega))
-  obtain ⟨m,first,_,cancel⟩ := Configured.meter l.program ordinary
+  obtain ⟨m,first,_,cancel⟩ := Configured.source_meter l.program ordinary
   have ready : Configured.Absent.Prepared l ordinary m none :=
     ⟨policy,quiet,first,cancel,walk,image.outer x.read ParserRoom.Meter.parser_storage blank_fits⟩
-  have clear := (Configured.initial_stop first).trans room
+  have clear := (Configured.source_initial_stop first).trans room
   have eq : Configured.Absent.entry l m none = l.root := by simp [Configured.Absent.entry,clear]
   obtain ⟨s',old,receipt,same⟩ := ready.enter (s := s) (by rwa [eq])
   have first_ := receipt.initial

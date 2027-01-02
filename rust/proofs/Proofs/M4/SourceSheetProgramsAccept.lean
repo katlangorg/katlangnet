@@ -29,6 +29,7 @@ know the rewritten heads, so the presentation leaves them open. -/
 structure Solved (t : Text) (g : graph.Graph) (l : Loaded) (r : Analysis) (w : syntax.Worksheet) :
     Prop where
   complete : r.rewrites.complete = true
+  clear : r.meter.failure = none
   errors : r.reports.errors.val = 0
   taken : r.reports.refused = false
   arena : Configured.Schedule.Arena r.program

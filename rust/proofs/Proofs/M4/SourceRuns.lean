@@ -31,6 +31,7 @@ import Proofs.M4.SourceRunsSupportLinks
 import Proofs.M4.SourceRunsTexts
 import Proofs.M4.SourceRunsTiming
 import Proofs.M4.SourceRunsTrees
+import Proofs.M4.SourceRunsWritten
 
 /-! Runs of the extracted analyzer inside the Lean kernel.
 

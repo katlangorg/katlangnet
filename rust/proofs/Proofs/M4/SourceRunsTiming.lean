@@ -1,4 +1,5 @@
 import Proofs.M4.SourceRunsRefused
+import Proofs.M4.SourceRunsWritten
 
 /-! MOD-10 for a missing name behind a dot: the error is reported before any
 request, and a pending module alone changes nothing. -/

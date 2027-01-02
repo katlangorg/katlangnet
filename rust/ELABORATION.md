@@ -2112,11 +2112,18 @@ validation and classification return. On 32 bits the fallback bound
 above and [the space for parameter lists and captures](proofs/Proofs/M4/SourceKeepingStates.lean)
 remain premises. The [list bound on 64 bits](proofs/Proofs/M4/SourceKeepingLists.lean)
 uses the addresses of the resolved program.
-Some earlier proofs still need repair. The proofs of
-[reader edges](proofs/Proofs/M4/SourceScheduledChecksGrow.lean) and
-[waiting rows](proofs/Proofs/M4/SourceScheduledReadingsWalks.lean)
-assume an unchanged clock across a new charge. The three stage results
-use the metered proofs directly.
+A [reader edge](proofs/Proofs/M4/SourceScheduledChecksGrow.lean) pays one
+unit of work before it adds the reader. A refused edge changes only the
+clock. A [row](proofs/Proofs/M4/SourceScheduledReadingsWalks.lean) that is
+new at its site pays one unit per item before any item is queued. A
+refused row queues nothing and a repeated row is free. Visits to members,
+arms and rows change only the clock of the path state, so that state is
+unchanged if its clock is. [The exact charge](proofs/Proofs/M4/SourceExposureCharges.lean)
+keeps an earlier failure. Otherwise it records the work limit if the
+charge does not fit and a cancellation if one is due.
+[One edge](proofs/Proofs/M4/SourceEdgeExhaustion.lean) and
+[one row](proofs/Proofs/M4/SourceRowExhaustion.lean) without any work left
+refute the former statements, in which the clock never changed.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2137,9 +2144,17 @@ preserves these bounds, so they are needed only on a
 [The combined proof](proofs/Proofs/M4/SourceScheduleApplications.lean)
 gives the scheduled roots, totality and the source verdict together.
 It still needs the interval and address facts above, the storage
-bound after a completed rewrite and the two 32-bit premises. Its
-[resolution trace](proofs/Proofs/M4/ResolutionTrace.lean) still needs
-to account for exhaustion during reporting.
+bound after a completed rewrite and the two 32-bit premises. The
+[resolution trace](proofs/Proofs/M4/ResolutionTrace.lean) keeps the meter
+of a complete rewrite apart from the meter after its reports.
+[Reporting can exhaust the meter](proofs/Proofs/M4/ReportExhaustion.lean),
+so a proof may take the final meter for that of the rewrite only after it
+has shown that the final meter is clear.
+[Installation](proofs/Proofs/M4/Install.lean) of the names that the
+patterns of an owner bind charges once for each missing name. It installs
+all of them if the storage allows. Otherwise the table gains
+[exactly the names paid for](proofs/Proofs/M4/InstallExhaustion.lean)
+before the first refusal. Earlier bindings stay as they are.
 [Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
 from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
 actual published root, operands, callee and binding. [Production
@@ -3008,7 +3023,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6471 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6489 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

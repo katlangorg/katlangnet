@@ -98,9 +98,9 @@ theorem reached (entry : Entered t p g l x row c) (start : Started l m s)
       n.errors.val = 0 := by
   obtain ⟨d,read,load,e⟩ := entry.acquired
   have flat := (Configured.Absent.available read blank_fits load).levels
-  obtain ⟨clear,_,_,_,_,root⟩ := start.resolved flat run post.complete
+  obtain ⟨clear,_,_,_,_,root⟩ := start.resolved flat run post.complete post.clear
   have rooted := root.trans e.root
-  obtain ⟨trace,_⟩ := resolution start run post.complete
+  obtain ⟨trace,_⟩ := resolution start run post.complete post.clear
   obtain ⟨_,_,_,_,_,_,_,_,_,settle,_⟩ := trace.stages
   have steps := Settlement.updates settle
   have stable := Access.Placement.resolved trace

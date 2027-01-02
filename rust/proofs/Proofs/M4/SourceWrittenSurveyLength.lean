@@ -90,8 +90,8 @@ private theorem Slot.publish (atI : Slot i k n g) (P : Sited S N Shut g m)
   simp only [vec,List.getElem?_set_ne (show j.val ≠ i.val from
     fun h => same (UScalar.eq_of_val_eq h.symm)),hit]
 
-private theorem Slot.install (hit : Slot i k n g)
-    (call : rewrite.Rewrites.install e g s j = .ok (f,h)) : Slot i k n h := by
+private theorem Slot.install {before after} (hit : Slot i k n g)
+    (call : rewrite.Rewrites.install e g s j before = .ok (f,h,after)) : Slot i k n h := by
   unfold rewrite.Rewrites.install at call
   obtain ⟨o,_,call⟩ := returned call
   cases o with
@@ -253,7 +253,7 @@ private theorem body (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
     (spot : Slot j k n g) (call : rewrite.Rewrites.body e g m sc s i x = .ok (f,h,u,y)) :
     Pass S N Q g0 h u ∧ Kept S N Shut h f ∧ Slot j k n h := by
   unfold rewrite.Rewrites.body at call
-  obtain ⟨⟨e1,g1⟩,install,call⟩ := returned call
+  obtain ⟨⟨e1,g1,_⟩,install,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   obtain ⟨T1,K1⟩ := (record_step% body install) T K plans install
   have at1 := spot.install install

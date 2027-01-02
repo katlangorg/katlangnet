@@ -29,14 +29,14 @@ def Rewriting : Prop :=
 is handled by the range test and the import walk. -/
 def DetectionReport : Prop :=
   ∀ {o : Opening} (q : Edited o), q.ed.complete = true → Answers q.toSettled →
-    ∀ d, reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay o.l.root true =
-      .ok d → Same o.s.reports d
+    ∀ d m, reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay
+      (o.l.root,true) q.clock = .ok (d,m) → Same o.s.reports d ∧ m.failure = none
 
 def FormationReport : Prop :=
   ∀ {o : Opening} (q : Edited o), q.ed.complete = true → Answers q.toSettled →
     Configured.SourceFinalPlans.Lifted q.sel q.k q.u →
-    ∀ d v w, reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay o.l.root
-      true = .ok d → reports.Reports.selection d q.z q.u q.sel = .ok v →
+    ∀ d m v w, reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay
+      (o.l.root,true) q.clock = .ok (d,m) → reports.Reports.selection d q.z q.u q.sel = .ok v →
       reports.formation.Reports.rewrite v q.z q.sel q.u q.ed q.f q.overlay = .ok w → Same v w
 
 structure StagesLeft : Prop where
@@ -71,12 +71,13 @@ theorem reported (first : DetectionReport) (last : FormationReport) {q : Edited 
     (seen : Reported q r) (done : q.ed.complete = true) (answers : Answers q.toSettled)
     (plans : Configured.SourceFinalPlans.Lifted q.sel q.k q.u)
     (accepted : Lifting.blocked q.sel 0#usize = false) :
-    r.reports.errors.val = 0 ∧ r.reports.refused = false := by
+    r.meter.failure = none ∧ r.reports.errors.val = 0 ∧ r.reports.refused = false := by
   obtain ⟨d,v,enter,select,leave⟩ := seen.passes
-  have before := (first q done answers d enter).trans (selection accepted select)
-  have after := before.trans (last q done answers plans d v r.reports enter select leave)
+  obtain ⟨same,clear⟩ := first q done answers d r.meter enter
+  have before := same.trans (selection accepted select)
+  have after := before.trans (last q done answers plans d r.meter v r.reports enter select leave)
   rw [after.errors,after.refused]
-  exact o.blank
+  exact ⟨clear,o.blank⟩
 
 /-- An intermediate result on graphs that still carry the original
 scene. Numbering follows already from entry. -/
@@ -88,7 +89,7 @@ theorem on_source_of (left : StagesLeft) : OnSource := by
   intro o source r run
   obtain ⟨q,seen,done,answers,accepted,plans,two,old⟩ :=
     completed left.prices left.summaries left.project left.unit left.replay run
-  obtain ⟨zero,ok⟩ := reported left.detection left.formation seen done answers plans accepted
+  obtain ⟨clear,zero,ok⟩ := reported left.detection left.formation seen done answers plans accepted
   have room := left.prices.first q.toSettled
   obtain ⟨one,u,first,visits⟩ :=
     left.detect q.toDetected room (q.toSettled.answered left.summaries left.project room).1 answers
@@ -99,7 +100,7 @@ theorem on_source_of (left : StagesLeft) : OnSource := by
     exact (q.toDetected.kept.trans (q.toPicked.kept old)).trans q.kept
   have safe := q.storage old one two three
   rw [←seen.program] at safe
-  refine ⟨seen.complete,zero,ok,safe.1,safe.2.1,safe.2.2,apart o.entry o.start run,
+  refine ⟨seen.complete,clear,zero,ok,safe.1,safe.2.1,safe.2.2,apart o.entry o.start run,
     image.root,image.outer,kept.nodes,kept.patterns,r.scopes,?_⟩
   exact image.present answers seen.facts seen.scopes (seen.root.trans o.start.fields.root) kept source
 

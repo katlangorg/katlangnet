@@ -110,6 +110,10 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.InstallExhaustion
+import Proofs.M4.ReportExhaustion
+import Proofs.M4.SourceEdgeExhaustion
+import Proofs.M4.SourceRowExhaustion
 import Proofs.M4.SourceGraphRoom
 import Proofs.M4.SourceRewriteSpace
 import Proofs.M4.SourceBodyPrefix
@@ -1677,6 +1681,24 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Applied.reported
+#print axioms RustM4.Applied.resolution
+#print axioms RustM4.Configured.SourceScheduledChecks.EdgeResult.same
+#print axioms RustM4.Configured.SourceScheduledChecks.Grows.edge_runs
+#print axioms RustM4.Configured.SourceScheduledChecks.WorkCharge.later
+#print axioms RustM4.Configured.SourceScheduledChecks.WorkCharge.sticky
+#print axioms RustM4.Configured.SourceScheduledChecks.one_edge_refutes
+#print axioms RustM4.Configured.SourceScheduledChecks.work_charge
+#print axioms RustM4.Configured.SourceScheduledReadings.PathCharge.onward
+#print axioms RustM4.Configured.SourceScheduledReadings.PathCharge.same
+#print axioms RustM4.Configured.SourceScheduledReadings.one_row_refutes
+#print axioms RustM4.Configured.SourceScheduledReadings.wait_runs
+#print axioms RustM4.Forwarding.Installation.preserves
+#print axioms RustM4.Forwarding.former_install_fails
+#print axioms RustM4.Forwarding.install_all
+#print axioms RustM4.Forwarding.unpaid_prefix
+#print axioms RustM4.SourceRuns.Exhausted.former_resolution_fails
+#print axioms RustM4.SourceRuns.Exhausted.source_report_exhaustion
 #print axioms RustM4.Configured.SourceExposing.source_meter_capped
 #print axioms RustM4.Configured.SourceMetered.aliases
 #print axioms RustM4.Configured.SourceMetered.decided

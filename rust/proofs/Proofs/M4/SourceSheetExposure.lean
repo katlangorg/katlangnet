@@ -48,7 +48,7 @@ theorem observed {n e k} (entry : Entered t p g l x row c) (start : Started l m 
   obtain ⟨paid,done,early,empty,published⟩ := derive ready clear call
   refine ⟨paid,done,early,empty,fun yes => ?_,fun z check => ?_⟩
   · obtain ⟨levels,members,f,rows⟩ := published yes
-    obtain ⟨trace,_⟩ := resolution start run post.complete
+    obtain ⟨trace,_⟩ := resolution start run post.complete post.clear
     obtain ⟨_,_,_,load⟩ := entry.acquired
     have root := trace.root.trans (start.fields.root.trans load.root)
     exact ⟨levels,members,Result.ok_injective (rows.symm.trans (row_inputs (a := r) post root))⟩
@@ -70,7 +70,7 @@ theorem counters {n e k} (entry : Entered t p g l x row c) (start : Started l m 
         z.reports.errors.val = 0 ∧ ∃ j, j ≤ checking p.worksheet ∧ Effect k z.meter j 0 ∧
         (z.meter.failure = none ↔ r.meter.work.val + (d+j) ≤ m.max_work.val ∧
           r.meter.reads.val + b ≤ m.max_reads.val) := by
-  obtain ⟨clear,within,time,reads,_⟩ := limits entry start run post.complete
+  obtain ⟨clear,within,time,reads,_⟩ := limits entry start run post.complete post.clear
   obtain ⟨⟨d,b,low,few,first⟩,done,_,_,_,check⟩ := observed entry start run post cover valid call
   have one := first.effect within
   refine ⟨d,b,low,few,one,?_,fun z read => ?_⟩
@@ -95,7 +95,7 @@ theorem exposed (entry : Entered t p g l x row c) (start : Started l m s)
     (run : resolve s l.root = .ok r) (post : Solved t g l r p.worksheet)
     (time : r.meter.work.val + work p.worksheet ≤ m.max_work.val)
     (read : lookups p.worksheet = 1 → r.meter.reads.val < m.max_reads.val) : Exposed r := by
-  obtain ⟨clear,within,workCap,readCap,_⟩ := limits entry start run post.complete
+  obtain ⟨clear,within,workCap,readCap,_⟩ := limits entry start run post.complete post.clear
   have room : Room r.meter (work p.worksheet) (lookups p.worksheet) := by
     refine ⟨clear,by rwa [workCap],?_,within.cancel⟩
     have bound := (charges entry).2.2
@@ -125,13 +125,13 @@ theorem shortfall (entry : Entered t p g l x row c) (start : Started l m s)
        m.max_work.val < a.work.val + (b.work.val - a.work.val) +
          (r.meter.work.val - b.work.val) + work p.worksheet ∨
        lookups p.worksheet = 1 ∧ b.reads = m.max_reads) := by
-  obtain ⟨_,a,b,h⟩ := meter_stages start run post.complete
-  obtain ⟨_,within,_,reads,bound,_⟩ := limits entry start run post.complete
-  obtain ⟨first,_,room⟩ := allowance entry start
+  obtain ⟨_,a,b,h⟩ := meter_stages start run post.complete post.clear
+  obtain ⟨_,within,_,reads,bound,_⟩ := limits entry start run post.complete post.clear
+  obtain ⟨_,_,room⟩ := allowance entry start
   have zero := room.less (Nat.zero_le _) (Nat.zero_le _)
   have initial : Within s.meter := by
     rw [start.fields.clock]
-    exact ⟨first.scope,zero.time,zero.reads⟩
+    exact ⟨zero.cancel,zero.time,zero.reads⟩
   obtain ⟨ready,x,_⟩ := h.second.cost (h.first.within initial)
   have y := (h.last.path.cost ready).2.1
   refine ⟨a,b,h,?_⟩

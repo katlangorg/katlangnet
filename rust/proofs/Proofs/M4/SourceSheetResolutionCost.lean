@@ -69,7 +69,8 @@ theorem Charges.leave (charges : Charges m t w r n s)
     exact ⟨⟨room.clear,by simpa using room.time,by simpa using room.reads,room.cancel⟩,by simpa using room.entries,debit room.storage⟩
 
 private theorem opening (o : Opening) : o.m.entries.val = 0 ∧ o.m.reads.val = 0 := by
-  have call := o.start.policy.start
+  obtain ⟨_,call,frame,_⟩ := opening_base o.start
+  rw [frame]
   rw [budget.Meter.new] at call
   obtain ⟨_,_,call⟩ := returned call
   rw [budget.Meter.sized] at call
@@ -96,7 +97,7 @@ theorem Opening.share (o : Opening) : Share o o.s.meter 3 := by
   obtain ⟨entries,reads⟩ := opening o
   have x := extra.time
   have y := extra.reads
-  have zero := first.empty
+  have zero := first
   rw [o.start.fields.clock]
   exact ⟨⟨extra.clear,by omega,by omega,extra.cancel⟩,by omega,by omega⟩
 
@@ -134,12 +135,12 @@ uses the original domain of the exposure contract. -/
 theorem source_sheet_reserve_of (h : Prices) : ResolutionReserve := by
   intro t p g l x row c entry m s start r run post
   let o : Opening := ⟨t,p,g,l,x,row,c,m,s,entry,start⟩
-  obtain ⟨_,a,b,path⟩ := meter_stages start run post.complete
+  obtain ⟨_,a,b,path⟩ := meter_stages start run post.complete post.clear
   obtain ⟨layers,empty,map,detected,picked,settle,extendMap,detect,choose,applyStep⟩ := path.calls
   let q : Edited o := ⟨⟨⟨⟨r.scopes,r.facts,layers,a,settle⟩,empty,map,detected,extendMap,detect⟩,
     picked,r.selection,b,choose⟩,r.rewrites,r.program,r.map,r.meter,applyStep⟩
   have room : Room r.meter (work p.worksheet) (lookups p.worksheet) := h.last q
-  obtain ⟨_,_,time,reads,_⟩ := limits entry start run post.complete
+  obtain ⟨_,_,time,reads,_⟩ := limits entry start run post.complete post.clear
   rw [←time,←reads]
   refine ⟨room.time,fun need => ?_⟩
   have enough := room.reads

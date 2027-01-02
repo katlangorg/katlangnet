@@ -194,7 +194,7 @@ private theorem entered_regions {l : Loaded} {b : Analysis} {start : scope.Scope
     obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,eq⟩ := P.trace.stages
     rw [eq]
   obtain ⟨_,layers,meter,_,_,_,_,_,settle,_⟩ :=
-    Applied.rewrite_route P.run (Applied.initial_selection empty) full
+    Applied.rewrite_route P.run (Applied.initial_selection empty) full P.trace.clear
   obtain ⟨same,_,made⟩ := SourceScheduledSettlement.opened begun
   cases Result.ok_injective (built.symm.trans made)
   obtain ⟨_,_,call,look,_⟩ := Schedule.initial_lookup actions input

@@ -1,5 +1,6 @@
 import Proofs.M4.Applied
 import Proofs.M4.Choice
+import Proofs.M4.SourceEvidenceClock
 
 /-! Resolve the production join between structural settlement, detection,
 selection and the ordered rewrite. One selection can include refused
@@ -75,10 +76,17 @@ theorem Resolution.settled {a b} (chain : Resolution a b) : b.facts.settled = tr
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,finish,_⟩ := chain.stages
   exact (active finish chain.finished).1
 
-set_option maxHeartbeats 2200000 in
-theorem rewrite_route {a root b} (call : resolve a root = .ok b)
-    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
-    (Resolution a b ∧ a.structural = none) ∧
+/-- The state after applying the rewrite and the reports issued from it.
+The meter at the end of detection is also the meter returned by resolve.
+A diagnostic can be the first failing operation. -/
+def Reported (a : Analysis) (root : Option graph.Instance) (b : Analysis) : Prop :=
+  ∃ exit q ordered, Resolution a {b with meter := exit} ∧ a.structural = none ∧
+    reports.detection.Reports.detection a.reports b.program b.scopes b.facts b.map
+      (root,true) exit = .ok (q,b.meter) ∧
+    reports.Reports.selection q b.program b.scopes b.selection = .ok ordered ∧
+    reports.formation.Reports.rewrite ordered b.program b.selection b.scopes b.rewrites
+      b.facts b.map = .ok b.reports ∧
+    (b.meter.failure = none → b.meter = exit) ∧
     ∃ layers budget overlay detected picked charged empty,
       «structure».settle a.program a.scopes a.facts a.deferred.layers a.meter =
         .ok (b.scopes,b.facts,layers,budget) ∧
@@ -87,7 +95,12 @@ theorem rewrite_route {a root b} (call : resolve a root = .ok b)
       signature.complete detected b.scopes b.facts overlay a.selection budget =
         .ok (picked,b.selection,charged) ∧
       rewrite.apply picked overlay b.scopes b.facts b.selection charged =
-        .ok (b.rewrites,b.program,b.map,b.meter) := by
+        .ok (b.rewrites,b.program,b.map,exit)
+
+set_option maxHeartbeats 3000000 in
+theorem reported {a root b} (call : resolve a root = .ok b)
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
+    Reported a root b := by
   rw [resolve] at call
   obtain ⟨⟨s,f,l,m⟩,settle,call⟩ := returned call
   obtain ⟨d,retain,call⟩ := returned call
@@ -95,23 +108,31 @@ theorem rewrite_route {a root b} (call : resolve a root = .ok b)
   obtain ⟨⟨g,u⟩,det,call⟩ := returned call
   obtain ⟨⟨picked,clock,sel⟩,choice,call⟩ := returned call
   obtain ⟨⟨r,raw,v,exit⟩,applyStep,call⟩ := returned call
-  obtain ⟨⟨raw',exit',v',_,saved⟩,detection,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  have actual : raw' = raw ∧ exit' = exit ∧ v' = v ∧ saved = r := by
+  obtain ⟨⟨raw',exit',v',q,saved⟩,detection,call⟩ := returned call
+  obtain ⟨ordered,order,call⟩ := returned call
+  have actual : raw' = raw ∧ v' = v ∧ saved = r ∧
+      (m.failure = none → exit.failure = none →
+       reports.detection.Reports.detection a.reports raw s f v
+         (root,r.complete) exit = .ok (q,exit')) := by
     split at detection
-    · obtain ⟨_,_,detection⟩ := returned detection
-      obtain ⟨⟨_,_⟩,reports,detection⟩ := returned detection
+    · obtain ⟨permit,allowed,detection⟩ := returned detection
+      obtain ⟨⟨_,_,_⟩,reports,detection⟩ := returned detection
       cases Result.ok_injective detection
       split at reports
-      · obtain ⟨_,_,reports⟩ := returned reports
+      · obtain ⟨⟨_,_⟩,run,reports⟩ := returned reports
         cases Result.ok_injective reports
-        exact ⟨rfl,rfl,rfl,rfl⟩
+        exact ⟨rfl,rfl,rfl,fun _ _ => run⟩
+      rename_i skip
       cases Result.ok_injective reports
-      exact ⟨rfl,rfl,rfl,rfl⟩
+      refine ⟨rfl,rfl,rfl,fun _ free => ?_⟩
+      simp [free,reportable] at allowed
+      exact False.elim (skip allowed)
+    rename_i missed
     cases Result.ok_injective detection
-    exact ⟨rfl,rfl,rfl,rfl⟩
-  rcases actual with ⟨u1,u2,u3,u4⟩
-  subst raw' exit' v' saved
+    refine ⟨rfl,rfl,rfl,fun free _ => ?_⟩
+    simp [core.option.Option.is_none,free] at missed
+  obtain ⟨eqG,eqV,eqR,report⟩ := actual
+  subst raw' v' saved
   have ready : r.complete = true := by
     split at call
     · assumption
@@ -135,7 +156,7 @@ theorem rewrite_route {a root b} (call : resolve a root = .ok b)
     cases Result.ok_injective call
     exact complete
   simp only [ready,↓reduceIte] at call
-  obtain ⟨_,_,delivered⟩ := returned call
+  obtain ⟨_,issued,delivered⟩ := returned call
   obtain ⟨clean,_,done,accepted,r₀,last,beginAt,steps,formed⟩ := all applyStep ready
   cases Result.ok_injective delivered
   split at choice
@@ -148,21 +169,54 @@ theorem rewrite_route {a root b} (call : resolve a root = .ok b)
     simp only [clear,core.option.Option.is_none] at det
     obtain ⟨⟨_,_⟩,detect,det⟩ := returned det
     cases Result.ok_injective det
-    refine ⟨⟨?_,admitted⟩,l,m,_,_,_,_,empty,settle,extend,detect,finish,applyStep⟩
-    refine ⟨input_clean settle clear,clean,rfl,rfl,done,accepted,
-      l,m,_,_,_,_,empty,r₀,last,settle,retain,extend,detect,finish,beginAt,?_,formed⟩
-    exact steps
+    have seen := report clear clean
+    rw [ready] at seen
+    simp only [done,↓reduceIte] at order
+    refine ⟨exit,q,ordered,?_,admitted,seen,order,issued,?_,
+      l,m,_,_,_,_,empty,settle,extend,detect,finish,applyStep⟩
+    · refine ⟨input_clean settle clear,clean,rfl,rfl,done,accepted,
+        l,m,_,_,_,_,empty,r₀,last,settle,retain,extend,detect,finish,beginAt,?_,formed⟩
+      exact steps
+    · intro unchanged
+      change exit'.failure = none at unchanged
+      change exit' = exit
+      obtain ⟨_,last,_,_,eq⟩ := Configured.EvidenceClock.source_evidence_detection seen
+      rw [eq,clean] at unchanged ⊢
+      change last.uses.meter.failure = none at unchanged
+      change {exit with failure := last.uses.meter.failure} = exit
+      rw [unchanged,← clean]
   cases Result.ok_injective choice
   cases start.symm.trans done
 
+/-- With independent evidence of a clean return the two meters coincide. -/
+theorem rewrite_route {a root b} (call : resolve a root = .ok b)
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true)
+    (clear : b.meter.failure = none) :
+    (Resolution a b ∧ a.structural = none) ∧
+    ∃ layers budget overlay detected picked charged empty,
+      «structure».settle a.program a.scopes a.facts a.deferred.layers a.meter =
+        .ok (b.scopes,b.facts,layers,budget) ∧
+      katlang_kernel.overlay.Map.extend a.map a.program = .ok empty ∧
+      katlang_kernel.overlay.Map.detect empty a.program b.facts b.scopes = .ok (overlay,detected) ∧
+      signature.complete detected b.scopes b.facts overlay a.selection budget =
+        .ok (picked,b.selection,charged) ∧
+      rewrite.apply picked overlay b.scopes b.facts b.selection charged =
+        .ok (b.rewrites,b.program,b.map,b.meter) := by
+  obtain ⟨exit,_,_,trace,plain,_,_,_,same,steps⟩ := reported call start complete
+  have eq := same clear
+  subst exit
+  exact ⟨⟨trace,plain⟩,steps⟩
+
 theorem starting {a root b} (call : resolve a root = .ok b)
-    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true)
+    (clear : b.meter.failure = none) :
     Resolution a b ∧ a.structural = none :=
-  (rewrite_route call start complete).1
+  (rewrite_route call start complete clear).1
 
 theorem resolution {a root b} (call : resolve a root = .ok b)
-    (start : a.selection.finished = false) (complete : b.rewrites.complete = true) :
+    (start : a.selection.finished = false) (complete : b.rewrites.complete = true)
+    (clear : b.meter.failure = none) :
     Resolution a b :=
-  (starting call start complete).1
+  (starting call start complete clear).1
 
 end RustM4.Applied

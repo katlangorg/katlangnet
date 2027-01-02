@@ -130,14 +130,13 @@ theorem Edited.complete (q : Edited o) (finished : q.sel.finished = true)
 /-- What the diagnostic tail publishes on the successful branch. -/
 structure Reported (q : Edited o) (r : Analysis) : Prop where
   program : r.program = q.z
-  meter : r.meter = q.clock
   root : r.root = o.s.root
   scopes : r.scopes = q.u
   facts : r.facts = q.f
   map : r.map = q.overlay
   complete : r.rewrites.complete = true
   passes : ∃ d v,
-    reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay o.l.root true = .ok d ∧
+    reports.detection.Reports.detection o.s.reports q.z q.u q.f q.overlay (o.l.root,true) q.clock = .ok (d,r.meter) ∧
     reports.Reports.selection d q.z q.u q.sel = .ok v ∧
     reports.formation.Reports.rewrite v q.z q.sel q.u q.ed q.f q.overlay = .ok r.reports
 
@@ -174,14 +173,14 @@ theorem route (o : Opening) (run : resolve o.s o.l.root = .ok r) :
   simp only [uncurry_apply_pair,core.option.Option.is_none,clear,clean,Option.isNone_none,
     yes,bind_ok,finished,done,↓reduceIte] at run
   obtain ⟨⟨_,_,_,_,_⟩,notice,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,emit,notice⟩ := returned notice
+  obtain ⟨⟨_,_,_⟩,emit,notice⟩ := returned notice
   cases Result.ok_injective notice
-  obtain ⟨d,detection,emit⟩ := returned emit
+  obtain ⟨⟨d,_⟩,detection,emit⟩ := returned emit
   cases Result.ok_injective emit
   simp only [uncurry_apply_pair,done,↓reduceIte] at run
   obtain ⟨v,selection,run⟩ := returned run
   obtain ⟨_,formation,run⟩ := returned run
   cases Result.ok_injective run
-  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,done,_,_,detection,selection,formation⟩
+  exact ⟨rfl,rfl,rfl,rfl,rfl,done,_,_,detection,selection,formation⟩
 
 end RustM4.Sheet.SourceSheetResolution
