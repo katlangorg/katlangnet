@@ -1,4 +1,4 @@
-import Proofs.M4.SourceScheduleEntry
+import Proofs.M4.SourceScheduleOpening
 import Proofs.M4.SourceKeyFields
 
 /-! The declaration census uses physical property slots. Even a failed
@@ -32,7 +32,7 @@ theorem initial_counts (actions : Expansion.ParserJobs.Actions) (source : Input 
     Distributed l.program ∧ SourceFields.Short l.program ∧
       HostRules.nodeUnits l.program ≤ 33554432 ∧ HostRules.linkUnits l.program ≤ 134217728 := by
   obtain ⟨t,cap,profile,ops,p,inputs,d,i,fit,legal,read,_,run,image,edges,active⟩ := source
-  have limits := (Absent.clear_iff.mp active.1).2
+  have limits := (Absent.clear_limits active.1).2
   simp only [Excess,bytes] at limits
   suffices counts : Distributed l.program ∧ SourceFields.Short l.program from
     ⟨counts.1,counts.2,by omega,by omega⟩

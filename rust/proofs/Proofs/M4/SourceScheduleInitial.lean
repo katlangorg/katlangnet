@@ -1,4 +1,4 @@
-import Proofs.M4.SourceScheduleEntry
+import Proofs.M4.SourceScheduleOpening
 import Proofs.M4.SourceScheduledTables
 
 /-! The first extension of the active structure tables is performed

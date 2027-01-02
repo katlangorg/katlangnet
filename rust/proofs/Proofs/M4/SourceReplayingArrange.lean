@@ -72,20 +72,20 @@ private theorem form_loop (w : World g s f t R) (lists : Lists g) {plan : signat
     ∀ (xs : List graph.Pattern) (z : walk.PatternWalk) (key : catalog.Key) (seen : scope.Index Unit),
       Patterns.Ready g z xs → Aligned seen → seen.entries.val.length + xs.length < Usize.max →
       key.symbols.val.length + xs.length ≤ Usize.max →
-      planned.signature.bundles.Selection.form_loop g s i plan key seen z ⦃ p _k => p = plan ⦄ := by
+      katlang_kernel.signature.bundles.Selection.form_loop g s i plan key seen z ⦃ p _k => p = plan ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro z key seen ready _ _ _
     obtain ⟨d,next,rest⟩ := Patterns.advance ready
-    rw [planned.signature.bundles.Selection.form_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.bundles.Selection.form_loop.eq_def,next,bind_ok]
     exact returns rfl rfl
   | cons p xs ih =>
     intro z key seen ready table room wide
     simp only [List.length_cons] at room wide
     obtain ⟨d,next,rest⟩ := Patterns.advance ready
     have same := ih d key seen rest table (by omega) (by omega)
-    rw [planned.signature.bundles.Selection.form_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.bundles.Selection.form_loop.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair,List.head?_cons]
     cases p.kind with
     | Bind b =>
@@ -113,9 +113,9 @@ private theorem form_loop (w : World g s f t R) (lists : Lists g) {plan : signat
 theorem form_runs (w : World g s f t R) (shelf : Shelf g M N) (small : M + 2 ≤ Usize.max) (good : Good g c)
     (plans : ∀ x ∈ c.plans.val, x.parameters.val < g.patterns.val.length) (forms : Aligned c.forms)
     (low : i.val < g.bodies.val.length) (here : l.val < g.patterns.val.length) :
-    planned.signature.bundles.Selection.form c g s i l ⦃ _o => True ⦄ := by
+    katlang_kernel.signature.bundles.Selection.form c g s i l ⦃ _o => True ⦄ := by
   have lists : Lists g := fun v mem => by obtain ⟨xs,walk,_⟩ := shelf.finite v mem; exact ⟨xs,walk⟩
-  unfold planned.signature.bundles.Selection.form
+  unfold katlang_kernel.signature.bundles.Selection.form
   refine WP.spec_bind (key_fit good.system low) ?_
   intro o _
   cases o with
@@ -168,13 +168,13 @@ private theorem arrange_loop (w : World g s f t R) (walk : Furnished g s t R D T
     ∀ (q : Nat) (k : completion.Completion) (xs : List graph.Instance) (m : budget.Meter)
       (table : catalog.Table Bool) (seen : scope.Index Unit), Tour g s t R D T k xs q → q ≤ 1 + T →
       Filled table (fun _ _ => True) (1+T-q) → Aligned seen → seen.entries.val.length ≤ 1+T-q →
-      planned.signature.bundles.Selection.arrange_loop t c g s m table seen k
+      katlang_kernel.signature.bundles.Selection.arrange_loop t c g s m table seen k
         ⦃ d u b => d = c ∧ Later m u ∧ Filled b (fun _ _ => True) (1+T) ⦄ := by
   intro q
   induction q using Nat.strong_induction_on with
   | _ q ih =>
     intro k xs m table seen tour less table' known few
-    rw [planned.signature.bundles.Selection.arrange_loop.eq_def]
+    rw [katlang_kernel.signature.bundles.Selection.arrange_loop.eq_def]
     step with next_runs (s := s) walk (by omega) tour (by omega) as ⟨e,z,goes⟩
     have ends : Filled table (fun _ _ => True) (1+T) := table'.mono (fun _ _ x => x) (by omega)
     rcases goes with rfl | ⟨told,ys,r,tour',down,_⟩
@@ -188,7 +188,7 @@ private theorem arrange_loop (w : World g s f t R) (walk : Furnished g s t R D T
       simp only [uncurry_apply_pair] at later ⊢
       have again : ∀ (table1 : catalog.Table Bool) (seen1 : scope.Index Unit),
           Filled table1 (fun _ _ => True) (1+T-r) → Aligned seen1 → seen1.entries.val.length ≤ 1+T-r →
-          planned.signature.bundles.Selection.arrange_loop t c g s m1 table1 seen1 z
+          katlang_kernel.signature.bundles.Selection.arrange_loop t c g s m1 table1 seen1 z
             ⦃ d u b => d = c ∧ Later m u ∧ Filled b (fun _ _ => True) (1+T) ⦄ := by
         intro table1 seen1 a1 a2 a3
         refine WP.spec_mono (ih r down z ys m1 table1 seen1 tour' (by omega) a1 a2 a3) ?_
@@ -242,9 +242,9 @@ theorem arrange_runs (w : World g s f t R) (walk : Furnished g s t R D T) (big :
     (plans : ∀ x ∈ c.plans.val, x.parameters.val < g.patterns.val.length) (forms : Aligned c.forms)
     (asked : ∀ u ∈ c.system.uses.val, ∀ d, u.demand = some d → d.patterns.val < g.patterns.val.length)
     (m : budget.Meter) :
-    planned.signature.bundles.Selection.arrange c g s t m ⦃ d u => d = {c with bundles := d.bundles} ∧
+    katlang_kernel.signature.bundles.Selection.arrange c g s t m ⦃ d u => d = {c with bundles := d.bundles} ∧
       Later m u ∧ Filled d.bundles (fun _ _ => True) (1+T) ⦄ := by
-  unfold planned.signature.bundles.Selection.arrange
+  unfold katlang_kernel.signature.bundles.Selection.arrange
   refine WP.spec_bind (Filled.fresh Bool (fun _ _ => True)) ?_
   intro table table'
   obtain ⟨seen,fresh,known,empty,_⟩ := Ownership.empty Unit

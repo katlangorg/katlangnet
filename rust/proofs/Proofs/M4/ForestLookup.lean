@@ -1,5 +1,5 @@
 import Proofs.M4.ForestLoaded
-import Proofs.M4.EntryProof
+import Proofs.M4.UnloadedInitial
 
 /-! Local traversal includes a supplied table whenever no module
 acquired a root. Only the narrow row charge remains on these paths. -/

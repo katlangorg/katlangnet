@@ -261,11 +261,15 @@ theorem expansion_part {xs ys} (e : Expansion g xs ys) : ∀ a b : Nat,
         obtain ⟨zs,ok,le⟩ := ih a b
         exact ⟨zs,by simpa using ok,by simp only [List.length_cons,List.length_append]; omega⟩
 
-/-- A builder between two walks. -/
+/-- A builder between walks. Both indexes start empty. A supply can add
+at most one source and one previously unseen ordinary name. The walk
+retains both indexes and the order of the key symbols. -/
 structure Supplied (b : rewrite.Builder) (e : Nat) : Prop where
   source : Aligned b.source
+  ordinary : Aligned b.ordinary
   work : Stack b.work []
   entries : b.source.entries.val.length ≤ e
+  names : b.ordinary.entries.val.length ≤ e
   symbols : b.key.symbols.val.length ≤ e
 
 /-- A walk that may still add `n` expressions and `d` rows or entries. The row
@@ -387,15 +391,17 @@ private theorem emitted {n' W : Nat} {w : rewrite.Builder} {ts : List rewrite.St
     (named : ∀ a, p.kind = .Bind a → a.name.val < g.names.words.val.length)
     (apart : ∀ l, child p = some l → l ≠ ps) (flag : Bool) :
     rewrite.Builder.emit w g m p.kind flag q ⦃ e z u => ∃ us t', e.source = w.source ∧
-      e.key = w.key ∧ e.own = w.own ∧ Stack e.work us ∧ 3 * t' + us.length < 3 * n' + ts.length ∧
+      e.key = w.key ∧ e.ordinary = w.ordinary ∧ e.own = w.own ∧ Stack e.work us ∧
+      3 * t' + us.length < 3 * n' + ts.length ∧
       Tasks h ps W til g0.rows.val.length z.rows.val.length us t' ∧
       Busy Q b x y m0 g0 o L u z i r c t' t' ∧ z.patterns = h.patterns ∧ z.names = g.names ⦄ := by
   have calm := returns (x := (w,g,m)) rfl (P := fun a => ∃ us t', a.1.source = w.source ∧
-      a.1.key = w.key ∧ a.1.own = w.own ∧ Stack a.1.work us ∧ 3 * t' + us.length < 3 * n' + ts.length ∧
+      a.1.key = w.key ∧ a.1.ordinary = w.ordinary ∧ a.1.own = w.own ∧ Stack a.1.work us ∧
+      3 * t' + us.length < 3 * n' + ts.length ∧
       Tasks h ps W til g0.rows.val.length a.2.1.rows.val.length us t' ∧
       Busy Q b x y m0 g0 o L a.2.2 a.2.1 i r c t' t' ∧ a.2.1.patterns = h.patterns ∧
       a.2.1.names = g.names)
-    ⟨ts,t,rfl,rfl,rfl,stack,by omega,tasks,s.less (by omega) (by omega),same,rfl⟩
+    ⟨ts,t,rfl,rfl,rfl,rfl,stack,by omega,tasks,s.less (by omega) (by omega),same,rfl⟩
   have large := RustM3.Driver.platform
   have open_ : ∀ (items : graph.Patterns) (l : Bool), child p = some items →
       (do
@@ -403,7 +409,8 @@ private theorem emitted {n' W : Nat} {w : rewrite.Builder} {ts : List rewrite.St
         let p1 ← walk.Pending.push w.work (rewrite.Step.Close children q l)
         let p2 ← walk.Pending.push p1 (rewrite.Step.Item items 0#usize children)
         .ok ({w with work := p2},arena1,m)) ⦃ e z u => ∃ us t', e.source = w.source ∧
-          e.key = w.key ∧ e.own = w.own ∧ Stack e.work us ∧ 3 * t' + us.length < 3 * n' + ts.length ∧
+          e.key = w.key ∧ e.ordinary = w.ordinary ∧ e.own = w.own ∧ Stack e.work us ∧
+          3 * t' + us.length < 3 * n' + ts.length ∧
           Tasks h ps W til g0.rows.val.length z.rows.val.length us t' ∧
           Busy Q b x y m0 g0 o L u z i r c t' t' ∧ z.patterns = h.patterns ∧ z.names = g.names ⦄ := by
     intro items l eq
@@ -420,7 +427,7 @@ private theorem emitted {n' W : Nat} {w : rewrite.Builder} {ts : List rewrite.St
     unfold Contents at kid
     rw [eq] at kid
     obtain ⟨v,read,rfl⟩ := kid
-    refine returns rfl ⟨_,_,rfl,rfl,rfl,two,?_,.item read (seen := below) ?_ few (by omega)
+    refine returns rfl ⟨_,_,rfl,rfl,rfl,rfl,two,?_,.item read (seen := below) ?_ few (by omega)
       (.close new low (tasks.more grow)),next.less ?_ ?_,?_,?_⟩
     · simp only [List.length_cons]; omega
     · rw [ite_eq_right (apart items eq)]
@@ -457,7 +464,7 @@ private theorem emitted {n' W : Nat} {w : rewrite.Builder} {ts : List rewrite.St
           (do
             let arena3 ← rewrite.put z2 q a2
             Result.ok (w,arena3,u2)) ⦃ e z u => ∃ us t', e.source = w.source ∧
-              e.key = w.key ∧ e.own = w.own ∧ Stack e.work us ∧
+              e.key = w.key ∧ e.ordinary = w.ordinary ∧ e.own = w.own ∧ Stack e.work us ∧
               3 * t' + us.length < 3 * (n1+1+1) + ts.length ∧
               Tasks h ps W til g0.rows.val.length z.rows.val.length us t' ∧
               Busy Q b x y m0 g0 o L u z i r c t' t' ∧ z.patterns = h.patterns ∧
@@ -466,7 +473,7 @@ private theorem emitted {n' W : Nat} {w : rewrite.Builder} {ts : List rewrite.St
         obtain ⟨z3,run,last,nodes,size⟩ := finishes (state.put new (by omega) low)
         have shape := put_shape run
         rw [run,bind_ok]
-        refine returns rfl ⟨ts,t,rfl,rfl,rfl,stack,by omega,?_,last.less (by omega) (by omega),?_,?_⟩
+        refine returns rfl ⟨ts,t,rfl,rfl,rfl,rfl,stack,by omega,?_,last.less (by omega) (by omega),?_,?_⟩
         · rw [size,count]
           exact tasks
         · exact shape.1.trans (lists.trans same)
@@ -510,8 +517,8 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
       3 * n' + ts.length = d → d ≤ 1610612737 → Aligned w.source → Stack w.work ts →
       Tasks h ps W til.val g0.rows.val.length g.rows.val.length ts n' →
       Busy Q b x y m0 g0 o L m g i r c n' n' → g.patterns = h.patterns → g.names = h.names →
-      rewrite.Builder.part_loop w g m ps til ⦃ src key work _own z u => src = w.source ∧
-        key = w.key ∧ Stack work [] ∧ State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
+      rewrite.Builder.part_loop w g m ps til ⦃ src key ord work _own z u => src = w.source ∧
+        key = w.key ∧ ord = w.ordinary ∧ Stack work [] ∧ State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
           ∃ v, z.rows.val[o.val]? = some v ∧ v.val.length ≤ L ⦄ := by
   intro d
   induction d using Nat.strong_induction_on with
@@ -523,7 +530,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
     | nil =>
       rw [Stack.nil stack,bind_ok]
       obtain ⟨v,read,size⟩ := s.out
-      exact returns rfl ⟨rfl,rfl,stack,s.state,s.move,v,read,size⟩
+      exact returns rfl ⟨rfl,rfl,rfl,stack,s.state,s.move,v,read,size⟩
     | @close q p l ts n new low rest =>
       obtain ⟨work,pop,below⟩ := Stack.pop stack
       rw [pop,bind_ok]
@@ -549,7 +556,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
       have mem := List.mem_of_getElem? read
       -- a list that is done
       have over : rewrite.Builder.part_loop {w with work := work} g m ps til
-          ⦃ src key work _own z u => src = w.source ∧ key = w.key ∧ Stack work [] ∧
+          ⦃ src key ord work _own z u => src = w.source ∧ key = w.key ∧ ord = w.ordinary ∧ Stack work [] ∧
             State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
               ∃ v, z.rows.val[o.val]? = some v ∧ v.val.length ≤ L ⦄ :=
         ih (3*n+ts.length) (by omega) n {w with work := work} m g ts rfl (by omega) source below rest
@@ -562,7 +569,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
             let (self1,arena1,map1) ←
               rewrite.Builder.emit {w with work := w2} g m a.kind flag p
             rewrite.Builder.part_loop self1 arena1 map1 ps til)
-          ⦃ src key work _own z u => src = w.source ∧ key = w.key ∧ Stack work [] ∧
+          ⦃ src key ord work _own z u => src = w.source ∧ key = w.key ∧ ord = w.ordinary ∧ Stack work [] ∧
             State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
               ∃ v, z.rows.val[o.val]? = some v ∧ v.val.length ≤ L ⦄ := by
         intro a flag here inside w2 push
@@ -593,7 +600,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
             obtain ⟨ys,full,size⟩ := all v0 read0
             have := congrArg List.length (expansion_one tree ys full)
             omega
-          obtain ⟨⟨e,z,u⟩,run,us,t',one,two,_,three,less,four,five,six,seven⟩ := finishes
+          obtain ⟨⟨e,z,u⟩,run,us,t',one,two,orig,_,three,less,four,five,six,seven⟩ := finishes
             (emitted (w := {w with work := w2}) (p := a) s source more open_ same kid tree
               (by omega) (by omega) (by simp only [List.length_cons]; omega) base free new
               (fun b' eq => by rw [words]; exact named v mem a (List.mem_of_getElem? here) b' eq)
@@ -604,7 +611,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
           have := ih (3*t'+us.length) (by omega) t' e u z us rfl (by omega)
             (by rw [one]; exact source) three four five six
             (seven.trans words)
-          rw [one,two] at this
+          rw [one,two,orig] at this
           exact this
       have took : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice graph.Pattern)
           (alloc.vec.Vec.deref v) j = .ok v.val[j.val]? := by simp [fetch]
@@ -690,7 +697,7 @@ theorem part_runs (q : Reads h g) (free : ∀ j l, Q j (.Forwarding l)) (built :
     .item read (by rw [ite_eq_left rfl]; exact expand) less (by omega) .nil
   have busy : Busy Q b x y m g o walk m z i r c (2 * seen.length + 0) (2 * seen.length + 0) :=
     ⟨next.weaken (by omega) (by omega) le_rfl,move,_,at_,by simp; omega⟩
-  obtain ⟨⟨a1,a2,a3,a4,a5,a6⟩,run,one,two,three,four,five,six⟩ := finishes
+  obtain ⟨⟨a1,a2,_,a3,a4,a5,a6⟩,run,one,two,ord,three,four,five,six⟩ := finishes
     (walked before free built q.lists.named (W := ys.length) (fun v' read' => by
       cases Option.some.inj (read.symm.trans read')
       exact ⟨ys,full,rfl⟩) _ _ {w with work := p1} m z _ rfl (by simp only [List.length_singleton]; omega)
@@ -698,8 +705,8 @@ theorem part_runs (q : Reads h g) (free : ∀ j l, Q j (.Forwarding l)) (built :
       (move.patterns.trans q.patterns) (names.trans q.names))
   rw [run,bind_ok]
   simp only [uncurry_apply_pair]
-  refine returns rfl ⟨eq,⟨by rw [one]; exact s.source,three,by rw [one]; exact s.entries,
-    by rw [two]; exact s.symbols⟩,four,five,six⟩
+  refine returns rfl ⟨eq,⟨by rw [one]; exact s.source,by rw [ord]; exact s.ordinary,three,
+    by rw [one]; exact s.entries,by rw [ord]; exact s.names,by rw [two]; exact s.symbols⟩,four,five,six⟩
 
 theorem build_runs (q : Reads h g) (free : ∀ j l, Q j (.Forwarding l)) (built : ∀ j, Q j .Rebuilt)
     (p : State Q b x y m g (i+walk) (r+walk+1) c) {w : rewrite.Builder} {e : Nat}

@@ -1,5 +1,6 @@
-import Proofs.M4.SourceScheduleInitial
-import Proofs.M4.StoppedResolution
+import Proofs.M4.SourceScheduleChoices
+import Proofs.M4.SourceEvidenceClock
+import Proofs.M4.SourceSettlingHalting
 
 /-! Resolution makes nine calls in turn. Each proposition below concerns
 one of them, on exactly the values that the earlier calls returned and
@@ -10,44 +11,12 @@ namespace RustM4.Configured.Schedule
 
 open Aeneas.Std katlang_kernel SourceAdmission.SourceBranches
 
-/-- What settlement returned for the analysis that `begin` made. -/
-structure Settled (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
-    (k : «structure».solve.Layers) (m : budget.Meter) : Prop where
-  input : Input l
-  start : ∃ old, katlang_kernel.begin l = .ok (a,old,l.root)
-  run : «structure».settle a.program a.scopes a.facts a.deferred.layers a.meter = .ok (s,f,k,m)
-
-/-- The map and the program that selection reads. A failed meter skips
-the detection. -/
-structure Mapped (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
-    (k : «structure».solve.Layers) (m : budget.Meter) (g : graph.Graph) (t : overlay.Map) : Prop
-    extends Settled l a s f k m where
-  mapped : ∃ x, overlay.Map.extend a.map a.program = .ok x ∧
-    (m.failure = none → overlay.Map.detect x a.program f s = .ok (t,g)) ∧
-    (m.failure ≠ none → t = x ∧ g = a.program)
-
-/-- The selection that the rewrite reads. A structural refusal skips it. -/
-structure Chosen (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
-    (k : «structure».solve.Layers) (m : budget.Meter) (g : graph.Graph) (t : overlay.Map)
-    (h : graph.Graph) (c : signature.Selection) (n : budget.Meter) : Prop
-    extends Mapped l a s f k m g t where
-  chosen : (a.structural = none → signature.complete g s f t a.selection m = .ok (h,c,n)) ∧
-    (a.structural ≠ none → h = g ∧ c = a.selection ∧ n = m)
-
-/-- The state from which all reports of the stage are made. -/
-structure Rewrote (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
-    (k : «structure».solve.Layers) (m : budget.Meter) (g : graph.Graph) (t : overlay.Map)
-    (h : graph.Graph) (c : signature.Selection) (n : budget.Meter)
-    (r : rewrite.Rewrites) (p : graph.Graph) (u : overlay.Map) (z : budget.Meter) : Prop
-    extends Chosen l a s f k m g t h c n where
-  rewrote : rewrite.apply h t s f c n = .ok (r,p,u,z)
-
 /-- Reports of a detection that ran to its end. -/
 def Detected (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
     (m : budget.Meter) (r : rewrite.Rewrites) (p : graph.Graph) (u : overlay.Map)
     (z : budget.Meter) (e : reports.Reports) : Prop :=
   (m.failure = none ∧ reportable z.failure = .ok true →
-    reports.detection.Reports.detection a.reports p s f u l.root r.complete = .ok e) ∧
+    ∃ w, reports.detection.Reports.detection a.reports p s f u (l.root,r.complete) z = .ok (e,w)) ∧
   (¬(m.failure = none ∧ reportable z.failure = .ok true) → e = a.reports)
 
 /-- Then those of the units that completed selection. -/
@@ -81,7 +50,7 @@ def Rewriting : Prop :=
 def Detecting : Prop :=
   ∀ l a s f k m g t h c n r p u z, Rewrote l a s f k m g t h c n r p u z →
     m.failure = none → reportable z.failure = .ok true →
-      ∃ e, reports.detection.Reports.detection a.reports p s f u l.root r.complete = .ok e
+      ∃ e, reports.detection.Reports.detection a.reports p s f u (l.root,r.complete) z = .ok e
 
 def Announcing : Prop :=
   ∀ l a s f k m g t h c n r p u z, Rewrote l a s f k m g t h c n r p u z →
@@ -144,24 +113,74 @@ theorem chosen {l a s f k m g t} (ready : Mapped l a s f k m g t) (choose : Choo
   · exact ⟨g,a.selection,m,⟨ready,fun yes => (clear yes).elim,fun _ => ⟨rfl,rfl,rfl⟩⟩,
       by simp [clear]⟩
 
+/-- Detection returns a pair. It may add a failure to a clean meter,
+but it cannot replace the failure of an earlier stage. -/
+theorem detected_meter {l a s f k m g t h c n r p u z}
+    (state : Rewrote l a s f k m g t h c n r p u z) (detecting : Detecting) :
+    ∃ e w, Detected l a s f m r p u z e ∧ (z.failure ≠ none → w = z) ∧
+      (if core.option.Option.is_none m.failure = true then do
+          let b ← reportable z.failure
+          let (v,x,y) ← if b = true then do
+              let (q,v) ← reports.detection.Reports.detection a.reports p s f u (l.root,r.complete) z
+              Result.ok (v,q,r)
+            else Result.ok (z,a.reports,r)
+          Result.ok (p,v,u,x,y)
+        else Result.ok (p,z,u,a.reports,r)) = .ok (p,w,u,e,r) := by
+  by_cases clear : m.failure = none
+  · obtain ⟨b,known⟩ := reports_after z.failure
+    cases b
+    · exact ⟨a.reports,z,by simp [Detected,known],fun _ => rfl,by simp [clear,known]⟩
+    obtain ⟨⟨e,w⟩,call⟩ := detecting _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ state clear known
+    exact ⟨e,w,⟨fun _ => ⟨_,call⟩,fun no => (no ⟨clear,known⟩).elim⟩,
+      EvidenceClock.source_evidence_first call,by simp [clear,known,call]⟩
+  · exact ⟨a.reports,z,by simp [Detected,clear],fun _ => rfl,by simp [clear]⟩
+
+/-- The report projection takes the same branches. The full resolution
+uses the returned meter from `detected_meter`. -/
 theorem detected {l a s f k m g t h c n r p u z} (state : Rewrote l a s f k m g t h c n r p u z)
     (detecting : Detecting) :
     ∃ e, Detected l a s f m r p u z e ∧
       (if core.option.Option.is_none m.failure = true then do
           let b ← reportable z.failure
           let (x,y) ← if b = true then do
-              let v ← reports.detection.Reports.detection a.reports p s f u l.root r.complete
+              let (v,_) ← reports.detection.Reports.detection a.reports p s f u (l.root,r.complete) z
               Result.ok (v,r)
             else Result.ok (a.reports,r)
           Result.ok (p,z,u,x,y)
         else Result.ok (p,z,u,a.reports,r)) = .ok (p,z,u,e,r) := by
+  obtain ⟨e,_,noted,_⟩ := detected_meter state detecting
+  refine ⟨e,noted,?_⟩
   by_cases clear : m.failure = none
   · obtain ⟨b,known⟩ := reports_after z.failure
     cases b
-    · exact ⟨a.reports,by simp [Detected,known],by simp [clear,known]⟩
-    obtain ⟨e,call⟩ := detecting _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ state clear known
-    exact ⟨e,by simp [Detected,clear,known,call],by simp [clear,known,call]⟩
-  · exact ⟨a.reports,by simp [Detected,clear],by simp [clear]⟩
+    · rw [noted.2 (by simp [known])]
+      simp [clear,known]
+    obtain ⟨_,call⟩ := noted.1 ⟨clear,known⟩
+    simp [clear,known,call]
+  rw [noted.2 (by simp [clear])]
+  simp [clear]
+
+/-- A rewrite with a clean meter is complete, or it never began. -/
+theorem rewrite_clean {h t s f c n r p u z}
+    (run : rewrite.apply h t s f c n = .ok (r,p,u,z)) (clean : z.failure = none) :
+    r.complete = true ∨ (r.stopped = none ∧ z = n) := by
+  unfold rewrite.apply at run
+  obtain ⟨e,new,last⟩ := returned run
+  have blank : e.stopped = none := by
+    simp only [rewrite.Rewrites.empty,scope.Index.new,catalog.Table.new,catalog.Catalog.new,
+      bind_ok] at new
+    cases Result.ok_injective new
+    rfl
+  split at last
+  · obtain ⟨b,_,last⟩ := returned last
+    split at last
+    · cases Result.ok_injective last
+      exact .inr ⟨blank,rfl⟩
+    · obtain ⟨⟨_,_,_,_⟩,_,last⟩ := returned last
+      cases Result.ok_injective last
+      exact .inl (by simp [clean])
+  · cases Result.ok_injective last
+    exact .inr ⟨blank,rfl⟩
 
 theorem announced {l a s f k m g t h c n r p u z e} (state : Rewrote l a s f k m g t h c n r p u z)
     (before : Detected l a s f m r p u z e) (announcing : Announcing) :
@@ -204,7 +223,7 @@ theorem resolution (actions : Expansion.ParserJobs.Actions) (settle : Settlement
   obtain ⟨h,c,n,picked,second⟩ := chosen ready choose
   obtain ⟨⟨r,p,u,z⟩,apply⟩ := rewriting _ _ _ _ _ _ _ _ _ _ _ picked
   have state : Rewrote l a s f k m g t h c n r p u z := ⟨picked,apply⟩
-  obtain ⟨e,noted,third⟩ := detected state detecting
+  obtain ⟨e,w,noted,prior,third⟩ := detected_meter state detecting
   obtain ⟨o,told,fourth⟩ := announced state noted announcing
   rw [resolve,run,bind_ok]
   simp only [uncurry_apply_pair,saved,bind_ok,extend,first,second,apply,third,fourth]
@@ -214,6 +233,17 @@ theorem resolution (actions : Expansion.ParserJobs.Actions) (settle : Settlement
   · obtain ⟨y,call⟩ := form (.inl done)
     simp [done,call]
   have rest : r.complete = false := by simpa using done
+  by_cases quiet : r.stopped = none ∧ c.interrupted = none
+  · simp [rest,quiet.1,quiet.2]
+  have earlier : z.failure ≠ none := by
+    intro clear
+    rcases rewrite_clean apply clear with full | ⟨empty,same⟩
+    · exact done full
+    apply quiet
+    refine ⟨empty,?_⟩
+    by_contra interrupted
+    exact SourceSettling.interrupted_fails state.toChosen interrupted (same ▸ clear)
+  rw [prior earlier]
   obtain ⟨b,known⟩ := reports_after z.failure
   by_cases stopped : r.stopped = none
   · by_cases interrupted : c.interrupted = none

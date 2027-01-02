@@ -1,3 +1,4 @@
+import Proofs.M4.SourceRootMeter
 import Proofs.M4.WiringWalk
 import Proofs.M4.InactiveBegin
 
@@ -61,7 +62,7 @@ structure Prepared (l : Loaded) (policy : budget.Policy)
     (m : budget.Meter) (reason : Option preflight.Rejection) : Prop where
   config : l.deferred.policy = policy
   quiet : l.modules.cancelled = false
-  start : budget.Meter.new l.program policy = .ok m
+  start : RootClock l.program policy false m
   stop : m.failure = some .Cancelled ↔ policy.cancel_at = some 0#usize
   measured : preflight.source l.program l.root l.modules.enabled = .ok reason
   outer : ∃ base math, Ownership.Outer l.program l.prelude base math
@@ -70,7 +71,7 @@ theorem prepare (read : parser.parse t cap profile = .ok d) (fit : CallerTables.
     (run : acquire t d profile ops policy none = .ok l) :
     ∃ m reason, Prepared l policy m reason := by
   obtain ⟨config,quiet,_⟩ := configuration run
-  obtain ⟨clock,start,_,stop⟩ := meter l.program policy
+  obtain ⟨clock,start,_,stop⟩ := source_meter l.program policy
   obtain ⟨why,walk,_⟩ := source_walk read fit run
   have source := no_table_image read fit run
   exact ⟨clock,why,config,quiet,start,stop,walk,

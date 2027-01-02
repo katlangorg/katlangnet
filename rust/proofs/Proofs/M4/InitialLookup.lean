@@ -1,6 +1,6 @@
 import Proofs.M4.AbsentStatic
 import Proofs.M4.RootWork
-import Proofs.M4.LoadedScopes
+import Proofs.M4.AcquiredRoot
 
 /-! Initial lookup after both entry checks. On the route without
 a module table only the aggregate stack and pattern budgets remain.
@@ -32,7 +32,7 @@ theorem first_lookup {t cap profile ops policy inputs d l s}
   | none =>
     obtain ⟨clear,clean⟩ := checks rfl
     obtain ⟨clock,why,ready⟩ := Absent.prepare read fit run
-    have meter : clock.failure = none := (initial_stop ready.start).trans clear
+    have meter : clock.failure = none := (source_initial_stop ready.start).trans clear
     cases Result.ok_injective (ready.measured.symm.trans clean)
     obtain ⟨_,call,tables,dir,owners,queries,_⟩ :=
       Absent.indexed_from_graph read fit run ready (fun _ => room)
@@ -45,5 +45,8 @@ theorem first_lookup {t cap profile ops policy inputs d l s}
     obtain ⟨dir,owners,tables,size,_,rank⟩ := built_table safe built
     exact ⟨tables,dir,owners,fun _ inj mode i bound n =>
       resolved tables.binders tables.promotions tables.properties inj rank mode i (by rwa [size]) n⟩
+
+def InitialEvidence (l : Loaded) : Prop :=
+  ∀ s, scope.build l.program l.prelude l.root = .ok s → FirstLookup l s
 
 end RustM4.Configured

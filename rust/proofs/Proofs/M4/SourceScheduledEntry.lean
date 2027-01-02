@@ -1,5 +1,5 @@
 import Proofs.M4.FlagLocal
-import Proofs.M4.SourceLoadedLookup
+import Proofs.M4.SourceLoadedStart
 
 /-! Open an analysis that passed the meter and structural checks.
 After a real import, the steps of the same loader run keep every
@@ -88,11 +88,11 @@ theorem opened (one : OneDocument) (live : LiveDeclarations)
     ∃ m a old, Absent.Prepared l policy m none ∧ Absent.Opened l m none a old ∧
       katlang_kernel.begin l = .ok (a,old,l.root) ∧ m.failure = none ∧
       FirstLookup l a.scopes ∧ a.scopes.inferred.entries.val = [] := by
-  obtain ⟨m,first,_,cancel⟩ := meter l.program policy
+  obtain ⟨m,first,_,cancel⟩ := source_meter l.program policy
   have ready : Absent.Prepared l policy m none :=
     ⟨(Idle.settings run).1,active.2.1,first,cancel,active.2.2,
       image.outer read ParserRoom.Meter.parser_storage fit⟩
-  have clear := (initial_stop first).trans active.1
+  have clear := (source_initial_stop first).trans active.1
   have eq : Absent.entry l m none = l.root := by simp [Absent.entry,clear]
   obtain ⟨s,built,look,empty⟩ := scopes one live fit legal read root run image active.1
   obtain ⟨a,old,receipt,same⟩ := ready.enter (s := s) (by rwa [eq])

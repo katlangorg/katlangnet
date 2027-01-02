@@ -51,7 +51,7 @@ theorem stack_of_arms (wide : Usize.max = U64.max)
     (clear : Absent.initialFailure g policy = none)
     (placed : Distributed g) (arms : ∀ a ∈ g.bodies.val, a.arms.val.length ≤ 4294967296) :
     StackSpace g := by
-  have limit := (Absent.clear_iff.mp clear).2
+  have limit := (Absent.clear_limits clear).2
   simp only [Excess,bytes,HostRules.nodeUnits,HostRules.linkUnits] at limit
   have width (k : graph.Rows) : rowWidth g k ≤ 134217728 := by
     have bound := RowStorage.paid g (ids := [k.val]) (by simp)

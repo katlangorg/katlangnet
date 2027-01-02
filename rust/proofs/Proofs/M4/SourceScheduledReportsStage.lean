@@ -1,3 +1,4 @@
+import Proofs.M4.DetectionPlacement
 import Proofs.M4.SourceScheduleHandles
 import Proofs.M4.SourceScheduledReportsRetain
 import Proofs.M4.SourceScheduledReportsLoader
@@ -128,7 +129,8 @@ theorem detected_files (state : Schedule.Settled l a s f k m) (w : Page g p s)
   obtain ⟨_,start⟩ := state.start
   have fresh : Filed (units p) a.reports.imports := (first_reports state.input start).filed
   by_cases way : m.failure = none ∧ reportable z.failure = .ok true
-  · exact detection_files w.room fresh (noted.1 way)
+  · obtain ⟨_,call⟩ := noted.1 way
+    exact detection_files w.room fresh call
   rw [noted.2 way]
   exact fresh
 

@@ -60,7 +60,7 @@ theorem stopped (read : parser.parse t cap profile = .ok d) (fit : CallerTables.
       RustM3.Spec RustM3.Grammar.language t cap profile z.document ∧
       z.modules.requests.val = [] ∧ z.modules.deferred.val = [] := by
   obtain ⟨m,ready,openAt⟩ := prepared read fit run idle
-  have terminal : m.failure = some stop := (initial_stop ready.start).trans hit
+  have terminal : m.failure = some stop := (source_initial_stop ready.start).trans hit
   have safe := readable read fit run idle.image idle.requests idle.pending
   obtain ⟨z,done,halt⟩ := Absent.stopped_completion (acquired_catalogue idle.image)
     openAt ready terminal safe

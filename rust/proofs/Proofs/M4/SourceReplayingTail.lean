@@ -101,7 +101,7 @@ private def collected (loop : core.slice.iter.Iter signature.lists.Lift → cata
       let s := alloc.vec.Vec.deref lists
       let i2 ← scope.Index.new Unit
       let (list, arena2) ← signature.shapes.merged arena scopes s i2
-      let (tail, self1) ← planned.signature.lists.Lists.remaining self arena2 list
+      let (tail, self1) ← katlang_kernel.signature.lists.Lists.remaining self arena2 list
       let t5 ← catalog.Table.insert self1.merged key1 tail
       ok (self1.forms, self1.contents, t5, self1.parts, self1.views, self1.facts, arena2, tail)
     | some known =>
@@ -176,9 +176,9 @@ private theorem collected_runs (world : World g s f t R) (home : Worded g M N ns
 theorem tail_runs (world : World g s f t R) (home : Worded g M N ns) (e : Listing g N H S x n)
     (walk : N + g.patterns.val.length ≤ M) (wide : 4 * M + 4 ≤ Usize.max) (room : n + 1 < Usize.max)
     (lifts : Slice signature.lists.Lift) (low : ∀ z ∈ lifts.val, z.list.val < g.patterns.val.length) :
-    planned.signature.lists.Lists.tail x g s lifts ⦃ o y h => Merging g M N H ns S (n+2) y h ∧
+    katlang_kernel.signature.lists.Lists.tail x g s lifts ⦃ o y h => Merging g M N H ns S (n+2) y h ∧
       ∀ q, o = some q → Headed h N H q.1 q.2 ⦄ := by
-  unfold planned.signature.lists.Lists.tail
+  unfold katlang_kernel.signature.lists.Lists.tail
   dsimp only
   split
   · step with fetched as ⟨o,at'⟩
@@ -221,10 +221,10 @@ theorem part_runs (world : World g s f t R) (home : Worded g M N ns) (e : Listin
     (walk : N + g.patterns.val.length ≤ M) (wide : 4 * M + 4 ≤ Usize.max) (room : n + 1 < Usize.max)
     (j : Joint g N H l) (names : Slice graph.Name) (few : names.val.length ≤ ns.length)
     (all : ∀ x ∈ names.val, x.val ∈ ns) :
-    planned.signature.lists.Lists.part x g s l names ⦃ o y h => Merging g M N H ns S (n+2) y h ∧
+    katlang_kernel.signature.lists.Lists.part x g s l names ⦃ o y h => Merging g M N H ns S (n+2) y h ∧
       ∀ p, o = some p → Joint h N H p ⦄ := by
   have count := home.count
-  unfold planned.signature.lists.Lists.part
+  unfold katlang_kernel.signature.lists.Lists.part
   step with emptiness as ⟨b⟩
   split
   · exact returns rfl ⟨⟨.refl g,home,e.mono le_rfl (by omega),by omega⟩,fun p eq => by cases eq; exact j⟩

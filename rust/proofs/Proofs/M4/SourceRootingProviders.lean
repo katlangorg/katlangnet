@@ -32,13 +32,13 @@ private theorem providers_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val
     ∀ (zs : List signature.lists.Lift) (it : core.slice.iter.Iter signature.lists.Lift) (m : budget.Meter)
       (edges : alloc.vec.Vec signature.origins.Edge), Rest it zs → (∀ z ∈ zs, z.callee.val < g.bodies.val.length) →
       edges.val.length + zs.length ≤ Usize.max → (∀ e ∈ edges.val, Edged ns size e) →
-      planned.signature.origins.Component.providers_loop it i g d y m edges n
+      katlang_kernel.signature.origins.Component.providers_loop it i g d y m edges n
         ⦃ out u => (∀ e ∈ out.val, Edged ns size e) ∧ Later m u ⦄ := by
   intro zs
   induction zs with
   | nil =>
     intro it m edges rest _ _ good
-    rw [planned.signature.origins.Component.providers_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.providers_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨good,.refl m⟩
   | cons z zs ih =>
     intro it m edges rest low room good
@@ -46,19 +46,19 @@ private theorem providers_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val
     obtain ⟨j,next,rest'⟩ := more rest
     have here := low z List.mem_cons_self
     have later : ∀ x ∈ zs, x.callee.val < g.bodies.val.length := fun x mem => low x (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.origins.Component.providers_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.providers_loop.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     refine WP.spec_bind (SourceChoosing.read_runs m 1#usize) ?_
     rintro ⟨b,m1⟩ ⟨more1,_⟩
     simp only [uncurry_apply_pair] at more1 ⊢
-    have stay : planned.signature.origins.Component.providers_loop j i g d y m1 edges n
+    have stay : katlang_kernel.signature.origins.Component.providers_loop j i g d y m1 edges n
         ⦃ out u => (∀ e ∈ out.val, Edged ns size e) ∧ Later m u ⦄ := by
       refine WP.spec_mono (ih j m1 edges rest' later (by omega) good) ?_
       rintro ⟨out,u⟩ ⟨a,b⟩
       exact ⟨a,more1.trans b⟩
     have add : ∀ x, Edged ns size x → (do
         let edges1 ← alloc.vec.Vec.push edges x
-        planned.signature.origins.Component.providers_loop j i g d y m1 edges1 n)
+        katlang_kernel.signature.origins.Component.providers_loop j i g d y m1 edges1 n)
         ⦃ out u => (∀ e ∈ out.val, Edged ns size e) ∧ Later m u ⦄ := by
       intro x fine
       obtain ⟨w,push,eq⟩ := RustM2.push edges x (by omega)
@@ -78,7 +78,7 @@ private theorem providers_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val
     | some x =>
       have leaf : ∀ k : graph.Pattern → Result (alloc.vec.Vec signature.origins.Edge × budget.Meter),
           (∀ p, Leafy ns p → k p ⦃ out u => (∀ e ∈ out.val, Edged ns size e) ∧ Later m u ⦄) →
-          (do let p ← planned.signature.origins.Address.read x g; k p)
+          (do let p ← katlang_kernel.signature.origins.Address.read x g; k p)
             ⦃ out u => (∀ e ∈ out.val, Edged ns size e) ∧ Later m u ⦄ :=
         fun k then' => WP.spec_bind (address_runs names (found x rfl)) then'
       refine WP.spec_bind (key_fit fit here) ?_
@@ -96,14 +96,14 @@ private theorem providers_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val
 /-- The providers of one vertex. -/
 private theorem providers_runs (fit : Fit g y) (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (e : Surveyed g o d)
     (w : Woven g m ns ks c) {i : Usize} (low : i.val < c.nodes.val.length) :
-    planned.signature.origins.Component.providers c g d y i m
+    katlang_kernel.signature.origins.Component.providers c g d y i m
       ⦃ out u => (∀ e ∈ out.val, Edged ns c.nodes.val.length e) ∧ Later m u ⦄ := by
   have read := List.getElem?_eq_getElem low
   have node := w.nodes _ (List.getElem_mem low)
   have member := (List.getElem?_eq_some_iff.mp node.member).1
   rw [← w.lifts] at member
   have lifts := List.getElem?_eq_getElem member
-  unfold planned.signature.origins.Component.providers
+  unfold katlang_kernel.signature.origins.Component.providers
   rw [at_runs read,bind_ok,bind_ok]
   simp only [fetch,deref_val,lifts,bind_ok,core.slice.Slice.iter]
   generalize eq : c.lifts.val[c.nodes.val[i.val].member.val] = ls at *
@@ -114,14 +114,14 @@ private theorem providers_runs (fit : Fit g y) (names : ∀ v ∈ g.patterns.val
 
 private theorem link_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (e : Surveyed g o d) :
     ∀ (n : Nat) (c : signature.origins.Component) (m : budget.Meter) (i : Usize), c.nodes.val.length ≤ i.val + n →
-      Woven g m ns ks c → planned.signature.origins.Component.link_loop c g d y m i
+      Woven g m ns ks c → katlang_kernel.signature.origins.Component.link_loop c g d y m i
         ⦃ a v l u => Woven g u ns ks ⟨a,v,l⟩ ∧ v.val.length = c.nodes.val.length ∧ Later m u ⦄ := by
   intro n
   induction n with
   | zero =>
     intro c m i less w
     have len : (alloc.vec.Vec.len c.nodes).val = c.nodes.val.length := by simp
-    rw [planned.signature.origins.Component.link_loop.eq_def]
+    rw [katlang_kernel.signature.origins.Component.link_loop.eq_def]
     rw [ite_eq_right (fun low : i < alloc.vec.Vec.len c.nodes => by
       have : i.val < (alloc.vec.Vec.len c.nodes).val := low
       omega)]
@@ -129,7 +129,7 @@ private theorem link_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val, Lis
   | succ n ih =>
     intro c m i less w
     have len : (alloc.vec.Vec.len c.nodes).val = c.nodes.val.length := by simp
-    rw [planned.signature.origins.Component.link_loop.eq_def]
+    rw [katlang_kernel.signature.origins.Component.link_loop.eq_def]
     simp only
     split
     swap
@@ -197,9 +197,9 @@ private theorem link_loop (fit : Fit g y) (names : ∀ v ∈ g.patterns.val, Lis
 /-- **The providers of a group.** Every edge leads to a vertex of the component, or it carries a parameter that may
 stand in a stored list. All edges are paid for. -/
 theorem source_providers_linked (fit : Fit g y) (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (e : Surveyed g o d)
-    (w : Woven g m ns ks c) : planned.signature.origins.Component.link c g d y m
+    (w : Woven g m ns ks c) : katlang_kernel.signature.origins.Component.link c g d y m
       ⦃ b u => Woven g u ns ks b ∧ b.nodes.val.length = c.nodes.val.length ∧ Later m u ⦄ := by
-  unfold planned.signature.origins.Component.link
+  unfold katlang_kernel.signature.origins.Component.link
   refine WP.spec_bind (link_loop fit names e c.nodes.val.length c m 0#usize (by omega) w) ?_
   rintro ⟨a,v,l,u⟩ ⟨x,z,b⟩
   exact returns rfl ⟨x,z,b⟩

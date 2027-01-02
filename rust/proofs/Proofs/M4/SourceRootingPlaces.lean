@@ -120,14 +120,14 @@ theorem located_at {c : walk.PatternWalk} (ready : Patterns.Ready g c ps) :
 
 /-- Reading the place of a parameter gives it back. A new one gets the record of its place. -/
 theorem address_runs (names : ∀ v ∈ g.patterns.val, Listed ns v.val) (here : Placed g n x) :
-    planned.signature.origins.Address.read x g ⦃ p => Leafy ns p ⦄ := by
+    katlang_kernel.signature.origins.Address.read x g ⦃ p => Leafy ns p ⦄ := by
   obtain ⟨p,b,stands,kind,_⟩ := here
   have listed := stands.listed names
   obtain ⟨v,read,here⟩ := stands
   obtain ⟨a,i⟩ := x
   simp only at read here
   have leaf : Leafy ns p := ⟨⟨b,kind⟩,listed⟩
-  unfold planned.signature.origins.Address.read
+  unfold katlang_kernel.signature.origins.Address.read
   step with items_low (List.getElem?_eq_some_iff.mp read).1 as ⟨s,w,found,eq⟩
   cases Option.some.inj (read.symm.trans found)
   simp only [fetch,eq,here,bind_ok,kind]

@@ -11,6 +11,8 @@ open scoped SourceScheduledChecks
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n m : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {x : «structure».gain.Gains} {o : reports.Reports}
@@ -221,7 +223,7 @@ theorem Board.withholds (b : Board g p s f u) (one : i.val < g.bodies.val.length
   refine via _ (iter_runs l.occurrences) (fun it rest => ?_)
   exact withheld_loop b _ it false rest ok.2
 
-private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f Fit)
+private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f clock Fit)
     (one : i.val < g.bodies.val.length) :
     ∀ (xs : List graph.Node) (it : Iter graph.Node) (o : reports.Reports)
       (x : «structure».gain.Gains) (t : scope.Index Unit), Rest it xs →
@@ -291,7 +293,7 @@ private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f Fit)
     all_goals exact stay
 
 /-- The reports about the names that nothing declares. -/
-theorem Board.closes (b : Board g p s f u) (e : Settling g p s f Fit) (fit : Fit x)
+theorem Board.closes (b : Board g p s f u) (e : Settling g p s f clock Fit) (fit : Fit x)
     (one : i.val < g.bodies.val.length) (o : reports.Reports) :
     reports.detection.closed p s f u i o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
   unfold reports.detection.closed

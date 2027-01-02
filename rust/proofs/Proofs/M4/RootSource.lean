@@ -2,6 +2,7 @@ import Proofs.M4.PreludeAddresses
 import Proofs.M4.Acquired
 import Proofs.M4.SourceCount
 import Proofs.M4.RootPasses
+import Proofs.M4.AcquiredRoot
 import Proofs.M4.Route
 
 /-! The document and the exposure consumed at publication come from
@@ -11,19 +12,6 @@ the one with the block wrapper added by admission. -/
 namespace RustM4.Access
 
 open Aeneas.Std katlang_kernel RustM3 RustM3.Projection Ownership
-
-theorem root_stored {t cap profile d id}
-    (law : Spec Grammar.language t cap profile d) (atRoot : d.root = some id) :
-    ∃ b, d.tree.bodies.val[id.val]? = some b := by
-  obtain ⟨_,out,_,_,reads,_⟩ := law
-  unfold Storage.Corresponds at reads
-  rw [atRoot] at reads
-  cases hx : out.root <;> rw [hx] at reads
-  case none => exact False.elim reads
-  case some s =>
-    change Storage.Reads d.tree (.body id) (.scope s) at reads
-    cases reads with
-    | body get _ _ _ => exact ⟨_,get⟩
 
 private theorem has_pass {l : Loaded} {a : Analysis} {v}
     (done : katlang_kernel.complete l = .ok a) (verdict : a.admission = some v) :

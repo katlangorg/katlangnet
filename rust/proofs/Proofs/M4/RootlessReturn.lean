@@ -18,7 +18,7 @@ structure Returned (l : Loaded) (p : budget.Policy) (z : Analysis) : Prop where
   graph : z.program = l.program
   source : z.document = l.document
   checked : z.structural = none
-  meter : budget.Meter.new l.program p = .ok z.meter
+  meter : RootClock l.program p false z.meter
   clear : z.meter.failure = none
   active : z.provisional = false
   root : z.root = none
@@ -54,7 +54,7 @@ theorem finish_active (read : parser.parse t cap profile = .ok d)
   obtain ⟨e,check,exactAt⟩ := classify_rootless b trace.check root live shape order regions space
   have passed := applied call step trace order root live clean scopeCheck check
   obtain ⟨z,finished,eq,permission,no,deliver⟩ := publish_empty passed root
-  have beginAt : budget.Meter.new l.program policy = .ok b.meter := by
+  have beginAt : RootClock l.program policy false b.meter := by
     obtain ⟨clock,ready,k,old,opened,first,_⟩ := prepared read fit run idle
     have sameAt := (Prod.mk.inj (Result.ok_injective (first.symm.trans call))).1
     rw [trace.meter,←sameAt,opened.clock]

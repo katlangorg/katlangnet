@@ -23,9 +23,6 @@ structure IndexUpdates (a : Analysis) : Prop where
   providers : ∀ n : graph.Name, n.val < a.program.names.words.val.length →
     Lookup.OpenTables a.program a.scopes a.facts n
 
-def InitialEvidence (l : Loaded) : Prop :=
-  ∀ s, scope.build l.program l.prelude l.root = .ok s → FirstLookup l s
-
 theorem indexed_start {t cap profile ops policy inputs d l a}
     (read : parser.parse t cap profile = .ok d)
     (within : ¬Loading.Over t inputs)

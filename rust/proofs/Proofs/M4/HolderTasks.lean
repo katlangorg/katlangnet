@@ -1,5 +1,5 @@
 import Proofs.M4.PhysicalOrder
-import Proofs.M4.OriginLookup
+import Proofs.M4.OriginQueries
 
 /-! Address facts for the physical holder of a deconstruction. The
 task carrying an assignment row has a lexical owner and a possibly

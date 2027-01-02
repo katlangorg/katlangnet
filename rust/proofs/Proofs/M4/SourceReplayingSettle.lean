@@ -18,12 +18,12 @@ theorem clean_iff (o : Option budget.Stop) : core.option.Option.is_none o = true
 theorem step_runs (world : World o s f t R) (titled : Titled t o) (fit : Fit o y) (scale : Scale o y L M N H P E B)
     (stand : Standing o y cs M N H P E B ns p g m z e) (ks : Slice signature.Key)
     (low : ∀ k ∈ ks.val, k.val < y.equations.val.length) :
-    planned.signature.replay.Replay.step p g s t y ks m ⦃ out q h u =>
+    katlang_kernel.signature.replay.Replay.step p g s t y ks m ⦃ out q h u =>
       Standing o y cs M N H P E B ns q h u z e ∧ Went t y cs p g m q h u ∧ (∀ a ∈ out.val, Shelved h a) ∧
       (u.failure = none → (∀ a ∈ out.val, Joint h N H a.patterns) ∧ out.val.length = ks.val.length ∧
         (∀ k ∈ ks.val, Ready t h y cs (Has q.lists.views) k) ∧
         (ks.val ≠ [] → u.max_work.val - u.work.val < m.max_work.val - m.work.val)) ⦄ := by
-  unfold planned.signature.replay.Replay.step
+  unfold katlang_kernel.signature.replay.Replay.step
   simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,bind_ok]
   refine WP.spec_mono (step_loop world titled fit scale ks.val _ p g m _ (rest_start ks) low stand (by simp)
     (by simp) (by simp)) ?_
@@ -161,7 +161,7 @@ private theorem settle_loop (world : World o s f t R) (titled : Titled t o) (fit
     (ks : Slice signature.Key) (low : ∀ k ∈ ks.val, k.val < y.equations.val.length) :
     ∀ (w : Nat) (p : signature.replay.Replay) (g : graph.Graph) (m : budget.Meter),
       m.max_work.val - m.work.val = w → Standing o y cs M N H P E B ns p g m z e →
-      planned.signature.replay.Replay.settle_loop p g s t y ks m false ⦃ q h u =>
+      katlang_kernel.signature.replay.Replay.settle_loop p g s t y ks m false ⦃ q h u =>
         Standing o y cs M N H P E B ns q h u z e ∧ Went t y cs p g m q h u ∧
         (u.failure = none → ∀ k ∈ ks.val, Ready t h y cs (Has q.lists.views) k ∧
           Shows q (fun a => Joint h N H a.patterns) k) ⦄ := by
@@ -171,7 +171,7 @@ private theorem settle_loop (world : World o s f t R) (titled : Titled t o) (fit
   induction w using Nat.strong_induction_on with
   | _ w ih =>
   intro p g m size stand
-  rw [planned.signature.replay.Replay.settle_loop.eq_def]
+  rw [katlang_kernel.signature.replay.Replay.settle_loop.eq_def]
   simp only [Bool.false_eq_true,ite_false]
   by_cases clear : m.failure = none
   case neg =>
@@ -185,7 +185,7 @@ private theorem settle_loop (world : World o s f t R) (titled : Titled t o) (fit
     by_cases clear1 : m1.failure = none
     case neg =>
       have no := fun yes => clear1 ((clean_iff _).mp yes)
-      rw [ite_eq_right no,planned.signature.replay.Replay.settle_loop.eq_def]
+      rw [ite_eq_right no,katlang_kernel.signature.replay.Replay.settle_loop.eq_def]
       simp only [Bool.false_eq_true,ite_false]
       rw [ite_eq_right no]
       exact returns rfl ⟨stand1,went1,fun yes => absurd yes clear1⟩
@@ -204,7 +204,7 @@ private theorem settle_loop (world : World o s f t R) (titled : Titled t o) (fit
         refine WP.spec_mono (ih _ (by have := less some'; omega) p2 g1 m1 rfl stand2) ?_
         rintro ⟨q,h,u⟩ ⟨stand3,went3,known3⟩
         exact ⟨stand3,(went1.trans went2).trans went3,known3⟩
-      · rw [planned.signature.replay.Replay.settle_loop.eq_def]
+      · rw [katlang_kernel.signature.replay.Replay.settle_loop.eq_def]
         simp only [ite_true]
         exact returns rfl ⟨stand2,went1.trans went2,fun _ k hit => ⟨by rw [lists]; exact ready k hit,
           shown _ (by rw [d]; exact joints) (by rw [d]; exact total) k hit⟩⟩
@@ -212,7 +212,7 @@ private theorem settle_loop (world : World o s f t R) (titled : Titled t o) (fit
 theorem settle_runs (world : World o s f t R) (titled : Titled t o) (fit : Fit o y) (scale : Scale o y L M N H P E B)
     (stand : Standing o y cs M N H P E B ns p g m z e) (ks : Slice signature.Key)
     (low : ∀ k ∈ ks.val, k.val < y.equations.val.length) :
-    planned.signature.replay.Replay.settle p g s t y ks m ⦃ q h u =>
+    katlang_kernel.signature.replay.Replay.settle p g s t y ks m ⦃ q h u =>
       Standing o y cs M N H P E B ns q h u z e ∧ Went t y cs p g m q h u ∧
       (u.failure = none → ∀ k ∈ ks.val, Ready t h y cs (Has q.lists.views) k ∧
         Shows q (fun a => Joint h N H a.patterns) k) ⦄ :=

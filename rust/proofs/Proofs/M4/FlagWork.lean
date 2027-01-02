@@ -37,7 +37,7 @@ theorem work_scan (routes : Routes g s) (seed : Seeded c g.nodes.val.length Usiz
     (clear : Configured.Absent.initialFailure g policy = none) :
     ∃ t, Scopes.inspect_loop1 s g c = .ok t := by
   obtain ⟨_,q⟩ := queue_start seed
-  have cap := (Configured.Absent.clear_iff.mp clear).2
+  have cap := (Configured.Absent.clear_limits clear).2
   have := RustM3.Driver.platform
   simp only [Configured.Excess,Configured.bytes,HostRules.nodeUnits] at cap
   exact propagate routes q routes.unmarked (by omega) (by omega) rfl

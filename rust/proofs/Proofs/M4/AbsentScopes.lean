@@ -1,6 +1,6 @@
 import Proofs.M4.AbsentEmpty
 import Proofs.M4.ScopeLimits
-import Proofs.M4.LoadedScopes
+import Proofs.M4.AcquiredRoot
 
 /-! No caller module table. Every body starts eager, so a completed
 traversal has no pending region to inspect. Factor out exactly the

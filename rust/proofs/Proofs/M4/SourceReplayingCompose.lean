@@ -103,7 +103,7 @@ def joined (loop1 loop2 : core.slice.iter.Iter graph.Pattern → alloc.vec.Vec g
   let items1 ← loop1 iter items
   let head := alloc.vec.Vec.len items1
   let s2 := alloc.vec.Vec.deref within
-  let (o1, self2, arena3) ← planned.signature.lists.Lists.part x arena2 scopes form.shared s2
+  let (o1, self2, arena3) ← katlang_kernel.signature.lists.Lists.part x arena2 scopes form.shared s2
   match o1 with
   | none =>
     let b3 ← alloc.vec.Vec.is_empty local1
@@ -111,7 +111,7 @@ def joined (loop1 loop2 : core.slice.iter.Iter graph.Pattern → alloc.vec.Vec g
     then ok (eq.own, self2, arena3)
     else
       let (list, arena4) ← graph.Graph.signature arena3 items1
-      let (tail1, self3) ← planned.signature.lists.Lists.flat self2 arena4 list
+      let (tail1, self3) ← katlang_kernel.signature.lists.Lists.flat self2 arena4 list
       ok (tail1, self3, arena4)
   | some shared =>
     if head = 0#usize
@@ -314,10 +314,10 @@ theorem compose_runs (world : World g s f t R) (home : Worded g M N ns) (e : Lis
     (big : L + 2 * H + N + (4 * g.patterns.val.length + 8) ≤ M) (wide : 4 * M + 4 ≤ Usize.max)
     (room : n + 5 < Usize.max) (lifts : Slice signature.lists.Lift)
     (low : ∀ z ∈ lifts.val, z.list.val < g.patterns.val.length) :
-    planned.signature.lists.Lists.compose x g s eq lifts ⦃ l y h =>
+    katlang_kernel.signature.lists.Lists.compose x g s eq lifts ⦃ l y h =>
       Composed g M N H ns S (4 * g.patterns.val.length + 8) (n+5) l y h ⦄ := by
   have count := home.count
-  unfold planned.signature.lists.Lists.compose
+  unfold katlang_kernel.signature.lists.Lists.compose
   refine WP.spec_bind (tail_runs world home e (by omega) wide (by omega) lifts low) ?_
   rintro ⟨q,y,a⟩ ⟨⟨adds,home1,tables,lists⟩,headed⟩
   simp only [uncurry_apply_pair] at adds home1 tables lists headed ⊢

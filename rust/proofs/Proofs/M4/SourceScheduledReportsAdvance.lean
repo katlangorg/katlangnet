@@ -9,12 +9,14 @@ open SourceScheduledSettlement SourceScheduledResolution
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
+variable {clock : budget.Meter}
+
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {i : graph.Instance} {n : graph.Node} {Fit : «structure».gain.Gains → Prop}
   {y : reports.detection.State} {o : reports.Reports} {bs ns : List Nat}
   {xs : List reports.detection.Step}
 
-private theorem visited (c : Course g p s f u Fit) (low : i.val < g.bodies.val.length) :
+private theorem visited (c : Course g p s f u clock Fit) (low : i.val < g.bodies.val.length) :
     scope.deferred.Scopes.examined s i ⦃ _ => True ⦄ := by
   unfold scope.deferred.Scopes.examined
   refine via _ (level_runs c.ground low) (fun l _ => ?_)
@@ -24,7 +26,7 @@ private theorem fees_cons (i : Nat) (bs : List Nat) :
     ((i::bs).map (fee g s)).sum = fee g s i + (bs.map (fee g s)).sum := by simp
 
 /-- A fresh body waits with the blocks in its opens. -/
-theorem enters (c : Course g p s f u Fit) {x : scope.Inner}
+theorem enters (c : Course g p s f u clock Fit) {x : scope.Inner}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Enter x::xs))
     (stack : RustM4.Stack y.work xs) :
     reports.detection.State.step y p s f u (.Enter x) o
@@ -88,7 +90,7 @@ theorem enters (c : Course g p s f u Fit) {x : scope.Inner}
       omega
 
 /-- A fresh expression waits with at most four steps. -/
-theorem visits (c : Course g p s f u Fit)
+theorem visits (c : Course g p s f u clock Fit)
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Visit n::xs))
     (stack : RustM4.Stack y.work xs) :
     reports.detection.State.step y p s f u (.Visit n) o
@@ -129,7 +131,7 @@ theorem visits (c : Course g p s f u Fit)
       omega
 
 /-- The next element of a list waits above the rest of the list. -/
-private theorem moves (c : Course g p s f u Fit) {a b : reports.detection.Step} {m : graph.Node}
+private theorem moves (c : Course g p s f u clock Fit) {a b : reports.detection.Step} {m : graph.Node}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (a::xs))
     (stack : RustM4.Stack y.work xs) (top : over (a::xs) = 1) (one : breadth g s a = 1)
     (two : breadth g s b = 1) (valid : Valid g b) (inside : SourceScheduledResolution.Whole g m)
@@ -164,7 +166,7 @@ private theorem raised (i : Usize) (low : i.val < Usize.max) :
   have := RustM3.add_val i 1#usize
   omega
 
-theorem follows (c : Course g p s f u Fit) {k : Usize}
+theorem follows (c : Course g p s f u clock Fit) {k : Usize}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Children n k::xs))
     (stack : RustM4.Stack y.work xs) :
     reports.detection.State.step y p s f u (.Children n k) o
@@ -193,7 +195,7 @@ theorem follows (c : Course g p s f u Fit) {k : Usize}
     simp only [effort,raised k small]
     omega
 
-theorem passes (c : Course g p s f u Fit) {r : graph.Rows} {k : Usize}
+theorem passes (c : Course g p s f u clock Fit) {r : graph.Rows} {k : Usize}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (.Arguments r k::xs))
     (stack : RustM4.Stack y.work xs) :
     reports.detection.State.step y p s f u (.Arguments r k) o

@@ -52,7 +52,7 @@ theorem layout {g p base math s} (sound : Sound g) (outer : Ownership.Outer g p 
 
 theorem exposure_room {g} (ok : Absent.initialFailure g policy = none) :
     4 * g.bodies.val.length ≤ Usize.max := by
-  have fits := (Absent.clear_iff.mp ok).2
+  have fits := (Absent.clear_limits ok).2
   have := RustM3.Driver.platform
   simp only [Excess,bytes,HostRules.nodeUnits] at fits
   omega

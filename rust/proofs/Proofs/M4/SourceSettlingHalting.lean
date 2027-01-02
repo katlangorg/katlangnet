@@ -1,5 +1,5 @@
 import Proofs.M4.SelectionFrame
-import Proofs.M4.SourceScheduleResolve
+import Proofs.M4.SourceScheduleChoices
 
 /-! Only the record of a turn writes the interruption of a selection, and it
 does so after a failed meter. All other steps of selection and sealing keep it. -/
@@ -183,18 +183,18 @@ private theorem rolesMarkersMarkedHeld : ∀ self arena scopes facts map meter, 
   unfold signature.roles.markers.Selection.marked
   repeat' first | held rolesMarkersMarkedLoopHeld | halt_step
 
-private theorem replayPublishLoopHeld (arena) : ∀ iter selection,
-    Keeps selection.interrupted (signature.replay.Replay.publish_loop iter arena selection) := by
-  apply signature.replay.Replay.publish_loop.fixpoint_induct arena
+private theorem replayPublishLoopHeld : ∀ iter selection,
+    Keeps selection.interrupted (signature.replay.Replay.publish_loop iter selection) := by
+  apply signature.replay.Replay.publish_loop.fixpoint_induct
     (motive := fun loop => ∀ iter selection, Keeps selection.interrupted (loop iter selection))
   · frame_admissible
   · intro loop ih iter selection
     dsimp only
     repeat' first | held ih | halt_step
 
-private theorem replayPublishHeld : ∀ self arena selection, Keeps selection.interrupted
-    (signature.replay.Replay.publish self arena selection) := by
-  intro self arena selection
+private theorem replayPublishHeld : ∀ self arena selection meter, Keeps selection.interrupted
+    (signature.replay.Replay.publish self arena selection meter) := by
+  intro self arena selection meter
   unfold signature.replay.Replay.publish
   repeat' first | held replayPublishLoopHeld | halt_step
 
@@ -602,22 +602,10 @@ private theorem select_halts : ∀ self arena scopes facts map meter,
 theorem begin_idle {l : Loaded} {a : Analysis} {old root}
     (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.selection.finished = false ∧ a.selection.interrupted = none := by
-  unfold katlang_kernel.begin at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,make,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
+  have make := (Route.begin_frame run).selection
   simp only [signature.Selection.empty,signature.System.new,scope.Index.new,catalog.Table.new,
     catalog.Catalog.new,bind_ok] at make
-  cases Result.ok_injective make
+  rw [← Result.ok_injective make]
   exact ⟨rfl,rfl⟩
 
 /-- A selection that stopped at a pending unit leaves its meter failed. -/

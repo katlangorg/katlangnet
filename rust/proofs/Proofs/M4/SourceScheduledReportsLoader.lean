@@ -199,30 +199,20 @@ theorem first_reports {l a old root} (input : Schedule.Input l)
     (run : katlang_kernel.begin l = .ok (a,old,root)) : Small a.reports.imports 0 := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,call,_⟩ := input
   have base := acquires call
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,notices,_⟩,choice,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  change Small notices.imports 0
-  split at choice
-  · obtain ⟨r,made,choice⟩ := returned choice
-    cases Result.ok_injective choice
-    rw [reports.Reports.with_capacity] at made
+  have first := Route.begin_frame run
+  have built := first.scopes
+  rw [first.admitted] at built run
+  obtain ⟨_,_,opening,_⟩ := Absent.metered_entry (RootClock.from_begin run) first.tested built
+  have made := opening.notices
+  rw [(Prod.mk.inj (Result.ok_injective (opening.run.symm.trans run))).1] at made
+  split at made
+  · rw [reports.Reports.with_capacity] at made
     obtain ⟨u,new,made⟩ := returned made
     obtain ⟨v,make,ok,none,_⟩ := Ownership.empty graph.Site
     cases Result.ok_injective (new.symm.trans make)
     rw [← Result.ok_injective made]
     exact ⟨ok,by simp [none]⟩
-  cases Result.ok_injective choice
+  rw [← Result.ok_injective made]
   exact base
 
 end RustM4.Configured.SourceScheduledReports

@@ -2,9 +2,9 @@ import Proofs.M4.SourceScheduledReportsFault
 import Proofs.M4.SourceScheduledResolutionLead
 import Proofs.M4.SourceScheduledSettlementOffers
 
-/-! Whether a pending module can change an enclosing parameter list. All
-questions around the evidence return. The evidence itself is a premise: its
-list of reasons grows without a charge. -/
+/-! Whether a pending module can change an enclosing parameter list.
+The evidence starts from the actual operation meter. The queries below
+preserve the predicate supplied for that run. -/
 
 namespace RustM4.Configured.SourceScheduledReports
 
@@ -40,8 +40,8 @@ def Asked (g : graph.Graph) : «structure».gain.Check → Prop
 /-- The evidence answers every question about stored bodies and names and can
 answer the next one. -/
 structure Settling (g p : graph.Graph) (s : scope.Scopes) (f : «structure».Facts)
-    (Fit : «structure».gain.Gains → Prop) : Prop where
-  new : ∀ x, «structure».gain.Gains.new = .ok x → Fit x
+    (clock : budget.Meter) (Fit : «structure».gain.Gains → Prop) : Prop where
+  new : ∀ x, «structure».gain.Gains.new clock = .ok x → Fit x
   free : ∀ x, Fit x → ∀ needs : Slice «structure».gain.Check, (∀ c ∈ needs.val, Asked g c) →
     ∃ b e u, «structure».gain.Evidence.settle x.free p s f x.uses false needs = .ok (b,e,u) ∧
       Fit {x with free := e, uses := u}

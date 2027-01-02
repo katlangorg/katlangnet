@@ -26,7 +26,7 @@ theorem report (read : parser.parse t cap profile = .ok d)
         ∃ notice ∈ limited z.meter.failure, notice.reason = .StaticLimit) ∧
       z.document.diagnostics.errors.val > 0 ∧ Loading.Skipped z.modules true ∧
       z.modules.published = false ∧ z.admission = none := by
-  obtain ⟨z,done,denied,_,summary⟩ := counted read nil fit run space raw
+  obtain ⟨z,done,denied,initial,summary⟩ := counted read nil fit run space raw
   have final : with_modules t cap profile ops policy inputs = .ok z := by
     rw [Route.normal within,read,bind_ok,run,bind_ok,done]
   have entry := Route.entry final within
@@ -39,9 +39,12 @@ theorem report (read : parser.parse t cap profile = .ok d)
     (Nat.ne_of_gt bad) ((entry.2.2.1.mp pub).1))
   refine ⟨z,final,raw,summary,?_,bad,(Reporting.blocked final within raw bad).1,hidden,denied⟩
   intro stop failed visible
-  rw [failed]
-  refine ⟨⟨.Analysis,none,.StaticLimit,.Error⟩,?_,rfl⟩
-  cases stop <;> first | exact List.mem_singleton.mpr rfl | exact False.elim (visible rfl)
+  have source : stop = .Source := by
+    have result := initial.symm.trans failed
+    unfold Absent.initialFailure rootStop at result
+    split_ifs at result <;> cases result <;> first | rfl | exact (visible rfl).elim
+  rw [failed,source]
+  exact ⟨_,List.mem_singleton.mpr rfl,rfl⟩
 
 theorem overlong_history (large : 2097152 < t.val.length)
     (fit : CallerTables.Fits ops inputs) (cap : Usize) (profile : reader.Profile)

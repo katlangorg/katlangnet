@@ -20,7 +20,7 @@ structure Sealing (o : graph.Graph) (t : overlay.Map) (y : signature.System) (cs
     Standing o y cs M N H P E B ns p g m (z+1) (e + ks.val.length) → D g m p.first p.cycles →
     (∀ k ∈ ks.val, k.val < y.equations.val.length) → ks.val.Nodup →
     (∀ k ∈ ks.val, Ready t g y cs (Has p.lists.views) k ∧ Shows p (fun a => Joint g N H a.patterns) k) →
-    planned.signature.replay.Replay.seal p g t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
+    katlang_kernel.signature.replay.Replay.seal p g t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
       D h u q.first q.cycles ∧ Adds g h ∧ Later m u ⦄
 
 variable {o g h a b : graph.Graph} {L M N H P E n c d B z e : Nat} {ns : List Nat} {S V W : catalog.Key → Prop} {l : graph.Patterns}
@@ -98,13 +98,13 @@ theorem group_runs (world : World o s f t R) (titled : Titled t o) (fit : Fit o 
     (sealing : Sealing o t y cs M N H P E B ns D) (ks : Slice signature.Key)
     (stand : Standing o y cs M N H P E B ns p g m (z+1) (e + ks.val.length)) (keep : D g m p.first p.cycles)
     (low : ∀ k ∈ ks.val, k.val < y.equations.val.length) (once : ks.val.Nodup) :
-    planned.signature.replay.Replay.group p g s t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
+    katlang_kernel.signature.replay.Replay.group p g s t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z e ∧
       D h u q.first q.cycles ∧ Adds g h ∧ Later m u ⦄ := by
   have far := scale.walk
   have wide := scale.wide
   have small := scale.brief
   have first : (0#usize).val < o.patterns.val.length := scale.first
-  unfold planned.signature.replay.Replay.group
+  unfold katlang_kernel.signature.replay.Replay.group
   refine WP.spec_bind (answered (l := 0#usize) (lt_of_lt_of_le first stand.adds.count)) ?_
   rintro closed ⟨j1,j2⟩
   simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,bind_ok]
@@ -156,13 +156,13 @@ private theorem unit_loop (world : World o s f t R) (titled : Titled t o) (fit :
     (it : core.slice.iter.Iter (alloc.vec.Vec signature.Key)) (p : signature.replay.Replay) (g : graph.Graph)
     (m : budget.Meter), Rest it gs → (∀ v ∈ gs, v.val.Nodup ∧ ∀ k ∈ v.val, k.val < y.equations.val.length) →
     Standing o y cs M N H P E B ns p g m (z + gs.length) 0 → D g m p.first p.cycles →
-    planned.signature.replay.Replay.unit_loop it p g s t y m ⦃ q h u => Standing o y cs M N H P E B ns q h u z 0 ∧
+    katlang_kernel.signature.replay.Replay.unit_loop it p g s t y m ⦃ q h u => Standing o y cs M N H P E B ns q h u z 0 ∧
       D h u q.first q.cycles ∧ Adds g h ∧ Later m u ⦄ := by
   intro gs
   induction gs with
   | nil =>
     intro it p g m rest _ stand keep
-    rw [planned.signature.replay.Replay.unit_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.unit_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨stand,keep,.refl g,.refl m⟩
   | cons v gs ih =>
     intro it p g m rest all stand keep
@@ -170,7 +170,7 @@ private theorem unit_loop (world : World o s f t R) (titled : Titled t o) (fit :
     have later : ∀ v ∈ gs, v.val.Nodup ∧ ∀ k ∈ v.val, k.val < y.equations.val.length :=
       fun v mem => all v (List.mem_cons_of_mem _ mem)
     obtain ⟨once,low⟩ := all v List.mem_cons_self
-    rw [planned.signature.replay.Replay.unit_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.unit_loop.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     step with spend_runs as ⟨b,m1,later1,paid,_⟩
     cases b
@@ -198,11 +198,11 @@ theorem unit_runs (world : World o s f t R) (titled : Titled t o) (fit : Fit o y
     (sealing : Sealing o t y cs M N H P E B ns D) (ks : Slice signature.Key)
     (stand : Standing o y cs M N H P E B ns p g m (z + ks.val.length) 0) (keep : D g m p.first p.cycles)
     (low : ∀ k ∈ ks.val, k.val < y.equations.val.length) (once : ks.val.Nodup) :
-    planned.signature.replay.Replay.unit p g s t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z 0 ∧
+    katlang_kernel.signature.replay.Replay.unit p g s t y ks m ⦃ q h u => Standing o y cs M N H P E B ns q h u z 0 ∧
       D h u q.first q.cycles ∧ Adds g h ∧ Later m u ⦄ := by
   have reads := scale.reads
   have few := scale.few
-  unfold planned.signature.replay.Replay.unit
+  unfold katlang_kernel.signature.replay.Replay.unit
   step with domain_runs ks once low (by omega) as ⟨d,dom,keys,_⟩
   have count := SourceRounds.domain_few dom
   step with groups_runs (fit.adds stand.adds) dom (by omega) (by omega) as ⟨part,parted⟩

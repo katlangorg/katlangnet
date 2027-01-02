@@ -1,5 +1,6 @@
 import Proofs.M4.NoticePrepared
 import Proofs.M4.NoticePasses
+import Proofs.M4.SourceEvidenceClock
 
 /-! The two points at which the solver hands a graph to the rewrite.
 Only the written signature directory is required. The initial operation
@@ -37,7 +38,20 @@ private theorem recovered {a b : Analysis} (prior : Backed a.scopes a.rewrites)
     (call : report_prefix a = .ok b) : Backed b.scopes b.rewrites := by
   rw [report_prefix] at call
   obtain ⟨_,apart,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,solve,call⟩ := returned call
+  obtain ⟨⟨_,_,charged⟩,solve,call⟩ := returned call
+  obtain ⟨⟨_,why⟩,result,call⟩ := returned call
+  have same : why = charged.failure := by
+    cases failure : charged.failure with
+    | none =>
+      rw [failure] at result
+      cases Result.ok_injective result
+      rfl
+    | some stop =>
+      rw [failure] at result
+      obtain ⟨_,_,result⟩ := returned result
+      cases Result.ok_injective result
+      rfl
+  subst why
   simp only [uncurry_apply_pair] at call
   split at call
   · rename_i ok
@@ -58,32 +72,39 @@ set_option maxHeartbeats 1300000 in
 theorem resolved {a root b} (heads : Directories a) (call : resolve a root = .ok b) :
     Backed b.scopes b.rewrites := by
   rw [resolve] at call
-  obtain ⟨⟨_,_,_,_⟩,settle,call⟩ := returned call
+  obtain ⟨⟨s,f,_,_⟩,settle,call⟩ := returned call
   obtain ⟨_,_,call⟩ := returned call
   obtain ⟨_,extend,call⟩ := returned call
   obtain ⟨⟨_,_⟩,det,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,choice,call⟩ := returned call
+  obtain ⟨⟨_,_,sel⟩,choice,call⟩ := returned call
   obtain ⟨ready,recheck⟩ := heads _ _ _ _ _ _ _ _ _ _ settle extend det choice
   obtain ⟨⟨r,raw,v,exit⟩,write,call⟩ := returned call
   obtain ⟨form,valid⟩ := Flow.applied ready write
   have prefixHeads := recheck _ _ _ _ write form
   obtain ⟨⟨raw',exit',v',_,saved⟩,detection,call⟩ := returned call
   obtain ⟨_,_,call⟩ := returned call
-  have actual : raw' = raw ∧ exit' = exit ∧ v' = v ∧ saved = r := by
+  have actual : raw' = raw ∧ budget.Meter.apart exit' = budget.Meter.apart exit ∧
+      v' = v ∧ saved = r := by
     split at detection
     · obtain ⟨_,_,detection⟩ := returned detection
-      obtain ⟨⟨_,_⟩,reports,detection⟩ := returned detection
+      obtain ⟨⟨_,_,_⟩,reports,detection⟩ := returned detection
       cases Result.ok_injective detection
       split at reports
-      · obtain ⟨_,_,reports⟩ := returned reports
+      · obtain ⟨⟨_,_⟩,step,reports⟩ := returned reports
         cases Result.ok_injective reports
-        exact ⟨rfl,rfl,rfl,rfl⟩
+        obtain ⟨_,_,_,_,change⟩ := Configured.EvidenceClock.source_evidence_detection step
+        refine ⟨rfl,?_,rfl,rfl⟩
+        rw [change]
+        rfl
       cases Result.ok_injective reports
       exact ⟨rfl,rfl,rfl,rfl⟩
     cases Result.ok_injective detection
     exact ⟨rfl,rfl,rfl,rfl⟩
   rcases actual with ⟨p1,p2,p3,p4⟩
-  subst raw' exit' v' saved
+  subst raw' v' saved
+  have later : sel.interrupted.isSome = true → Recovery raw s f v sel exit' := by
+    intro halted m h choice charged apart
+    exact prefixHeads halted m h choice charged (p2.symm.trans apart)
   split at call
   · obtain ⟨_,_,call⟩ := returned call
     cases Result.ok_injective call
@@ -101,7 +122,7 @@ theorem resolved {a root b} (heads : Directories a) (call : resolve a root = .ok
     · rename_i interrupted
       obtain ⟨_,again,call⟩ := returned call
       cases Result.ok_injective call
-      have keep := recovered (call := again) valid (prefixHeads interrupted)
+      have keep := recovered (call := again) valid (later interrupted)
       exact keep
     cases Result.ok_injective call
     exact valid

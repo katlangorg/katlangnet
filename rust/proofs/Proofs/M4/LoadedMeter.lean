@@ -12,22 +12,12 @@ open Aeneas.Std katlang_kernel Ownership SourceImage Absent
 variable {l : Loaded} {policy : budget.Policy}
 
 def loadFailure (l : Loaded) (p : budget.Policy) : Option budget.Stop :=
-  match initialFailure l.program p with
-  | none => if l.modules.cancelled then some .Cancelled else none
-  | some stop => some stop
+  rootStop l.program p l.modules.cancelled
 
 theorem load_clear : loadFailure l policy = none ↔
     initialFailure l.program policy = none ∧ l.modules.cancelled = false := by
-  cases h : initialFailure l.program policy <;> cases b : l.modules.cancelled <;>
-    simp [loadFailure,h,b]
-
-private theorem stopped {fresh : budget.Meter}
-    (start : budget.Meter.new l.program policy = .ok fresh) :
-    ∃ m, (if l.modules.cancelled then budget.Meter.stop fresh .Cancelled
-          else Result.ok fresh) = .ok m ∧ m.failure = loadFailure l policy := by
-  have eq : fresh.failure = initialFailure l.program policy := initial_stop start
-  cases b : l.modules.cancelled <;> cases h : fresh.failure <;>
-    simp [loadFailure,←eq,h,b,budget.Meter.stop,core.option.Option.is_none]
+  simp only [loadFailure,initialFailure,root_clear,true_and]
+  tauto
 
 def Entered (l : Loaded) (p : budget.Policy) :=
   initialFailure l.program p = none ∧ l.modules.cancelled = false ∧
@@ -50,15 +40,14 @@ theorem after_load {t cap profile ops d inputs}
   have cat := Idle.acquired_catalogue image
   have opens (a) (hit : a ∈ l.program.bodies.val) := (edges.entries a hit).1
   have outer := image.outer read ParserRoom.Meter.parser_storage fit
-  obtain ⟨clock,start,_,cancel⟩ := meter l.program policy
   obtain ⟨reason,measured,_⟩ := first_walk read image edges
   have config := (Idle.settings run).1
   cases failure : loadFailure l policy with
   | some stop =>
-    obtain ⟨m,changed,eq⟩ := stopped (l := l) start
-    have halt := eq.trans failure
+    obtain ⟨m,start⟩ := RootClock.total l.program policy l.modules.cancelled
+    have halt := start.result.1.trans failure
     rw [←config] at start
-    have init := Absent.withheld start changed measured outer (.inr (.inr (by simp [halt])))
+    have init := Absent.withheld start measured outer (.inr (.inr (by simp [halt])))
     obtain ⟨z,finish,proof⟩ := stopped_at_entry cat init outer halt opens
     exact .inr ⟨z,finish,.stop failure measured proof⟩
   | none =>
@@ -66,10 +55,11 @@ theorem after_load {t cap profile ops d inputs}
     cases reason with
     | none => exact .inl ⟨clear,quiet,measured⟩
     | some why =>
+      obtain ⟨clock,start,_,cancel⟩ := source_meter l.program policy
       have ready : Prepared l policy clock (some why) :=
         ⟨config,quiet,start,cancel,measured,outer⟩
       obtain ⟨z,finish,proof⟩ :=
-        rejected_at_entry run cat opens ready ((initial_stop start).trans clear)
+        rejected_at_entry run cat opens ready ((source_initial_stop start).trans clear)
       exact .inr ⟨z,finish,.structureCheck failure measured proof⟩
 
 end RustM4.Configured

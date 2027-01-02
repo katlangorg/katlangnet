@@ -1,4 +1,4 @@
-import Proofs.M4.OriginLookup
+import Proofs.M4.OriginQueries
 
 /-! The two initialized namespaces and the actual enrollment prefix
 already bound the lexical forest. Inspection can change three flags

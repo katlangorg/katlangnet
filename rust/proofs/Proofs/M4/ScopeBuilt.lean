@@ -1,6 +1,6 @@
 import Proofs.M4.ScopeRun
 import Proofs.M4.EagerScope
-import Proofs.M4.OriginLookup
+import Proofs.M4.OriginQueries
 
 /-! Eager construction from static space bounds. The returned
 chains have the same origins and registered declarations as in

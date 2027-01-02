@@ -13,12 +13,15 @@ variable {t : RustM3.Units} {d : raw.Document} {ops : Slice prelude.Operation}
   {l : Loaded} {cap : Usize} {profile : reader.Profile} {policy : budget.Policy}
 
 def initialFailure (g : graph.Graph) (p : budget.Policy) : Option budget.Stop :=
-  if p.cancel_at = some 0#usize then some .Cancelled
-  else if Excess g p then some .Source else none
+  rootStop g p false
 
 theorem clear_iff {g} : initialFailure g policy = none ↔
-    policy.cancel_at ≠ some 0#usize ∧ ¬ Excess g policy := by
-  by_cases cancel : policy.cancel_at = some 0#usize <;> simp [initialFailure,cancel]
+    policy.cancel_at ≠ some 0#usize ∧ ¬ Excess g policy ∧ SourceGraphRoom.Fits g policy := by
+  simp only [initialFailure,root_clear,true_and]
+
+theorem clear_limits {g} (h : initialFailure g policy = none) :
+    policy.cancel_at ≠ some 0#usize ∧ ¬ Excess g policy :=
+  ⟨(clear_iff.mp h).1,(clear_iff.mp h).2.1⟩
 
 theorem stopped_source (read : parser.parse t cap profile = .ok d)
     (fit : CallerTables.Fits ops none) (run : acquire t d profile ops policy none = .ok l)
@@ -28,7 +31,7 @@ theorem stopped_source (read : parser.parse t cap profile = .ok d)
       RustM3.Spec RustM3.Grammar.language t cap profile z.document ∧
       Halted l reason stop z := by
   obtain ⟨clock,why,ready⟩ := prepare read fit run
-  have terminal : clock.failure = some stop := (initial_stop ready.start).trans hit
+  have terminal : clock.failure = some stop := (source_initial_stop ready.start).trans hit
   have idle := ready.withheld (.inr (.inr (by simp [terminal])))
   have image := no_table_image read fit run
   obtain ⟨z,pass,proof⟩ := stopped_completion (Idle.acquired_catalogue image)
@@ -51,6 +54,6 @@ theorem source_limit (t : RustM3.Units) (cap : Usize) (profile : reader.Profile)
         Halted l reason .Source z) := by
   obtain ⟨d,l,_,read,run,ok,_⟩ := submission_walk t cap profile fit policy
   exact ⟨d,l,read,run,ok,fun large =>
-    stopped_source read fit run (by simp [initialFailure,later,large])⟩
+    stopped_source read fit run (by simp [initialFailure,rootStop,later,large])⟩
 
 end RustM4.Configured.Absent

@@ -26,7 +26,7 @@ private theorem grown (v : alloc.vec.Vec Usize) (x : Usize) {n : Nat} (few : v.v
   exact returns run (by rw [eq]; simp; omega)
 
 /-- A root has a short key. -/
-private theorem root_key_runs (r : signature.origins.Root) : planned.signature.origins.root_key r ⦃ _ => True ⦄ := by
+private theorem root_key_runs (r : signature.origins.Root) : katlang_kernel.signature.origins.root_key r ⦃ _ => True ⦄ := by
   have e : (alloc.vec.Vec.new Usize).val.length ≤ 0 := by simp
   have two : ∀ (key : catalog.Key) (a b : Usize), key.symbols.val.length ≤ 0 → (do
       let v ← alloc.vec.Vec.push key.symbols a
@@ -44,7 +44,7 @@ private theorem root_key_runs (r : signature.origins.Root) : planned.signature.o
     refine WP.spec_bind (grown _ a few (by omega)) fun v h => ?_
     refine WP.spec_bind (grown _ b h (by omega)) fun w h1 => ?_
     exact WP.spec_bind (grown _ c h1 (by omega)) fun w _ => returns rfl trivial
-  unfold planned.signature.origins.root_key
+  unfold katlang_kernel.signature.origins.root_key
   simp only [catalog.Key.new,bind_ok]
   split
   · split
@@ -62,8 +62,8 @@ private theorem root_key_runs (r : signature.origins.Root) : planned.signature.o
 
 /-- One root is added once. -/
 private theorem root_runs (e : Gathered ns m s) {r : signature.origins.Root} (leaf : Leafy ns r.parameter) :
-    planned.signature.origins.Roots.add s r m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
-  unfold planned.signature.origins.Roots.add
+    katlang_kernel.signature.origins.Roots.add s r m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
+  unfold katlang_kernel.signature.origins.Roots.add
   refine WP.spec_bind (SourceChoosing.spend_runs m 1#usize) ?_
   rintro ⟨b,m1⟩ ⟨later,yes,_⟩
   simp only [uncurry_apply_pair] at later yes ⊢
@@ -101,17 +101,17 @@ private theorem root_runs (e : Gathered ns m s) {r : signature.origins.Root} (le
 
 private theorem roots_loop : ∀ (rs : List signature.origins.Root) (it : core.slice.iter.Iter signature.origins.Root)
     (s : signature.origins.Roots) (m : budget.Meter), Rest it rs → (∀ r ∈ rs, Leafy ns r.parameter) → Gathered ns m s →
-      planned.signature.origins.Roots.expand_loop it s m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
+      katlang_kernel.signature.origins.Roots.expand_loop it s m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
   intro rs
   induction rs with
   | nil =>
     intro it s m rest _ e
-    rw [planned.signature.origins.Roots.expand_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.signature.origins.Roots.expand_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨e,.refl m⟩
   | cons r rs ih =>
     intro it s m rest all e
     obtain ⟨j,next,rest'⟩ := more rest
-    rw [planned.signature.origins.Roots.expand_loop.eq_def,next,bind_ok]
+    rw [katlang_kernel.signature.origins.Roots.expand_loop.eq_def,next,bind_ok]
     simp only [uncurry_apply_pair]
     refine WP.spec_bind (root_runs e (all r List.mem_cons_self)) ?_
     rintro ⟨s1,m1⟩ ⟨e1,later⟩
@@ -123,9 +123,9 @@ private theorem roots_loop : ∀ (rs : List signature.origins.Root) (it : core.s
 /-- A root adds itself, or the roots of the earlier cycle that it names. -/
 private theorem opened_runs (e : Gathered ns m s) {r : signature.origins.Root} (leaf : Leafy ns r.parameter)
     (known : ∀ c ∈ previous.val, ∀ r ∈ c.roots.val, Leafy ns r.parameter) :
-    planned.signature.origins.Roots.expand s r previous m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
+    katlang_kernel.signature.origins.Roots.expand s r previous m ⦃ q u => Gathered ns u q ∧ Later m u ⦄ := by
   have self := root_runs e leaf
-  unfold planned.signature.origins.Roots.expand
+  unfold katlang_kernel.signature.origins.Roots.expand
   split
   · refine via (fun _ => True) (by split <;> exact returns rfl trivial) ?_
     intro o _
@@ -147,13 +147,13 @@ private theorem edges_loop {i : Usize} {x : signature.origins.Vertex} (read : c.
     ∀ (es : List signature.origins.Edge) (s : signature.origins.Roots) (q : alloc.vec.Vec Usize) (m : budget.Meter)
       (j : Usize), x.edges.val.drop j.val = es → Gathered ns m s → (∀ v ∈ q.val, v.val < c.nodes.val.length) →
       q.val.length + es.length ≤ Usize.max →
-      planned.signature.origins.Component.expand_loop c i previous s q m j ⦃ s' q' u => Gathered ns u s' ∧
+      katlang_kernel.signature.origins.Component.expand_loop c i previous s q m j ⦃ s' q' u => Gathered ns u s' ∧
         (∀ v ∈ q'.val, v.val < c.nodes.val.length) ∧ q'.val.length ≤ q.val.length + es.length ∧ Later m u ⦄ := by
   intro es
   induction es with
   | nil =>
     intro s q m j here e low _
-    rw [planned.signature.origins.Component.expand_loop.eq_def,at_runs read,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.expand_loop.eq_def,at_runs read,bind_ok]
     have out : x.edges.val[j.val]? = none := by
       rw [List.getElem?_eq_none_iff]
       exact List.drop_eq_nil_iff.mp here
@@ -172,7 +172,7 @@ private theorem edges_loop {i : Usize} {x : signature.origins.Vertex} (read : c.
     have next : x.edges.val.drop (core.num.Usize.saturating_add j 1#usize).val = es := by
       rw [inc,← List.tail_drop,here]; rfl
     have fine := good z (List.mem_of_getElem? at_j)
-    rw [planned.signature.origins.Component.expand_loop.eq_def,at_runs read,bind_ok]
+    rw [katlang_kernel.signature.origins.Component.expand_loop.eq_def,at_runs read,bind_ok]
     simp only [deref_val,fetch,at_j,bind_ok]
     cases z with
     | Leaf r =>
@@ -214,13 +214,13 @@ private theorem queue_loop (w : Woven g m ns ks c)
       Pool (· < c.nodes.val.length) seen ws c.nodes.val.length →
       q.val.length + (ws.map (degree c.nodes.val)).sum ≤ next.val + n →
       q.val.length + (ws.map (degree c.nodes.val)).sum ≤ Usize.max →
-      planned.signature.origins.Component.roots_loop1 c previous m s q seen next ⦃ u r => Gathered ns u r ∧ Later m u ∧
+      katlang_kernel.signature.origins.Component.roots_loop1 c previous m s q seen next ⦃ u r => Gathered ns u r ∧ Later m u ∧
         (next.val < q.val.length → u.failure = none → u.max_work.val - u.work.val < m.max_work.val - m.work.val) ⦄ := by
   intro n
   induction n with
   | zero =>
     intro m s q seen next ws e low _ fuel _
-    rw [planned.signature.origins.Component.roots_loop1.eq_def]
+    rw [katlang_kernel.signature.origins.Component.roots_loop1.eq_def]
     have out : q.val[next.val]? = none := by
       rw [List.getElem?_eq_none_iff]
       omega
@@ -228,7 +228,7 @@ private theorem queue_loop (w : Woven g m ns ks c)
     exact returns rfl ⟨e,.refl m,fun less => absurd less (by omega)⟩
   | succ n ih =>
     intro m s q seen next ws e low pool fuel room
-    rw [planned.signature.origins.Component.roots_loop1.eq_def]
+    rw [katlang_kernel.signature.origins.Component.roots_loop1.eq_def]
     cases at_next : q.val[next.val]? with
     | none =>
       have := List.getElem?_eq_none_iff.mp at_next
@@ -322,11 +322,11 @@ private theorem start_loop (offset : Usize) : ∀ (xs : List Usize) (it : Cursor
 theorem roots_runs (w : Woven g m ns ks c) (known : ∀ c ∈ previous.val, ∀ r ∈ c.roots.val, Leafy ns r.parameter)
     (path : Slice Usize) (low : ∀ v ∈ path.val, v.val < c.nodes.val.length) (few : path.val.length ≤ c.nodes.val.length)
     (top : c.nodes.val.length < Usize.max) {offset : Usize} (inside : offset.val < path.val.length) :
-    planned.signature.origins.Component.roots c path offset previous m ⦃ rs u => (∀ r ∈ rs.val, Leafy ns r.parameter) ∧
+    katlang_kernel.signature.origins.Component.roots c path offset previous m ⦃ rs u => (∀ r ∈ rs.val, Leafy ns r.parameter) ∧
       Later m u ∧ (u.failure = none → u.max_work.val - u.work.val < m.max_work.val - m.work.val) ⦄ := by
   have paid := w.paid
   have cap := m.storage.hmax
-  unfold planned.signature.origins.Component.roots
+  unfold katlang_kernel.signature.origins.Component.roots
   simp only [catalog.Catalog.new,core.slice.Slice.iter,core.iter.traits.iterator.Iterator.enumerate.trait_default,
     core.iter.traits.iterator.Iterator.enumerate.default,bind_ok]
   refine WP.spec_bind (start_loop offset path.val _ _ (rest_start path) (by simp) (by simp)) ?_

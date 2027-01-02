@@ -31,7 +31,9 @@ theorem Placed.write {x : Vote} (h : Placed v)
 private theorem weighted {x y : Vote} {l r : Usize} (run : Vote.weight x l r = .ok y) :
     y.place = x.place := by
   unfold Vote.weight at run
+  obtain ⟨_,_,run⟩ := returned run
   obtain ⟨o,_,run⟩ := returned run
+  obtain ⟨_,_,run⟩ := returned run
   obtain ⟨p,_,run⟩ := returned run
   cases o with
   | none => simp at run
@@ -77,7 +79,7 @@ private theorem id_placed {word : graph.Name} (h : Placed v) (room : v.values.va
     obtain ⟨x,new,run⟩ := returned run
     cases Result.ok_injective new
     obtain ⟨w,push,eq⟩ := RustM2.push v.values
-      (⟨word,none,false,0#usize,0#usize,0#usize⟩ : Vote) room
+      (⟨word,none,false,0#u64,0#u64,0#usize⟩ : Vote) room
     obtain ⟨w',again,run⟩ := returned run
     cases Result.ok_injective (push.symm.trans again)
     cases Result.ok_injective run
@@ -215,23 +217,30 @@ private def lead (dir : Direction) (x : Vote) : Nat :=
   | .Left => x.left.val - x.right.val
   | .Right => x.right.val - x.left.val
 
+/-- Vote weights are 64-bit counters on both target architectures. -/
+private theorem difference (x y : U64) :
+    (core.num.U64.saturating_sub x y).val = x.val - y.val := by
+  simp only [core.num.U64.saturating_sub,UScalar.saturating_sub,UScalar.val,Nat.zero_max,
+    BitVec.toNat_ofNat]
+  exact Nat.mod_eq_of_lt (lt_of_le_of_lt (Nat.sub_le _ _) x.hBounds)
+
 private theorem remaining_runs (x : Vote) (dir : Direction) :
     Vote.remaining x dir ⦃ n => n.val = lead dir x ⦄ := by
-  cases dir <;> exact returns rfl (RustM3.sub_val _ _)
+  cases dir <;> exact returns rfl (difference _ _)
 
 private theorem step_runs (x : Vote) (dir : Direction) (more : lead dir x ≠ 0) :
     Vote.step x dir ⦃ y => lead dir y + 1 = lead dir x ∧ y.left.val ≤ x.left.val ∧
       y.right.val ≤ x.right.val ∧ y.place = x.place ∧ y.first = x.first ⦄ := by
-  have one : (1#usize : Usize).val = 1 := rfl
+  have one : (1#u64 : U64).val = 1 := rfl
   cases dir
-  · have less : (core.num.Usize.saturating_sub x.left 1#usize).val = x.left.val - 1 := by
-      rw [RustM3.sub_val,one]
-    refine returns (x := {x with left := core.num.Usize.saturating_sub x.left 1#usize})
+  · have less : (core.num.U64.saturating_sub x.left 1#u64).val = x.left.val - 1 := by
+      rw [difference,one]
+    refine returns (x := {x with left := core.num.U64.saturating_sub x.left 1#u64})
       (by simp only [Vote.step,lift,bind_ok])
       ⟨?_,?_,le_rfl,rfl,rfl⟩ <;> simp only [lead,less] at more ⊢ <;> omega
-  · have less : (core.num.Usize.saturating_sub x.right 1#usize).val = x.right.val - 1 := by
-      rw [RustM3.sub_val,one]
-    refine returns (x := {x with right := core.num.Usize.saturating_sub x.right 1#usize})
+  · have less : (core.num.U64.saturating_sub x.right 1#u64).val = x.right.val - 1 := by
+      rw [difference,one]
+    refine returns (x := {x with right := core.num.U64.saturating_sub x.right 1#u64})
       (by simp only [Vote.step,lift,bind_ok])
       ⟨?_,le_rfl,?_,rfl,rfl⟩ <;> simp only [lead,less] at more ⊢ <;> omega
 

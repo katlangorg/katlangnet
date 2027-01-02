@@ -97,8 +97,8 @@ structure Rendered (g : graph.Graph) (t : overlay.Map) (R : graph.Node → Prop)
 
 /-- **The preparation of a rewrite returns for every meter.** -/
 theorem prepare_runs (x : Poised g s f t R W D T L M N H P E B n a b ns K c m) :
-    planned.signature.prepare_rewrite g s f t c m ⦃ h d u => Rendered g t R W T M N H P E B a b ns c m h d u ⦄ := by
-  unfold planned.signature.prepare_rewrite
+    katlang_kernel.signature.prepare_rewrite g s f t c m ⦃ h d u => Rendered g t R W T M N H P E B a b ns c m h d u ⦄ := by
+  unfold katlang_kernel.signature.prepare_rewrite
   refine WP.spec_bind (resolve_runs x.world x.titled x.good x.scale x.home x.answers x.forms x.units x.inside x.lists
     x.cap x.entries x.limit x.sealing x.start) ?_
   rintro ⟨lifted,h,c1,m1⟩ r

@@ -1991,7 +1991,7 @@ passed both entry checks. [The shared progress and lookup proof](proofs/Proofs/M
 still requires acquisition with a caller table, the history for clean
 syntax and edge bounds after imports. [Scheduled roots](proofs/Proofs/M4/ScheduledRoots.lean)
 split into [five stages](proofs/Proofs/M4/SourceScheduleStages.lean).
-[Entry](proofs/Proofs/M4/SourceScheduleEntry.lean) follows from the parser
+[Entry](proofs/Proofs/M4/SourceScheduleOpening.lean) follows from the parser
 actions. It constructs the actual initial scopes for both local and
 imported roots. [The first table extension](proofs/Proofs/M4/SourceScheduleInitial.lean)
 returns on this same analysis. Structural descent bounds Grace chains,
@@ -2032,7 +2032,15 @@ clean path. On 32 bit two bounds are still premises. The first charge
 leaves room for the waits of agreement, and a scope has few dots that
 store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
 nine calls in turn. Each has a statement of its own on the values that
-the earlier calls returned. [Detection and rewriting](proofs/Proofs/M4/SourceScheduledRewriting.lean)
+the earlier calls returned. Diagnostic detection preserves an existing
+failure. When the meter was clear, the returned meter can record the
+first evidence limit after a finished rewrite. [The recorded prefix](proofs/Proofs/M4/SourceRecordingSolved.lean)
+recovers the earlier stages from a clear result.
+[The argument builder](proofs/Proofs/M4/SourceScheduledRewritingWalks.lean)
+bounds its source index, its index of ordinary names and its key length
+by the number of supplies. [The occurrence proof](proofs/Proofs/M4/Consume.lean)
+accounts for allocation after the call and receiver have been built.
+[Detection and rewriting](proofs/Proofs/M4/SourceScheduledRewriting.lean)
 return. A detection adds at most two expressions for each recorded one
 and is proved under the same two bounds as settlement. The rewrite is
 proved on 64 bit. It needs a finished selection that holds valid
@@ -2060,14 +2068,21 @@ finishes an item in each turn. [Every program that detection leaves](proofs/Proo
 after a clean settlement has these facts: the scope builder records each
 loaded expression for one body only, so the detected rows are finite
 trees of bounded total size. An operation then [gives each inferred body its equation and chooses its units in turn](proofs/Proofs/M4/SourceSelecting.lean).
-Both parts return for every meter and keep stored answers. The approved
-changes of the kernel also change the next steps. Until the extraction is
-renewed, [one file](proofs/Proofs/M4/PlannedKernel.lean) holds their new
-declarations. With these, the replay of the chosen lists, the plans and the
-recovery of a stopped selection [return for every meter](proofs/Proofs/M4/SourceReplayingStages.lean).
-After the replay, [the closing steps, the plans and the marks](proofs/Proofs/M4/SourceSealing.lean)
-return for every meter, and so does
-[the sealing of a recursive group](proofs/Proofs/M4/SourceRooting.lean).
+Both parts return for every meter and keep stored answers.
+[Selection and recovery](proofs/Proofs/M4/SourceReplayingOperation.lean)
+now use the regenerated kernel. The input must satisfy `Awaited`. From
+an empty selection, the [grouping proof](proofs/Proofs/M4/SourceRooting.lean)
+supplies the facts about recursive groups. A finished selection has a
+clear meter and no interruption. An interruption leaves a failed meter
+and an unfinished selection. The [closing steps, plans and marks](proofs/Proofs/M4/SourceSealing.lean)
+finish for every meter. The [application to a parsed program](proofs/Proofs/M4/SourceReplayingStages.lean)
+still depends on the proof of the resolution trace.
+
+The remaining proofs of selection, rewriting and classification still
+use intermediate declarations in [PlannedKernel](proofs/Proofs/M4/PlannedKernel.lean)
+or [PlannedExposure](proofs/Proofs/M4/PlannedExposure.lean). They need
+to be checked against the regenerated kernel before they support a
+production claim.
 [The whole selection](proofs/Proofs/M4/SourceReplayingAssured.lean) then
 needs only the new limit of the work and the second bound that settlement
 needs on 32 bit. The selection and its recovery also keep
@@ -2081,12 +2096,15 @@ return as well. Saving needs no premise. The reports need a program and
 a selection that hold valid addresses, and bounded walks over their
 bodies. [A settlement records valid addresses](proofs/Proofs/M4/SourceLocating.lean),
 and [so does the detection after it](proofs/Proofs/M4/SourceReplayingHandles.lean).
-The [planned diagnostic search](proofs/Proofs/M4/PlannedEvidence.lean)
-pays for the evidence about names that a waiting clause can still change.
-[The search and its reports](proofs/Proofs/M4/SourceGaining.lean) return
-on both word sizes under the stated premises on the detector, occurrences,
-storage, selection and rewritten rows. A stopped search answers false.
-The connection to the regenerated kernel remains open.
+[Diagnostic detection](proofs/Proofs/M4/SourceGainingPatrolled.lean)
+uses the regenerated search. Given the traversal, import table and
+address bounds, it returns either the original meter or its first work
+or storage failure. A stopped search cannot establish a positive answer.
+The earlier names for common diagnostic facts now refer to the same
+proofs. The [full set of hypotheses for the search](proofs/Proofs/M4/SourceGaining.lean)
+still depends on the intermediate kernel. The temporary copy of
+[the evidence functions](proofs/Proofs/M4/PlannedEvidence.lean) is outside
+this detection proof.
 [The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
 return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
 on 64 bit, if its selection holds valid addresses and its open rows stay
@@ -2247,11 +2265,11 @@ bounds. [Acquired.reserved](proofs/Proofs/M4/PreludeOrigin.lean) transports
 the two empty zero slots through the acquisition history. Given the actual
 acquisition image, the storage and caller bounds then give the prelude's
 outer levels.
-The [root position](proofs/Proofs/M4/LoadedScopes.lean) precedes those two
+The [root position](proofs/Proofs/M4/AcquiredRoot.lean) precedes those two
 levels. Deriving the complete acquisition history and traversal bounds
 from arbitrary submitted text remains open.
 
-[Ownership.queries](proofs/Proofs/M4/OriginLookup.lean) uses the returned
+[Ownership.queries](proofs/Proofs/M4/OriginQueries.lean) uses the returned
 scope builder and the initial graph bounds. It derives the directory and
 the entire ownership trace through pending inspection, then compares every
 addressed name and both lookup modes under any injective spelling with
@@ -2623,9 +2641,9 @@ and provides room for traversal after the initial meter check. It uses
 the [fresh module step](proofs/Proofs/M4/SourceRowMount.lean) and
 [distinct member slots](proofs/Proofs/M4/SourceLoadedSlots.lean) to
 keep row counts separate even when several cached imports name the
-same root. [Initial lookup](proofs/Proofs/M4/SourceLoadedLookup.lean)
-now covers that path. Lookup still needs the provider results after
-rewriting and totality. [Both of its examples](proofs/Proofs/M4/SourceRunsImports.lean)
+same root. [Initial lookup](proofs/Proofs/M4/SourceLoadedStart.lean)
+now covers that path. [The completed lookup](proofs/Proofs/M4/SourceLoadedLookup.lean)
+still needs the provider results after rewriting and totality. [Both of its examples](proofs/Proofs/M4/SourceRunsImports.lean)
 are proved.
 
 [Placement.appends](proofs/Proofs/M4/SourceTranslatedSites.lean)
@@ -2939,7 +2957,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6378 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6392 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

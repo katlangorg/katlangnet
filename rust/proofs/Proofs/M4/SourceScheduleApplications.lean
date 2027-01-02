@@ -1,4 +1,6 @@
 import Proofs.M4.SourceScheduleFinal
+import Proofs.M4.EntryProof
+import Proofs.M4.SourceLoadedLookup
 import Proofs.M4.SourceSchedulePending
 import Proofs.M4.SourceScheduleSegment
 import Proofs.M4.ProductionEntry

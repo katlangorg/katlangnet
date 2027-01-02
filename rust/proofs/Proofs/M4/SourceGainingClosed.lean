@@ -1,8 +1,7 @@
 import Proofs.M4.SourceGainingMarker
 import Proofs.M4.SourceScheduledReportsClosed
 
-/-! The reports about the names that nothing declares, for the code with the
-planned changes. -/
+/-! The reports about the names that nothing declares. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -14,7 +13,7 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
   {u : overlay.Map} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {x : planned.«structure».gain.Gains}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {x : katlang_kernel.«structure».gain.Gains}
 
 private theorem stored (b : Board g p s f u) (low : n.val < g.nodes.val.length) :
     graph.Graph.expr p n ⦃ e => e ∈ g.nodes.val ⦄ :=
@@ -24,15 +23,15 @@ private theorem stored (b : Board g p s f u) (low : n.val < g.nodes.val.length) 
 private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f z Fit)
     (one : i.val < g.bodies.val.length) :
     ∀ (xs : List graph.Node) (it : Iter graph.Node) (o : reports.Reports)
-      (x : planned.«structure».gain.Gains) (t : scope.Index Unit), Rest it xs →
+      (x : katlang_kernel.«structure».gain.Gains) (t : scope.Index Unit), Rest it xs →
       (∀ n ∈ xs, n.val < g.nodes.val.length) → Fit x → Aligned t →
       t.entries.val.length + xs.length ≤ Usize.max →
-      planned.reports.detection.closed_loop it p s f u i o x t ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
+      katlang_kernel.reports.detection.closed_loop it p s f u i o x t ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it o x t rest _ fit _ _
-    rw [planned.reports.detection.closed_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.reports.detection.closed_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ⟨rfl,fit⟩
   | cons n xs ih =>
     intro it o x t rest low fit good room
@@ -42,7 +41,7 @@ private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f z Fit)
     have on := fun o x t fit good room =>
       ih next o x t later (fun x hit => low x (List.mem_cons_of_mem _ hit)) fit good room
     have stay := on o x t fit good (by omega)
-    rw [planned.reports.detection.closed_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.reports.detection.closed_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     refine via _ (stored b here) (fun e1 mem => ?_)
     cases eq : e1.term
@@ -93,8 +92,8 @@ private theorem closed_loop (b : Board g p s f u) (e : Settling g p s f z Fit)
 /-- The reports about the names that nothing declares. -/
 theorem Settling.closes (e : Settling g p s f z Fit) (b : Board g p s f u) (fit : Fit x)
     (one : i.val < g.bodies.val.length) (o : reports.Reports) :
-    planned.reports.detection.closed p s f u i o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
-  unfold planned.reports.detection.closed
+    katlang_kernel.reports.detection.closed p s f u i o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
+  unfold katlang_kernel.reports.detection.closed
   obtain ⟨t,new,good,nil,_⟩ := Ownership.empty Unit
   rw [new,bind_ok]
   refine via _ (summary_runs b.held one) (fun y ok => ?_)

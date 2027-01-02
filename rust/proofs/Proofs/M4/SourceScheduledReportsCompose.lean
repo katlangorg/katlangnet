@@ -233,16 +233,18 @@ theorem source_scheduled_recovering (narrow : NarrowRoom) (few : FallbackRoom) (
   obtain ⟨empty,rfl,rfl,rfl⟩ := idle state.rewrote (still waiting)
   cases way : w.failure with
   | some stop =>
-    simp only [core.option.Option.is_none,Option.isNone_some,Bool.false_eq_true,↓reduceIte]
-    exact ⟨_,rfl⟩
+    cases stop <;>
+      simp only [bind_ok,uncurry_apply_pair,core.option.Option.is_none,Option.isNone_some,
+        Bool.false_eq_true,↓reduceIte] <;> exact ⟨_,rfl⟩
   | none =>
+    have restored : {w with failure := none} = w := by rw [← way]
     obtain ⟨choice',walkable',again⟩ :=
       resumed _ _ _ _ _ _ _ _ _ _ _ state.toChosen waiting b apart q x w made way
     obtain ⟨q',u',y,r',run,printed'⟩ := again r empty
     have next : Access.Placement.Stable a.program q :=
       stable.trans (Access.Placement.Pass.prepared _ _ _ _ _ _ _ made)
     obtain ⟨b1,known,_⟩ := SourceScheduledSettlement.finishes (reportable_runs y.failure)
-    simp only [core.option.Option.is_none,Option.isNone_none,↓reduceIte,run,bind_ok,known,
+    simp only [core.option.Option.is_none,Option.isNone_none,↓reduceIte,restored,run,bind_ok,known,
       uncurry_apply_pair]
     cases b1 with
     | false =>

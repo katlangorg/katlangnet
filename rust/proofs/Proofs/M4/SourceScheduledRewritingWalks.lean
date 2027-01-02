@@ -100,16 +100,18 @@ theorem Reads.walk (q : Reads h g) (low : ps.val < h.patterns.val.length) :
 /-! ## Builders -/
 
 theorem Supplied.more (a : Supplied w e) (le : e ≤ d) : Supplied w d :=
-  ⟨a.source,a.work,a.entries.trans le,a.symbols.trans le⟩
+  ⟨a.source,a.ordinary,a.work,a.entries.trans le,a.names.trans le,a.symbols.trans le⟩
 
 theorem Supplied.new (own : Bool) : rewrite.Builder.new own ⦃ w => Supplied w 0 ⦄ := by
   unfold rewrite.Builder.new catalog.Key.new
   obtain ⟨i,run,few⟩ := finishes (Short.new rewrite.Source)
+  obtain ⟨i1,run1,few1⟩ := finishes (Short.new Unit)
   obtain ⟨q,start,stack⟩ := Stack.fresh rewrite.Step
   simp only [bind_ok]
-  rw [run,bind_ok,start,bind_ok]
-  exact returns rfl ⟨few.aligned,stack,few.size,by simp⟩
+  rw [run,bind_ok,run1,bind_ok,start,bind_ok]
+  exact returns rfl ⟨few.aligned,few1.aligned,stack,few.size,few1.size,by simp⟩
 
+/-- A name goes into the key only the first time. -/
 theorem supply_runs (a : Supplied w e) (room : e < Usize.max) (b : graph.Capture)
     (src : rewrite.Source) (slot : Usize) :
     rewrite.forward.Builder.supply w b src slot ⦃ w' => Supplied w' (e+1) ⦄ := by
@@ -119,16 +121,27 @@ theorem supply_runs (a : Supplied w e) (room : e < Usize.max) (b : graph.Capture
   rw [run,bind_ok]
   simp only [uncurry_apply_pair]
   have plain : Supplied {w with source := i} (e+1) :=
-    ⟨few.aligned,a.work,few.size,a.symbols.trans (Nat.le_succ e)⟩
+    ⟨few.aligned,a.ordinary,a.work,few.size,a.names.trans (Nat.le_succ e),
+      a.symbols.trans (Nat.le_succ e)⟩
   refine via (fun _ => True) (by cases b.mode <;> exact returns rfl trivial) fun c _ => ?_
   split
   · refine via (fun _ => True) (by cases src.mode <;> exact returns rfl trivial) fun d _ => ?_
     split
     · exact returns rfl plain
-    · have := a.symbols
-      obtain ⟨v,push,eq⟩ := RustM2.push w.key.symbols b.name (by omega)
-      rw [push,bind_ok]
-      exact returns rfl ⟨few.aligned,a.work,few.size,by change v.val.length ≤ _; simp [eq]; omega⟩
+    · obtain ⟨⟨f2,i2⟩,run,few2,_⟩ := finishes ((Short.mk a.ordinary a.names).insert b.name 0#usize ()
+        room)
+      rw [run,bind_ok]
+      simp only [uncurry_apply_pair]
+      split
+      · have := a.symbols
+        obtain ⟨v,push,eq⟩ := RustM2.push w.key.symbols b.name (by omega)
+        rw [push,bind_ok]
+        exact returns rfl ⟨few.aligned,few2.aligned,a.work,few.size,few2.size,by
+          change v.val.length ≤ _
+          simp [eq]
+          omega⟩
+      · exact returns rfl ⟨few.aligned,few2.aligned,a.work,few.size,few2.size,
+          a.symbols.trans (Nat.le_succ e)⟩
   · exact returns rfl plain
 
 theorem binding_ends (a : Noted p t z) (q : Reaches h sc used) (low : id.val < h.bodies.val.length)

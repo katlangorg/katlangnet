@@ -92,19 +92,19 @@ private theorem halted (m : budget.Meter) (r : budget.Stop) :
 private theorem differing_loop (shelf : Shelf g M N) (small : M < Usize.max)
     (old : ∀ x, some x ∈ c.answers.val → Shelved g x) : ∀ (xs : List signature.Answer) (it : Cursor signature.Answer),
       Rest it.iter xs → it.count.val + xs.length ≤ Usize.max → (∀ a ∈ xs, Shelved g a) →
-      planned.signature.replay.Replay.differing_loop it g c ⦃ _ => True ⦄ := by
+      katlang_kernel.signature.replay.Replay.differing_loop it g c ⦃ _ => True ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it rest _ _
-    rw [planned.signature.replay.Replay.differing_loop.eq_def,last rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.differing_loop.eq_def,last rest,bind_ok]
     exact returns rfl trivial
   | cons x xs ih =>
     intro it rest room good
     obtain ⟨j,turn,rest',count⟩ := advance rest room
     simp only [List.length_cons] at room
     have again := ih j rest' (by omega) fun a mem => good a (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.replay.Replay.differing_loop.eq_def,turn,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.differing_loop.eq_def,turn,bind_ok]
     simp only [uncurry_apply_pair,deref_val,RustM4.fetch,bind_ok]
     cases read : c.answers.val[it.count.val]? with
     | none => exact again
@@ -121,21 +121,21 @@ private theorem differing_loop (shelf : Shelf g M N) (small : M < Usize.max)
 
 private theorem publish_loop {cells : List signature.Answer} : ∀ (xs : List signature.Answer) (it : Cursor signature.Answer)
     (c : signature.Selection), Rest it.iter xs → it.count.val + xs.length ≤ Usize.max → (∀ a ∈ xs, a ∈ cells) →
-      planned.signature.replay.Replay.publish_loop it c ⦃ d => d = {c with answers := d.answers} ∧
+      katlang_kernel.signature.replay.Replay.publish_loop it c ⦃ d => d = {c with answers := d.answers} ∧
         d.answers.val.length = c.answers.val.length ∧
         ∀ x ∈ d.answers.val, x ∈ c.answers.val ∨ ∃ a ∈ cells, x = some a ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ _
-    rw [planned.signature.replay.Replay.publish_loop.eq_def,last rest,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.publish_loop.eq_def,last rest,bind_ok]
     exact returns rfl ⟨rfl,rfl,fun x mem => .inl mem⟩
   | cons x xs ih =>
     intro it c rest room mine
     obtain ⟨j,turn,rest',count⟩ := advance rest room
     simp only [List.length_cons] at room
     have again := fun c => ih j c rest' (by omega) fun a mem => mine a (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.replay.Replay.publish_loop.eq_def,turn,bind_ok]
+    rw [katlang_kernel.signature.replay.Replay.publish_loop.eq_def,turn,bind_ok]
     simp only [uncurry_apply_pair]
     split
     · simp only [lift,alloc.vec.Vec.deref_mut,bind_ok,uncurry_apply_pair,held]
@@ -144,7 +144,7 @@ private theorem publish_loop {cells : List signature.Answer} : ∀ (xs : List si
       | some slot =>
         dsimp only
         have next : ∀ v : Option signature.Answer, (v ∈ c.answers.val ∨ ∃ a ∈ cells, v = some a) →
-            planned.signature.replay.Replay.publish_loop j {c with answers := ⟨c.answers.slice.set_opt it.count (some v)⟩}
+            katlang_kernel.signature.replay.Replay.publish_loop j {c with answers := ⟨c.answers.slice.set_opt it.count (some v)⟩}
               ⦃ d => d = {c with answers := d.answers} ∧ d.answers.val.length = c.answers.val.length ∧
                 ∀ x ∈ d.answers.val, x ∈ c.answers.val ∨ ∃ a ∈ cells, x = some a ⦄ := by
           intro v fine
@@ -161,12 +161,12 @@ private theorem publish_loop {cells : List signature.Answer} : ∀ (xs : List si
 /-- An answer changes only when all lists have the chosen shape. -/
 theorem publish_runs (shelf : Shelf g M N) (small : M < Usize.max) (old : ∀ x, some x ∈ c.answers.val → Shelved g x)
     (cells : ∀ a ∈ p.cells.val, Shelved g a) :
-    planned.signature.replay.Replay.publish p g c m ⦃ d u => Later m u ∧ d = {c with answers := d.answers} ∧
+    katlang_kernel.signature.replay.Replay.publish p g c m ⦃ d u => Later m u ∧ d = {c with answers := d.answers} ∧
       d.answers.val.length = c.answers.val.length ∧
       ∀ x ∈ d.answers.val, x ∈ c.answers.val ∨ ∃ a ∈ p.cells.val, x = some a ⦄ := by
   have e : (alloc.vec.Vec.deref p.cells).val = p.cells.val := Slice.from_val _ _
   have top : p.cells.val.length ≤ Usize.max := p.cells.property
-  unfold planned.signature.replay.Replay.publish planned.signature.replay.Replay.differing
+  unfold katlang_kernel.signature.replay.Replay.publish katlang_kernel.signature.replay.Replay.differing
   simp only [core.slice.Slice.iter,core.iter.traits.iterator.Iterator.enumerate.trait_default,
     core.iter.traits.iterator.Iterator.enumerate.default,bind_ok]
   refine WP.spec_bind (differing_loop shelf small old (alloc.vec.Vec.deref p.cells).val _ (rest_start _)
@@ -191,14 +191,14 @@ private theorem units_loop (world : World o s f t R) (titled : Titled t o) (fit 
       (g : graph.Graph) (m : budget.Meter), Rest it.iter vs → it.count.val + vs.length ≤ Usize.max →
       (vs.flatMap fun v => v.val).Nodup → (∀ v ∈ vs, ∀ k ∈ v.val, k.val < y.equations.val.length) →
       Standing o y cs M N H P E B ns p g m (z + (vs.flatMap fun v => v.val).length) 0 → D g m p.first p.cycles →
-      planned.signature.replay.resolve_loop1 it g s t b y.units y.equations y.earlier y.uses y.signatures y.conflicts y.order
+      katlang_kernel.signature.replay.resolve_loop1 it g s t b y.units y.equations y.earlier y.uses y.signatures y.conflicts y.order
         y.rows v7 i1 tt i2 v8 v9 v10 v11 i3 i4 oo m p ⦃ h u q => Standing o y cs M N H P E B ns q h u z 0 ∧
           D h u q.first q.cycles ∧ Adds g h ∧ Later m u ⦄ := by
   intro vs
   induction vs with
   | nil =>
     intro it p g m rest _ _ _ stand keep
-    rw [planned.signature.replay.resolve_loop1.eq_def,last rest,bind_ok]
+    rw [katlang_kernel.signature.replay.resolve_loop1.eq_def,last rest,bind_ok]
     simp only [uncurry_apply_pair]
     exact returns rfl ⟨by simpa using stand,keep,.refl g,.refl m⟩
   | cons v vs ih =>
@@ -209,7 +209,7 @@ private theorem units_loop (world : World o s f t R) (titled : Titled t o) (fit 
     rw [List.length_append] at stand
     have apart := List.nodup_append.mp once
     have later : ∀ v ∈ vs, ∀ k ∈ v.val, k.val < y.equations.val.length := fun v mem => low v (List.mem_cons_of_mem _ mem)
-    rw [planned.signature.replay.resolve_loop1.eq_def,turn,bind_ok]
+    rw [katlang_kernel.signature.replay.resolve_loop1.eq_def,turn,bind_ok]
     simp only [uncurry_apply_pair]
     refine WP.spec_bind (SourceChoosing.refused_runs _ _) ?_
     intro b1 _
@@ -253,11 +253,11 @@ theorem resolve_runs (world : World o s f t R) (titled : Titled t o) (good : Goo
     (entries : n + 7 * (m.max_work.val - m.work.val) ≤ E) (limit : m.max_storage.val ≤ H)
     (sealing : ∀ cs, Sealing o t c.system cs M N H P E B ns D)
     (start : signature.origins.Directory.new ⦃ i => D o m i c.cycles ⦄) :
-    planned.signature.replay.resolve o s t c m ⦃ b h d u => Resolved o M N H P E B ns D c m b h d u ⦄ := by
+    katlang_kernel.signature.replay.resolve o s t c m ⦃ b h d u => Resolved o M N H P E B ns D c m b h d u ⦄ := by
   have far := scale.walk
   have wide := scale.wide
   have first : (0#usize).val < o.patterns.val.length := scale.first
-  unfold planned.signature.replay.resolve
+  unfold katlang_kernel.signature.replay.resolve
   refine WP.spec_bind (answered (l := 0#usize) first) ?_
   rintro absent ⟨j1,j2⟩
   have e : (alloc.vec.Vec.deref c.answers).val = c.answers.val := Slice.from_val _ _

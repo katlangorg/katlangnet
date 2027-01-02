@@ -1,4 +1,4 @@
-import Proofs.M4.SourceScheduleArena
+import Proofs.M4.SourceScheduleSpace
 
 /-! The facts about a stored program that do not depend on its size. After a stopped meter the
 bound on the whole program can fail on 32 bit, but only an eligible program is walked as a whole. -/

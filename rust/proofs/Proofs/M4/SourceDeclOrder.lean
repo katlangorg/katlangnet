@@ -1,4 +1,7 @@
-import Proofs.M4.AdmissionCoverage
+import Proofs.M4.ActiveNetwork
+import Proofs.M4.RootSlot
+import Proofs.M4.AdmissionInputs
+import Proofs.M4.ConfiguredProgress
 import Proofs.M4.DeclarationsRun
 
 /-! The source declaration walk marks even a skipped pending body. Only

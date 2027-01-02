@@ -82,20 +82,8 @@ theorem extended (drawn : Drawn g s) (look : Lookups g s)
 
 private theorem opened {l a old root} (run : katlang_kernel.begin l = .ok (a,old,root)) :
     a.program = l.program ∧ «structure».Facts.empty l.prelude = .ok a.facts := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,start,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  exact ⟨rfl,start⟩
+  have entry := Route.begin_frame run
+  exact ⟨entry.program,entry.facts⟩
 
 /-- A distinct word for each name. Lookup results do not depend on it. -/
 private def word (n : graph.Name) : KatLang.Ident := String.ofList (List.replicate n.val 'x')

@@ -1,7 +1,7 @@
 import Proofs.M4.SourceGainingReason
 import Proofs.M4.SourceScheduledReportsMark
 
-/-! The report about one name, for the code with the planned changes. -/
+/-! The report about one name. -/
 
 namespace RustM4.Configured.SourceGaining
 
@@ -11,15 +11,15 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {u : overlay.Map} {n : graph.Node} {Fit : planned.«structure».gain.Gains → Prop}
-  {x : planned.«structure».gain.Gains}
+  {u : overlay.Map} {n : graph.Node} {Fit : katlang_kernel.«structure».gain.Gains → Prop}
+  {x : katlang_kernel.«structure».gain.Gains}
 
 /-- The report about one name. -/
 theorem Settling.reads (e : Settling g p s f z Fit) (b : Board g p s f u) (fit : Fit x)
     (at_ : Written g n) (o : reports.Reports) :
-    planned.reports.detection.read p s f u n o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
+    katlang_kernel.reports.detection.read p s f u n o x ⦃ z => z.1.imports = o.imports ∧ Fit z.2 ⦄ := by
   have low := at_.low.trans_le b.nodes.length_le
-  unfold planned.reports.detection.read
+  unfold katlang_kernel.reports.detection.read
   refine via _ (b.expr at_) (fun e1 read => ?_)
   cases eq : e1.term
   case Read word =>

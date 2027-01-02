@@ -1,5 +1,5 @@
 import Proofs.M4.ScopeAddresses
-import Proofs.M4.LoadedScopes
+import Proofs.M4.AcquiredRoot
 import Proofs.M4.WiringWalk
 
 /-! The loader retains a root in the original body's interval.

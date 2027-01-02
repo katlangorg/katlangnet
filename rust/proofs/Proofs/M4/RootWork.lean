@@ -1,5 +1,4 @@
 import Proofs.M4.RootProgress
-import Proofs.M4.SelectionReceipt
 import Proofs.M4.InactiveAnalysis
 
 /-! A completed rewrite in a no-table submission must have passed
@@ -59,5 +58,13 @@ theorem from_table (read : parser.parse t cap profile = .ok d)
       (SourceImage.allocation_room read) idle run
   exact fetch (fun h => idle (.inl h)) (fun h => idle (.inr (.inl h)))
     (by by_contra no;exact idle (.inr (.inr no)))
+
+def Fetched : Prop :=
+  ∀ t cap profile ops policy table, CallerTables.Fits ops (some table) →
+    ¬Loading.Over t (some table) → ∀ d l a,
+    parser.parse t cap profile = .ok d → d.root ≠ none → d.diagnostics.errors.val = 0 →
+    acquire t d profile ops policy (some table) = .ok l →
+    with_modules t cap profile ops policy (some table) = .ok a →
+    SourceImage.Acquired t d profile ops (some table) l
 
 end RustM4.Configured

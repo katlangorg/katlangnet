@@ -22,21 +22,25 @@ def Scheduled : Prop :=
 theorem scheduled : ActiveSource ↔ Scheduled := by
   constructor
   · intro active t cap profile ops policy fit d l i read _ run clear _
-    obtain ⟨later,fits⟩ := Absent.clear_iff.mp clear
+    obtain ⟨later,fits⟩ := Absent.clear_limits clear
     exact active t cap profile ops policy fit later d l read run fits
-  intro someRoot t cap profile ops policy fit later d l read run fits
-  have clear : Absent.initialFailure l.program policy = none := Absent.clear_iff.mpr ⟨later,fits⟩
-  cases root : d.root with
+  intro someRoot t cap profile ops policy fit _ d l read run _
+  cases clear : Absent.initialFailure l.program policy with
+  | some stop =>
+    obtain ⟨_,z,_,done,_⟩ := Absent.stopped_source read fit run clear
+    exact ⟨z,by simpa only [with_modules,read,run,bind_ok] using done⟩
   | none =>
-    obtain ⟨z,done,_⟩ := Idle.rootless_completion read root fit run
-    exact ⟨z,done⟩
-  | some i =>
-    obtain ⟨_,why,ready⟩ := Absent.prepare read fit run
-    cases why with
-    | none => exact someRoot t cap profile ops policy fit d l i read root run clear ready.measured
-    | some reason =>
-      obtain ⟨z,done,_⟩ := Absent.structural_source read fit run clear ready.measured
-      exact ⟨z,by simpa only [with_modules,read,run,bind_ok] using done⟩
+    cases root : d.root with
+    | none =>
+      obtain ⟨z,done,_⟩ := Idle.rootless_completion read root fit run
+      exact ⟨z,done⟩
+    | some i =>
+      obtain ⟨_,why,ready⟩ := Absent.prepare read fit run
+      cases why with
+      | none => exact someRoot t cap profile ops policy fit d l i read root run clear ready.measured
+      | some reason =>
+        obtain ⟨z,done,_⟩ := Absent.structural_source read fit run clear ready.measured
+        exact ⟨z,by simpa only [with_modules,read,run,bind_ok] using done⟩
 
 theorem without_root : WithoutRoot := by
   intro t cap profile ops policy table fit _ d l read nil run _

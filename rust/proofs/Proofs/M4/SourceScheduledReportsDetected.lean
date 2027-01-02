@@ -14,13 +14,12 @@ open SourceScheduledResolution (NarrowRoom FallbackRoom settled_state opening_de
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
-/-- Open. The evidence answers the questions about stored bodies and names.
-`Evidence::support` adds a reason for every target that can supply a name and
-charges nothing for it. So with 32-bit addresses a program with many targets
-and many markers can fill the vector. -/
+/-- The termination argument for detection needs a predicate for
+the clock of this rewrite and its stored questions. -/
+
 def Evidenced : Prop := ∀ l a s f k m g t h c n r p u z,
   Schedule.Rewrote l a s f k m g t h c n r p u z → m.failure = none →
-    ∃ Fit, Settling a.program p s f Fit
+    ∃ Fit, Settling a.program p s f z Fit
 
 /-- Open. A settlement within its limits records stored levels and stored
 expressions. -/
@@ -165,7 +164,7 @@ theorem detecting_of (narrow : NarrowRoom) (few : FallbackRoom) (print : Printin
     cases Option.some.inj (body.symm.trans body')
     exact eq ▸ (rows i w b was body).2)
   unfold HostRules.linkUnits at links
-  have course : Course a.program p s f u Fit := {
+  have course : Course a.program p s f u z Fit := {
     toSight := sight
     deep := deep_kept track deep
     located := recorded.levels

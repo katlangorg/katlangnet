@@ -1,6 +1,6 @@
 import Proofs.M4.SourceGainingPatrol
 
-/-! The whole detection walk, for the code with the planned changes. First
+/-! The whole detection walk. First
 the bodies and expressions that it has not met decrease, then what is left on
 the stack. A stop of the evidence ends the walk as well. -/
 
@@ -13,13 +13,13 @@ local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {u : overlay.Map}
   {z : budget.Meter} {i : graph.Instance} {n : graph.Node}
-  {Fit : planned.«structure».gain.Gains → Prop} {y : planned.reports.detection.State}
+  {Fit : katlang_kernel.«structure».gain.Gains → Prop} {y : katlang_kernel.reports.detection.State}
   {o : reports.Reports} {bs ns : List Nat} {xs : List reports.detection.Step}
 
 private theorem step_runs (c : Course g p s f u z Fit) {x : reports.detection.Step}
     (t : Trip g p Fit y.seen y.gains o.imports bs ns) (h : Todo g s bs ns (x::xs))
     (stack : RustM4.Stack y.work xs) :
-    planned.reports.detection.State.step y p s f u x o
+    katlang_kernel.reports.detection.State.step y p s f u x o
       ⦃ Later g p s Fit bs ns (efforts g s (x::xs)) ⦄ := by
   cases x with
   | Enter x => exact enters c t h stack
@@ -29,7 +29,7 @@ private theorem step_runs (c : Course g p s f u z Fit) {x : reports.detection.St
   | Arguments r k => exact passes c t h stack
   | MemberGrace n =>
     have here : SourceScheduledResolution.Whole g n := h.valid _ List.mem_cons_self
-    unfold planned.reports.detection.State.step
+    unfold katlang_kernel.reports.detection.State.step
     dsimp only
     obtain ⟨⟨y1,o1⟩,run,same,x,good,eq⟩ := finishes (c.settling.grace c.toBoard y t.fit here o)
     refine returns run ?_
@@ -41,11 +41,11 @@ private theorem step_runs (c : Course g p s f u z Fit) {x : reports.detection.St
     exact t1.gone (y := {y with gains := x}) h stack
 
 private theorem loop_runs (c : Course g p s f u z Fit) :
-    ∀ (k m : Nat) (y : planned.reports.detection.State) (o : reports.Reports) (bs ns : List Nat)
+    ∀ (k m : Nat) (y : katlang_kernel.reports.detection.State) (o : reports.Reports) (bs ns : List Nat)
       (xs : List reports.detection.Step),
       (g.bodies.val.length + g.nodes.val.length) - (bs.length + ns.length) = k →
       efforts g s xs = m → Trip g p Fit y.seen y.gains o.imports bs ns → Todo g s bs ns xs →
-      RustM4.Stack y.work xs → planned.reports.detection.Reports.detects_loop o p s f u y
+      RustM4.Stack y.work xs → katlang_kernel.reports.detection.Reports.detection_loop o p s f u y
         ⦃ r => Filed (units p) r.1.imports ∧ Fit r.2 ⦄ := by
   intro k
   induction k using Nat.strong_induction_on with
@@ -54,8 +54,8 @@ private theorem loop_runs (c : Course g p s f u z Fit) :
   induction m using Nat.strong_induction_on with
   | _ m inner =>
     intro y o bs ns xs left size t h stack
-    rw [planned.reports.detection.Reports.detects_loop.eq_def]
-    unfold planned.«structure».gain.Gains.stopped
+    rw [katlang_kernel.reports.detection.Reports.detection_loop.eq_def]
+    unfold katlang_kernel.«structure».gain.Gains.stopped
     rw [bind_ok]
     dsimp only
     split
@@ -95,11 +95,11 @@ evidence, which is one of its own limits. -/
 theorem detects_runs (c : Course g p s f u z Fit) (filed : Filed (units p) o.imports)
     (root : Option graph.Instance) (low : ∀ i, root = some i → i.val < g.bodies.val.length)
     (decided : Bool) :
-    planned.reports.detection.Reports.detects o p s f u (root,decided) z
+    katlang_kernel.reports.detection.Reports.detection o p s f u (root,decided) z
       ⦃ r => Filed (units p) r.1.imports ∧ (r.2 = z ∨ z.failure = none ∧
         (r.2 = {z with failure := some (.Work z.max_work)} ∨
           r.2 = {z with failure := some (.Storage z.max_storage)})) ⦄ := by
-  unfold planned.reports.detection.Reports.detects
+  unfold katlang_kernel.reports.detection.Reports.detection
   obtain ⟨w,new,stack⟩ := RustM4.Stack.fresh reports.detection.Step
   obtain ⟨t,fresh,good,nil,_⟩ := Ownership.empty Unit
   obtain ⟨x,start,fit⟩ := c.settling.new
@@ -121,7 +121,7 @@ theorem detects_runs (c : Course g p s f u z Fit) (filed : Filed (units p) o.imp
     refine via _ (loop_runs c _ _ _ _ [] [] xs rfl rfl trip todo stack) ?_
     rintro ⟨o1,x1⟩ ⟨filed1,fit1⟩
     simp only [uncurry_apply_pair]
-    unfold planned.«structure».gain.Gains.stopped
+    unfold katlang_kernel.«structure».gain.Gains.stopped
     rw [bind_ok]
     cases fail : x1.uses.meter.failure with
     | none => exact returns rfl ⟨filed1,.inl rfl⟩

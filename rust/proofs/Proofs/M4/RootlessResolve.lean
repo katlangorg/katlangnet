@@ -24,7 +24,7 @@ theorem resolve_rootless (read : parser.parse t cap profile = .ok d)
       Ownership.Directory l.program b.scopes ∧ Completion.ScopeOrigins l.program l.prelude none b.scopes ∧
       Ownership.Queries l.program b.scopes := by
   obtain ⟨clock,ready,held⟩ := prepared read fit run idle
-  have clearAt := (initial_stop ready.start).trans active
+  have clearAt := (source_initial_stop ready.start).trans active
   have safe := readable read fit run idle.image idle.requests idle.pending
   have cat := acquired_catalogue idle.image
   obtain ⟨a,old,init,call,dir,origins,answers,regionsAt,orderAt⟩ := held
@@ -34,7 +34,7 @@ theorem resolve_rootless (read : parser.parse t cap profile = .ok d)
   obtain ⟨_,_,outer⟩ := ready.outer
   obtain ⟨v,ext,_⟩ := build cat outer safe.opens scopes init.facts
   have absent := plain cat outer safe.opens scopes init.facts ext
-  have ok := clear ready.start clearAt
+  have ok := source_clear ready.start clearAt
   have done := settle orderAt regionsAt ok init.facts (settings run).2 ext
   rw [←init.table,←init.saved,←init.clock] at done
   let layers : «structure».solve.Layers := ⟨v,v⟩

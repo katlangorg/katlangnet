@@ -1,6 +1,6 @@
 import Proofs.M4.UnloadedLinks
 import Proofs.M4.LoadedMeter
-import Proofs.M4.RootedLookup
+import Proofs.M4.RootWork
 
 /-! Initial graph obligations for a caller who supplies resources.
 Only a source with a syntax root can enter the loader. On errors of
