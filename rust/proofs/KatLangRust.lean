@@ -99,6 +99,7 @@ import Proofs.M4.SourceRestartNames
 import Proofs.M4.SourceRestoredRegistry
 import Proofs.M4.SourceDeclarationRoots
 import Proofs.M4.SourceVerdictNames
+import Proofs.M4.SourceSharedFallbacks
 import Proofs.M4.SourceSheetAnswers
 import Proofs.M4.SourceWrittenSurvey
 import Proofs.M4.SourceSheetResolution
@@ -1616,6 +1617,9 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.SourceAdmission.SourceBranches.Expansion.ParserJobs.declared_roots
 #print axioms RustM4.SourceAdmission.word_bound
 #print axioms RustM4.SourceAdmission.coverage_from_addresses
+#print axioms RustM4.Configured.SourceSharedFallbacks.input_fine
+#print axioms RustM4.Configured.SourceSharedFallbacks.parsed
+#print axioms RustM4.Configured.SourceSharedFallbacks.source_fallback_room
 #print axioms RustM4.Sheet.SourceSheetAnswers.Full.cycled
 #print axioms RustM4.Sheet.SourceSheetAnswers.Full.retained
 #print axioms RustM4.Sheet.SourceSheetAnswers.ParserCalls.targets

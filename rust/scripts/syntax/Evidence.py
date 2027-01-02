@@ -62,6 +62,13 @@ M4_SUPPLY_TREE = "55914059de2e458c97ad181f1c79383ee943bf6e"
 M4_SUPPLY_CHECK = "fe76da4f6afc6eb87c31f7f7934636c3e50a2fdf"
 M4_COMMANDS = "2270c6584786d2f20a88a16abe4afbe7fd3ab1a2"
 MERGED = "b9e8299ce8cbf03cd42fd5675aa52f54a3f169ae"
+M4_LIMIT_MERGE = "1b5c8b416dd19dbfdb286abddafc979234271eb9"
+M4_LIMIT_TREE = "c28a8741fdaf83544ea5b9405294c2ced1028265"
+M4_BEFORE_LIMITS = "e420f8a5f5ed5945e3ab580a9c9d349fba3e82f0"
+LIMITS = "8cc686ac3f5df13e412f1367c74a243666a3cdbe"
+# Both sides changed the instructions, so the merge has a version of its own.
+INSTRUCTIONS = (":100644 100644 eb704d68166545f59840229a285a0d8f1bce49d6 "
+                "07bedd4e5946b7406ff5c2138d78eaf53192660b M")
 BEFORE_SUPPLY = "4438a02e87dc08854a60e46625575358340fd5aa"
 FIRST_CERTAIN = "41ea6d2f4022e444dde98ad2098ddf1c9a00f345"
 PREVIOUS_MERGE = "c7bf4f8a3ac3b38305fde200cc176287e0d3d4b5"
@@ -218,7 +225,33 @@ def supply_merge():
         raise ValueError("unexpected M4 merge content")
 
 
+def limit_merge():
+    """Accept the second mainline merge among the recorded checkpoints, and nothing else with it.
+
+    Main ignores rust/, which this branch tracks, so that rule stays out.
+    The instructions combine both sides. Every other path changes as on main.
+    """
+    parents = git("rev-list", "--parents", "-n", "1", M4_LIMIT_MERGE).split()
+    if parents != [M4_LIMIT_MERGE, M4_BEFORE_LIMITS, LIMITS]:
+        raise ValueError("unexpected parents of the second M4 merge")
+    if git("merge-base", M4_BEFORE_LIMITS, LIMITS).strip() != MERGED:
+        raise ValueError("unexpected base of the second M4 merge")
+    if git("rev-parse", M4_LIMIT_MERGE + "^{tree}").strip() != M4_LIMIT_TREE:
+        raise ValueError("unexpected tree of the second M4 merge")
+
+    def delta(old, new):
+        fields = git("diff", "--raw", "--no-abbrev", "--no-renames", "-z", old, new).split("\0")[:-1]
+        return dict(zip(fields[1::2], fields[::2], strict=True))
+
+    expected = delta(MERGED, LIMITS) | {"AGENTS.md": INSTRUCTIONS}
+    if expected.pop(".gitignore", None) is None or delta(M4_BEFORE_LIMITS, M4_LIMIT_MERGE) != expected:
+        raise ValueError("unexpected content of the second M4 merge")
+    return sorted(expected)
+
+
 def checkpoint_paths(parent, child):
+    if (parent, child) == (M4_BEFORE_LIMITS, M4_LIMIT_MERGE):
+        return limit_merge()
     if git("rev-list", "--parents", "-n", "1", child).split() != [child, parent]:
         raise ValueError("unexpected M4 checkpoint parent")
     paths = git("diff", "--no-renames", "--name-only", "-z", parent, child).split("\0")
@@ -279,6 +312,8 @@ def recorded_checkpoint(directory, checkpoint, prior):
         manifest = directory / (child + ".tsv")
         record = {"commit": child, "parent": parent, "tree": tree, "paths": paths,
                   "previous": previous, "manifest": digest(manifest)}
+        if child == M4_LIMIT_MERGE:
+            record["merged"] = LIMITS
         data = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode()
         if (not paths or (directory / (child + ".json")).read_bytes() != data
                 or hashlib.sha256(data).hexdigest() != approved):

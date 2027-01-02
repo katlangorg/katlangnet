@@ -685,7 +685,12 @@ the proof ledger. The merge `1ff70e4b` must have parents `33bfe1ec`
 and `b9e8299c`. Its complete change from the first parent must match
 the mainline change from `4438a02e` to `b9e8299c`, including paths,
 modes and blob IDs. The separate owner edit to the command instructions at
-`2270c658` is pinned by its parent, tree and only changed path. Every old
+`2270c658` is pinned by its parent, tree and only changed path. The
+second mainline merge `1b5c8b41` must have parents `e420f8a5` and
+`8cc686ac`. Its change from the first parent must match the mainline
+change from `b9e8299c` to `8cc686ac`, with two exceptions. Main ignores
+`rust/`, so its `.gitignore` rule stays out. Both sides changed
+`AGENTS.md`, so the merge has one pinned version of its own. Every old
 hash still comes from the original M4 manifest.
 
 Run from the checkout root with an unused output path. The differential
@@ -696,6 +701,10 @@ The second command compares the merged C# revision `b9e8299c` on the same
 and nine probes separately. It checks the merged compiler and corpus
 before and after observation and allows none of the historical Grace or
 MOD-10 differences. The original source, host and control tapes stay intact.
+The checkout now holds the C# sources of `8cc686ac`, so `Merged.py`,
+`SuiteDelta.py` and `Current.py` without `--historical` refuse it. They
+still have to be updated and run for that revision. Their recorded
+results belong to `b9e8299c`.
 The third command checks [owner-sensitive ambiguity](#when-an-enclosing-owner-can-resolve-an-ambiguity)
 separately at `288a6dd1`. Its fresh archive includes that revision's
 Constitution and compiler. The fourth command measures additional C#
@@ -2028,9 +2037,9 @@ body is one of its recorded expressions, except perhaps one, because no
 of a parsed document takes the name after a dot as a value. So
 [settlement returns](proofs/Proofs/M4/SourceScheduledResolution.lean)
 on 64 bit without a premise, with the ordering and opening checks on the
-clean path. On 32 bit two bounds are still premises. The first charge
-leaves room for the waits of agreement, and a scope has few dots that
-store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
+clean path. On 32 bit it also uses two bounds that are proved below. The
+first charge leaves room for the waits of agreement, and a scope has few
+dots that store the same fallback name. [Resolution](proofs/Proofs/M4/SourceScheduleResolve.lean) makes
 nine calls in turn. Each has a statement of its own on the values that
 the earlier calls returned. Diagnostic detection preserves an existing
 failure. When the meter was clear, the returned meter can record the
@@ -2079,7 +2088,11 @@ finish for every meter. The [selection of a parsed program](proofs/Proofs/M4/Sou
 starts from this same empty selection. [The work cap](proofs/Proofs/M4/SourceExposing.lean)
 leaves room for settlement. On a 32-bit target
 [settlement](proofs/Proofs/M4/SourceScheduledResolutionSettle.lean)
-still requires that at most six dots of an ordered level share a fallback.
+also requires that at most six dots of an ordered level share a fallback.
+[A parsed program](proofs/Proofs/M4/SourceSharedFallbacks.lean) has at
+most one. Every copy of a dot keeps the receiver of the parsed dot, also
+in a corrected open target. Two dots with the same fallback would
+therefore hold the same receiver, but an expression in use has one holder.
 [The source guard](proofs/Proofs/M4/SourceGraphBounds.lean) counts each row
 container twice, including empty containers. A clean settlement therefore
 starts with at most 134,217,728 containers. The host meter keeps its own
@@ -2109,8 +2122,9 @@ uses the metered collection and clause reader. A reader can return
 incomplete evidence only with a failed operation meter.
 On a 64-bit target `source_metered_stages_wide` proves that resolution,
 validation and classification return. On 32 bits the fallback bound
-above and [the space for parameter lists and captures](proofs/Proofs/M4/SourceKeepingStates.lean)
-remain premises. The [list bound on 64 bits](proofs/Proofs/M4/SourceKeepingLists.lean)
+above suffices for resolution. Validation and classification still need
+[the space for parameter lists and captures](proofs/Proofs/M4/SourceKeepingStates.lean)
+as a premise. The [list bound on 64 bits](proofs/Proofs/M4/SourceKeepingLists.lean)
 uses the addresses of the resolved program.
 A [reader edge](proofs/Proofs/M4/SourceScheduledChecksGrow.lean) pays one
 unit of work before it adds the reader. A refused edge changes only the
@@ -2144,7 +2158,7 @@ preserves these bounds, so they are needed only on a
 [The combined proof](proofs/Proofs/M4/SourceScheduleApplications.lean)
 gives the scheduled roots, totality and the source verdict together.
 It still needs the interval and address facts above, the storage
-bound after a completed rewrite and the two 32-bit premises. The
+bound after a completed rewrite and the 32-bit space for lists. The
 [resolution trace](proofs/Proofs/M4/ResolutionTrace.lean) keeps the meter
 of a complete rewrite apart from the meter after its reports.
 [Reporting can exhaust the meter](proofs/Proofs/M4/ReportExhaustion.lean),
@@ -3023,7 +3037,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6489 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6492 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.
