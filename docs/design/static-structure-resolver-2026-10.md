@@ -653,6 +653,20 @@ of a sealed or host-built tree has no operation and is not charged. Measured: th
 whose members each call the two links below from 25 (`language-rules/evaluator-and-hosting.md`, SETTLEMENT FRAME
 CHARGE; `ExposureSettlementFrameChargeTests`).
 
+What exposure BUILDS beside the tree is charged as storage (2027-01-01): one slot for each entry of its member seeds,
+navigation views, anchored copies, canonical requirement sets and a level's dependency index while it holds them. The
+published requirement lists stay charged with the tree, one slot for every eight names or four captures of a flat list.
+Any of these can hold the declarations times the inputs they require.
+The evidence of a loading clause's fixed verdicts is charged to the same ledger, one unit of work per step and one
+slot per entry, and given back when detection leaves the clause. A name that several providers of one level supply is
+answered by a scan. Above eight items each scan costs one unit per provider in detection or per written target in exposure
+(`language-rules/evaluator-and-hosting.md`, EXPOSURE STORAGE; `ExposureEvidenceAccountingTests`).
+
+The analysis of a loading clause before selection (`NeverPassingReadValidator.ClauseText`) has a ledger of its own, with
+the limits an admission of the same text would have. It is a required check. If that ledger runs out, the operation
+that admits the text fails with it, and the clause does not wait for its selection (owner decision of 2027-01-01,
+constitution MOD-10 and RUN-03; `RequiredClauseAnalysisBudgetTests`).
+
 Frozen state shares immutable syntax/member indexes and persistent maps. New syntax graphs are completed
 before export so a failed later unit cannot add unrecorded lazy storage to a previous snapshot. Retained
 admission counts unique frozen entries and completed projections, excluding discarded operation-local

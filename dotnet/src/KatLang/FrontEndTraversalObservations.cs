@@ -111,6 +111,28 @@ internal sealed class FrontEndTraversalObservations
     internal void RecordStaticSettledOpenSelection() => StaticSettledOpenSelections++;
 
     /// <summary>
+    /// Written paths the fixed verdicts of a loading clause follow from their head (<c>FixedVerdicts.FixedPathTo</c>): an
+    /// <c>open</c> target or the receiver of an edge, once each time it is followed. What is decided about a target is kept
+    /// for every name asked about, so the count grows with the targets plus the names, never with their product.
+    /// </summary>
+    public long FixedVerdictPathReads { get; private set; }
+    /// <summary>Called with the new count after each of them, so a test can act inside the evidence walk.</summary>
+    internal Action<long>? OnFixedVerdictPathRead { get; init; }
+    internal void RecordFixedVerdictPathRead()
+    {
+        FixedVerdictPathReads++;
+        OnFixedVerdictPathRead?.Invoke(FixedVerdictPathReads);
+    }
+
+    /// <summary>
+    /// The slots the evidence of each loading clause held on the operation's ledger when it was given back
+    /// (<c>FixedVerdicts.Release</c>), added up. For one clause this measures its peak reservation. Separate clauses
+    /// give back their slots between walks, so the sum over several clauses measures cumulative reservations.
+    /// </summary>
+    public long FixedVerdictEvidenceSlots { get; private set; }
+    internal void RecordFixedVerdictEvidence(long slots) => FixedVerdictEvidenceSlots += slots;
+
+    /// <summary>
     /// Presence-witness range evaluations answered directly from settled targets, and actual Q2 tree nodes visited
     /// while checking for matching occurrences, including scans stopped at a second occurrence.
     /// </summary>
@@ -1863,6 +1885,14 @@ internal sealed class FrontEndTraversalObservations
 
     internal void RecordNeverPassingBodyVisit()
         => NeverPassingBodyVisits = checked(NeverPassingBodyVisits + 1);
+
+    /// <summary>
+    /// Lets a test supply the ledger of a loading clause's own analysis before selection
+    /// (<c>NeverPassingReadValidator.ClauseText</c>) from the limits its written text was measured to: a lower limit
+    /// stops that analysis alone, with room left in every other ledger of the operation, and the ledger shows afterwards
+    /// what the analysis charged. Null in production, where the limits are used as measured.
+    /// </summary>
+    internal Func<StaticQueryLimits, StaticQueryResourceBudget>? ClauseAnalysisLedger { get; init; }
 
     // ── Shared AstWalker base traversal (walker-class passes) ─────────────────
     // These record what the BASE AstWalker examines during ONE observed walk of a

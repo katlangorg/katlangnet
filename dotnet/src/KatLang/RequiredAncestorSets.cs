@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Collections.ObjectModel;
+using System.Numerics;
 using Requirement = KatLang.PropertyExposureResolver.Requirement;
 
 namespace KatLang;
@@ -52,6 +53,9 @@ internal readonly struct RequirementSet : IEquatable<RequirementSet>
 /// static); it is garbage afterwards except for the immutable sets the run leaves in retained summary
 /// scopes. Every combination ADOPTS its operands first, so a set another run built is re-interned by
 /// its elements (once per foreign set per run) and interner keys are never mixed.
+/// <para>EXPOSURE STORAGE (January 1 2027): K declarations whose requirements are all different sets of W inputs build up to
+/// K × W nodes, so each entry of the interner's tables is one slot of the run's storage, reserved after the operation that
+/// added it. One operation adds entries in proportion to the sets it combines.</para>
 /// </summary>
 internal sealed class RequirementSetInterner(FrontEndTraversalObservations? observations)
     : CanonicalSetInterner<Requirement>(EqualityComparer<Requirement>.Default)
@@ -60,9 +64,13 @@ internal sealed class RequirementSetInterner(FrontEndTraversalObservations? obse
     private Dictionary<Node, RequirementSet>? _adopted;
     private Dictionary<Node, Node>? _derivationBases;
     private Dictionary<Node, Node>? _sharingCores;
+    private int _storedEntries;
+
+    /// <summary>The run's storage (<c>PropertyExposureResolver.ExposureRun.Storage</c>); null without a ledger.</summary>
+    internal StaticQueryResourceBudget.Lease? Storage { get; init; }
 
     /// <summary>The canonical set of <paramref name="requirements"/>.</summary>
-    public RequirementSet From(IEnumerable<Requirement> requirements) => Wrap(WithElements(null, requirements));
+    public RequirementSet From(IEnumerable<Requirement> requirements) => Stored(WithElements(null, requirements));
 
     /// <summary>
     /// The canonical union; the larger side is SHARED, and equal operands return themselves. A result
@@ -99,7 +107,7 @@ internal sealed class RequirementSetInterner(FrontEndTraversalObservations? obse
                     (_sharingCores ??= new(ReferenceEqualityComparer.Instance)).Add(union, core);
             }
         }
-        return Wrap(union);
+        return Stored(union);
     }
 
     private Node SharingCore(Node node)
@@ -107,7 +115,7 @@ internal sealed class RequirementSetInterner(FrontEndTraversalObservations? obse
 
     /// <summary>The elements of <paramref name="set"/> that are not in <paramref name="subtrahend"/>.</summary>
     public RequirementSet Except(RequirementSet set, RequirementSet subtrahend)
-        => Wrap(ExceptRoots(Adopt(set).Root, Adopt(subtrahend).Root));
+        => Stored(ExceptRoots(Adopt(set).Root, Adopt(subtrahend).Root));
 
     /// <summary>The derivation base recorded for <paramref name="set"/> (see <see cref="Union"/>), if any.</summary>
     public bool TryGetDerivationBase(RequirementSet set, out RequirementSet derivationBase)
@@ -144,6 +152,19 @@ internal sealed class RequirementSetInterner(FrontEndTraversalObservations? obse
 
     private RequirementSet Wrap(Node? root) => new(root, _origin);
 
+    // The result of an operation, once the entries it added are reserved.
+    private RequirementSet Stored(Node? root)
+    {
+        var entries = Entries + (_derivationBases?.Count ?? 0) + (_sharingCores?.Count ?? 0);
+        if (entries > _storedEntries)
+        {
+            Storage?.Add(entries - _storedEntries);
+            _storedEntries = entries;
+        }
+
+        return Wrap(root);
+    }
+
     protected override void RecordElementCanonicalized() => observations?.RecordRequiredAncestorElementCanonicalized();
 
     protected override void RecordOperationStep() => observations?.RecordRequiredAncestorSetOperationStep();
@@ -177,9 +198,25 @@ internal sealed class RequirementSetInterner(FrontEndTraversalObservations? obse
 /// array, an <see cref="ImmutableSortedSet{T}"/>, or an <see cref="ImmutableList{T}"/> — so no holder can
 /// change another holder's list, and no list references anything but its elements. The memo tables are
 /// garbage after the run.</para>
+///
+/// <para><b>Storage.</b> Different sets keep different lists, so their entries are bounded by the declarations times the
+/// inputs they require, not by the source. The tree keeps every list, so its slots stay reserved in the operation's
+/// ledger: a flat list's array, and for a persistent list one slot per node an added entry can copy.</para>
 /// </summary>
 internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, FrontEndTraversalObservations? observations)
 {
+    // A flat list keeps a reference per name, or a reference and a depth per capture; a slot is 64 bytes.
+    private const int NamesPerSlot = 8;
+    private const int CapturesPerSlot = 4;
+
+    /// <summary>The operation's ledger; null for a standalone analysis, which has no operation.</summary>
+    internal StaticQueryResourceBudget? Ledger { get; init; }
+
+    private void ReserveFlat(int entries, int perSlot) => Ledger?.Reserve((entries + perSlot - 1L) / perSlot);
+
+    // An insertion into a balanced tree of `entries` copies the path to the new node.
+    private void ReserveDerived(int added, int entries) => Ledger?.Reserve(added * (2L + BitOperations.Log2((uint)Math.Max(1, entries))));
+
     /// <summary>The smallest base a set is derived from rather than materialized flat.</summary>
     internal const int MinimumDerivationBase = 16;
 
@@ -270,6 +307,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         _namesByContent ??= new(new ExactSequenceComparer<string>(StringComparer.Ordinal));
         if (!_namesByContent.TryGetValue(sorted, out var shared))
         {
+            ReserveFlat(sorted.Length, NamesPerSlot);
             shared = SafeReadOnlyCollection.Over(sorted);
             _namesByContent.Add(sorted, shared);
             observations?.RecordRequiredAncestorListMaterialized(sorted.Length);
@@ -285,6 +323,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         if (!_nameTrees.TryGetValue(last.Root!, out var tree))
         {
             var flat = Names(last);
+            Ledger?.Reserve(flat.Count);
             tree = ImmutableSortedSet.CreateRange(StringComparer.Ordinal, flat);
             _nameTrees.Add(last.Root!, tree);
             observations?.RecordRequiredAncestorPersistentBase(flat.Count);
@@ -293,6 +332,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         for (var k = chain.Count - 2; k >= 0; k--)
         {
             var delta = sets.Except(chain[k], chain[k + 1]);
+            ReserveDerived(delta.Count, tree.Count + delta.Count);
             foreach (var requirement in delta.Elements)
                 tree = tree.Add(requirement.Name);
             _nameTrees.TryAdd(chain[k].Root!, tree);
@@ -305,6 +345,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
     private ReadOnlyCollection<CapturedParameterRequirement> FlatCaptures(RequirementSet set, int[] depths)
     {
         var owners = OwnersOf(set);
+        // EXPOSURE STORAGE: reserved below once the content proves new, at most one declaration's list later.
         var captures = new CapturedParameterRequirement[set.Count];
         var index = 0;
         foreach (var requirement in set.Elements)
@@ -314,6 +355,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         _capturesByContent ??= new(new ExactSequenceComparer<CapturedParameterRequirement>(EqualityComparer<CapturedParameterRequirement>.Default));
         if (!_capturesByContent.TryGetValue(captures, out var shared))
         {
+            ReserveFlat(captures.Length, CapturesPerSlot);
             shared = SafeReadOnlyCollection.Over(captures);
             _capturesByContent.Add(captures, shared);
             observations?.RecordRequiredAncestorListMaterialized(captures.Length);
@@ -330,6 +372,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         if (!_captureTrees.TryGetValue(lastKey, out var tree))
         {
             var flat = Captures(last, ownerDepth);
+            Ledger?.Reserve(flat.Count);
             tree = ImmutableList.CreateRange(flat);
             _captureTrees.Add(lastKey, tree);
             observations?.RecordRequiredAncestorPersistentBase(flat.Count);
@@ -338,6 +381,7 @@ internal sealed class RequiredAncestorOutputs(RequirementSetInterner sets, Front
         for (var k = chain.Count - 2; k >= 0; k--)
         {
             var delta = sets.Except(chain[k], chain[k + 1]);
+            ReserveDerived(delta.Count, tree.Count + delta.Count);
             foreach (var requirement in delta.Elements)
             {
                 var capture = new CapturedParameterRequirement(requirement.Name, ownerDepth(requirement.Owner));

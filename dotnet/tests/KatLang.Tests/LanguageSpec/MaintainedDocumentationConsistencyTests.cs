@@ -62,6 +62,12 @@ public class MaintainedDocumentationConsistencyTests
         + @"|\bfor a Grace marker the same two conditions settle\b|\bbefore selection under the same two conditions, one provider being enough\b"
         + @"|\bone provider settles why a Grace marker\b";
 
+    // MOD-10 and RUN-03 (owner decision of 2027-01-01). A resource limit is no reason for a required check to wait.
+    private const string ExhaustedAnalysisWaits =
+        @"\ban? (?:analysis|check) (?:that exceeds|beyond) (?:its|the) (?:analysis )?ledger\b|\bor analysis would exceed a materialization's structural limits\b"
+        + @"|\bneed unresolved forwardings, exceed that bound\b|\bafter parsing, only verdicts fixed by the single condition in MOD-10 can make a never-selected branch fail\b"
+        + @"|\b(?:analysis|check|verdict)s? (?:that )?(?:reach(?:es)?|exceeds?) (?:a|its|the) (?:resource |static-structure |structural )?(?:limit|budget|ledger)s? (?:also )?waits?\b";
+
     // Prepared cells and completed values do not justify substituting arbitrary source calls.
     private const string OneRoundRewrite =
         @"\bone (?:`?repeat`? )?iteration equals the direct call\b|one iteration over any callable equals\b|"
@@ -118,6 +124,7 @@ public class MaintainedDocumentationConsistencyTests
             "completed inferred enclosing parameters excluded from fixed collisions (RES-05)"
         },
         { ProviderChangeDelaysGraceReason, "a possible change of provider delaying a fixed Grace reason (MOD-10, PAR-06)" },
+        { ExhaustedAnalysisWaits, "a required check that runs out of resources waiting for selection (MOD-10, RUN-03)" },
         {
             @"\blocal-only carrier(?:'s row| row) (?:keeps|inherits|uses) (?:the using context|(?:its|the) (?:first )?reader's (?:binding )?context)\b",
             "a local-only carrier row inheriting the reader's context (FWD-04, Option A, 2026-12-19)"
@@ -1151,6 +1158,37 @@ public class MaintainedDocumentationConsistencyTests
     [InlineData("A module's own `open` does neither by itself, wherever it stands.", false)]
     public void ProviderChangeDelaysGraceReason_MatchesTheSentencesItWasWrittenFor(string sentence, bool stale)
         => Assert.Equal(stale, Regex.IsMatch(sentence, ProviderChangeDelaysGraceReason, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+
+    /// <summary>
+    /// A RESOURCE LIMIT IS NO REASON TO WAIT (owner decision of 2027-01-01; MOD-10 and RUN-03). The two documents that state the law
+    /// never again give a required check that runs out of resources as a reason for waiting, and MOD-10 and RUN-03 both say what
+    /// happens instead. The rule documents and the sources are scanned with the other superseded rules below.
+    /// </summary>
+    [Theory]
+    [InlineData("docs/constitution/constitution.md", "An unknown answer is no reason to wait", "It can never admit one by leaving a required check undone")]
+    [InlineData("docs/constitution/constitution-summary.md", "A limit that the initial checks of a loading branch reach refuses the program", null)]
+    public void Constitution_GivesNoResourceLimitAsAReasonToWait(string relativePath, string required, string? alsoRequired)
+    {
+        var text = Regex.Replace(File.ReadAllText(Path.Combine(RepoRoot.Find(), relativePath)), @"\s+", " ");
+        Assert.DoesNotMatch(new Regex(ExhaustedAnalysisWaits, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), text);
+        Assert.Contains(required, text, StringComparison.OrdinalIgnoreCase);
+        if (alsoRequired is not null) Assert.Contains(alsoRequired, text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The shape matches the sentences the maintained documents held until that decision, and none of those that replaced them.</summary>
+    [Theory]
+    [InlineData("a provisional signature failure leaves references that may gain implicit arguments, or analysis would exceed a materialization's structural limits.", true)]
+    [InlineData("a declaration whose references may gain implicit arguments after a provisional signature failure, an analysis that exceeds its ledger, host-built content", true)]
+    [InlineData("A member whose references may gain implicit arguments waits, as does a check beyond the analysis ledger or through a clause declaration", true)]
+    [InlineData("Checks that need unresolved forwardings, exceed that bound or depend on a body shared across multiple sites in a host tree wait for selection.", true)]
+    [InlineData("after parsing, only verdicts fixed by the single condition in MOD-10 can make a never-selected branch fail the program.", true)]
+    [InlineData("A check that reaches a resource limit waits for the selection of the clause.", true)]
+    [InlineData("Exhausting a structural allowance stops the operation under **Required analysis** above.", false)]
+    [InlineData("A check whose analysis ledger runs out does not wait: the operation that admits the text stops.", false)]
+    [InlineData("An initial check that reaches a static-structure limit refuses the program.", false)]
+    [InlineData("Once the written text gives a reason to wait, the verdict waits and nothing more has to be done to settle it early.", false)]
+    public void ExhaustedAnalysisWaits_MatchesTheSentencesItWasWrittenFor(string sentence, bool stale)
+        => Assert.Equal(stale, Regex.IsMatch(sentence, ExhaustedAnalysisWaits, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 
     [Theory]
     [MemberData(nameof(StaleShapes))]

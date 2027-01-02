@@ -132,7 +132,7 @@ public sealed class MixedCycleChordTests(ITestOutputHelper output)
     /// Production agrees with both oracles on the outcome, the schedule, the checkpoint sequence, the settlement frames,
     /// part work, level evaluations and navigation, the static work, and every summary in content, reference order and part
     /// structure; with the solve as before it also agrees on what the fold budgets of reference-free expansions keep, the
-    /// small members they copy, complete seeds and shares.
+    /// small members they copy, complete seeds and shares. Every entry a member's seed reaches was reserved.
     /// </summary>
     private static (Observed Production, Observed AsBefore) AssertSameOutcome(string source)
     {
@@ -176,6 +176,7 @@ public sealed class MixedCycleChordTests(ITestOutputHelper output)
         Assert.Equal(b.MemberEntriesCopied, h.MemberEntriesCopied);
         Assert.Equal(b.SummaryMemberShareFolds, h.SummaryMemberShareFolds);
         Assert.Equal(b.SummaryMemberPathShares, h.SummaryMemberPathShares);
+        StandaloneSummaries.AssertSeedsReserved(SourceProvenance.ParseValid(source).Root);
         return (production, asBefore);
     }
 

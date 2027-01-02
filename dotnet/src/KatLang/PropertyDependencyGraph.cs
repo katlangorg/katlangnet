@@ -486,6 +486,8 @@ internal static class PropertyDependencyGraphBuilder
         // by reference where the copied expansion would be FLAT. It is never published: its member solve folds it in place
         // before any decision that depends on its shape, and at the latest when its component has converged.
         private bool _orderedHolder;
+        // SEED STORAGE (SeedStorage): the entries of this seed's own sets the member solve that made it has reserved.
+        private int _storedEntries;
 
         public SummarySeed(
             IEnumerable<string>? requiredAncestorOwnedParameterNames = null,
@@ -1162,6 +1164,21 @@ internal static class PropertyDependencyGraphBuilder
             _deferredMember = false;
             _hasDeferredMember = false;
             _orderedHolder = false;
+            _storedEntries = OwnEntryCount;
+        }
+
+        /// <summary>
+        /// SEED STORAGE (<see cref="SeedStorage"/>): the entries this seed's own sets hold beyond those already taken: all of a
+        /// new seed's, what a fold in place wrote afterwards, and none of sets another seed wrote
+        /// (<see cref="WithSharedOwnSets"/>, <see cref="FoldAsRequirementsOf"/>).
+        /// </summary>
+        internal int TakeUnstoredEntries()
+        {
+            var unstored = OwnEntryCount - _storedEntries;
+            if (unstored <= 0)
+                return 0;
+            _storedEntries += unstored;
+            return unstored;
         }
 
         // Navigation observes the same flat expansion and the same completed-seed edges as the eager solve.
@@ -1169,7 +1186,9 @@ internal static class PropertyDependencyGraphBuilder
         // Published module seeds can be shared by separate resolutions, so reconstruct on operation-local copies.
         internal bool NeedsNavigationView => _deferredMember || _hasDeferredMember;
 
-        internal sealed class NavigationViews(FrontEndTraversalObservations? observations, CancellationToken cancellationToken)
+        // EXPOSURE STORAGE: the views live as long as the resolution's memo, and its storage holds the entries of each.
+        internal sealed class NavigationViews(FrontEndTraversalObservations? observations, StaticQueryResourceBudget.Lease? storage,
+            CancellationToken cancellationToken)
         {
             private readonly Dictionary<SummarySeed, SummarySeed> _views = new(ReferenceEqualityComparer.Instance);
             private readonly Stack<(SummarySeed Seed, bool Ready)> _pending = new();
@@ -1191,7 +1210,7 @@ internal static class PropertyDependencyGraphBuilder
                         continue;
                     if (seed._deferredMember)
                     {
-                        _views.Add(seed, Flat(seed));
+                        Add(seed, Flat(seed));
                         continue;
                     }
 
@@ -1208,10 +1227,16 @@ internal static class PropertyDependencyGraphBuilder
                         seed._pendingReferences, seed._ownerQualifiedParameters);
                     foreach (var part in seed._absorbed ?? [])
                         copy.AbsorbReference(_views.GetValueOrDefault(part, part));
-                    _views.Add(seed, copy);
+                    Add(seed, copy);
                 }
 
                 return _views[root];
+            }
+
+            private void Add(SummarySeed seed, SummarySeed view)
+            {
+                storage?.Add(view.OwnEntryCount, cancellationToken);
+                _views.Add(seed, view);
             }
 
             // Only the member itself can carry a name or reference. Combine its requirements in reusable
@@ -1510,6 +1535,7 @@ internal static class PropertyDependencyGraphBuilder
                 _pendingReferences = _pendingReferences,
                 _ownerQualifiedParameters = _ownerQualifiedParameters,
                 _deferredMember = _deferredMember,
+                _storedEntries = OwnEntryCount,
             };
         }
 
@@ -1527,7 +1553,7 @@ internal static class PropertyDependencyGraphBuilder
         private static bool SameSet<T>(HashSet<T>? left, HashSet<T>? right)
             => ReferenceEquals(left, right) || (left?.Count ?? 0) == 0 && (right?.Count ?? 0) == 0;
 
-        /// <summary>This seed's own set objects with their entry counts (absent sets omitted), for storage accounting in tests.</summary>
+        /// <summary>This seed's own set objects with their entry counts (absent sets omitted), for storage accounting.</summary>
         internal IEnumerable<(object Set, int Count)> OwnSetObjects()
         {
             if (_requiredAncestorOwnedParameterNames is { } required) yield return (required, required.Count);
@@ -1854,7 +1880,20 @@ internal static class PropertyDependencyGraphBuilder
     {
         private SummarySeed.NavigationViews? _navigationViews;
         internal SummarySeed ForNavigation(SummarySeed member) => member.NeedsNavigationView
-            ? (_navigationViews ??= new(observations, CancellationToken)).Get(member) : member;
+            ? (_navigationViews ??= new(observations, Storage, CancellationToken)).Get(member) : member;
+
+        /// <summary>
+        /// The ledger of the operation this memo's resolution completes, for storage a single level's solve holds
+        /// (<see cref="SeedStorage"/>); null for a standalone analysis, which has no operation.
+        /// </summary>
+        internal StaticQueryResourceBudget? Ledger { get; init; }
+
+        /// <summary>
+        /// EXPOSURE STORAGE (<c>PropertyExposureResolver.ExposureRun.Storage</c>): the slots of <see cref="Ledger"/> held for
+        /// what this memo keeps as long as its resolution; null without a ledger.
+        /// </summary>
+        internal StaticQueryResourceBudget.Lease? Storage { get; init; }
+
         /// <summary>
         /// The source-processing token of the exposure resolution this memo spans (none for a standalone
         /// <see cref="BuildSummaries"/> call), observed when a level expansion starts and before each name it carries
@@ -4192,6 +4231,9 @@ internal static class PropertyDependencyGraphBuilder
                 (lastRankOf ??= new int[components.Count])[c] = worklist.Ranked - 1;
         }
 
+        // SEED STORAGE: every entry an evaluation or a fold below writes into a seed's own sets is reserved for the solve, and
+        // in the end what the level's final seeds reach for the resolution.
+        using var storage = memos.SharedMemo.Ledger is null ? null : new SeedStorage(memos.SharedMemo);
         var readers = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
         var contents = new SeedContent?[properties.Count];
         Dictionary<SeedContent, (SummarySeed Result, (string Name, SummarySeed Read)[] Reads)>? expansions = null;
@@ -4216,6 +4258,7 @@ internal static class PropertyDependencyGraphBuilder
         if (orderedHolding && mixedOf is not null)
         {
             held ??= new(memos.Observations, memos.SharedMemo.CancellationToken);
+            held.Storage = storage;
             orderedHolders = new(held, memos.Observations, memos.SharedMemo.CancellationToken);
         }
 
@@ -4270,6 +4313,9 @@ internal static class PropertyDependencyGraphBuilder
                     comparedSame = mixedOf?[member] >= 0
                         ? SameContent(next, previous, held ??= new(memos.Observations, memos.SharedMemo.CancellationToken), orderedHolders)
                         : SameContent(next, previous);
+                    // What the evaluation wrote, and what the change test folded in place on either side.
+                    storage?.Hold(next);
+                    storage?.Hold(previous);
                     // A fold the change test left out is the component's to make at its convergence, where reached.
                     if (orderedHolders?.TakeSkippedFold() == true && (orderedComponents is null || orderedComponents[^1] != mixedOf![member]))
                         (orderedComponents ??= []).Add(mixedOf![member]);
@@ -4310,6 +4356,7 @@ internal static class PropertyDependencyGraphBuilder
 
         while (orderedComponents is not null && foldedComponents < orderedComponents.Count)
             FoldConverged(orderedComponents[foldedComponents++]);
+        storage?.Keep(seeds);
 
         // ORDERED HOLDING: folds every ordered holder a converged component's members reach.
         void FoldConverged(int component)
@@ -4377,7 +4424,7 @@ internal static class PropertyDependencyGraphBuilder
                 return shared;
             }
             if (pathShares && inCycle?[index] != true
-                && TryPathShareMemberSeed(baseSeed, recorded, level, pathShareBudgets ??= new(ReferenceEqualityComparer.Instance)) is { } pathShared)
+                && TryPathShareMemberSeed(baseSeed, recorded, level, pathShareBudgets ??= new(ReferenceEqualityComparer.Instance), storage) is { } pathShared)
                 return pathShared;
 
             var key = contents[index] ??= SeedContent.Of(baseSeed, memos.Observations);
@@ -5057,6 +5104,7 @@ internal static class PropertyDependencyGraphBuilder
             if (_foldSkipped?.Remove(seed) == true && seed.AbsorbedPartsWithoutFolding is not null)
             {
                 seed.FoldInPlace();
+                held.Storage?.Hold(seed);
                 observations?.RecordSummaryMemberDeferredChangeTestFold(seed.OwnEntryCount);
             }
         }
@@ -5401,6 +5449,7 @@ internal static class PropertyDependencyGraphBuilder
         public void Materialize(SummarySeed seed)
         {
             held.Materialize(seed);
+            held.Storage?.Hold(seed);
             observations?.RecordSummaryMemberOrderedFold(seed.OwnEntryCount);
         }
 
@@ -5487,6 +5536,7 @@ internal static class PropertyDependencyGraphBuilder
                 if (_foldSkipped?.Contains(seed) == true)
                 {
                     seed.FoldInPlace();
+                    held.Storage?.Hold(seed);
                     observations?.RecordSummaryMemberDeferredChangeTestFold(seed.OwnEntryCount);
                     continue;
                 }
@@ -5678,6 +5728,13 @@ internal static class PropertyDependencyGraphBuilder
         private HashSet<SummarySeed>? _foldsOnRead;
 
         /// <summary>
+        /// SEED STORAGE: where a fold of a seed that is neither side of a change test is reserved, here
+        /// (<see cref="FoldWhereLeftOut"/>) or in <see cref="OrderedHolders"/>. Only a solve with ordered holders makes one and
+        /// sets this; null without a ledger. Every other fold here is of a seed the solve is still making.
+        /// </summary>
+        internal SeedStorage? Storage { get; set; }
+
+        /// <summary>
         /// CHORDED CYCLES (<see cref="OrderedHolders.Decide"/>): records that the change test left out the fold of
         /// <paramref name="replaced"/>, a replaced holder that carries no visible name or pending reference. The copied
         /// change test folded it in place, and a fold budget reads a part's shape: until the solve folds it, every budget
@@ -5692,6 +5749,7 @@ internal static class PropertyDependencyGraphBuilder
             if (_foldsOnRead is not { Count: > 0 } leftOut || !leftOut.Remove(seed) || seed.AbsorbedPartsWithoutFolding is null)
                 return;
             seed.FoldInPlace();
+            Storage?.Hold(seed);
             observations?.RecordSummaryMemberDeferredFoldOnBudgetRead(seed.OwnEntryCount);
         }
 
@@ -5979,6 +6037,67 @@ internal static class PropertyDependencyGraphBuilder
     }
 
     /// <summary>
+    /// SEED STORAGE (January 1 2027; RUN-03, implementation only): the entries one level's member solve
+    /// (<see cref="SolveMemberSeeds"/>) writes into the own sets of its seeds, one slot of the operation's ledger each,
+    /// reserved at the end of the step that wrote them: an evaluation with its change test, or a fold. A step writes at most
+    /// three times the names and references the level can require, so a solve passes the storage bound by no more than that
+    /// before it stops. The solve's records keep replaced seeds reachable, so everything written stays reserved while it
+    /// runs. The final seeds live in the resolution's memo: what they reach stays reserved for the resolution
+    /// (<see cref="Keep"/>) and the rest is released, as all of it is when the solve fails. A seed that takes another seed's
+    /// sets writes nothing. No representation rule of the solve bounds what it writes: K members that each read both
+    /// neighbours and an input of their own write about 2K³/3 entries.
+    /// </summary>
+    internal sealed class SeedStorage(SummaryMemo memo) : IDisposable
+    {
+        private readonly StaticQueryResourceBudget.Lease _solve = memo.Ledger!.Temporary();
+        private long _written;
+
+        /// <summary>Reserves what was written into the own sets of <paramref name="seed"/> since it was last held.</summary>
+        public void Hold(SummarySeed seed)
+        {
+            var written = seed.TakeUnstoredEntries();
+            if (written == 0)
+                return;
+            _written += written;
+            _solve.Add(written, memo.CancellationToken);
+        }
+
+        /// <summary>
+        /// Ends the solve: what <paramref name="seeds"/>, the level's final seeds, reach stays reserved with the resolution's
+        /// storage, each set once. A solve that wrote a few entries per member keeps them all without the walk.
+        /// </summary>
+        public void Keep(Dictionary<string, SummarySeed> seeds)
+        {
+            var kept = _written;
+            if (kept > (long)SummarySeed.CopiedCompletedEntries * seeds.Count)
+            {
+                kept = 0;
+                var reached = new HashSet<object>(ReferenceEqualityComparer.Instance);
+                var pending = new Stack<SummarySeed>(seeds.Values);
+                while (pending.TryPop(out var seed))
+                {
+                    if (!reached.Add(seed))
+                        continue;
+                    memo.CancellationToken.ThrowIfCancellationRequested();
+                    foreach (var (set, count) in seed.OwnSetObjects())
+                    {
+                        if (reached.Add(set))
+                            kept += count;
+                    }
+
+                    foreach (var part in seed.AbsorbedPartsWithoutFolding ?? [])
+                        pending.Push(part);
+                }
+            }
+
+            _solve.Dispose();
+            memo.Storage?.Add(Math.Min(kept, _written), memo.CancellationToken);
+        }
+
+        public void Dispose() => _solve.Dispose();
+    }
+
+    /// <summary>
     /// A member solve's EXPANSION RECORDS (<see cref="SolveMemberSeeds"/>): for each base-seed content, the last seed a full
     /// evaluation of it made and the member seeds that evaluation read, by name. The seed an evaluation makes contains every
     /// member seed it reads — an expansion holds or copies each one, or leaves out one that a seed it copied contains
@@ -6185,7 +6304,7 @@ internal static class PropertyDependencyGraphBuilder
     /// growing folds at widths that grow geometrically.</para>
     /// </summary>
     private static SummarySeed? TryPathShareMemberSeed(SummarySeed baseSeed, RecordingMemberSeeds seeds, LevelContext level,
-        Dictionary<SummarySeed, int> budgets)
+        Dictionary<SummarySeed, int> budgets, SeedStorage? storage)
     {
         if (baseSeed.PendingReferences.Count == 0 || baseSeed.VisiblePropertyDependencyNames.Count == 0)
             return null;
@@ -6239,6 +6358,8 @@ internal static class PropertyDependencyGraphBuilder
 
         value.AbsorbReference(held);
         value.AbsorbReference(delta);
+        // SEED STORAGE: the one evaluation that writes a second seed. The solve reserves the one it returns.
+        storage?.Hold(delta);
         budgets[value] = (int)budget;
         // A delta is a leaf of the share's own entries: it limits no chain (its references are entries of every fold).
         budgets[delta] = int.MaxValue;

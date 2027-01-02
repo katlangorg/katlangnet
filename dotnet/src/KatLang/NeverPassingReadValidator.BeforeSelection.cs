@@ -62,8 +62,11 @@ internal sealed partial class NeverPassingReadValidator
     /// (<see cref="PropertyExposureResolver.ClassifyProvisionalBranch"/>), the same when the clause materializes. Every other
     /// declaration is one a module may change, and a check on it waits.</para>
     /// <para>The analysis runs at most once per clause, at the first check that depends on it, and is charged to a ledger of
-    /// its own, bounded like a materialization of the same text. Checks that need unresolved forwardings, exceed that
-    /// bound or depend on a body shared across multiple sites in a host tree wait for selection.</para>
+    /// its own, bounded like a materialization of the same text. Checks that need unresolved forwardings or depend on a
+    /// body shared across multiple sites in a host tree wait for selection. A CHECK THE LEDGER STOPS DOES NOT WAIT (owner
+    /// decision of 2027-01-01; MOD-10, RUN-03): whether a read is fixed is then unknown, which is no reason to admit the
+    /// program. The refusal (<see cref="StaticQueryLimitExceededException"/>) leaves this judgment and stops the operation
+    /// that asked for it, like a refusal of that operation's own ledger.</para>
     /// </summary>
     private sealed class ClauseText(NeverPassingReadValidator judge, Algorithm placeholder, DeferredModuleRegion region,
         Pattern? pattern, ElaboratedPropertyScope branchLevel)
@@ -125,21 +128,17 @@ internal sealed partial class NeverPassingReadValidator
             return _reads?.Fixed(structure, name);
         }
 
+        // Null only for a reason in the text itself. A limit the measure or the analysis exceeds is never one: it propagates
+        // to the operation (FrontEndPipeline.FinalizeElaboration, DeferredModuleRegion.CompileLoadedBody).
         private ClauseReads? Analyze()
         {
             if (pattern is null || branchLevel.Root.OwnerAlgorithm is not { } prelude) return null;
-            try
-            {
-                var ledger = new StaticQueryResourceBudget(StaticStructureAdmission.Measure(
-                    placeholder, prelude, region.Loader.ProcessingLimits, cancellationToken: judge.CancellationToken).Limits);
-                var reads = new ClauseReads(this, branchLevel, ledger, region) { CancellationToken = judge.CancellationToken };
-                reads.Collect(placeholder, pattern);
-                return reads;
-            }
-            catch (StaticQueryLimitExceededException)
-            {
-                return null;
-            }
+            var limits = StaticStructureAdmission.Measure(
+                placeholder, prelude, region.Loader.ProcessingLimits, cancellationToken: judge.CancellationToken).Limits;
+            var ledger = judge._bodyVisits?.ClauseAnalysisLedger?.Invoke(limits) ?? new StaticQueryResourceBudget(limits);
+            var reads = new ClauseReads(this, branchLevel, ledger, region) { CancellationToken = judge.CancellationToken };
+            reads.Collect(placeholder, pattern);
+            return reads;
         }
 
         /// <summary>
@@ -299,8 +298,15 @@ internal sealed partial class NeverPassingReadValidator
             // The piece the walk is in: the clause's own rows, until it enters a declaration, an open list or a block.
             private Piece _reader = new();
             private bool _insideOpenBlock;
-            // The nodes visited for the current reader at the current level: a shared node is read once there.
-            private HashSet<object> _visited = new(ReferenceEqualityComparer.Instance);
+            // What was read for the current reader at the current level: a shared node, or a name written again, adds nothing there.
+            private Visits _visited = new();
+
+            private sealed class Visits
+            {
+                public readonly HashSet<object> Nodes = new(ReferenceEqualityComparer.Instance);
+                // Each name with how it was read: as a parameter, or through to all the declaration it names may hold.
+                public readonly HashSet<(string Name, bool Parameter, bool Through)> Names = [];
+            }
 
             protected override bool VisitsExplicitParameterDeclarations => false;
 
@@ -356,6 +362,7 @@ internal sealed partial class NeverPassingReadValidator
 
             private void ReadName(string name, bool through = false)
             {
+                if (!_visited.Names.Add((name, Parameter: false, through))) return;
                 // With a refused signature group the placeholder is detected only. A reference may still acquire
                 // implicit arguments, whereas written parameter reads already have their final owner.
                 if (region.Structure?.UnresolvedProvisionalBodies is not null) Change(_reader.Value);
@@ -385,6 +392,7 @@ internal sealed partial class NeverPassingReadValidator
                         return;
                     }
 
+                    ledger.Reserve(1, CancellationToken);
                     Read(opens.Targets, through: true);
                     if (opens.Names.Contains(name)) return;
                 }
@@ -395,6 +403,7 @@ internal sealed partial class NeverPassingReadValidator
             // comes to bind the name.
             private void ReadParameter(string name)
             {
+                if (!_visited.Names.Add((name, Parameter: true, Through: false))) return;
                 for (var level = _scope; level is not null && clause.Declares(level); level = level.Parent)
                 {
                     if (!level.BindsParameter(name)) continue;
@@ -410,13 +419,16 @@ internal sealed partial class NeverPassingReadValidator
                 if (_lists.ContainsKey(binding)) ReadLists(binding);
             }
 
-            // A name no written declaration binds is looked up past every body that could infer it.
+            // A name no written declaration binds is looked up past every body that could infer it. Here and in ReadOpened one
+            // name adds edges at every level around it, so the text alone does not bound them: each such step is a slot too.
             private void ReadLists(ElaboratedPropertyScope from)
             {
                 for (var level = from; level is not null && clause.Declares(level); level = level.Parent)
                 {
                     ledger.Work(1, CancellationToken);
-                    if (_lists.TryGetValue(level, out var text)) text.Readers.Add(_reader.Value);
+                    if (!_lists.TryGetValue(level, out var text)) continue;
+                    ledger.Reserve(1, CancellationToken);
+                    text.Readers.Add(_reader.Value);
                 }
             }
 
@@ -456,7 +468,7 @@ internal sealed partial class NeverPassingReadValidator
                 _pattern = null;
                 _scope = clause.Enter(ElaboratedScopeLookup.CreateScope(body, _scope, memberIndexes: _indexes,
                     completedContext: CompletedStructureContext.For(body, _scope, pattern), branchPattern: pattern));
-                _visited = new(ReferenceEqualityComparer.Instance);
+                _visited = new();
                 if (Infers(_scope)) _lists.Add(_scope, _reader.Value);
             }
 
@@ -507,7 +519,7 @@ internal sealed partial class NeverPassingReadValidator
                     if (property.Value is Algorithm.User { IsAssignmentDeconstructionSource: true } source)
                     {
                         declaration.Value.Readers.Add(reader.Value);
-                        _visited = new(ReferenceEqualityComparer.Instance);
+                        _visited = new();
                         foreach (var row in source.Output) VisitExpr(row);
                     }
                     else VisitAlgorithm(property.Value);
@@ -566,14 +578,14 @@ internal sealed partial class NeverPassingReadValidator
 
             private protected override void VisitCallArguments(OutputBundle arguments)
             {
-                if (_visited.Add(arguments)) base.VisitCallArguments(arguments);
+                if (_visited.Nodes.Add(arguments)) base.VisitCallArguments(arguments);
             }
 
             public override void VisitExpr(Expr expr)
             {
                 FrontEndStack.Ensure();
                 ledger.Work(1, CancellationToken);
-                if (!_visited.Add(expr)) return;
+                if (!_visited.Nodes.Add(expr)) return;
                 switch (expr)
                 {
                     case Expr.Resolve resolve:
