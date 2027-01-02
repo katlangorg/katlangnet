@@ -151,8 +151,8 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
 
     /// <summary>
     /// Production and the copied seeds agree on the outcome, the schedule, the checkpoint sequence, the settlement frames,
-    /// part work and navigation, the static work, and every summary in content, reference order and part structure; and
-    /// no published seed, or seed it holds, is an ordered holder.
+    /// part work and navigation, the static work, and every summary in content, reference order and part structure; no
+    /// published seed, or seed it holds, is an ordered holder; and every entry a member's seed reaches was reserved.
     /// </summary>
     private static (Observed Held, Observed Copied) AssertSameOutcome(string source)
     {
@@ -183,7 +183,7 @@ public sealed class MixedCycleOrderedHoldingTests(ITestOutputHelper output)
         Assert.Equal(Copied(() => Work(source)), Work(source));
         foreach (var (where, left, right) in Summaries(source))
             AssertSameContentOrderAndShape(left, right, where);
-        AssertNoOrderedHolderPublished(Memo(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
+        AssertNoOrderedHolderPublished(StandaloneSummaries.AssertSeedsReserved(SourceProvenance.ParseAllowingNeverPassingReads(source).Root));
         return (held, copied);
     }
 

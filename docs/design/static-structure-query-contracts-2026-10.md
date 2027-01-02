@@ -256,7 +256,7 @@ block paths must map to admitted raw expressions before querying; a processed bl
 query definition. Completed eager resolver levels detach their operation and release source payloads. Deferred
 continuations use immutable frozen publications/registry wiring and retain no producer engine or token.
 
-`StaticStructureAdmission` supplies finite operation-scaled source/edge/work/read/entry quotas and 64-byte metadata accounting under the deterministic 1-GiB ceiling, explicitly lowerable through `SourceProcessingLimits.MaxStaticStructureBytes`. No machine/GC report affects the default. `StaticStructureLimitExceeded` is terminal resource exhaustion, never A1 or malformed syntax. See resolver design § 3 for formulas and sizing; these accounting limits are not a total-process memory theorem.
+`StaticStructureAdmission` supplies finite operation-scaled source/edge/work/read/entry quotas and 64-byte metadata accounting under the deterministic 1-GiB ceiling, explicitly lowerable through `SourceProcessingLimits.MaxStaticStructureBytes`. No machine/GC report affects the default. `StaticStructureLimitExceeded` is terminal resource exhaustion, never A1 or malformed syntax, and never a reason to leave a required check undone (owner decision of 2027-01-01). See resolver design § 3 for formulas and sizing; these accounting limits are not a total-process memory theorem.
 
 ## Production deferred consumers and Q8 bridge
 

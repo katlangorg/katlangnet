@@ -262,20 +262,45 @@ internal sealed class FixedVerdicts
     // the operation's lookup facts is the same level as the one the pass built.
     private readonly HashSet<object> _around = [];
 
-    // The answer of FixesList for each level asked (a level answers for its whole chain).
+    // The answer of FixesList for each level asked (a level answers for its whole chain), and whether one of a level's own
+    // opens may be a module's (OpensModule). Neither reads the name a question is about. One entry per level of the clause.
     private readonly Dictionary<ElaboratedPropertyScope, bool> _fixedLists = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ElaboratedPropertyScope, bool> _moduleOpens = new(ReferenceEqualityComparer.Instance);
 
     // Each question concerns a name's dot edges in one list, the reference row of one body (Name is null), or whether the
-    // opens from one level outward keep supplying a name (Supplied).
+    // opens from one level outward keep supplying a name (Supplied). Its answer is null while the proof is under way, true
+    // once the proof is complete, and false once the proof is given up, which is final.
     private readonly record struct Dependency(StaticScopeKey Scope, string? Name, bool Parameter = false, bool Supplied = false);
-    private readonly Dictionary<Dependency, bool> _fixedRoutes = [];
+    private readonly Dictionary<Dependency, bool?> _fixedRoutes = [];
 
     // The same questions asked for a name an open supplies nearer the site (FartherListMayGain, SupplyLasts). They read an open
     // farther out more exactly, so the two walks keep their answers apart.
-    private readonly Dictionary<Dependency, bool> _fixedRoutesBehindOpens = [];
+    private readonly Dictionary<Dependency, bool?> _fixedRoutesBehindOpens = [];
 
     // Only a level where several written targets can name the same provider needs their individual paths.
     private Dictionary<StaticScopeKey, ILookup<StaticScopeKey?, Expr>>? _providerPaths;
+
+    /// <summary>
+    /// How the written paths of ONE provider of ONE open level reach it, found once for every name it supplies there: a path
+    /// says where a target leads, never which member is read. <c>Lasts</c> when one of them is fixed by itself. Otherwise
+    /// <c>Paths</c> holds what each path that can still be proved depends on, in written order and never merged: two paths to one
+    /// provider can differ once a module is loaded. A path that reads a refused answer is dropped from the end for good.
+    /// </summary>
+    private sealed record SupplyPaths(bool Lasts, List<Dependency[]> Paths);
+
+    // Keyed by the level's own provider object, which belongs to that level's retained list alone. Only the walk behind an open
+    // asks for them (KeepsSupplying), so a path dropped for good was refused by the answers of that walk.
+    private readonly Dictionary<ResolvedOpenProvider, SupplyPaths> _supplyPaths = new(ReferenceEqualityComparer.Instance);
+
+    // The evidence of the question being asked: what it still has to prove, and the providers whose other paths are left to
+    // try. Both are empty between questions. They share one ledger with the answers above (Keep).
+    private readonly Stack<(Dependency Check, bool Finish)> _pending = new();
+    private readonly Stack<(int Depth, List<Dependency[]> Paths, int Left)> _alternatives = new();
+    private int _pendingSlots;
+    private int _alternativeSlots;
+    private StaticQueryResourceBudget? _resources;
+    private FrontEndTraversalObservations? _observations;
+    private long _kept;
 
     /// <param name="diagnostics">The pass's own bag, which a fixed verdict is reported into at the place the walk gives it.</param>
     /// <param name="family">The level the clause's family is declared at: its branch bodies are the levels below it.</param>
@@ -292,6 +317,23 @@ internal sealed class FixedVerdicts
 
     /// <summary>The bag a fixed verdict is reported into.</summary>
     internal DiagnosticBag Diagnostics { get; }
+
+    /// <summary>
+    /// Gives back what this walk of the clause kept: every answer, path and stack place, one slot each on the ledger of the
+    /// operation that asked (<see cref="MayChange"/>). The pass calls it where the walk ends, however it ends.
+    /// </summary>
+    internal void Release()
+    {
+        _resources?.Release(_kept);
+        _observations?.RecordFixedVerdictEvidence(_kept);
+        _kept = 0;
+    }
+
+    private void Keep(long slots)
+    {
+        _resources!.Reserve(slots, _cancellationToken);
+        _kept += slots;
+    }
 
     /// <summary>What a name lookup of a verdict reads.</summary>
     internal enum NameRead
@@ -414,6 +456,11 @@ internal sealed class FixedVerdicts
     /// The route can depend on another inferred name or on a reference's formation. Prove these dependencies first, once
     /// per scope, without recursion. A question in progress answers false: a cycle is no evidence of a fixed route, unless
     /// it is a chain of references that leads back to itself.
+    /// <para>THE EVIDENCE HAS ONE LEDGER, the one of the operation that asks. Each step is a unit of work: a check taken up or
+    /// finished, a provider, a path to it, a link looked back at. Each answer, each path and each place of the two stacks at
+    /// their largest is a slot until the clause's walk ends (<see cref="Release"/>). So all the evidence of a clause together
+    /// stays within the operation's own limits, and a limit it exceeds stops the operation: no verdict, neither a fixed nor a
+    /// waiting one, follows from evidence that was not finished.</para>
     /// </summary>
     private bool MayChange(ElaboratedPropertyScope level, string? name, Expr? receiver, bool behindOpen = false,
         OpenNameSelection initialSupply = default)
@@ -422,43 +469,104 @@ internal sealed class FixedVerdicts
         if (level.StaticContext is not { } context) return true;
         var routes = behindOpen ? _fixedRoutesBehindOpens : _fixedRoutes;
         var operation = context.Operation;
-        var pending = new Stack<(Dependency Check, bool Finish)>();
+        (_resources, _observations) = (operation.Queries.Resources, operation.Queries.Observations);
+        var pending = _pending;
         // A supply through a reference is another way to keep a name out of the list. Its dependencies belong to
         // the name's finish frame. Try them only if the other evidence fails, still on this one iterative walk.
-        Stack<(int Depth, Dependency[] Checks)>? alternatives = null;
+        var alternatives = _alternatives;
         if (receiver is not null)
         {
-            if (!FixesRoute(level, receiver, chase: false)) return true;
+            if (!FixesRoute(level, receiver, chase: false))
+            {
+                Abandon(0);
+                return true;
+            }
         }
         else
         {
             var first = new Dependency(context.Key, name, Supplied: initialSupply.Level is not null);
-            if (routes.TryGetValue(first, out var known)) return !known;
-            pending.Push((first, false));
+            if (routes.TryGetValue(first, out var known)) return known is not true;
+            Ask(first);
         }
 
         while (pending.TryPop(out var item))
         {
-            _cancellationToken.ThrowIfCancellationRequested();
+            Step();
             var (check, finish) = item;
             if (finish)
             {
-                while (alternatives is not null && alternatives.TryPeek(out var unused) && unused.Depth > pending.Count)
-                    alternatives.Pop();
+                while (alternatives.TryPeek(out var unused) && unused.Depth > pending.Count) alternatives.Pop();
                 routes[check] = true;
                 continue;
             }
 
-            if (routes.TryAdd(check, false) ? Schedule(check) : routes[check] || LeadsBack(check)) continue;
-
-            // Leave failed checks false. Unvisited siblings have no entry. Resume at the nearest name with another
-            // possible proof, retaining its finish frame so only a completed proof can mark the name fixed.
-            if (alternatives is null || !alternatives.TryPop(out var next)) return true;
-            while (pending.Count > next.Depth) pending.Pop();
-            foreach (var dependency in next.Checks) pending.Push((dependency, false));
+            if (routes.TryGetValue(check, out var answer) ? answer ?? LeadsBack(check) : Schedule(check)) continue;
+            if (!Resume()) return true;
         }
 
         return false;
+
+        void Step() => _resources.Work(1, _cancellationToken);
+
+        void Ask(Dependency check, bool finish = false)
+        {
+            if (pending.Count == _pendingSlots)
+            {
+                Keep(1);
+                _pendingSlots++;
+            }
+            pending.Push((check, finish));
+        }
+
+        // Drops what is above the depth. A check whose proof ends there unfinished is refused. Unvisited siblings have no answer.
+        void Abandon(int depth)
+        {
+            while (pending.Count > depth)
+            {
+                if (pending.Pop() is (var dropped, Finish: true)) routes[dropped] = false;
+            }
+        }
+
+        // Resume at the nearest name with another possible proof, retaining its finish frame so only a completed proof can
+        // mark the name fixed. Take the provider's last path not tried for this name. One that reads a refused answer before
+        // any open one proves nothing for any name, now or later.
+        bool Resume()
+        {
+            while (alternatives.TryPop(out var next))
+            {
+                Abandon(next.Depth);
+                var paths = next.Paths;
+                for (var left = Math.Min(next.Left, paths.Count); left > 0;)
+                {
+                    Step();
+                    var checks = paths[--left];
+                    if (IsRefused(checks))
+                    {
+                        if (left == paths.Count - 1) paths.RemoveAt(left);
+                        continue;
+                    }
+
+                    if (left > 0) alternatives.Push((next.Depth, paths, left));
+                    foreach (var dependency in checks) Ask(dependency);
+                    return true;
+                }
+            }
+
+            Abandon(0);
+            return false;
+        }
+
+        // In the order the checks are taken up, the last first. One without an answer, or still under way, has to be asked.
+        bool IsRefused(Dependency[] checks)
+        {
+            for (var i = checks.Length - 1; i >= 0; i--)
+            {
+                if (!routes.TryGetValue(checks[i], out var answer) || answer is null) return false;
+                if (answer is false) return true;
+            }
+
+            return false;
+        }
 
         // Whether a chain of references returns to a body it is still following. All else its links depend on is proved
         // by now. So its links read nothing a module supplies, and no module can change which of them are references (OD-D).
@@ -466,6 +574,7 @@ internal sealed class FixedVerdicts
         {
             foreach (var (link, finish) in pending)
             {
+                Step();
                 if (!finish || link.Name is not null) return false;
                 if (link == check) return true;
             }
@@ -475,7 +584,12 @@ internal sealed class FixedVerdicts
 
         bool Schedule(Dependency check)
         {
-            pending.Push((check, true));
+            // Most lists around a name never write it. Nothing makes such a list gain it, so there is no answer to keep.
+            if (check is { Name: { } written, Parameter: false, Supplied: false } && !operation.Queries.WritesUse(check.Scope, written))
+                return true;
+            Keep(1);
+            routes.Add(check, null);
+            Ask(check, finish: true);
             // Only the initial question can ask about supply itself. Keep the detector's selection, including its
             // actual level, instead of selecting the same providers again from a reconstructed level.
             if (check.Supplied) return check.Name is not null && KeepsSupplying(initialSupply, check.Name);
@@ -543,7 +657,7 @@ internal sealed class FixedVerdicts
             {
                 if (Fixes(ParametersOf(binding)) || FixesList(binding)) return true;
                 if (binding.StaticContext is not { } owner || ConsultsModule(binding, upTo: null)) return false;
-                pending.Push((new(owner.Key, head, Parameter: true), false));
+                Ask(new(owner.Key, head, Parameter: true));
                 // A lone path through an enclosing parameter infers no member names (OD-B). A head owned here
                 // could become such a capture if an outer list gains it.
                 return !ReferenceEquals(owner.Key, scope) || FixedFartherLists(binding, head);
@@ -568,7 +682,7 @@ internal sealed class FixedVerdicts
                 if (!chase) return true;
             }
 
-            pending.Push((new(operation.ContextOf(declaring, body), null), false));
+            Ask(new(operation.ContextOf(declaring, body), null));
             return true;
         }
 
@@ -579,35 +693,31 @@ internal sealed class FixedVerdicts
             {
                 if (ParametersOf(outer) != BindingSource.Inferred) continue;
                 if (outer.StaticContext is not { } ancestor) return false;
-                pending.Push((new(ancestor.Key, head), false));
+                Ask(new(ancestor.Key, head));
             }
             return true;
         }
 
         // Any stable supply suffices, even one hidden behind a changeable open. Return immediately for a written
-        // path or a provider outside the unit. Save each reference's dependencies separately: failure to prove
+        // path or a provider outside the unit. Keep each reference's dependencies separately: failure to prove
         // one reference stable says nothing about another or about the receivers in the list's own rows.
         bool KeepsSupplying(OpenNameSelection supply, string supplied)
         {
             while (supply.Level is { } opening)
             {
                 if (!InClause(opening)) return true;
-                foreach (var target in SupplyingTargets(supply, opening))
+                for (var i = 0; i < supply.Count; i++)
                 {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                    if (FixedPath(target, opening, openTarget: true)) return true;
-                    if (target.OpenTargetHead() is not Expr.Resolve || opening.StaticContext is null) continue;
-
-                    var depth = pending.Count;
-                    if (FixesRoute(opening, target, chase: false))
+                    Step();
+                    var (lasts, paths) = PathsTo(supply[i].Provider, opening);
+                    if (lasts) return true;
+                    if (paths.Count == 0) continue;
+                    if (alternatives.Count == _alternativeSlots)
                     {
-                        if (pending.Count == depth) return true;
-                        var checks = new Dependency[pending.Count - depth];
-                        for (var j = checks.Length - 1; j >= 0; j--) checks[j] = pending.Pop().Check;
-                        (alternatives ??= new()).Push((depth, checks));
+                        Keep(1);
+                        _alternativeSlots++;
                     }
-                    else
-                        while (pending.Count > depth) pending.Pop();
+                    alternatives.Push((pending.Count, paths, paths.Count));
                 }
 
                 if (opening.Parent is null) break;
@@ -616,34 +726,55 @@ internal sealed class FixedVerdicts
             return false;
         }
 
+        SupplyPaths PathsTo(ResolvedOpenProvider provider, ElaboratedPropertyScope opening)
+        {
+            if (_supplyPaths.TryGetValue(provider, out var known)) return known;
+            var lasts = false;
+            var paths = new List<Dependency[]>();
+            var depth = pending.Count;
+            foreach (var target in WrittenPaths(provider, opening))
+            {
+                Step();
+                if (lasts = FixedPath(target, opening, openTarget: true)) break;
+                if (target.OpenTargetHead() is not Expr.Resolve || opening.StaticContext is null) continue;
+                if (FixesRoute(opening, target, chase: false))
+                {
+                    if (lasts = pending.Count == depth) break;
+                    Keep(1 + pending.Count - depth);
+                    var checks = new Dependency[pending.Count - depth];
+                    for (var i = checks.Length - 1; i >= 0; i--) checks[i] = pending.Pop().Check;
+                    paths.Add(checks);
+                }
+                else
+                    Abandon(depth);
+            }
+
+            Keep(1);
+            known = new(lasts, lasts ? [] : paths);
+            _supplyPaths.Add(provider, known);
+            return known;
+        }
+
         // Selection counts providers by identity and keeps only the first spelling for diagnostics. With
         // open Ref, P both paths may lead to P now, but P still supplies the name if Ref changes. Group the
         // level's existing Q2 facts once by that same identity, without adding any provider to the selection.
-        IEnumerable<Expr> SupplyingTargets(OpenNameSelection supply, ElaboratedPropertyScope opening)
+        IEnumerable<Expr> WrittenPaths(ResolvedOpenProvider provider, ElaboratedPropertyScope opening)
         {
-            var scope = opening.StaticContext?.Key;
-            ILookup<StaticScopeKey?, Expr>? paths = null;
-            if (scope is not null && opening.Opens.Count > opening.GetResolvedOpenProviders().Count)
+            if (provider.Written is not { } first) return [];
+            if (opening.StaticContext?.Key is not { } scope || opening.Opens.Count <= opening.GetResolvedOpenProviders().Count)
+                return [first];
+            if (!(_providerPaths ??= []).TryGetValue(scope, out var paths))
             {
-                _providerPaths ??= [];
-                if (!_providerPaths.TryGetValue(scope, out paths))
-                    _providerPaths.Add(scope, paths = operation.SourceOf(scope).Opens.ToLookup(ProviderOf));
+                var targets = operation.SourceOf(scope).Opens;
+                Keep(targets.Count);
+                _providerPaths.Add(scope, paths = targets.ToLookup(ProviderOf));
             }
-
-            for (var i = 0; i < supply.Count; i++)
-            {
-                if (supply[i].Provider.Written is not { } first) continue;
-                if (paths is not null && ProviderOf(first) is { } provider)
-                {
-                    foreach (var target in paths[provider]) yield return target;
-                }
-                else yield return first;
-            }
+            return ProviderOf(first) is { } identity ? paths[identity] : [first];
 
             StaticScopeKey? ProviderOf(Expr written)
             {
                 _cancellationToken.ThrowIfCancellationRequested();
-                var fact = operation.Read(StaticQueryKey.Project(StaticQueryKind.OpenProviders, scope!,
+                var fact = operation.Read(StaticQueryKey.Project(StaticQueryKind.OpenProviders, scope,
                     StaticQueryProjection.OpenTarget, stratum: StaticCycleCheck.Formation, node: written));
                 return fact.Data is StaticScopeKey[] { Length: 1 } keys
                     ? operation.Queries.Keys.ProviderScope(keys[0], operation.Queries.Resources, _cancellationToken)
@@ -854,18 +985,21 @@ internal sealed class FixedVerdicts
     {
         for (var level = site; level is not null && InClause(level); level = level.Parent)
         {
-            if (level.OwnerAlgorithm is { } owner)
-            {
-                foreach (var target in owner.Opens)
-                {
-                    if (!FixedPath(target, level, openTarget: true)) return true;
-                }
-            }
-
+            if (OpensModule(level)) return true;
             if (ReferenceEquals(level, upTo)) return false;
         }
 
         return false;
+    }
+
+    // Whether one of the level's own opens may be a module's. Each target is read once, whatever names are asked below the level.
+    private bool OpensModule(ElaboratedPropertyScope level)
+    {
+        if (level.OwnerAlgorithm is not { Opens.Count: > 0 } owner) return false;
+        if (_moduleOpens.TryGetValue(level, out var known)) return known;
+        known = owner.Opens.Any(target => !FixedPath(target, level, openTarget: true));
+        _moduleOpens.Add(level, known);
+        return known;
     }
 
     /// <summary>
@@ -886,6 +1020,7 @@ internal sealed class FixedVerdicts
         out Algorithm? end, out ElaboratedPropertyScope? endLevel)
     {
         (end, endLevel) = (null, null);
+        level.StaticContext?.Operation.Queries.Observations?.RecordFixedVerdictPathRead();
         Algorithm value;
         ElaboratedPropertyScope at;
         switch (openTarget ? path.OpenTargetHead(out var steps) : path.UnwrapGraceOperand().OpenTargetHead(out steps))

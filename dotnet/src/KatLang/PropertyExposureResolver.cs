@@ -531,6 +531,7 @@ internal static class PropertyExposureResolver
         {
             Modules = modules ?? new(),
         };
+        using var storage = run.Storage;
         // A deferred branch's materialization counts each module declaration its body splices as one census unit, published
         // with the attempt and taken by later ones (CompletedModuleViews); every other resolution walks its whole input.
         run.SharedBodies = deferred is not null
@@ -545,6 +546,8 @@ internal static class PropertyExposureResolver
             SharedBodies = run.SharedBodies,
             PublishedModules = modules?.Registry,
             CancellationToken = cancellationToken,
+            Ledger = run.SettlementLedger,
+            Storage = run.Storage,
             // A deferred branch's materialization is the one resolution that reads completed content an EARLIER
             // operation of the program published: it takes the summaries those operations kept for that content and
             // stages its own, which its attempt publishes with its unit (CompletedProviderSummaries).
@@ -604,8 +607,9 @@ internal static class PropertyExposureResolver
         public ExposureRun(FrontEndTraversalObservations? observations, StaticQueryResourceBudget? settlementLedger,
             CancellationToken cancellationToken)
         {
-            Requirements = new RequirementSetInterner(observations);
-            Outputs = new RequiredAncestorOutputs(Requirements, observations);
+            Storage = settlementLedger?.Temporary();
+            Requirements = new RequirementSetInterner(observations) { Storage = Storage };
+            Outputs = new RequiredAncestorOutputs(Requirements, observations) { Ledger = settlementLedger };
             Settlements = new SettlementShare(observations, SettlementShare.DefaultCapacity, settlementLedger, cancellationToken);
             SettlementLedger = settlementLedger;
             CancellationToken = cancellationToken;
@@ -616,6 +620,26 @@ internal static class PropertyExposureResolver
         /// for a standalone analysis, which has no operation (<see cref="SettlementLedgerOf"/>).
         /// </summary>
         public readonly StaticQueryResourceBudget? SettlementLedger;
+
+        /// <summary>
+        /// EXPOSURE STORAGE (January 1 2027; RUN-03, implementation only): the slots of <see cref="SettlementLedger"/> this
+        /// run holds for what it builds beside the tree, released when the run ends, however it ends; null without a ledger.
+        /// Each of these stores can hold more entries than any fixed multiple of the written program (one entry per declaration
+        /// and input it requires, or more), and no frame charge counts one. So each entry is one slot, reserved by the step
+        /// that wrote it. A step writes at most a few times what one declaration can require, and a store passes the bound by no
+        /// more than that:
+        /// <list type="bullet">
+        /// <item>the seeds of a level's members (<c>PropertyDependencyGraphBuilder.SeedStorage</c>): all a solve writes until
+        /// it ends, then what the final seeds reach;</item>
+        /// <item>the flat view of a member navigated into, and the copy anchored above its namespace
+        /// (<c>SummaryMemo.ForNavigation</c>, <c>PendingResolution.AnchorPublishedSeed</c>);</item>
+        /// <item>the canonical requirement sets (<see cref="RequirementSetInterner"/>).</item>
+        /// </list>
+        /// A level's dependency index is held while that level is solved (<see cref="LevelSolver"/>). The published requirement
+        /// lists are part of the tree and stay reserved with it (<see cref="RequiredAncestorOutputs"/>). None of this is
+        /// charged as work: two representations of the same seeds do the same semantic work and hold different storage.
+        /// </summary>
+        public readonly StaticQueryResourceBudget.Lease? Storage;
 
         /// <summary>
         /// The source-processing token of this resolution (the materialization's linked token in a deferred
@@ -968,9 +992,9 @@ internal static class PropertyExposureResolver
                 : null;
         if (algorithm.Properties.Count > 0 || rowInputsRoot is not null)
         {
-            var solver = new LevelSolver(summaryGraph, finalLevel, summaries,
+            using var solver = new LevelSolver(summaryGraph, finalLevel, summaries,
                 new PendingResolution(walkMemos, run.Requirements, finalLevel, run.Settlements, run.SettlementLedger,
-                    run.CancellationToken), run.Requirements, observations,
+                    run.CancellationToken), run.Requirements, observations, run.SettlementLedger?.Temporary(),
                 run.CancellationToken);
             if (algorithm.Properties.Count > 0)
                 solver.Solve();
@@ -1290,7 +1314,8 @@ internal static class PropertyExposureResolver
         PendingResolution resolution,
         RequirementSetInterner sets,
         FrontEndTraversalObservations? observations,
-        CancellationToken cancellationToken)
+        StaticQueryResourceBudget.Lease? indexStorage,
+        CancellationToken cancellationToken) : IDisposable
     {
         private readonly RequirementSet?[] _constants = new RequirementSet?[graph.Count];
         private Dictionary<string, Settlement>? _visibleSettlements;
@@ -1380,7 +1405,12 @@ internal static class PropertyExposureResolver
         private object?[]? _taken;
         private int _evaluation;
         private long _changes;
+        // The entries the dependency index holds, and the most it has held, each of those one slot of the level's storage
+        // (EXPOSURE STORAGE): an entry retired leaves its slot to a later one.
         private long _entries;
+        private long _storedEntries;
+
+        public void Dispose() => indexStorage?.Dispose();
 
         public void Solve()
         {
@@ -1647,6 +1677,11 @@ internal static class PropertyExposureResolver
         private void Created(long entries)
         {
             _entries += entries;
+            if (_entries > _storedEntries)
+            {
+                indexStorage?.Add(_entries - _storedEntries, cancellationToken);
+                _storedEntries = _entries;
+            }
             observations?.RecordRequiredAncestorDependencyEntries(entries, _entries);
         }
 
@@ -4624,6 +4659,11 @@ internal static class PropertyExposureResolver
                         // Q2: the providing target's walk steps are checked from this consulted level, the member it
                         // provides from the reader (LookupOpens: the site is the algorithm whose body reads the name).
                         SummaryScope? consultedSite = null;
+                        // Every target of the level is resolved again for each name settled here. A level whose targets are
+                        // few is part of the frame; each target of a wider one is one unit of static work, as where the
+                        // structure queries scan one (StaticStructureOperation.SelectOpenLevel).
+                        if (current.Opens.Count > Evaluator.OpenProviderLinearIndexLimit)
+                            ledger?.Work(current.Opens.Count, cancellationToken);
                         foreach (var target in current.Opens)
                             if (TryProvideCompleted(level, target, pending, site, out var offered, out var identity, current,
                                     consultedSite ??= current.CompletedContext is { } consultedContext
@@ -5131,6 +5171,8 @@ internal static class PropertyExposureResolver
                         var anchors = memos.SharedMemo.AnchoredRequirements ??= [];
                         var cacheKey = (facts, facts.ViewVersion, seed, declaring, at);
                         if (anchors.TryGetValue(cacheKey, out var cached)) return new(cached, level);
+                        // EXPOSURE STORAGE: what the first expansion folds into the seed it reads, and the copy kept here.
+                        var (written, writtenEntries, copied) = (seed, seed.OwnEntryCount, false);
                         foreach (var ownerKey in intervening)
                         {
                             var ownerBody = facts.Facts(ownerKey)!.Body!;
@@ -5188,7 +5230,10 @@ internal static class PropertyExposureResolver
                             }
                             seed = PropertyDependencyGraphBuilder.ExpandAtLevel(seed, ownerLevel);
                             if (ownerBody.IsModuleRoot) seed = PropertyDependencyGraphBuilder.SettledAtPrelude(seed);
+                            copied = true;
                         }
+                        var stored = written.OwnEntryCount - writtenEntries + (copied ? seed.OwnEntryCount : 0);
+                        if (stored > 0) memos.SharedMemo.Storage?.Add(stored, cancellationToken);
                         anchors.Add(cacheKey, seed);
                         return new(seed, level);
                     }
@@ -6168,8 +6213,9 @@ internal static class PropertyExposureResolver
     /// eager walk recorded at the branch (<paramref name="context"/>), as <see cref="ElaborateDeferredBranch"/> classifies
     /// the body that materializes, so a declaration no module of the clause can change is classified here as it is there.
     /// <para>The view is the caller's alone: nothing is published, sealed or placed in the tree, no traversal
-    /// observation is recorded, and every settlement frame is charged to <paramref name="ledger"/>, the caller's own,
-    /// whose refusal (<see cref="StaticQueryLimitExceededException"/>) is the caller's to answer. The recorded chain lives
+    /// observation is recorded, and every settlement frame and the run's storage are charged to <paramref name="ledger"/>,
+    /// the caller's own, whose refusal (<see cref="StaticQueryLimitExceededException"/>) stops the operation that asked: no
+    /// view is returned and none is taken for one that found nothing. The recorded chain lives
     /// as long as the tree and its lookup cache belongs to the materialization attempts (<see cref="OpenMemberIndexCache"/>),
     /// so the family's own level is built again here, over a cache of its own that every level of the view inherits; the
     /// levels around the family stay the recorded ones. Null when the branch has no completed structural context.</para>
@@ -6189,10 +6235,13 @@ internal static class PropertyExposureResolver
             SharedBodies = SharedBodyCensus.Of(placeholder, cancellationToken),
             Provisional = true,
         };
+        using var storage = run.Storage;
         var summaryMemo = new PropertyDependencyGraphBuilder.SummaryMemo
         {
             SharedBodies = run.SharedBodies,
             CancellationToken = cancellationToken,
+            Ledger = ledger,
+            Storage = storage,
         };
         PropertyDependencyGraphBuilder.AdmitProvisionalFrames(placeholder, structural, summaryMemo);
         return ProcessAlgorithm(placeholder, family, summaryMemo, observations: null, run, structural);
@@ -6214,7 +6263,8 @@ internal static class PropertyExposureResolver
             completedContext: structural.Facts.Context(structural.Facts.PreludeKey));
         var parent = new SummaryScope(null, root, NoSummaries, structural.Facts.Facts(structural.Facts.PreludeKey)?.Parameters, prelude);
         var run = new ExposureRun(observations: null, ledger, cancellationToken);
-        var memo = new PropertyDependencyGraphBuilder.SummaryMemo { CancellationToken = cancellationToken };
+        using var storage = run.Storage;
+        var memo = new PropertyDependencyGraphBuilder.SummaryMemo { CancellationToken = cancellationToken, Ledger = ledger, Storage = storage };
         return ProcessAlgorithm(block, parent, memo, observations: null, run, structural);
     }
 

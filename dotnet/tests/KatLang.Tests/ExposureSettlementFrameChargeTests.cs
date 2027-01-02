@@ -442,7 +442,7 @@ public sealed class ExposureSettlementFrameChargeTests
     /// The audit's chain under a lowered envelope (8 MiB). 256 links elaborate with exactly the metadata of the
     /// unlowered run and the same frames: the charge refuses nothing there, because the work bound is not the
     /// envelope's. 4,096 links are refused with exactly one <see cref="DiagnosticCode.StaticStructureLimitExceeded"/>,
-    /// and by the envelope's own caps: the chain is far past them (8 MiB admits 440 links), so no settlement frame ran
+    /// and by the envelope's own caps: the chain is far past them (8 MiB admits 438 links), so no settlement frame ran
     /// and this refusal is NOT the frame charge's (it predates it). The chain's 4D − 4 frames stay far below its work
     /// bound (16,384 + 1,024F for its F ≈ 20D admitted nodes and edges), so the frame charge no longer refuses it at
     /// any length an envelope admits.
@@ -476,11 +476,11 @@ public sealed class ExposureSettlementFrameChargeTests
         Assert.Null(refused.Root.CompletedStructure);
     }
 
-    private static RunOptions ModuleOptions()
+    private static RunOptions ModuleOptions(string module = "Z = 10\n0", Action? fetched = null)
         => new()
         {
             AllowedHosts = [ModuleHost],
-            DownloadCode = (_, _) => ValueTask.FromResult("Z = 10\n0"),
+            DownloadCode = (_, _) => { fetched?.Invoke(); return ValueTask.FromResult(module); },
         };
 
     /// <summary>
@@ -491,24 +491,33 @@ public sealed class ExposureSettlementFrameChargeTests
         => "G(0) = 0\nG(a) = {\n    M = load('https://" + ModuleHost + "/m.kat')\n" + lines + "    M.Z + a\n}\nG(1)";
 
     /// <summary>
-    /// DEFERRED MATERIALIZATION charges its own operation: the eager parse admits both programs (the provisional branch
-    /// body is not settled level by level); the selected branch's twenty-eight branching links, refused at
-    /// materialization before footprints, now run; and the over-cap chain of twenty-four links is refused when the
-    /// branch is materialized, with the structural resource error naming the work bound.
+    /// A DEFERRED BRANCH IS CHARGED WHERE ITS TEXT IS KNOWN (owner decision of 2027-01-01; MOD-10, RUN-03). Whether a member
+    /// read that the branch writes can ever pass is a required check, made before the branch is selected: the over-cap chain
+    /// of twenty-four links is refused by the parse with the structural resource error naming the work bound, and nothing is
+    /// fetched. Before that decision the parse admitted it and the refusal waited for the selection. The same chain in the
+    /// module the branch loads is known only then, so the parse admits the program and the MATERIALIZATION's own operation
+    /// refuses the selection. Twenty-eight branching links, refused at materialization before footprints, run.
     /// </summary>
     [Fact]
-    public async Task ABranchingChainInADeferredUnit_IsChargedToItsMaterialization()
+    public async Task ABranchingChainInADeferredUnit_IsChargedWhereItsTextIsKnown()
     {
         var branching = InADeferredUnit(BranchingLines(28, "    "));
-        var overCap = InADeferredUnit(ExposureSettlementFootprintTests.NestedOwnerBranchingDeclaration(17, 24, "    "));
         Assert.Empty((await Parser.ParseAsync(branching, ModuleOptions())).Diagnostics);
-        Assert.Empty((await Parser.ParseAsync(overCap, ModuleOptions())).Diagnostics);
-
         var success = Assert.IsType<RunResult.Success>(await KatLangEngine.RunAsync(branching, ModuleOptions()));
         Assert.Equal("11", success.ToDisplayString());
 
-        var refused = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(overCap, ModuleOptions()));
-        Assert.Contains(refused.Errors, error => error.Code == KatLangErrorCode.StaticStructureLimitExceeded
+        var fetches = 0;
+        var written = InADeferredUnit(ExposureSettlementFootprintTests.NestedOwnerBranchingDeclaration(17, 24, "    "));
+        var refused = Assert.IsType<RunResult.ParseFailure>(await KatLangEngine.RunAsync(written, ModuleOptions(fetched: () => fetches++)));
+        var error = Assert.Single(refused.Errors);
+        Assert.Equal((KatLangErrorCode.StaticStructureLimitExceeded, (SourceSpan?)null, 0), (error.Code, error.Span, fetches));
+        Assert.Contains("exceeded its work bound", error.Message, StringComparison.Ordinal);
+
+        var module = "Z = 10\n" + ExposureSettlementFootprintTests.NestedOwnerBranchingDeclaration(17, 24) + "0";
+        Assert.Empty((await Parser.ParseAsync(InADeferredUnit(""), ModuleOptions(module))).Diagnostics);
+        var late = Assert.IsType<RunResult.EvalFailure>(await KatLangEngine.RunAsync(InADeferredUnit(""), ModuleOptions(module, () => fetches++)));
+        Assert.Equal(1, fetches);
+        Assert.Contains(late.Errors, error => error.Code == KatLangErrorCode.StaticStructureLimitExceeded
             && error.Message.Contains("exceeded its work bound", StringComparison.Ordinal));
     }
 

@@ -287,6 +287,9 @@ internal sealed partial class StaticStructureQueries
     // The row OD-D can follow, including a carrier's, under the same eligibility and marker rules as Q3.
     internal Expr? ReferenceRowOf(StaticScopeKey scope) => WrittenReferenceRow(ContextOf(scope));
 
+    /// <summary>Whether the rows <paramref name="scope"/> infers its list from write <paramref name="name"/> at all (<see cref="WrittenUses"/>).</summary>
+    internal bool WritesUse(StaticScopeKey scope, string name) => ContextOf(scope) is { Infers: true } context && context.Syntax.Uses.ContainsKey(name);
+
     /// <summary>
     /// How the rows <paramref name="scope"/> infers its list from use <paramref name="name"/>: whether an occurrence reads it
     /// whatever the dot edges select, and the edges that fall back to it. Nothing for a body that infers no list. This is

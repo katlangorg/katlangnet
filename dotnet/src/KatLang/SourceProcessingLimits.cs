@@ -76,9 +76,10 @@ public sealed record SourceProcessingLimits
     /// It caps query entries at one per KiB and the shared engine/metadata ledger at one slot
     /// per 64 bytes; source admission also bounds distinct nodes and enumerated edges.
     /// Formula-lifting storage is charged to that ledger where it is allocated, so elaboration
-    /// that grows faster than its source (a long chain of distinct-name implicit lifts) is
-    /// refused with <see cref="DiagnosticCode.StaticStructureLimitExceeded"/> before it can
-    /// exhaust the host.
+    /// that grows faster than its source (a long chain of distinct-name implicit lifts, or many
+    /// algorithms that each forward one wide group) is refused with
+    /// <see cref="DiagnosticCode.StaticStructureLimitExceeded"/> before it can exhaust the host. So is what the analysis of required
+    /// parameters builds beside the program, which can hold an entry for every declaration and each input it requires, or more.
     /// Operation-scaled work/read limits remain independently active. These conservative
     /// accounting units do not measure total process memory; source, runtime and editor state
     /// need separate headroom. Hosts with tighter memory requirements configure smaller limits.
@@ -246,7 +247,9 @@ public sealed record SourceProcessingLimits
     /// Maximum structural-analysis accounting bytes per operation, or <c>null</c> to use
     /// <see cref="MaxSupportedStaticStructureBytes"/>. Larger values are clamped to that
     /// ceiling. Applies to source compilation, including deferred module compilation, and
-    /// explicitly configured standalone semantic-model admission. Resource refusal produces
+    /// explicitly configured standalone semantic-model admission. The checks of a loading branch's
+    /// written text belong to the compilation that admits it, whether or not the branch is ever
+    /// selected, so a lower limit never admits a program that a higher one refuses. Resource refusal produces
     /// <see cref="DiagnosticCode.StaticStructureLimitExceeded"/> during compilation;
     /// standalone semantic-model construction throws <see cref="InvalidOperationException"/>.
     /// This is host resource policy, not a source-language inference rule.

@@ -623,7 +623,8 @@ internal static class ParameterDetector
                 // The verdicts no module of the clause can change are reported all the same (MOD-10): the outermost
                 // loading clause of a reporting walk is the one judged, and a clause nested in its text is part of it.
                 var enclosingVerdicts = run.FixedVerdicts;
-                if (written is { } clause) run.FixedVerdicts = new FixedVerdicts(diagnostics!, branchParentScope, clause, run.CancellationToken);
+                var verdicts = written is null ? null : new FixedVerdicts(diagnostics!, branchParentScope, written, run.CancellationToken);
+                if (verdicts is not null) run.FixedVerdicts = verdicts;
                 try
                 {
                     using (run.Elaborations?.EnterDeferredBranch(detectedRegion))
@@ -639,7 +640,11 @@ internal static class ParameterDetector
                             run, branch.Pattern);
                     }
                 }
-                finally { run.FixedVerdicts = enclosingVerdicts; }
+                finally
+                {
+                    run.FixedVerdicts = enclosingVerdicts;
+                    verdicts?.Release();
+                }
                 processedBranches!.Add(branch with
                 {
                     Body = provisionalBody with

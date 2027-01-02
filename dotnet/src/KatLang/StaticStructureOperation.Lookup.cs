@@ -176,14 +176,15 @@ internal sealed partial class StaticStructureOperation
     /// provider offers, or exactly one offers, from that index — the index lists every public name of exactly these
     /// providers, with the one provider that offers it or none when two do — without asking each provider; an ambiguous
     /// name, a smaller level, an index not yet settled and every other case scan the providers in order, which is what
-    /// every level did. The index is only read, never computed here.
+    /// every level did. The scan of such a wide level is a unit of work per provider: nothing else bounds the providers
+    /// asked for each of many ambiguous names. The index is only read, never computed here.
     /// </summary>
     internal OpenNameSelection SelectOpenLevel(ElaboratedPropertyScope level, StaticScopeKey scope, string name, StaticCycleCheck stratum)
     {
         if (RetainedProviders(scope, stratum) is not { } retained) return default;
         var providers = retained.Providers;
-        if (providers.Count > Evaluator.OpenProviderLinearIndexLimit
-            && Queries.TrySettledOpenMember(scope, stratum, name, out var selected))
+        if (providers.Count <= Evaluator.OpenProviderLinearIndexLimit) return ElaboratedScopeLookup.ScanOpenLevel(level, providers, name);
+        if (Queries.TrySettledOpenMember(scope, stratum, name, out var selected))
         {
             OpenNameSelection selection = default;
             if (selected is { } match)
@@ -194,6 +195,7 @@ internal sealed partial class StaticStructureOperation
             Queries.Observations?.RecordStaticSettledOpenSelection();
             return selection;
         }
+        Queries.Resources.Work(providers.Count, Queries.OperationToken);
         return ElaboratedScopeLookup.ScanOpenLevel(level, providers, name);
     }
 

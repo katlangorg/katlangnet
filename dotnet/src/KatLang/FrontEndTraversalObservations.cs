@@ -111,6 +111,28 @@ internal sealed class FrontEndTraversalObservations
     internal void RecordStaticSettledOpenSelection() => StaticSettledOpenSelections++;
 
     /// <summary>
+    /// Written paths the fixed verdicts of a loading clause follow from their head (<c>FixedVerdicts.FixedPathTo</c>): an
+    /// <c>open</c> target or the receiver of an edge, once each time it is followed. What is decided about a target is kept
+    /// for every name asked about, so the count grows with the targets plus the names, never with their product.
+    /// </summary>
+    public long FixedVerdictPathReads { get; private set; }
+    /// <summary>Called with the new count after each of them, so a test can act inside the evidence walk.</summary>
+    internal Action<long>? OnFixedVerdictPathRead { get; init; }
+    internal void RecordFixedVerdictPathRead()
+    {
+        FixedVerdictPathReads++;
+        OnFixedVerdictPathRead?.Invoke(FixedVerdictPathReads);
+    }
+
+    /// <summary>
+    /// The slots the evidence of each loading clause held on the operation's ledger when it was given back
+    /// (<c>FixedVerdicts.Release</c>), added up. For one clause this measures its peak reservation. Separate clauses
+    /// give back their slots between walks, so the sum over several clauses measures cumulative reservations.
+    /// </summary>
+    public long FixedVerdictEvidenceSlots { get; private set; }
+    internal void RecordFixedVerdictEvidence(long slots) => FixedVerdictEvidenceSlots += slots;
+
+    /// <summary>
     /// Presence-witness range evaluations answered directly from settled targets, and actual Q2 tree nodes visited
     /// while checking for matching occurrences, including scans stopped at a second occurrence.
     /// </summary>
@@ -352,10 +374,17 @@ internal sealed class FrontEndTraversalObservations
     /// <summary>Top-level argument slots of the bundles counted by <see cref="ImplicitArgumentBundlesBuilt"/>.</summary>
     public long ImplicitArgumentSlotsBuilt { get; private set; }
 
-    internal void RecordImplicitArgumentBundleBuilt(int slots)
+    /// <summary>
+    /// Argument slots inside the sequences and lists those bundles rebuilt for a callee's structural groups, at every
+    /// depth; a group one bundle meets twice is rebuilt once.
+    /// </summary>
+    public long ImplicitArgumentNestedSlotsBuilt { get; private set; }
+
+    internal void RecordImplicitArgumentBundleBuilt(int slots, long nestedSlots)
     {
         ImplicitArgumentBundlesBuilt = checked(ImplicitArgumentBundlesBuilt + 1);
         ImplicitArgumentSlotsBuilt = checked(ImplicitArgumentSlotsBuilt + slots);
+        ImplicitArgumentNestedSlotsBuilt = checked(ImplicitArgumentNestedSlotsBuilt + nestedSlots);
     }
 
     // ── Shared implicit-signature templates (FE-3) ───────────────────────────
@@ -456,17 +485,75 @@ internal sealed class FrontEndTraversalObservations
     }
 
     /// <summary>
+    /// Structural groups the signature interner copied (<c>ImplicitSignatureTemplateInterner.NewGroup</c>): a callee's
+    /// group frozen once per resolution, a group that lost a name to a collision, and a group whose captures got a
+    /// recursive cycle's origins.
+    /// </summary>
+    public long SignatureGroupsCopied { get; private set; }
+
+    /// <summary>
+    /// Ledger slots of the groups counted by <see cref="SignatureGroupsCopied"/>
+    /// (<c>ImplicitSignatureTemplateInterner.GroupStorageUnits</c> of each, which grows with its items).
+    /// </summary>
+    public long SignatureGroupStorageUnits { get; private set; }
+
+    internal void RecordSignatureGroupCopied(int items)
+    {
+        SignatureGroupsCopied = checked(SignatureGroupsCopied + 1);
+        SignatureGroupStorageUnits = checked(SignatureGroupStorageUnits + ImplicitSignatureTemplateInterner.GroupStorageUnits(items));
+    }
+
+    /// <summary>
+    /// Captures inside the structural groups of the templates and owner heads built, per signature that lists them in its
+    /// facts: a shared group's captures are listed again by every signature built over it.
+    /// </summary>
+    public long SignatureNestedCapturesIndexed { get; private set; }
+
+    internal void RecordSignatureNestedCapturesIndexed(long captures)
+        => SignatureNestedCapturesIndexed = checked(SignatureNestedCapturesIndexed + captures);
+
+    /// <summary>
+    /// Items of structural groups the merges of lifted signatures read
+    /// (<c>ImplicitArgumentResolver.MissingGroupCapturePattern</c>): each group once per merge, charged as work.
+    /// </summary>
+    public long LiftedGroupItemsRead { get; private set; }
+
+    /// <summary>
+    /// The part of those reads a recursive completion had already charged, in the round or the sealing that composed
+    /// (<c>ImplicitSignatureTemplateInterner.Prepay</c>), so it was not charged again.
+    /// </summary>
+    public long LiftedGroupItemsPrepaid { get; private set; }
+
+    internal void RecordLiftedGroupItemsRead(int items, long prepaid)
+    {
+        LiftedGroupItemsRead = checked(LiftedGroupItemsRead + items);
+        LiftedGroupItemsPrepaid = checked(LiftedGroupItemsPrepaid + prepaid);
+    }
+
+    /// <summary>
     /// Ledger slots formula lifting charged to the operation's static ledger for the storage it allocated — signature
     /// patterns (<c>ImplicitSignatureTemplateInterner.SignatureStorageUnits</c> each: a flat template built on an intern
-    /// miss, an owner head a composition copies) and synthesized arguments
+    /// miss, an owner head a composition copies), the captures inside their groups (<c>NestedCaptureStorageUnits</c>
+    /// each), copied groups (<c>GroupStorageUnits</c>) and synthesized arguments at every depth
     /// (<c>ImplicitArgumentResolver.BundleStorageUnits</c> each) — recorded only once the ledger accepted the charge.
-    /// Every allocation site <see cref="SignatureTemplateSlotsBuilt"/>, <see cref="OwnerSignatureHeadSlots"/> and
-    /// <see cref="ImplicitArgumentSlotsBuilt"/> observe is charged, so this equals their slot counts times the weights.
+    /// Every allocation site <see cref="SignatureTemplateSlotsBuilt"/>, <see cref="OwnerSignatureHeadSlots"/>,
+    /// <see cref="SignatureNestedCapturesIndexed"/>, <see cref="SignatureGroupsCopied"/>,
+    /// <see cref="ImplicitArgumentSlotsBuilt"/> and <see cref="ImplicitArgumentNestedSlotsBuilt"/> observe is charged, so
+    /// this and <see cref="LiftingStorageUnitsPrepaid"/> together equal their counts times the weights.
     /// </summary>
     public long LiftingStorageUnitsCharged { get; private set; }
 
-    internal void RecordLiftingStorageCharged(long units)
-        => LiftingStorageUnitsCharged = checked(LiftingStorageUnitsCharged + units);
+    /// <summary>
+    /// The part of those slots a recursive completion had already charged for the signatures the composition read, in the
+    /// round or the sealing that composed (<c>ImplicitSignatureTemplateInterner.Prepay</c>), so it was not charged again.
+    /// </summary>
+    public long LiftingStorageUnitsPrepaid { get; private set; }
+
+    internal void RecordLiftingStorageCharged(long units, long prepaid = 0)
+    {
+        LiftingStorageUnitsCharged = checked(LiftingStorageUnitsCharged + units);
+        LiftingStorageUnitsPrepaid = checked(LiftingStorageUnitsPrepaid + prepaid);
+    }
 
     /// <summary>
     /// Conditional branch-body REGIONS the resolver processed (<c>ImplicitArgumentResolver.ProcessAlgorithm</c>
@@ -1798,6 +1885,14 @@ internal sealed class FrontEndTraversalObservations
 
     internal void RecordNeverPassingBodyVisit()
         => NeverPassingBodyVisits = checked(NeverPassingBodyVisits + 1);
+
+    /// <summary>
+    /// Lets a test supply the ledger of a loading clause's own analysis before selection
+    /// (<c>NeverPassingReadValidator.ClauseText</c>) from the limits its written text was measured to: a lower limit
+    /// stops that analysis alone, with room left in every other ledger of the operation, and the ledger shows afterwards
+    /// what the analysis charged. Null in production, where the limits are used as measured.
+    /// </summary>
+    internal Func<StaticQueryLimits, StaticQueryResourceBudget>? ClauseAnalysisLedger { get; init; }
 
     // ── Shared AstWalker base traversal (walker-class passes) ─────────────────
     // These record what the BASE AstWalker examines during ONE observed walk of a

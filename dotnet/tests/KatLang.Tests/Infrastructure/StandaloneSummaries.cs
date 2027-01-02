@@ -29,6 +29,42 @@ internal static class StandaloneSummaries
         => new(observations) { SharedBodies = SharedBodyCensus.Of(root) };
 
     /// <summary>
+    /// SEED STORAGE (<c>PropertyDependencyGraphBuilder.SeedStorage</c>). Builds the summaries of <paramref name="root"/> with a memo that
+    /// pays for them on a ledger, as an exposure run does, and asserts that every entry the final seeds of a level reach, in their own sets
+    /// and in those of the parts they hold, was reserved by the solve that wrote it, whichever evaluation or fold did. The memo's storage
+    /// still holds all of them when the walk ends.
+    /// </summary>
+    internal static PropertyDependencyGraphBuilder.SummaryMemo AssertSeedsReserved(Algorithm root)
+    {
+        var ledger = new StaticQueryResourceBudget(StaticStructureAdmission.Measure(root, BuiltinRegistry.SharedSemanticPreludeAlgorithm).Limits);
+        var memo = new PropertyDependencyGraphBuilder.SummaryMemo
+        {
+            SharedBodies = SharedBodyCensus.Of(root),
+            Ledger = ledger,
+            Storage = ledger.Temporary(),
+        };
+        PropertyDependencyGraphBuilder.BuildSummaries(root, AnalyzedStaticStructures.ForBoundAst(root), memo);
+        var reached = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<PropertyDependencyGraphBuilder.SummarySeed>(
+            (memo.IndependentAlgorithmSummaries?.Values ?? Enumerable.Empty<PropertyDependencyGraphBuilder.AlgorithmSummary>())
+                .Concat(memo.ContextualAlgorithmSummaries?.Values ?? Enumerable.Empty<PropertyDependencyGraphBuilder.AlgorithmSummary>())
+                .SelectMany(static summary => summary.MemberSeeds.Values));
+        var entries = 0L;
+        while (pending.TryPop(out var seed))
+        {
+            if (!reached.Add(seed))
+                continue;
+            Assert.Equal(0, seed.TakeUnstoredEntries());
+            entries += seed.OwnSetObjects().Where(own => reached.Add(own.Set)).Sum(static own => (long)own.Count);
+            foreach (var part in seed.AbsorbedPartsWithoutFolding ?? [])
+                pending.Push(part);
+        }
+
+        Assert.InRange(ledger.StorageUnits, entries, ledger.PeakStorageUnits);
+        return memo;
+    }
+
+    /// <summary>
     /// The sibling equations the summary of property <paramref name="propertyIndex"/> statically reads, in index
     /// order: the sibling edges of its raw rows, and every lexical reference whose head the level declares. These are
     /// the read edges the exposure level solver orders its equations by. A name written inside a nested body escapes
