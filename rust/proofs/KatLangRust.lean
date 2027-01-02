@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceRewriteSpace
 import Proofs.M4.SourceBodyPrefix
 import Proofs.M4.SourcePrefixPrice
 import Proofs.M4.SourceLevelPrice
@@ -1674,6 +1675,18 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Configured.SourceGraphRoom.source_alias_extent
+#print axioms RustM4.Configured.SourceGraphRoom.source_body_budget
+#print axioms RustM4.Configured.SourceGraphRoom.source_body_trail
+#print axioms RustM4.Configured.SourceGraphRoom.source_holder_return
+#print axioms RustM4.Configured.SourceGraphRoom.source_install_extent
+#print axioms RustM4.Configured.SourceGraphRoom.source_level_return
+#print axioms RustM4.Configured.SourceGraphRoom.source_paid_prefix
+#print axioms RustM4.Configured.SourceGraphRoom.source_publish_return
+#print axioms RustM4.Configured.SourceGraphRoom.source_reserve_start
+#print axioms RustM4.Configured.SourceGraphRoom.source_rewrite_space
+#print axioms RustM4.Configured.SourceGraphRoom.source_scan_space
+#print axioms RustM4.Configured.SourceGraphRoom.source_visits_age
 #print axioms RustM4.Applied.Prefix.complete
 #print axioms RustM4.Applied.body
 #print axioms RustM4.Applied.body_prefix
