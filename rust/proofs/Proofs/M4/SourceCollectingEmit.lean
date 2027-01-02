@@ -127,14 +127,14 @@ private theorem classify_low {f : exposure.Flow} :
   exact loops _ _ _ _ _ _ _ _ _ _ _ (by simp) z run
 
 /-- The steps of a complete derivation. -/
-private theorem derived_steps (run : planned.exposure.derive g s facts map root true m = .ok (e,t))
+private theorem derived_steps (run : katlang_kernel.exposure.derive g s facts map root true m = .ok (e,t))
     (full : e.complete = true) : ∃ new start final,
       exposure.Flow.new g s m = .ok new ∧
-      planned.exposure.collect.Flow.collects new g s facts map root = .ok start ∧
+      katlang_kernel.exposure.collect.Flow.collect new g s facts map root = .ok start ∧
       exposure.settle.Flow.solve start = .ok final ∧
       exposure.settle.Flow.classify final g = .ok e.members ∧
       final.levels = e.levels ∧ final.clock = t ∧ t.failure = none := by
-  unfold planned.exposure.derive at run
+  unfold katlang_kernel.exposure.derive at run
   simp only [↓reduceIte] at run
   split at run
   · simp only [exposure.Exposure.withheld,exposure.levels.Levels.empty,bind_ok] at run

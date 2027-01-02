@@ -10,7 +10,7 @@ open SourceChoosing (Later)
 open Patterns (Expansion Contents child Ready)
 
 variable {b g h k g0 p : graph.Graph} {m u v m0 : overlay.Map} {n : graph.Node}
-  {x y i r c j d z e : Nat} {t : rewrite.Rewrites} {w : planned.rewrite.Builder}
+  {x y i r c j d z e : Nat} {t : rewrite.Rewrites} {w : katlang_kernel.rewrite.Builder}
   {ps : graph.Patterns} {s : signature.Selection} {sc : scope.Scopes}
   {used : graph.Instance → Prop} {id : graph.Instance} {a : graph.Pattern}
 
@@ -25,8 +25,8 @@ theorem spends (m : budget.Meter) (k : Usize) : budget.Meter.spend m k ⦃ _b t 
 
 /-! ## Builders -/
 
-theorem Supplied.new (own : Bool) : planned.rewrite.Builder.new own ⦃ w => Supplied w 0 ⦄ := by
-  unfold planned.rewrite.Builder.new catalog.Key.new
+theorem Supplied.new (own : Bool) : katlang_kernel.rewrite.Builder.new own ⦃ w => Supplied w 0 ⦄ := by
+  unfold katlang_kernel.rewrite.Builder.new catalog.Key.new
   obtain ⟨i,run,few⟩ := finishes (Short.new rewrite.Source)
   obtain ⟨i1,run1,few1⟩ := finishes (Short.new Unit)
   obtain ⟨q,start,stack⟩ := Stack.fresh rewrite.Step
@@ -37,8 +37,8 @@ theorem Supplied.new (own : Bool) : planned.rewrite.Builder.new own ⦃ w => Sup
 /-- A name goes into the key only the first time. -/
 theorem supply_runs (a : Supplied w e) (room : e < Usize.max) (b : graph.Capture)
     (src : rewrite.Source) (slot : Usize) :
-    planned.rewrite.forward.Builder.supply w b src slot ⦃ w' => Supplied w' (e+1) ⦄ := by
-  unfold planned.rewrite.forward.Builder.supply
+    katlang_kernel.rewrite.forward.Builder.supply w b src slot ⦃ w' => Supplied w' (e+1) ⦄ := by
+  unfold katlang_kernel.rewrite.forward.Builder.supply
   obtain ⟨⟨f,i⟩,run,few,_⟩ := finishes ((Short.mk a.source a.entries).insert b.name slot src room)
   dsimp only
   rw [run,bind_ok]
@@ -69,16 +69,16 @@ theorem supply_runs (a : Supplied w e) (room : e < Usize.max) (b : graph.Capture
 
 private theorem sources_loop (note : Noted p t z) (q : Reaches h sc used)
     (low : id.val < h.bodies.val.length) {L : Nat} (fit : L ≤ Usize.max) :
-    ∀ (ys : List graph.Pattern) (c : walk.PatternWalk) (w : planned.rewrite.Builder)
+    ∀ (ys : List graph.Pattern) (c : walk.PatternWalk) (w : katlang_kernel.rewrite.Builder)
       (m : budget.Meter) (e : Nat), Ready g c ys → Supplied w e → e + ys.length ≤ L →
-      planned.rewrite.forward.Rewrites.sources_loop g t sc id m w c ⦃ o m' => Later m m' ∧
+      katlang_kernel.rewrite.forward.Rewrites.sources_loop g t sc id m w c ⦃ o m' => Later m m' ∧
         ∀ w', o = some w' → Supplied w' L ⦄ := by
   intro ys
   induction ys with
   | nil =>
     intro c w m e ready sound room
     obtain ⟨d,get,_⟩ := Patterns.advance ready
-    rw [planned.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_nil]
     split
     · exact returns rfl ⟨.refl m,by simp⟩
@@ -89,13 +89,13 @@ private theorem sources_loop (note : Noted p t z) (q : Reaches h sc used)
     intro c w m e ready sound room
     obtain ⟨d,get,next⟩ := Patterns.advance ready
     simp only [List.length_cons] at room
-    rw [planned.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.forward.Rewrites.sources_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
     obtain ⟨⟨b,m1⟩,run,later⟩ := finishes (spends m 1#usize)
     rw [run,bind_ok]
     simp only [uncurry_apply_pair]
     have on : ∀ w' e', Supplied w' e' → e' + ys.length ≤ L →
-        planned.rewrite.forward.Rewrites.sources_loop g t sc id m1 w' d ⦃ o m' => Later m m' ∧
+        katlang_kernel.rewrite.forward.Rewrites.sources_loop g t sc id m1 w' d ⦃ o m' => Later m m' ∧
           ∀ w', o = some w' → Supplied w' L ⦄ := by
       intro w' e' good fit'
       obtain ⟨⟨o,m'⟩,run,after,known⟩ := finishes (ih d w' m1 e' next good fit')
@@ -120,9 +120,9 @@ private theorem sources_loop (note : Noted p t z) (q : Reaches h sc used)
 theorem sources_runs (note : Noted p t z) (q : Reaches h sc used) (lists : Views h g)
     (low : id.val < h.bodies.val.length) {d : signature.seal.Demand} (tight : Tight h d.patterns)
     (m : budget.Meter) :
-    planned.rewrite.forward.Rewrites.sources t g sc id d m ⦃ o m' => Later m m' ∧
+    katlang_kernel.rewrite.forward.Rewrites.sources t g sc id d m ⦃ o m' => Later m m' ∧
       ∀ w', o = some w' → Supplied w' 402653184 ⦄ := by
-  unfold planned.rewrite.forward.Rewrites.sources
+  unfold katlang_kernel.rewrite.forward.Rewrites.sources
   obtain ⟨w,run,sound⟩ := finishes (Supplied.new false)
   obtain ⟨ys,c,few,start,ready,_⟩ := lists.walk tight
   rw [run,bind_ok,start,bind_ok]
@@ -130,22 +130,22 @@ theorem sources_runs (note : Noted p t z) (q : Reaches h sc used) (lists : Views
     (by omega)
 
 private theorem group_loop {L : Nat} (fit : L ≤ Usize.max) : ∀ (ys : List graph.Pattern)
-    (c : walk.PatternWalk) (w : planned.rewrite.Builder) (e : Nat), Ready g c ys → Supplied w e →
+    (c : walk.PatternWalk) (w : katlang_kernel.rewrite.Builder) (e : Nat), Ready g c ys → Supplied w e →
     e + ys.length ≤ L →
-    planned.rewrite.forward.Builder.group_loop g w id c ⦃ w' => Supplied w' L ⦄ := by
+    katlang_kernel.rewrite.forward.Builder.group_loop g w id c ⦃ w' => Supplied w' L ⦄ := by
   intro ys
   induction ys with
   | nil =>
     intro c w e ready sound room
     obtain ⟨d,get,_⟩ := Patterns.advance ready
-    rw [planned.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_nil]
     exact returns rfl (sound.more (by simpa using room))
   | cons a ys ih =>
     intro c w e ready sound room
     obtain ⟨d,get,next⟩ := Patterns.advance ready
     simp only [List.length_cons] at room
-    rw [planned.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
+    rw [katlang_kernel.rewrite.forward.Builder.group_loop.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next ⊢
     cases kind : a.kind with
     | Bind b1 =>
@@ -159,8 +159,8 @@ private theorem group_loop {L : Nat} (fit : L ≤ Usize.max) : ∀ (ys : List gr
 theorem group_runs (lists : Views h g) {v : alloc.vec.Vec graph.Pattern} {ys : List graph.Pattern}
     (read : h.patterns.val[ps.val]? = some v) (full : Expansion h v.val ys) (sound : Supplied w e)
     (fit : e + ys.length ≤ Usize.max) :
-    planned.rewrite.forward.Builder.group w g id ps ⦃ w' => Supplied w' (e + ys.length) ⦄ := by
-  unfold planned.rewrite.forward.Builder.group
+    katlang_kernel.rewrite.forward.Builder.group w g id ps ⦃ w' => Supplied w' (e + ys.length) ⦄ := by
+  unfold katlang_kernel.rewrite.forward.Builder.group
   obtain ⟨c,run,ready⟩ := Patterns.start (g := g) (by rw [lists.patterns]; exact read)
     (expansion_same lists.patterns full)
   rw [run,bind_ok]

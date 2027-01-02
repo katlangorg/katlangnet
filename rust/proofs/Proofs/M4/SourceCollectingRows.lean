@@ -114,9 +114,9 @@ private theorem slots_loop : ∀ (xs : List graph.Node) it (w : walk.Pending gra
 
 private theorem slots_runs (h : Mapped p g s f map) (ok : Bright g P e r k c)
     (wait : Waiting g c z w) {q : graph.Rows} (low : q.val < g.rows.val.length) :
-    planned.exposure.clause.Clause.slots c g q w ⦃ d y =>
+    katlang_kernel.exposure.clause.Clause.slots c g q w ⦃ d y =>
       Bright g P e r k d ∧ Later c d ∧ Waiting g d z y ⦄ := by
-  unfold planned.exposure.clause.Clause.slots
+  unfold katlang_kernel.exposure.clause.Clause.slots
   go bundle_runs low as ys ⟨zs,row,list⟩
   dsimp only
   go spent_runs c.paths.clock (Slice.len ys) as ⟨b,m⟩ ⟨later,_,less⟩
@@ -140,11 +140,11 @@ private theorem slots_runs (h : Mapped p g s f map) (ok : Bright g P e r k c)
 private theorem expression_runs (h : Mapped p g s f map) (sign : Signed p f)
     (ok : Bright g P e r (k+2) c) {t : exposure.clause.Text}
     (low : t.site.val < p.bodies.val.length) (inside : Stored g n) (wait : Waiting g c (z+2) w) :
-    planned.exposure.clause.Clause.expression c g ⟨s,f,map⟩ t n w ⦃ d y =>
+    katlang_kernel.exposure.clause.Clause.expression c g ⟨s,f,map⟩ t n w ⦃ d y =>
       Bright g P e r k d ∧ Later c d ∧ Waiting g d z y ⦄ := by
   have idle : Bright g P e r k c := ok.weaken le_rfl le_rfl (by omega)
   have same : Waiting g c z w := wait.weaken (by omega)
-  unfold planned.exposure.clause.Clause.expression
+  unfold katlang_kernel.exposure.clause.Clause.expression
   go stored_runs inside as b read
   obtain ⟨xs,ordered,_,all⟩ := h.children_listed (listed g) (h.terms b (List.mem_of_getElem? read))
   have plain : ∀ {L : Usize → exposure.clause.Clause → walk.Pending graph.Node →
@@ -212,72 +212,72 @@ private theorem expression_runs (h : Mapped p g s f map) (sign : Signed p f)
       exact returns run ⟨fine,on.trans on',wait⟩
   case Number a =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop0 i c g w a)
-      fun i c w => planned.exposure.clause.Clause.expression_loop0.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop0 i c g w a)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop0.eq_def ..
   case Text a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop1 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop1.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop1 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop1.eq_def ..
   case Boolean a =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop2 i c g w a)
-      fun i c w => planned.exposure.clause.Clause.expression_loop2.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop2 i c g w a)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop2.eq_def ..
   case Empty =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop3 i c g w)
-      fun i c w => planned.exposure.clause.Clause.expression_loop3.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop3 i c g w)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop3.eq_def ..
   case Hole =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop4 i c g w)
-      fun i c w => planned.exposure.clause.Clause.expression_loop4.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop4 i c g w)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop4.eq_def ..
   case Grace a b x =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop5 i c g w a b x)
-      fun i c w => planned.exposure.clause.Clause.expression_loop5.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop5 i c g w a b x)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop5.eq_def ..
   case Capture a =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop6 i c g w a)
-      fun i c w => planned.exposure.clause.Clause.expression_loop6.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop6 i c g w a)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop6.eq_def ..
   case List a =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop7 i c g w a)
-      fun i c w => planned.exposure.clause.Clause.expression_loop7.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop7 i c g w a)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop7.eq_def ..
   case Call a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop8 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop8.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop8 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop8.eq_def ..
   case Select a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop9 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop9.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop9 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop9.eq_def ..
   case Spread a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop10 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop10.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop10 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop10.eq_def ..
   case Unary a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop11 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop11.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop11 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop11.eq_def ..
   case Binary a b x =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop12 i c g w a b x)
-      fun i c w => planned.exposure.clause.Clause.expression_loop12.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop12 i c g w a b x)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop12.eq_def ..
   case Comparison a b =>
     dsimp only
-    exact plain (L := fun i c w => planned.exposure.clause.Clause.expression_loop13 i c g w a b)
-      fun i c w => planned.exposure.clause.Clause.expression_loop13.eq_def ..
+    exact plain (L := fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop13 i c g w a b)
+      fun i c w => katlang_kernel.exposure.clause.Clause.expression_loop13.eq_def ..
 
 private theorem rows_loop (h : Mapped p g s f map) (sign : Signed p f) {t : exposure.clause.Text}
     (low : t.site.val < p.bodies.val.length) : ∀ N (w : walk.Pending graph.Node)
       (c : exposure.clause.Clause), left c.paths.clock < N → Bright g P e r k c →
         Waiting g c 0 w →
-          planned.exposure.clause.Clause.rows_loop w c g s f map t ⦃ d => Bright g P e r k d ⦄ := by
+          katlang_kernel.exposure.clause.Clause.rows_loop w c g s f map t ⦃ d => Bright g P e r k d ⦄ := by
   intro N
   induction N with
   | zero => intro w c bad; omega
   | succ N ih =>
     intro w c fuel ok ⟨l,pile,room⟩
-    rw [planned.exposure.clause.Clause.rows_loop.eq_def]
+    rw [katlang_kernel.exposure.clause.Clause.rows_loop.eq_def]
     go pile.pop_runs as ⟨o,w1⟩ ⟨_,each⟩
     simp only [uncurry_apply_pair]
     cases o with
@@ -319,10 +319,10 @@ private theorem rows_loop (h : Mapped p g s f map) (sign : Signed p f) {t : expo
 
 private theorem rows_runs (h : Mapped p g s f map) (sign : Signed p f) (ok : Bright g P e r k c)
     {t : exposure.clause.Text} (low : t.site.val < p.bodies.val.length) (inside : Stored g n) :
-    planned.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n ⦃ d => Bright g P e r k d ⦄ := by
+    katlang_kernel.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n ⦃ d => Bright g P e r k d ⦄ := by
   have room := SourceScheduledReadings.Clear.fresh ok
   have top : 1 ≤ Usize.max := by scalar_tac
-  unfold planned.exposure.clause.Clause.rows
+  unfold katlang_kernel.exposure.clause.Clause.rows
   go pile_new (Stored g) Usize.max as w none
   go none.push_runs inside (by omega) le_rfl as w one
   exact rows_loop h sign low _ w c (Nat.lt_succ_self _) ok ⟨0+1,one,by omega⟩
@@ -336,7 +336,7 @@ private theorem written_steps (h : Mapped p g s f map) (sign : Signed p f)
       match o with
       | none => .ok c
       | some n =>
-        let d ← planned.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n
+        let d ← katlang_kernel.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n
         L jt d)) :
     ∀ (xs : List graph.Node) it c, Rest it xs → (∀ x ∈ xs, Stored g x) → Bright g P e r k c →
       L it c ⦃ d => Bright g P e r k d ⦄ := by
@@ -357,8 +357,8 @@ private theorem written_steps (h : Mapped p g s f map) (sign : Signed p f)
 private theorem written_runs (h : Mapped p g s f map) (sign : Signed p f)
     (ok : Bright g P e r k c) {t : exposure.clause.Text}
     (low : t.site.val < p.bodies.val.length) (inner : t.container.val < p.bodies.val.length) :
-    planned.exposure.clause.Clause.written c g ⟨s,f,map⟩ t ⦃ d => Bright g P e r k d ⦄ := by
-  unfold planned.exposure.clause.Clause.written
+    katlang_kernel.exposure.clause.Clause.written c g ⟨s,f,map⟩ t ⦃ d => Bright g P e r k d ⦄ := by
+  unfold katlang_kernel.exposure.clause.Clause.written
   go h.body inner as b ⟨read,fields⟩
   go h.property h.directive as q _
   go holding_runs h.toView inner q.name as b1 _
@@ -372,7 +372,7 @@ private theorem written_runs (h : Mapped p g s f map) (sign : Signed p f)
       match o with
       | none => .ok c
       | some n =>
-        let d ← planned.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n
+        let d ← katlang_kernel.exposure.clause.Clause.rows c g ⟨s,f,map⟩ t n
         L jt d)) → (do
       let ys ← graph.Graph.bundle_items g b.output
       let it ← SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter ys
@@ -388,32 +388,32 @@ private theorem written_runs (h : Mapped p g s f map) (sign : Signed p f)
     dsimp only
     exact rows_runs h sign ok low target
   case Inferred =>
-    exact each fun it c => planned.exposure.clause.Clause.written_loop0.eq_def ..
+    exact each fun it c => katlang_kernel.exposure.clause.Clause.written_loop0.eq_def ..
   case Written =>
-    exact each fun it c => planned.exposure.clause.Clause.written_loop1.eq_def ..
+    exact each fun it c => katlang_kernel.exposure.clause.Clause.written_loop1.eq_def ..
   case Branch =>
-    exact each fun it c => planned.exposure.clause.Clause.written_loop2.eq_def ..
+    exact each fun it c => katlang_kernel.exposure.clause.Clause.written_loop2.eq_def ..
   case Family =>
-    exact each fun it c => planned.exposure.clause.Clause.written_loop3.eq_def ..
+    exact each fun it c => katlang_kernel.exposure.clause.Clause.written_loop3.eq_def ..
   case Native =>
-    exact each fun it c => planned.exposure.clause.Clause.written_loop4.eq_def ..
+    exact each fun it c => katlang_kernel.exposure.clause.Clause.written_loop4.eq_def ..
 
 private theorem body_loop (h : Mapped p g s f map) (sign : Signed p f)
     (low : id.val < p.bodies.val.length) (b : Bool) :
     ∀ (xs : List graph.Instance) it c, Rest it xs → (∀ i ∈ xs, i.val < p.bodies.val.length) →
-      Bright g P e r k c → planned.exposure.clause.Clause.body_loop it c g s f map id b
+      Bright g P e r k c → katlang_kernel.exposure.clause.Clause.body_loop it c g s f map id b
         ⦃ d => Bright g P e r k d ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ ok
-    rw [planned.exposure.clause.Clause.body_loop.eq_def,exhausted rest,bind_ok]
+    rw [katlang_kernel.exposure.clause.Clause.body_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ok
   | cons x xs ih =>
     intro it c rest all ok
     obtain ⟨jt,get,later⟩ := more rest
     have all' := fun y hit => all y (List.mem_cons_of_mem x hit)
-    rw [planned.exposure.clause.Clause.body_loop.eq_def,get,bind_ok,uncurry_apply_pair]
+    rw [katlang_kernel.exposure.clause.Clause.body_loop.eq_def,get,bind_ok,uncurry_apply_pair]
     dsimp only
     go known_runs ok x as o _
     cases o with
@@ -426,8 +426,8 @@ private theorem body_loop (h : Mapped p g s f map) (sign : Signed p f)
 /-- The text of one body and the texts of its holders. -/
 theorem body_runs (h : Mapped p g s f map) (sign : Signed p f) (ok : Bright g P e r k c)
     (low : id.val < p.bodies.val.length) (b : Bool) :
-    planned.exposure.clause.Clause.body c g ⟨s,f,map⟩ id b ⦃ d => Bright g P e r k d ⦄ := by
-  unfold planned.exposure.clause.Clause.body
+    katlang_kernel.exposure.clause.Clause.body c g ⟨s,f,map⟩ id b ⦃ d => Bright g P e r k d ⦄ := by
+  unfold katlang_kernel.exposure.clause.Clause.body
   go known_runs ok id as o _
   refine via (Bright g P e r k) ?_ fun d ok => ?_
   · cases o with

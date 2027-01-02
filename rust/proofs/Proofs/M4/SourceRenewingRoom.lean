@@ -1,7 +1,7 @@
 import Proofs.M4.SourceReplayingRewrite
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 
-/-! The room of a planned rewrite. Each occurrence pays at its end for the expressions and the rows
+/-! The room of a metered rewrite. Each occurrence pays at its end for the expressions and the rows
 that it added, so the storage that a clean meter has left bounds the growth of the program. The
 lists that the rewrite walks are short, and a new row is never much longer than the old ones. -/
 

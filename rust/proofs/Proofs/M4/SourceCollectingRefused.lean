@@ -1,7 +1,7 @@
 import Proofs.M4.SourceCollectingWalk
-import Proofs.M4.SourceScheduledChecksOpens
+import Proofs.M4.SourceScheduledChecksAims
 
-/-! A refused target of the planned collection, and the open targets of a
+/-! A refused target of the metered collection, and the open targets of a
 body. The names of one path are read without a look at the clock. So a
 clock that stops there leaves at most one fact for each of them. -/
 
@@ -18,9 +18,9 @@ private theorem value_runs (h : Mapped p g s f map) (v : Grows g s paths N F j (
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {r : exposure.Slot}
     (inside : r.val < F.sets.val.length) (q : graph.Name) {x : «structure».Resolution}
     (ok : Selected p x) :
-    planned.exposure.refused.Flow.value F g s (i,r) q x ⦃ t => After g s paths N F j d t ⦄ := by
+    katlang_kernel.exposure.refused.Flow.value F g s (i,r) q x ⦃ t => After g s paths N F j d t ⦄ := by
   have less := v.weaken le_rfl (Nat.le_succ d)
-  unfold planned.exposure.refused.Flow.value
+  unfold katlang_kernel.exposure.refused.Flow.value
   simp only [uncurry_apply_pair]
   cases x
   case Parameter o => exact v.include_runs inside _
@@ -31,8 +31,8 @@ private theorem lookup_runs (h : Mapped p g s f map) (v : Grows g s paths N F j 
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {r : exposure.Slot}
     (inside : r.val < F.sets.val.length) {q : graph.Name}
     (word : q.val < g.names.words.val.length) :
-    planned.exposure.refused.Flow.name F g s f (i,r) q ⦃ t => After g s paths N F j d t ⦄ := by
-  unfold planned.exposure.refused.Flow.name
+    katlang_kernel.exposure.refused.Flow.name F g s f (i,r) q ⦃ t => After g s paths N F j d t ⦄ := by
+  unfold katlang_kernel.exposure.refused.Flow.name
   simp only [uncurry_apply_pair]
   go h.finished_runs site (n := q) (h.names ▸ word) F.clock as ⟨x,u⟩ ⟨ok,l⟩
   simp only [uncurry_apply_pair]
@@ -44,8 +44,8 @@ private theorem written_runs (h : Mapped p g s f map) (v : Grows g s paths N F j
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {r : exposure.Slot}
     (inside : r.val < F.sets.val.length) {q : graph.Name}
     (word : q.val < g.names.words.val.length) :
-    planned.exposure.refused.Flow.written F g s f (i,r) q ⦃ t => After g s paths N F j d t ⦄ := by
-  unfold planned.exposure.refused.Flow.written
+    katlang_kernel.exposure.refused.Flow.written F g s f (i,r) q ⦃ t => After g s paths N F j d t ⦄ := by
+  unfold katlang_kernel.exposure.refused.Flow.written
   simp only [uncurry_apply_pair]
   go member_runs h.ground i q as o low
   cases o with
@@ -60,12 +60,12 @@ private theorem steps_loop (h : Mapped p g s f map) {i : graph.Instance}
         SourceScheduledSettlement.Stack (Named g) m w → w.cursor.val ≤ l →
           ∀ (place : «structure».Namespace) {o : Option graph.Member} (e : Bool),
             (∀ x, o = some x → x.val < p.members.val.length) →
-              planned.exposure.refused.Flow.steps_loop w F g s f (i,r) b place o e
+              katlang_kernel.exposure.refused.Flow.steps_loop w F g s f (i,r) b place o e
                 ⦃ t at' _ => After g s paths N F j d t ∧ at' = (i,r) ⦄ := by
   induction l with
   | zero =>
     intro F v inside w m stack short place o e low
-    rw [planned.exposure.refused.Flow.steps_loop.eq_def]
+    rw [katlang_kernel.exposure.refused.Flow.steps_loop.eq_def]
     obtain ⟨⟨x,z⟩,run,rest,hit⟩ := finishes (SourceScheduledSettlement.pop_runs stack)
     rw [run,bind_ok]
     simp only [uncurry_apply_pair]
@@ -74,7 +74,7 @@ private theorem steps_loop (h : Mapped p g s f map) {i : graph.Instance}
     | some x => have := (hit x rfl).2; omega
   | succ l ih =>
     intro F v inside w m stack short place o e low
-    rw [planned.exposure.refused.Flow.steps_loop.eq_def]
+    rw [katlang_kernel.exposure.refused.Flow.steps_loop.eq_def]
     obtain ⟨⟨x,z⟩,run,rest,hit⟩ := finishes (SourceScheduledSettlement.pop_runs stack)
     rw [run,bind_ok]
     simp only [uncurry_apply_pair]
@@ -127,7 +127,7 @@ private theorem steps_loop (h : Mapped p g s f map) {i : graph.Instance}
         subst same eq
         simp only [uncurry_apply_pair]
         refine via (fun _ => True) (by unfold «structure».Facts.intrinsic; quick) fun q _ => ?_
-        have wrote : planned.exposure.refused.Flow.written t g s f (i,r) x
+        have wrote : katlang_kernel.exposure.refused.Flow.written t g s f (i,r) x
             ⦃ u => After g s paths N F j (d+l) u ⦄ := by
           obtain ⟨u,run,more⟩ := finishes (written_runs h good.flow site
             (inside.trans_le good.size) word)
@@ -160,8 +160,8 @@ private theorem names_runs (h : Mapped p g s f map) (v : Grows g s paths N F j 4
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {r : exposure.Slot}
     (inside : r.val < F.sets.val.length) {x : graph.Node} (low : x.val < g.nodes.val.length)
     {w : walk.Pending graph.Name} (stack : SourceScheduledSettlement.Stack (Named g) 1025 w) :
-    planned.exposure.refused.Flow.steps F g s f (i,r) x w ⦃ t => After g s paths N F j 0 t ⦄ := by
-  unfold planned.exposure.refused.Flow.steps
+    katlang_kernel.exposure.refused.Flow.steps F g s f (i,r) x w ⦃ t => After g s paths N F j 0 t ⦄ := by
+  unfold katlang_kernel.exposure.refused.Flow.steps
   go stored_runs low as e read
   have term := h.terms e (List.mem_of_getElem? read)
   have long : w.cursor.val ≤ 1025 := stack.fits.trans stack.size
@@ -192,7 +192,7 @@ private theorem names_runs (h : Mapped p g s f map) (v : Grows g s paths N F j 4
     simp only [uncurry_apply_pair]
     have both := good.then more
     rw [bind_ok]
-    have found (x : graph.Name) : planned.exposure.refused.Flow.value u g s (i,r) x q
+    have found (x : graph.Name) : katlang_kernel.exposure.refused.Flow.value u g s (i,r) x q
         ⦃ t => After g s paths N F j 0 t ⦄ := by
       obtain ⟨y,run,last⟩ := finishes (value_runs h more.flow site
         (inside.trans_le both.size) x ok)
@@ -214,13 +214,13 @@ private theorem refused_steps (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (l : Nat) : ∀ {F : Access.Flow},
       Grows g s paths N F 0 0 → left F.clock < l →
         ∀ {w : walk.Pending (graph.Node × exposure.Slot)}, Wide (Deep g 1024) F 0 w →
-          planned.exposure.refused.Flow.refused_loop w F g s f i
+          katlang_kernel.exposure.refused.Flow.refused_loop w F g s f i
             ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction l with
   | zero => exact fun _ bound => absurd bound (Nat.not_lt_zero _)
   | succ l ih =>
     intro F v bound w wide
-    rw [planned.exposure.refused.Flow.refused_loop.eq_def]
+    rw [katlang_kernel.exposure.refused.Flow.refused_loop.eq_def]
     go pop_runs wide as ⟨o,y⟩ ⟨rest,hit⟩
     simp only [uncurry_apply_pair]
     cases o with
@@ -246,15 +246,15 @@ private theorem refused_steps (h : Mapped p g s f map) {i : graph.Instance}
           exact (next y mem).weaken (by omega)
         have again {T : Access.Flow} {y : walk.Pending (graph.Node × exposure.Slot)} {j d z : Nat}
             (a : After g s paths N {F with clock := u} j d T) (next : Wide (Deep g 1024) T z y) :
-            planned.exposure.refused.Flow.refused_loop y T g s f i
+            katlang_kernel.exposure.refused.Flow.refused_loop y T g s f i
               ⦃ t => After g s paths N F 0 0 t ⦄ := by
           have fewer : left T.clock ≤ left u := a.spent
           obtain ⟨t,run,last⟩ := finishes (ih (a.flow.weaken (Nat.zero_le j) (Nat.zero_le d))
             (by omega) (next.weaken (Nat.zero_le z)))
           exact returns run (plain.then ((a.weaken (Nat.zero_le j) (Nat.zero_le d)).then last))
         have down : (do
-              let (T,y) ← planned.exposure.collect.Flow.descend {F with clock := u} g i r e.term y
-              planned.exposure.refused.Flow.refused_loop y T g s f i)
+              let (T,y) ← katlang_kernel.exposure.collect.Flow.descend {F with clock := u} g i r e.term y
+              katlang_kernel.exposure.refused.Flow.refused_loop y T g s f i)
               ⦃ t => After g s paths N F 0 0 t ⦄ := by
           go descend_runs h good site inside term own room as ⟨t,y⟩ ⟨next,more⟩
           simp only [uncurry_apply_pair]
@@ -314,8 +314,8 @@ private theorem refused_steps (h : Mapped p g s f map) {i : graph.Instance}
 private theorem refused_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
     {i : graph.Instance} (site : i.val < p.bodies.val.length) {x : graph.Node}
     (deep : Deep g 1024 x) :
-    planned.exposure.refused.Flow.refuses F g s f i x ⦃ t => After g s paths N F 0 0 t ⦄ := by
-  unfold planned.exposure.refused.Flow.refuses
+    katlang_kernel.exposure.refused.Flow.refused F g s f i x ⦃ t => After g s paths N F 0 0 t ⦄ := by
+  unfold katlang_kernel.exposure.refused.Flow.refused
   go first_runs (Deep g 1024) v as w none
   go none.push_runs (x := x) deep (v.own h site) as w one
   exact refused_steps h site _ v (Nat.lt_succ_self _) one
@@ -344,21 +344,21 @@ private theorem opens_loop (h : Mapped p g s f map) {i : graph.Instance}
     (site : i.val < p.bodies.val.length) (xs : List graph.Node) :
     ∀ {it : core.slice.iter.Iter graph.Node} {F : Access.Flow}, Rest it xs →
       (∀ x ∈ xs, Aim p g map x) → Grows g s paths N F 0 0 →
-        planned.exposure.paths.Flow.opens_loop0 it F g s f map i
+        katlang_kernel.exposure.paths.Flow.opens_loop0 it F g s f map i
           ⦃ t => After g s paths N F 0 0 t ⦄ := by
   induction xs with
   | nil =>
     intro it F tail _ v
-    rw [planned.exposure.paths.Flow.opens_loop0.eq_def,exhausted tail,bind_ok]
+    rw [katlang_kernel.exposure.paths.Flow.opens_loop0.eq_def,exhausted tail,bind_ok]
     exact returns rfl v.still
   | cons x xs ih =>
     intro it F tail all v
     obtain ⟨jt,get,rest⟩ := more tail
-    rw [planned.exposure.paths.Flow.opens_loop0.eq_def,get,bind_ok]
+    rw [katlang_kernel.exposure.paths.Flow.opens_loop0.eq_def,get,bind_ok]
     simp only [uncurry_apply_pair]
     have aim := all x List.mem_cons_self
     have again {T : Access.Flow} (a : After g s paths N F 0 0 T) :
-        planned.exposure.paths.Flow.opens_loop0 jt T g s f map i
+        katlang_kernel.exposure.paths.Flow.opens_loop0 jt T g s f map i
           ⦃ t => After g s paths N F 0 0 t ⦄ := by
       obtain ⟨t,run,last⟩ := finishes (ih rest (fun y hit => all y (List.mem_cons_of_mem x hit))
         a.flow)
@@ -401,8 +401,8 @@ theorem opens_runs (h : Mapped p g s f map) (v : Grows g s paths N F 0 0)
     {i : graph.Instance} (site : i.val < p.bodies.val.length)
     (aims : ∀ a ys, g.bodies.val[i.val]? = some a → g.rows.val[a.opens.val]? = some ys →
       ∀ x ∈ ys.val, Aim p g map x) :
-    planned.exposure.paths.Flow.opens F g s f map i ⦃ t => After g s paths N F 0 0 t ⦄ := by
-  unfold planned.exposure.paths.Flow.opens
+    katlang_kernel.exposure.paths.Flow.opens F g s f map i ⦃ t => After g s paths N F 0 0 t ⦄ := by
+  unfold katlang_kernel.exposure.paths.Flow.opens
   go h.body site as a ⟨here,low⟩
   go SourceScheduledChecks.bundle_runs low.1 as xs ⟨ys,read,eq⟩
   simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,bind_ok]

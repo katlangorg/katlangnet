@@ -1,23 +1,23 @@
 import Proofs.M4.SourceKeepingStates
 
-/-! The loops of the planned rewrite. A property that every single step keeps holds at the end. -/
+/-! The loops of the metered rewrite. A property that every single step keeps holds at the end. -/
 
 namespace RustM4.Configured.SourceKeeping
 
 open Aeneas Aeneas.Std Result katlang_kernel RustM2
 open SourceScheduledSettlement (finishes iter_runs)
 
-/-- The steps of a planned rewrite keep the property `I`. The occurrences that it rewrites lie in
+/-- The steps of a metered rewrite keep the property `I`. The occurrences that it rewrites lie in
 `K`. -/
 structure Carries (K : graph.Node → Prop) (sc : scope.Scopes) (f : «structure».Facts)
     (s : signature.Selection)
     (I : rewrite.Rewrites → graph.Graph → overlay.Map → budget.Meter → Prop) : Prop where
   occurrence : ∀ {e g m i n x e' h u y}, I e g m x → K n →
-    planned.rewrite.Rewrites.occurrence e g m sc s (i,n) x = .ok (e',h,u,y) → I e' h u y
+    katlang_kernel.rewrite.Rewrites.occurrence e g m sc s (i,n) x = .ok (e',h,u,y) → I e' h u y
   stopped : ∀ {e g m x} o, I e g m x → I {e with stopped := o} g m x
   spend : ∀ {e g m x b y}, I e g m x → budget.Meter.spend x 1#usize = .ok (b,y) → I e g m y
   install : ∀ {e g m i x e' h y}, I e g m x →
-    planned.rewrite.Rewrites.install e g s i x = .ok (e',h,y) → I e' h m y
+    katlang_kernel.rewrite.Rewrites.install e g s i x = .ok (e',h,y) → I e' h m y
   publish : ∀ {e g m i x h}, I e g m x → overlay.Map.publish m g i = .ok h → I e h m x
   turn : ∀ {e g m i x h}, I e g m x → rewrite.alias g m f s i = .ok h → I e h m x
 
@@ -73,7 +73,7 @@ private theorem holders2 (C : Carries K sc f s I) : ∀ (zs : List scope.Row)
 private theorem occurrences (C : Carries K sc f s I) (order : alloc.vec.Vec graph.Node)
     (kept : ∀ n ∈ order.val, K n) : ∀ (o : Nat) (j : Usize) (e : rewrite.Rewrites) (g : graph.Graph)
       (m : overlay.Map) (x : budget.Meter) q, j.val = o → I e g m x →
-      planned.rewrite.Rewrites.body_loop1 e g m sc s.finished s.system.units s.system.equations
+      katlang_kernel.rewrite.Rewrites.body_loop1 e g m sc s.finished s.system.units s.system.equations
         s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
         s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
         s.rounds s.classifications s.interrupted id x.work x.reads x.entries x.storage
@@ -85,12 +85,12 @@ private theorem occurrences (C : Carries K sc f s I) (order : alloc.vec.Vec grap
   induction o with
   | zero =>
     intro j e g m x q zero state run
-    rw [planned.rewrite.Rewrites.body_loop1.eq_def,ite_eq_right (by scalar_tac)] at run
+    rw [katlang_kernel.rewrite.Rewrites.body_loop1.eq_def,ite_eq_right (by scalar_tac)] at run
     cases Result.ok_injective run
     exact state
   | succ o ih =>
     intro j e g m x q count state run
-    rw [planned.rewrite.Rewrites.body_loop1.eq_def,ite_eq_left (by scalar_tac)] at run
+    rw [katlang_kernel.rewrite.Rewrites.body_loop1.eq_def,ite_eq_left (by scalar_tac)] at run
     dsimp only at run
     split at run
     swap
@@ -116,8 +116,8 @@ private theorem occurrences (C : Carries K sc f s I) (order : alloc.vec.Vec grap
 
 private theorem bodies (C : Carries K sc f s I)
     (kept : ∀ v ∈ s.system.rows.val, ∀ n ∈ v.val, K n) (state : I e g m x)
-    (run : planned.rewrite.Rewrites.body e g m sc s id x = .ok (e',h,u,y)) : I e' h u y := by
-  unfold planned.rewrite.Rewrites.body at run
+    (run : katlang_kernel.rewrite.Rewrites.body e g m sc s id x = .ok (e',h,u,y)) : I e' h u y := by
+  unfold katlang_kernel.rewrite.Rewrites.body at run
   obtain ⟨⟨e1,g1,x1⟩,install,run⟩ := returned run
   have one := C.install state install
   simp only [uncurry_apply_pair,fetch,deref_val,bind_ok] at run
@@ -152,10 +152,10 @@ private theorem bodies (C : Carries K sc f s I)
 /-- **What every step keeps holds after all selected bodies.** -/
 private theorem Carries.prepared (C : Carries K sc f s I)
     (kept : ∀ v ∈ s.system.rows.val, ∀ n ∈ v.val, K n) (state : I e g m x)
-    (run : planned.rewrite.prepared g m sc f s x e = .ok (h,u,y,e')) : I e' h u y := by
+    (run : katlang_kernel.rewrite.prepared g m sc f s x e = .ok (h,u,y,e')) : I e' h u y := by
   have loop : ∀ (ids : List graph.Instance) (it : core.slice.iter.Iter graph.Instance)
       (g : graph.Graph) (m : overlay.Map) (x : budget.Meter) (e : rewrite.Rewrites), Rest it ids →
-      I e g m x → planned.rewrite.prepared_loop it g m sc f s.finished s.system.units
+      I e g m x → katlang_kernel.rewrite.prepared_loop it g m sc f s.finished s.system.units
         s.system.equations s.system.earlier s.system.uses s.system.signatures s.system.conflicts
         s.system.order s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals
         s.ranges s.rounds s.classifications s.interrupted x e = .ok (h,u,y,e') → I e' h u y := by
@@ -163,13 +163,13 @@ private theorem Carries.prepared (C : Carries K sc f s I)
     induction ids with
     | nil =>
       intro it g m x e pending state run
-      rw [planned.rewrite.prepared_loop.eq_def,exhausted pending,bind_ok] at run
+      rw [katlang_kernel.rewrite.prepared_loop.eq_def,exhausted pending,bind_ok] at run
       cases Result.ok_injective run
       exact state
     | cons id ids ih =>
       intro it g m x e pending state run
       obtain ⟨next,get,later⟩ := RustM2.more pending
-      rw [planned.rewrite.prepared_loop.eq_def,get,bind_ok] at run
+      rw [katlang_kernel.rewrite.prepared_loop.eq_def,get,bind_ok] at run
       simp only [uncurry_apply_pair] at run
       obtain ⟨l,_,run⟩ := returned run
       obtain ⟨skip,_,run⟩ := returned run
@@ -189,7 +189,7 @@ private theorem Carries.prepared (C : Carries K sc f s I)
         · exact ih _ _ _ _ _ later two run
       · cases Result.ok_injective run
         exact C.stopped _ one
-  unfold planned.rewrite.prepared at run
+  unfold katlang_kernel.rewrite.prepared at run
   obtain ⟨it,start,run⟩ := returned run
   obtain ⟨it',again,pending⟩ := finishes (iter_runs s.system.order)
   cases Result.ok_injective (again.symm.trans start)
@@ -199,8 +199,8 @@ private theorem Carries.prepared (C : Carries K sc f s I)
 theorem Carries.applied (C : Carries K sc f s I) (complete : ∀ {e g m x} o, I e g m x → I {e with complete := o} g m x)
     (kept : s.finished = true → ∀ v ∈ s.system.rows.val, ∀ n ∈ v.val, K n)
     (state : ∀ e, rewrite.Rewrites.empty = .ok e → I e g m x)
-    (run : planned.rewrite.apply g m sc f s x = .ok (e',h,u,y)) : I e' h u y := by
-  unfold planned.rewrite.apply at run
+    (run : katlang_kernel.rewrite.apply g m sc f s x = .ok (e',h,u,y)) : I e' h u y := by
+  unfold katlang_kernel.rewrite.apply at run
   obtain ⟨e,new,run⟩ := returned run
   split at run
   · rename_i finished

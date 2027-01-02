@@ -2,6 +2,7 @@ import Proofs.M4.SourceRecordingStamp
 import Proofs.M4.SourceRecordingWidth
 import Proofs.M4.SourceRecordingDepth
 import Proofs.M4.SourceScheduledChecksIdentify
+import Proofs.M4.SourceScheduleArena
 
 /-! The second identification of a resolved program. The walk ends on the parts
 below the root and every part comes after its children, so its key finds all

@@ -1,10 +1,9 @@
 import Proofs.M4.SourceReplayingStages
 import Proofs.M4.SourceScheduleHandles
 
-/-! What the planned rewrite reads of a selection, and what it leaves behind. The statements hold on
-32 and on 64 bits. The size check of the approved changes counts the rows too, and the rewrite pays
-for each new expression and row. So a finished rewrite stays far below the address space, and a
-stopped one has at most one unpaid occurrence. -/
+/-! Selection and rewrite bounds on both word sizes. The row bound
+is an explicit premise. Storage pays for new expressions and rows. The
+first occurrence that cannot pay ends the walk. -/
 
 namespace RustM4.Configured.SourceReplaying
 
@@ -14,7 +13,7 @@ open SourceScheduledRewriting (Elected)
 open SourceChoosing (Stored)
 open SourceSettling (Placed)
 
-/-- An admitted program has few rows. The planned size check refuses every other one. -/
+/-- The row count required when settlement finishes with a clean meter. -/
 def RowRoom : Prop := ∀ l a s f k m, Schedule.Settled l a s f k m → m.failure = none →
   a.program.rows.val.length ≤ 134217728
 
@@ -74,7 +73,7 @@ structure Renewed (h : graph.Graph) (t : overlay.Map) (r : rewrite.Rewrites) (p 
     | .Unsupplied d _ => d.reference.val < p.nodes.val.length
     | .Family n i _ _ => n.val < p.nodes.val.length ∧ i.val < p.bodies.val.length
 
-/-- The limits within which the rewrite of a planned selection runs. MODA proves them. -/
+/-- The limits within which the rewrite of a metered selection runs. -/
 structure Sufficing : Prop where
   concise : ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → c.finished = true → Concise h c
   limit : ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → m.failure = none →
@@ -86,14 +85,14 @@ structure Sufficing : Prop where
   visited : ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → c.finished = true →
     ∀ v ∈ c.system.rows.val, Stored h t (Placed s) v
 
-/-- What the recovery of an interrupted selection leaves for its rewrite. MODA proves it. -/
+/-- What the recovery of an interrupted selection leaves for its rewrite. -/
 def Reviving : Prop := ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → c.interrupted ≠ none →
   ∀ b, budget.Meter.apart n = .ok b → ∀ p d z,
-    planned.signature.prepare_rewrite h s f t c b = .ok (p,d,z) → z.failure = none →
+    katlang_kernel.signature.prepare_rewrite h s f t c b = .ok (p,d,z) → z.failure = none →
       m.failure = none ∧ Widened g p ∧ Elected p d ∧ Concise p d ∧ z.max_storage.val ≤ 16777216 ∧
         (∀ i ∈ d.system.order.val, i ∈ s.order.val) ∧ ∀ v ∈ d.system.rows.val, Stored p t (Placed s) v
 
-/-- The program `p` and the places `u` that the reports read after a planned rewrite. `h` and `t`
+/-- The program `p` and the places `u` that the reports read after a metered rewrite. `h` and `t`
 are the program and the places before it. The fields are those of `Printed`, again without the bound
 on the whole program. -/
 structure Reprinted (a : Analysis) (h : graph.Graph) (t : overlay.Map) (r : rewrite.Rewrites)

@@ -1,5 +1,5 @@
 import Proofs.M4.SourceCollectingBodies
-import Proofs.M4.SourceScheduledChecksRoom
+import Proofs.M4.SourceScheduledChecksChildren
 
 /-! The collection on the state after validation, and the whole derivation.
 The limit of the work is the only bound. -/
@@ -44,11 +44,11 @@ private theorem fields_kept (h : Covered l a b d g s) {i : Nat} {x : graph.Algor
   have two := congrArg graph.Algorithm.arms eq
   exact ⟨y,hit,one,two⟩
 
-/-- The planned collection returns and keeps its handles stored. -/
+/-- The metered collection returns and keeps its handles stored. -/
 theorem source_planned_collection (cap : Capped) (h : Covered l a b d g s)
     (start : Flowing g s paths f) (clock : f.clock = b.meter) (blank : Unused f)
     (fresh : Blank g f) :
-    ∃ t, planned.exposure.collect.Flow.collects f g s b.facts b.map b.root = .ok t ∧
+    ∃ t, katlang_kernel.exposure.collect.Flow.collect f g s b.facts b.map b.root = .ok t ∧
       Flowing g s paths t := by
   have facts := h.facts
   have slots := Schedule.identity_storage h.stamped
@@ -185,7 +185,7 @@ theorem first_flow (h : Covered l a b d g s) :
   obtain ⟨_,_,stored,size⟩ := construct layout
   exact ⟨f,paths,first,clock,start,blank,fresh,by rw [← stored]; exact size⟩
 
-/-- The planned derivation returns. -/
+/-- The metered derivation returns. -/
 theorem source_planned_derivation (cap : Capped) : SourceExposing.Deriving := by
   intro l a b d g s r h
   have clear := h.clear
@@ -209,7 +209,7 @@ theorem source_planned_derivation (cap : Capped) : SourceExposing.Deriving := by
     rw [view.count]
     exact view.ground.listed)
   obtain ⟨x,last⟩ := provisional_runs (g := g) (s := s) (by rw [levels]; exact owners)
-  unfold planned.exposure.derive
+  unfold katlang_kernel.exposure.derive
   have empty : ∃ e, exposure.Exposure.withheld = .ok e := by
     simp [exposure.Exposure.withheld,exposure.levels.Levels.empty]
   obtain ⟨e,empty⟩ := empty

@@ -1,4 +1,4 @@
-import Proofs.M4.SourceScheduleArena
+import Proofs.M4.SourceScheduleSpace
 import Proofs.M4.IdentityPlacement
 import Proofs.M4.ListedMembers
 

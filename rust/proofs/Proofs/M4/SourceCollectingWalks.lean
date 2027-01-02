@@ -1,7 +1,8 @@
 import Proofs.M4.SourceCollectingMoves
-import Proofs.M4.SourceScheduledReadingsWalks
+import Proofs.M4.SourceScheduledReadingsHeaps
+import Proofs.M4.SourceScheduledReadingsStructure
 
-/-! The state of the planned check. Each unit that its clock still grants is
+/-! The state of the metered check. Each unit that its clock still grants is
 good for one read, one list, one refusal, one path and two tasks. A list is
 paid before its first item waits, so no bound on the lists is needed. -/
 
@@ -165,9 +166,9 @@ private theorem rows_loop (low : site.val < g.bodies.val.length) {items : Slice 
 theorem rows_runs (o : Going g P n (b+1) d e u x) (low : site.val < g.bodies.val.length)
     {row : graph.Rows} (stored : row.val < g.rows.val.length)
     (each : ∀ v, g.rows.val[row.val]? = some v → ∀ n ∈ v.val, ∃ h, Nested g h (.inr n)) :
-    planned.exposure.checks.Walk.rows x g site row ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.rows x g site row ⦃ y => Went g P n b d e u x y ⦄ := by
   have room := o.bundles.2
-  unfold planned.exposure.checks.Walk.rows
+  unfold katlang_kernel.exposure.checks.Walk.rows
   go insert_any o.bundles.1 site row () (by omega) as ⟨fresh,t⟩ ⟨ok,old,new⟩
   simp only [uncurry_apply_pair]
   have next : Going g P n b d e u {x with bundles := t} := o.bundle ok (by
@@ -194,18 +195,18 @@ theorem rows_runs (o : Going g P n (b+1) d e u x) (low : site.val < g.bodies.val
 private theorem contents_loop {v : alloc.vec.Vec graph.Arm}
     (each : ∀ z ∈ v.val, Nested g h (.inl z.body)) :
     ∀ j (i : Usize) (w : walk.Pending Task), i.val = j → j ≤ v.val.length → Waits g l (u+j) w →
-      planned.exposure.checks.Walk.contents_loop w v i ⦃ z => Waits g l u z ⦄ := by
+      katlang_kernel.exposure.checks.Walk.contents_loop w v i ⦃ z => Waits g l u z ⦄ := by
   intro j
   induction j with
   | zero =>
     intro i w eq _ r
-    rw [planned.exposure.checks.Walk.contents_loop.eq_def]
+    rw [katlang_kernel.exposure.checks.Walk.contents_loop.eq_def]
     split
     · next more => exact absurd more (by scalar_tac)
     · exact returns rfl r
   | succ j ih =>
     intro i w eq le r
-    rw [planned.exposure.checks.Walk.contents_loop.eq_def]
+    rw [katlang_kernel.exposure.checks.Walk.contents_loop.eq_def]
     split
     · simp only [lift,bind_ok]
       have less := down eq
@@ -224,12 +225,12 @@ private theorem body_is {c : graph.Algorithm} (read : g.bodies.val[id.val]? = so
 
 private theorem contents_runs (z : Walked p g s f map a P) (o : Going g P n (b+1) d e (u+1) x)
     {c : graph.Algorithm} (read : g.bodies.val[id.val]? = some c) (inner : Parts g h c) :
-    planned.exposure.checks.Walk.contents x g id ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.contents x g id ⦃ y => Went g P n b d e u x y ⦄ := by
   have mem := List.mem_of_getElem? read
   have low : id.val < g.bodies.val.length := (List.getElem?_eq_some_iff.mp read).choose
   have stored := (z.view.bodies c mem).2.1
   have idle : Going g P n b d e (u+1) x := o.less le_rfl (Nat.le_succ b) le_rfl le_rfl le_rfl
-  unfold planned.exposure.checks.Walk.contents
+  unfold katlang_kernel.exposure.checks.Walk.contents
   rw [body_is read,bind_ok]
   cases eq : c.kind
   case Family =>
@@ -261,11 +262,11 @@ private theorem contents_runs (z : Walked p g s f map a P) (o : Going g P n (b+1
 output of an alias or a family has no part in the nesting. -/
 private theorem declaration_runs (z : Walked p g s f map a P) (o : Going g P n (b+1) d e (u+1) x)
     (low : owner.val < g.bodies.val.length) (inner : Nested g h (.inl id)) :
-    planned.exposure.checks.Walk.declaration x g owner id ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.declaration x g owner id ⦃ y => Went g P n b d e u x y ⦄ := by
   obtain ⟨j,c,_,read,parts⟩ := inner.parts
   have mem := List.mem_of_getElem? read
   have stored := (z.view.bodies c mem).2.1
-  unfold planned.exposure.checks.Walk.declaration
+  unfold katlang_kernel.exposure.checks.Walk.declaration
   rw [body_is read,bind_ok]
   refine via (fun _ => True) ?_ fun _ _ => ?_
   · cases c.assignment with
@@ -285,18 +286,18 @@ private theorem members_loop (z : Walked p g s f map a P) {v : alloc.vec.Vec gra
     (each : ∀ m ∈ v.val, ∀ q, g.members.val[m.val]? = some q → Nested g h (.inl q.body)) :
     ∀ j (i : Usize) (x : exposure.checks.Walk), i.val = j → j ≤ v.val.length →
       Going g P n (b+j) d e (u+j) x →
-        planned.exposure.checks.Walk.enter_loop0 x g id v i ⦃ y => Went g P n b d e u x y ⦄ := by
+        katlang_kernel.exposure.checks.Walk.enter_loop0 x g id v i ⦃ y => Went g P n b d e u x y ⦄ := by
   intro j
   induction j with
   | zero =>
     intro i x eq _ o
-    rw [planned.exposure.checks.Walk.enter_loop0.eq_def]
+    rw [katlang_kernel.exposure.checks.Walk.enter_loop0.eq_def]
     split
     · next more => exact absurd more (by scalar_tac)
     · exact returns rfl o.went
   | succ j ih =>
     intro i x eq le o
-    rw [planned.exposure.checks.Walk.enter_loop0.eq_def]
+    rw [katlang_kernel.exposure.checks.Walk.enter_loop0.eq_def]
     split
     · simp only [lift,bind_ok]
       have less := down eq
@@ -389,14 +390,14 @@ private theorem openings_loop (low : id.val < g.bodies.val.length)
 the targets that it opens are paid before the first one waits. -/
 theorem enters_runs (z : Walked p g s f map a P) (o : Going g P n (b+1) d e (u+1) x)
     (inner : Nested g h (.inl id)) :
-    planned.exposure.checks.Walk.enter x g s id ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.enter x g s id ⦃ y => Went g P n b d e u x y ⦄ := by
   obtain ⟨j,c,_,read,parts⟩ := inner.parts
   have mem := List.mem_of_getElem? read
   have low : id.val < g.bodies.val.length := (List.getElem?_eq_some_iff.mp read).choose
   have few := z.few
   have idle : Going g P n b d e u x :=
     o.less le_rfl (Nat.le_succ b) le_rfl le_rfl (Nat.le_succ u)
-  unfold planned.exposure.checks.Walk.enter
+  unfold katlang_kernel.exposure.checks.Walk.enter
   go before_runs s id as b0 _
   split
   · exact returns rfl idle.went

@@ -58,7 +58,7 @@ private theorem rows (root : Option graph.Instance) : ∀ it x,
     have first : Leveled x y := by
       cases b with
       | false => cases Result.ok_injective row; exact .refl x
-      | true => exact leveled (installed (f := x) (root := id) row).1.recorded
+      | true => exact leveled (installed (f := x) (root := id) row).1
     exact (first.trans (leveled (expression id g s facts map y (id,k) n u call).2)).trans
       (ih r it' u rest z run)
 

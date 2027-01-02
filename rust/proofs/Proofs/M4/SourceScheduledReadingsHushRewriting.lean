@@ -78,9 +78,9 @@ theorem edit_quiet {g : graph.Graph} {i : graph.Instance} {a x : graph.Algorithm
   · exact mute y old flat
   · exact still mute flat
 
-theorem Hush.rewrite_Rewrites_install : ∀ self arena choices id,
-    Hushed (draw arena) (rewrite.Rewrites.install self arena choices id) := by
-  intro self arena choices id
+theorem Hush.rewrite_Rewrites_install : ∀ self arena choices id meter,
+    Hushed (draw arena) (rewrite.Rewrites.install self arena choices id meter) := by
+  intro self arena choices id meter
   have kept {a : graph.Algorithm} {back : graph.Algorithm → graph.Graph}
       (run : graph.Graph.edit arena id = .ok (a,back)) (ps : graph.Patterns) :
       Quiet arena (back {a with parameters := ps}) :=
@@ -96,7 +96,7 @@ theorem Hush.rewrite_Rewrites_install : ∀ self arena choices id,
     · refine .skip' (pair fun a back run => ?_)
       simp only [opened]
       split
-      · exact .skip fun _ => .skip fun _ => .ok _ (kept run _)
+      · exact .skip fun _ => .skip (pair fun _ _ => .ok _ (kept run _))
       · exact .ok _ (kept run _)
 
 theorem Hush.rewrite_alias : ∀ arena map facts selected id,
@@ -222,9 +222,13 @@ theorem Hush.overlay_Map_publish : ∀ self arena body,
 
 quiet_loop rewrite.Rewrites.body_loop0 (iter arena map i i1) fixed (map i) over (iter arena i1) at
   arena [overlay.Map.publish]
+-- The ten meter fields are separate arguments of this loop. Its fourteen
+-- varying inputs give the curried CCPO instance a search size of 32767.
+set_option synthInstance.maxSize 32768 in
 quiet_loop rewrite.Rewrites.body_loop1 (self arena map scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8
-  v9 v10 v11 i3 i4 o i5 meter order j) fixed (scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10
-  v11 i3 i4 o i5 order) over (self arena map meter j) at arena [rewrite.Rewrites.occurrence]
+  v9 v10 v11 i3 i4 o i5 i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 order j)
+  fixed (scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 order)
+  over (self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 j) at arena [rewrite.Rewrites.occurrence]
 quiet_loop rewrite.Rewrites.body_loop2 (iter arena map i i1) fixed (map i) over (iter arena i1) at
   arena [overlay.Map.publish]
 quiet_fun rewrite.Rewrites.body (self arena map scopes choices id meter) at arena

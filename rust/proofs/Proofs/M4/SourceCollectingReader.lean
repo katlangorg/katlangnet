@@ -1,6 +1,6 @@
 import Proofs.M4.SourceCollectingRows
 
-/-! The planned reader of the clauses. A body brings five parts and eight
+/-! The reader of the clauses. A body brings five parts and eight
 edges. Its holders and its open targets are paid before the first one is
 used, and every other step inside a body is paid too. -/
 
@@ -54,9 +54,9 @@ private theorem declare_loop (few : g.bodies.val.length * 3 < Usize.max) (q : Pi
 
 private theorem declare_runs (h : Mapped p g s f map) (few : g.bodies.val.length * 3 < Usize.max)
     (low : id.val < p.bodies.val.length) (ok : Bright g P e (r+5) (k+8) c) :
-    planned.exposure.clause.Clause.declare c g s id ⦃ d => Bright g P e r k d ⦄ := by
+    exposure.clause.Clause.declare c g s id ⦃ d => Bright g P e r k d ⦄ := by
   have low' : id.val < g.bodies.val.length := h.count ▸ low
-  unfold planned.exposure.clause.Clause.declare
+  unfold exposure.clause.Clause.declare
   go enter_runs (r := r+3) (k := k+5) h.toView ok low as ⟨q,c1⟩ one
   simp only [uncurry_apply_pair]
   go (SourceScheduledReadings.Clear.pieces one).insert_runs (a := id) (b := 0#usize) q low' zero_low
@@ -124,13 +124,13 @@ private theorem opens_loop (h : Mapped p g s f map) (ends : Ending g)
     (few : g.bodies.val.length * 3 < Usize.max) (cap : P ≤ Usize.max)
     (low : id.val < p.bodies.val.length) (t : Piece) : ∀ (xs : List graph.Node) it c, Rest it xs →
       (∀ n ∈ xs, Finite g n) → Bright g P (e + xs.length) r (k + 2 * xs.length) c →
-        planned.exposure.clause.Clause.opens_loop it c g s f map a id t ⦃ d =>
+        exposure.clause.Clause.opens_loop it c g s f map a id t ⦃ d =>
           Bright g P e r k d ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ ok
-    rw [planned.exposure.clause.Clause.opens_loop.eq_def,exhausted rest,bind_ok]
+    rw [exposure.clause.Clause.opens_loop.eq_def,exhausted rest,bind_ok]
     exact returns rfl ok
   | cons x xs ih =>
     intro it c rest all ok
@@ -139,7 +139,7 @@ private theorem opens_loop (h : Mapped p g s f map) (ends : Ending g)
     rw [size] at ok
     have all' := fun y hit => all y (List.mem_cons_of_mem x hit)
     have fin := all x List.mem_cons_self
-    rw [planned.exposure.clause.Clause.opens_loop.eq_def,get,bind_ok,uncurry_apply_pair]
+    rw [exposure.clause.Clause.opens_loop.eq_def,get,bind_ok,uncurry_apply_pair]
     dsimp only
     go follow_runs (a := a) h ends few cap (e := e + xs.length) ok.calm fin .Written false
       as ⟨i,y⟩ ⟨inside,calm,on⟩
@@ -152,7 +152,7 @@ private theorem opens_loop (h : Mapped p g s f map) (ends : Ending g)
       | none => exact module_runs h.toView few moved low
       | some q => exact provide_runs h.toView moved (h.count ▸ found q rfl)
     have next : ∀ d, Bright g P (e + xs.length) r (k + 2 * xs.length) d →
-        planned.exposure.clause.Clause.opens_loop jt d g s f map a id t ⦃ d =>
+        exposure.clause.Clause.opens_loop jt d g s f map a id t ⦃ d =>
           Bright g P e r k d ⦄ := fun d ok => ih jt d later all' ok
     have idle := next c1 (one.weaken le_rfl le_rfl (by omega))
     go head_runs fin as q stored
@@ -178,8 +178,8 @@ private theorem opens_runs (h : Mapped p g s f map) (ends : Ending g)
     (low : id.val < p.bodies.val.length) (t : Piece)
     (aimed : ∀ x v, g.bodies.val[id.val]? = some x → g.rows.val[x.opens.val]? = some v →
       ∀ n ∈ v.val, Finite g n) (ok : Bright g P e r k c) :
-    planned.exposure.clause.Clause.opens c g ⟨s,f,map⟩ a id t ⦃ d => Bright g P e r k d ⦄ := by
-  unfold planned.exposure.clause.Clause.opens
+    exposure.clause.Clause.opens c g ⟨s,f,map⟩ a id t ⦃ d => Bright g P e r k d ⦄ := by
+  unfold exposure.clause.Clause.opens
   go h.body low as b ⟨read,fields⟩
   go bundle_runs fields.1 as ys ⟨v,row,list⟩
   dsimp only
@@ -198,14 +198,14 @@ private theorem opens_runs (h : Mapped p g s f map) (ends : Ending g)
 private theorem declares (h : Mapped p g s f map) (few : g.bodies.val.length * 3 < Usize.max) :
     ∀ (xs : List graph.Instance) it c, Rest it xs → (∀ i ∈ xs, i.val < p.bodies.val.length) →
       Bright g P e (r + 5 * xs.length) (k + 8 * xs.length) c →
-        planned.exposure.clause.read_loop0 it g s.levels s.order s.earlier s.start s.regions
+        exposure.clause.read_loop0 it g s.levels s.order s.earlier s.start s.regions
           s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads c
           ⦃ d => Bright g P e r k d ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ ok
-    rw [planned.exposure.clause.read_loop0.eq_def,exhausted rest,bind_ok]
+    rw [exposure.clause.read_loop0.eq_def,exhausted rest,bind_ok]
     exact returns rfl ok
   | cons x xs ih =>
     intro it c rest all ok
@@ -213,7 +213,7 @@ private theorem declares (h : Mapped p g s f map) (few : g.bodies.val.length * 3
     have all' := fun y hit => all y (List.mem_cons_of_mem x hit)
     have low := all x List.mem_cons_self
     rw [List.length_cons] at ok
-    rw [planned.exposure.clause.read_loop0.eq_def,get,bind_ok,uncurry_apply_pair]
+    rw [exposure.clause.read_loop0.eq_def,get,bind_ok,uncurry_apply_pair]
     dsimp only
     go level_runs h.ground low as l _
     split
@@ -227,21 +227,21 @@ private theorem targeted (h : Mapped p g s f map) (ends : Ending g)
     ∀ (xs : List graph.Instance) it c, Rest it xs → (∀ i ∈ xs, i.val < p.bodies.val.length) →
       (∀ i ∈ xs, ∀ x v, g.bodies.val[i.val]? = some x → g.rows.val[x.opens.val]? = some v →
         ∀ n ∈ v.val, Finite g n) → Bright g P e r k c →
-        planned.exposure.clause.read_loop1 it g s.levels s.order s.earlier s.start s.regions
+        exposure.clause.read_loop1 it g s.levels s.order s.earlier s.start s.regions
           s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads f
           map a c ⦃ d => Bright g P e r k d ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ _ ok
-    rw [planned.exposure.clause.read_loop1.eq_def,exhausted rest,bind_ok]
+    rw [exposure.clause.read_loop1.eq_def,exhausted rest,bind_ok]
     exact returns rfl ok
   | cons x xs ih =>
     intro it c rest all aimed ok
     obtain ⟨jt,get,later⟩ := more rest
     have all' := fun y hit => all y (List.mem_cons_of_mem x hit)
     have aimed' := fun y hit => aimed y (List.mem_cons_of_mem x hit)
-    rw [planned.exposure.clause.read_loop1.eq_def,get,bind_ok,uncurry_apply_pair]
+    rw [exposure.clause.read_loop1.eq_def,get,bind_ok,uncurry_apply_pair]
     dsimp only
     go opened_runs ok x as o _
     cases o with
@@ -256,21 +256,21 @@ private theorem bodied (h : Mapped p g s f map) (sign : Signed p f)
     (few : g.bodies.val.length * 3 < Usize.max) (v : signature.Selection) :
     ∀ (xs : List graph.Instance) it c, Rest it xs → (∀ i ∈ xs, i.val < p.bodies.val.length) →
       Bright g P e r k c →
-        planned.exposure.clause.read_loop2 it g s.levels s.order s.earlier s.start s.regions
+        exposure.clause.read_loop2 it g s.levels s.order s.earlier s.start s.regions
           s.unused s.sites s.properties s.captures s.inferred s.excluded s.indexed s.module_reads f
           map v c ⦃ d => Bright g P e r k d ⦄ := by
   intro xs
   induction xs with
   | nil =>
     intro it c rest _ ok
-    rw [planned.exposure.clause.read_loop2.eq_def,exhausted rest,bind_ok]
+    rw [exposure.clause.read_loop2.eq_def,exhausted rest,bind_ok]
     exact returns rfl ok
   | cons x xs ih =>
     intro it c rest all ok
     obtain ⟨jt,get,later⟩ := more rest
     have all' := fun y hit => all y (List.mem_cons_of_mem x hit)
     have low := all x List.mem_cons_self
-    rw [planned.exposure.clause.read_loop2.eq_def,get,bind_ok,uncurry_apply_pair]
+    rw [exposure.clause.read_loop2.eq_def,get,bind_ok,uncurry_apply_pair]
     dsimp only
     go level_runs h.ground low as l _
     split
@@ -289,10 +289,10 @@ theorem read_runs (h : Mapped p g s f map) (sign : Signed p f) (ends : Ending g)
     (edges : (8 * s.order.val.length + 3 * clock.max_work.val : Nat) ≤ Usize.max)
     (paths : (3 * g.bodies.val.length + clock.max_work.val : Nat) < Usize.max)
     (a : exposure.Exposure) (v : signature.Selection) :
-    planned.exposure.clause.read g ⟨s,f,map⟩ a v clock ⦃ y => Aligned y.pieces ⦄ := by
+    exposure.clause.read g ⟨s,f,map⟩ a v clock ⦃ y => Aligned y.1.pieces ⦄ := by
   have all := h.ground.listed
   have few : g.bodies.val.length * 3 < Usize.max := by omega
-  unfold planned.exposure.clause.read
+  unfold exposure.clause.read
   go kept_new Piece g.bodies.val.length 1 as i1 ⟨one,_⟩
   go kept_new Part g.bodies.val.length 1 as i2 ⟨two,_⟩
   go kept_new Unit g.bodies.val.length 1 as i3 ⟨three,none3,_⟩
@@ -338,6 +338,14 @@ theorem read_runs (h : Mapped p g s f map) (sign : Signed p f) (ends : Ending g)
   rw [bind_ok]
   go bodied h sign few v s.order.val it c2 rest all first2 as c3 first3
   go propagate_runs first3 as c4 last
-  exact returns rfl last
+  cases failed : c4.paths.clock.failure with
+  | none =>
+    simp only [bind_ok,uncurry_apply_pair]
+    exact returns rfl last
+  | some stop =>
+    dsimp only
+    unfold budget.Meter.stop
+    dsimp only
+    split <;> simp only [bind_ok,uncurry_apply_pair] <;> exact returns rfl last
 
 end RustM4.Configured.SourceCollecting.Reader

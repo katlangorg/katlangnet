@@ -1,4 +1,5 @@
-import Proofs.M4.SourceScheduledChecks
+import Proofs.M4.SourceScheduledChecksChildren
+import Proofs.M4.SourceScheduledChecksOffered
 
 /-! The targets of the providers in a table that stays below the address
 space. The order of the bodies does not matter, a level met again adds

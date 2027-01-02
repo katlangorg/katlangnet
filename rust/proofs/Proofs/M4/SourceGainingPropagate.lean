@@ -12,7 +12,7 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g : graph.Graph} {s : scope.Scopes} {z : budget.Meter} {b n : Nat}
-  {u : planned.«structure».gain.Uses} {e : «structure».gain.Evidence}
+  {u : katlang_kernel.«structure».gain.Uses} {e : «structure».gain.Evidence}
   {ts : List (Usize × «structure».gain.Check)} {rs : List Usize}
 
 /-- A reason changes and the number of reasons stays. -/

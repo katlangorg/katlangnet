@@ -4,6 +4,7 @@ import Proofs.M4.SourceLoadedLookup
 import Proofs.M4.SourceSchedulePending
 import Proofs.M4.SourceScheduleSegment
 import Proofs.M4.ProductionEntry
+import Proofs.M4.SourceScheduledChecksCalls
 
 /-! The same pre-publication graph bounds suffice for returning an
 analysis, justifying the resulting verdict, and reading the root at
@@ -43,3 +44,10 @@ theorem production (actions : Expansion.ParserJobs.Actions) (rewritten : Rewritt
   exact (published_bounds actions data fit run admitted).1
 
 end RustM4.Configured.Schedule
+
+namespace RustM4.Configured.SourceScheduledChecks
+
+theorem rewritten (facts : Standings) : Schedule.Rewritten :=
+  fun l input _ a old start b run trace _ => (facts l input a old start b run trace.clear).arena
+
+end RustM4.Configured.SourceScheduledChecks

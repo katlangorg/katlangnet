@@ -2,6 +2,8 @@ import Proofs.M4.SourceScheduledReadingsResolved
 import Proofs.M4.SourceScheduledReadingsOffers
 import Proofs.M4.SourceScheduledReadingsPublished
 import Proofs.M4.SourceScheduledReadingsLoops
+import Proofs.M4.SourceScheduledReadingsStructure
+import Proofs.M4.SourceScheduledReadingsReadings
 
 /-! The first state of the walk over an inspected program. The structural
 check bounds the nesting of its parts, the clock bounds its reads, and the
@@ -84,67 +86,6 @@ theorem ranked (h : Exposed l a b d g s r e m i) :
 theorem owners (h : Exposed l a b d g s r e m i) : Owners g e :=
   derived_owners h.derived h.whole (ranked h).2
 
-/-- What the walk needs of a rewritten program beside `Standing`. No alias
-names an endless chain of receivers, a family or an alias writes no output,
-and no list holds more than 100000000 entries. -/
-structure Walkable (b : Analysis) : Prop where
-  ends : Ending b.program
-  silent : ∀ x ∈ b.program.bodies.val, rowed x.kind = false → ∀ v,
-    b.program.rows.val[x.output.val]? = some v → v.val = []
-  narrow : Narrow b.program 100000000
-
-theorem finite_along {q : graph.Graph} (nodes : q.nodes = g.nodes) {n : graph.Node}
-    (h : Finite q n) : Finite g n := by
-  induction h with
-  | intro read _ ih =>
-    rw [nodes] at read
-    exact .intro read ih
-
-/-- Identification changes none of these fields. -/
-private theorem stamped_body (h : Stamped l a b d g) {x : graph.Algorithm} (hit : x ∈ g.bodies.val) :
-    ∃ y ∈ b.program.bodies.val, y.kind = x.kind ∧ y.output = x.output ∧ y.arms = x.arms := by
-  obtain ⟨j,read⟩ := List.mem_iff_getElem?.mp hit
-  have same := congrArg (fun xs : List graph.Algorithm => xs[j]?)
-    (Access.Placement.identity_stamp h.stamped).fields
-  simp only [List.getElem?_map,read,Option.map_some] at same
-  obtain ⟨y,old,eq⟩ := Option.map_eq_some_iff.mp same.symm
-  have one := congrArg graph.Algorithm.kind eq
-  have two := congrArg graph.Algorithm.output eq
-  have three := congrArg graph.Algorithm.arms eq
-  exact ⟨y,List.mem_of_getElem? old,one,two,three⟩
-
-theorem storages (h : Stamped l a b d g) : b.program.nodes = g.nodes ∧
-    b.program.rows = g.rows ∧ b.program.links = g.links := by
-  have slots := Schedule.identity_storage h.stamped
-  simp only [Schedule.storage,Prod.mk.injEq] at slots
-  exact ⟨slots.1,slots.2.1,slots.2.2.2⟩
-
-theorem ends_along (h : Stamped l a b d g) (ends : Ending b.program) : Ending g := by
-  intro x hit t w kind
-  obtain ⟨y,old,one,_⟩ := stamped_body h hit
-  exact finite_along (storages h).1 (ends y old t w (one.trans kind))
-
-theorem silent_along (h : Stamped l a b d g) (q : Walkable b) : ∀ x ∈ g.bodies.val,
-    rowed x.kind = false → ∀ v, g.rows.val[x.output.val]? = some v → v.val = [] := by
-  intro x hit kind v read
-  obtain ⟨y,old,one,two,_⟩ := stamped_body h hit
-  exact q.silent y old (one ▸ kind) v (by rw [(storages h).2.1,two]; exact read)
-
-theorem narrow_along (h : Stamped l a b d g) {k : Nat} (thin : Narrow b.program k) : Narrow g k := by
-  obtain ⟨_,rows,links⟩ := storages h
-  refine ⟨rows ▸ thin.rows,links ▸ thin.links,fun x hit => ?_⟩
-  obtain ⟨y,old,_,_,three⟩ := stamped_body h hit
-  exact three ▸ thin.arms y old
-
-/-- The properties of all bodies are the members. -/
-theorem broods (h : Exposed l a b d g s r e m i) :
-    (g.bodies.val.map fun x : graph.Algorithm => x.properties.val.length).sum =
-      g.members.val.length := by
-  rw [← h.toStamped.sized.walk,Admit.Walk.total]
-  induction g.bodies.val with
-  | nil => rfl
-  | cons x xs ih => simp only [List.map_cons,List.sum_cons,ih,List.flatMap_cons,List.length_append]
-
 private theorem brood_sum (g : graph.Graph) :
     ∑ j ∈ Finset.range g.bodies.val.length, brood g j =
       (g.bodies.val.map fun x : graph.Algorithm => x.properties.val.length).sum := by
@@ -162,7 +103,8 @@ private theorem brood_sum (g : graph.Graph) :
 
 /-- On 64 bit the walk has room for every task, read and owner. -/
 theorem walked_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r e m i)
-    (q : Walkable b) {reads : exposure.clause.Reads} (fine : Aligned reads.pieces)
+    (q : Walkable b) {time : budget.Meter} (remaining : left time = left m)
+    {reads : exposure.clause.Reads} (fine : Aligned reads.pieces)
     {n : Usize} {ts : scope.Index graph.Node} (offers : exposure.checks.targets s b.facts = .ok ts)
     {u : scope.Index Unit} (new : scope.Index.new Unit = .ok u) {k : scope.Index Usize}
     (next : scope.Index.new Usize = .ok k) {w : walk.Pending Task}
@@ -170,7 +112,7 @@ theorem walked_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r
     ∃ xs c, walked g {scopes := s, facts := b.facts, map := b.map} e
         { work := w, bodies := u, nodes := u, bundles := u, targets := ts
           denied := alloc.vec.Vec.new Denied
-          paths := { clock := m, reads, limit := core.num.Usize.saturating_add n 1#usize
+          paths := { clock := time, reads, limit := core.num.Usize.saturating_add n 1#usize
                      paths := alloc.vec.Vec.new exposure.crossing.Path, known := k
                      owners := u } } = .ok (xs,c) ∧
       ∀ x ∈ xs.val, x.read.val < g.nodes.val.length := by
@@ -178,13 +120,13 @@ theorem walked_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r
   have view := h.toJudged.toCovered.mapped
   have sized := h.toStamped.sized
   have count := sized.count
-  have work : left m ≤ 171798708224 := (Nat.sub_le _ _).trans (derived_work h)
+  have work : left time ≤ 171798708224 := remaining.trans_le ((Nat.sub_le _ _).trans (derived_work h))
   have room := sized.arena.size
   unfold Host.Storage.cells at room
   have total := broods h
   have sum := brood_sum g
   generalize eqB : g.bodies.val.length = B at *
-  generalize eqM : left m = M at *
+  generalize eqM : left time = M at *
   have top : reach 100000000 33554432 * 300 + 1 ≤ Usize.max := by unfold reach; omega
   have small : (M + 3*B) * B < Usize.max := by
     have := Nat.mul_le_mul (show M + 3*B ≤ 171899371520 by omega) (show B ≤ 33554432 by omega)
@@ -225,7 +167,7 @@ theorem walked_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r
   have start : Going g (M + 3*B) M M M M
       { work := w, bodies := u, nodes := u, bundles := u, targets := ts
         denied := alloc.vec.Vec.new Denied
-        paths := { clock := m, reads, limit := core.num.Usize.saturating_add n 1#usize
+        paths := { clock := time, reads, limit := core.num.Usize.saturating_add n 1#usize
                    paths := alloc.vec.Vec.new exposure.crossing.Path, known := k
                    owners := u } } := by
     refine ⟨by rw [eqB]; exact bodies,⟨bodies.aligned,by dsimp only; omega⟩,
@@ -240,11 +182,11 @@ theorem walked_runs (wide : Usize.max ≠ 4294967295) (h : Exposed l a b d g s r
   have own : Owned g e
       { work := w, bodies := u, nodes := u, bundles := u, targets := ts
         denied := alloc.vec.Vec.new Denied
-        paths := { clock := m, reads, limit := core.num.Usize.saturating_add n 1#usize
+        paths := { clock := time, reads, limit := core.num.Usize.saturating_add n 1#usize
                    paths := alloc.vec.Vec.new exposure.crossing.Path, known := k
                    owners := u } } := .inr (owners h)
   subst eqM
-  obtain ⟨⟨xs,c⟩,done,low⟩ := finishes (walks_runs z (left m + 1) _ (Nat.lt_succ_self _)
+  obtain ⟨⟨xs,c⟩,done,low⟩ := finishes (walks_runs z (left time + 1) _ (Nat.lt_succ_self _)
     (by rw [eqK]; exact ⟨_,heap⟩) start own)
   exact ⟨xs,c,done,low⟩
 

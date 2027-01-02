@@ -1,7 +1,7 @@
 import Proofs.M4.SourceKeepingLoop
 import Proofs.M4.RewritePlacement
 
-/-! No step of a planned rewrite changes a name, a level, a declaration or a pattern, and none
+/-! No step of a metered rewrite changes a name, a level, a declaration or a pattern, and none
 changes the owner of a body. -/
 
 namespace RustM4.Configured.SourceKeeping.Framed
@@ -18,9 +18,9 @@ private theorem generated : ∀ g m term origin, Keeps g (rewrite.generated g m 
 
 set_option maxHeartbeats 1200000 in
 private theorem emit : ∀ b g m kind own parent,
-    Keeps g (planned.rewrite.Builder.emit b g m kind own parent) := by
+    Keeps g (katlang_kernel.rewrite.Builder.emit b g m kind own parent) := by
   intro b g m kind own parent
-  unfold planned.rewrite.Builder.emit
+  unfold katlang_kernel.rewrite.Builder.emit
   repeat' first | apply generated | apply putNode | apply rows | keep_step
 
 set_option maxHeartbeats 680000 in
@@ -31,8 +31,8 @@ private theorem grouped : ∀ g m items list, Keeps g (rewrite.group g m items l
 
 set_option maxHeartbeats 1200000 in
 private theorem part_loop (ps last) : ∀ b g m,
-    Keeps g (planned.rewrite.Builder.part_loop b g m ps last) := by
-  apply planned.rewrite.Builder.part_loop.fixpoint_induct ps last
+    Keeps g (katlang_kernel.rewrite.Builder.part_loop b g m ps last) := by
+  apply katlang_kernel.rewrite.Builder.part_loop.fixpoint_induct ps last
     (motive := fun loop => ∀ b g m, Keeps g (loop b g m))
   · frame_admissible
   · intro loop ih b g m
@@ -40,27 +40,27 @@ private theorem part_loop (ps last) : ∀ b g m,
     repeat' first | apply ih | apply emit | apply grouped | apply putNode | keep_step
 
 private theorem part : ∀ b g m ps first last,
-    Keeps g (planned.rewrite.Builder.part b g m ps first last) := by
+    Keeps g (katlang_kernel.rewrite.Builder.part b g m ps first last) := by
   intro b g m ps first last
-  unfold planned.rewrite.Builder.part
+  unfold katlang_kernel.rewrite.Builder.part
   repeat' first | apply rows | apply part_loop | keep_step
 
-private theorem build : ∀ b g m ps, Keeps g (planned.rewrite.Builder.build b g m ps) := by
+private theorem build : ∀ b g m ps, Keeps g (katlang_kernel.rewrite.Builder.build b g m ps) := by
   intro b g m ps
-  unfold planned.rewrite.Builder.build
+  unfold katlang_kernel.rewrite.Builder.build
   repeat' first | apply part | keep_step
 
 set_option maxHeartbeats 2300000 in
 private theorem forward : ∀ e g m sc s site x,
-    Keeps g (planned.rewrite.forward.Rewrites.forwards e g m sc s site x) := by
+    Keeps g (katlang_kernel.rewrite.forward.Rewrites.forward e g m sc s site x) := by
   intro e g m sc s site x
-  unfold planned.rewrite.forward.Rewrites.forwards
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward
   repeat' first | apply build | apply invoke | keep_step
 
 private theorem suffix : ∀ e g m b ps t,
-    Keeps g (planned.rewrite.Rewrites.suffix e g m b ps t) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.suffix e g m b ps t) := by
   intro e g m b ps t
-  unfold planned.rewrite.Rewrites.suffix
+  unfold katlang_kernel.rewrite.Rewrites.suffix
   repeat' first | apply part | keep_step
 
 private theorem composed_loop (first tail) : ∀ g j,
@@ -81,23 +81,23 @@ private theorem composed_loop (first tail) : ∀ g j,
       exact prior.trans (ih _ k out call)
 
 private theorem composed : ∀ e g m b ps t,
-    Keeps g (planned.rewrite.Rewrites.composed e g m b ps t) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.composed e g m b ps t) := by
   intro e g m b ps t
-  unfold planned.rewrite.Rewrites.composed
+  unfold katlang_kernel.rewrite.Rewrites.composed
   repeat' first | apply part | apply suffix | apply composed_loop | keep_step
 
 set_option maxHeartbeats 680000 in
 private theorem share : ∀ e g m b s i d,
-    Keeps g (planned.rewrite.Rewrites.share e g m b s i d) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.share e g m b s i d) := by
   intro e g m b s i d
-  unfold planned.rewrite.Rewrites.share
+  unfold katlang_kernel.rewrite.Rewrites.share
   repeat' first | apply build | apply composed | keep_step
 
 set_option maxHeartbeats 680000 in
 private theorem demanded : ∀ e g m sc s site x,
-    Keeps g (planned.rewrite.Rewrites.demanded e g m sc s site x) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.demanded e g m sc s site x) := by
   intro e g m sc s site x
-  unfold planned.rewrite.Rewrites.demanded
+  unfold katlang_kernel.rewrite.Rewrites.demanded
   repeat' first | apply share | keep_step
 
 private theorem insert_call : ∀ e g m i d n r,
@@ -115,9 +115,9 @@ private theorem receiver : ∀ g m s n out,
 
 set_option maxHeartbeats 1600000 in
 private theorem occurs : ∀ e g m sc s site x,
-    Keeps g (planned.rewrite.Rewrites.occurrence e g m sc s site x) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.occurrence e g m sc s site x) := by
   intro e g m sc s site x
-  unfold planned.rewrite.Rewrites.occurrence
+  unfold katlang_kernel.rewrite.Rewrites.occurrence
   repeat' first
     | apply forward
     | apply children
@@ -129,18 +129,18 @@ private theorem occurs : ∀ e g m sc s site x,
 
 set_option maxHeartbeats 680000 in
 private theorem installs : ∀ e g s i x,
-    Keeps g (planned.rewrite.Rewrites.install e g s i x) := by
+    Keeps g (katlang_kernel.rewrite.Rewrites.install e g s i x) := by
   intro e g s i x
-  unfold planned.rewrite.Rewrites.install
+  unfold katlang_kernel.rewrite.Rewrites.install
   repeat' keep_step
 
 /-- One occurrence changes only expressions, rows and links. -/
 theorem occurrence {e g m sc s site x p}
-    (run : planned.rewrite.Rewrites.occurrence e g m sc s site x = .ok p) : Frame g p.2.1 :=
+    (run : katlang_kernel.rewrite.Rewrites.occurrence e g m sc s site x = .ok p) : Frame g p.2.1 :=
   occurs _ _ _ _ _ _ _ p run
 
 /-- The choice of a parameter list changes only the list of one body. -/
-theorem install {e g s i x p} (run : planned.rewrite.Rewrites.install e g s i x = .ok p) :
+theorem install {e g s i x p} (run : katlang_kernel.rewrite.Rewrites.install e g s i x = .ok p) :
     Frame g p.2.1 := installs _ _ _ _ _ p run
 
 end RustM4.Configured.SourceKeeping.Framed

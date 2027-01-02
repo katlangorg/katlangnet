@@ -11,7 +11,7 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {b n : Nat} {u : planned.«structure».gain.Uses} {e : «structure».gain.Evidence}
+  {b n : Nat} {u : katlang_kernel.«structure».gain.Uses} {e : «structure».gain.Evidence}
   {site : graph.Instance}
 
 /-- While the scan is stable, its questions are known and paid. -/
@@ -26,17 +26,17 @@ private theorem keeps_runs (r : «structure».Route) :
 
 private theorem scan (v : Detector g p s f) (limit : z.max_storage.val ≤ 16777216)
     (one : site.val < g.bodies.val.length) (bound supplied : Bool) : ∀ (k : Nat)
-    (next : Option Usize) (u : planned.«structure».gain.Uses)
+    (next : Option Usize) (u : katlang_kernel.«structure».gain.Uses)
     (needs : alloc.vec.Vec «structure».gain.Check) (certain stable : Bool),
     (∀ j, next = some j → j.val < k) → Ready g s z b n u e → Collected g stable needs u.meter →
-    planned.«structure».gain.Evidence.check_uses_loop next p s f u site bound supplied needs certain
+    katlang_kernel.«structure».gain.Evidence.check_uses_loop next p s f u site bound supplied needs certain
       stable ⦃ r => Ready g s z b n r.1 e ∧ Collected g r.2.2.2 r.2.1 r.1.meter ⦄ := by
-  have closed : ∀ (u : planned.«structure».gain.Uses) (needs : alloc.vec.Vec «structure».gain.Check)
+  have closed : ∀ (u : katlang_kernel.«structure».gain.Uses) (needs : alloc.vec.Vec «structure».gain.Check)
       (certain stable : Bool), Ready g s z b n u e → Collected g stable needs u.meter →
-      planned.«structure».gain.Evidence.check_uses_loop none p s f u site bound supplied needs certain
+      katlang_kernel.«structure».gain.Evidence.check_uses_loop none p s f u site bound supplied needs certain
         stable ⦃ r => Ready g s z b n r.1 e ∧ Collected g r.2.2.2 r.2.1 r.1.meter ⦄ := by
     intro u needs certain stable h c
-    rw [planned.«structure».gain.Evidence.check_uses_loop.eq_def]
+    rw [katlang_kernel.«structure».gain.Evidence.check_uses_loop.eq_def]
     exact returns rfl ⟨h,c⟩
   intro k
   induction k with
@@ -50,7 +50,7 @@ private theorem scan (v : Detector g p s f) (limit : z.max_storage.val ≤ 16777
     cases next with
     | none => exact closed u needs certain stable h c
     | some j =>
-      rw [planned.«structure».gain.Evidence.check_uses_loop.eq_def]
+      rw [katlang_kernel.«structure».gain.Evidence.check_uses_loop.eq_def]
       dsimp only
       rw [fetch,deref_val,bind_ok]
       cases read : u.edges.val[j.val]? with
@@ -94,13 +94,13 @@ private theorem scan (v : Detector g p s f) (limit : z.max_storage.val ≤ 16777
                     let i := alloc.vec.Vec.len needs1
                     let i1 ← lift (core.num.Usize.saturating_sub i known)
                     let (stable1, m1) ← budget.Meter.allocate m i1
-                    planned.«structure».gain.Evidence.check_uses_loop following p s f
+                    katlang_kernel.«structure».gain.Evidence.check_uses_loop following p s f
                       { u with meter := m1 } site bound supplied needs1 certain stable1
                   else
-                    planned.«structure».gain.Evidence.check_uses_loop following p s f
+                    katlang_kernel.«structure».gain.Evidence.check_uses_loop following p s f
                       { u with meter := m } site bound supplied needs1 certain false
                 else
-                  planned.«structure».gain.Evidence.check_uses_loop following p s f
+                  katlang_kernel.«structure».gain.Evidence.check_uses_loop following p s f
                     { u with meter := m } site bound supplied needs certain stable)
                 (fun r => Ready g s z b n r.1 e ∧ Collected g r.2.2.2 r.2.1 r.1.meter) := by
               split
@@ -154,9 +154,9 @@ theorem Ready.check (h : Ready g s z b n u e) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) (limit : z.max_storage.val ≤ 16777216)
     (one : site.val < g.bodies.val.length) (claim : Usize) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) (behind bound : Bool) :
-    planned.«structure».gain.Evidence.check_uses e p s f u (claim,site,word) (behind,bound)
+    katlang_kernel.«structure».gain.Evidence.check_uses e p s f u (claim,site,word) (behind,bound)
       ⦃ r => Ready g s z b n r.2 r.1 ⦄ := by
-  unfold planned.«structure».gain.Evidence.check_uses
+  unfold katlang_kernel.«structure».gain.Evidence.check_uses
   simp only [uncurry_apply_pair]
   refine via _ (h.index v few one) (fun u1 ok => ?_)
   obtain ⟨h1,_⟩ := ok
@@ -166,7 +166,7 @@ theorem Ready.check (h : Ready g s z b n u e) (v : Detector g p s f)
     · exact returns rfl h1
     · refine via _ (h1.establish limit claim) (fun e1 h2 => ?_)
       exact returns rfl h2
-  refine via (fun r : «structure».gain.Evidence × planned.«structure».gain.Uses × Bool =>
+  refine via (fun r : «structure».gain.Evidence × katlang_kernel.«structure».gain.Uses × Bool =>
     Ready g s z b n r.2.1 r.1) ?_ ?_
   · split
     · split

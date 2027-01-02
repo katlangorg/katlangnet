@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledChecksGather
+import Proofs.M4.SourceScheduledChecksChildren
 
 /-! The trails of the collection. Each step of a path is paid, and at most
 two edges follow the last one. -/
@@ -9,23 +10,6 @@ open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership SourceScheduledSet
 
 variable {p g : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {map : overlay.Map}
   {paths : Access.Site} {F T : Access.Flow} {c n : Nat}
-
-theorem View.dot_low (v : View p g s f) {x : graph.Node} {e : graph.Expression}
-    {m k a o b} (read : g.nodes.val[x.val]? = some e) (eq : e.term = .Dot m k a o b) :
-    m.val < g.nodes.val.length ∧ b.val < g.nodes.val.length ∧
-      ∀ r ∈ o, r.val < g.rows.val.length := by
-  have term := v.terms e (List.mem_of_getElem? read)
-  rw [eq] at term
-  cases term with
-  | ordinary t => exact ⟨t.1,t.2.2.1,t.2.2.2⟩
-
-theorem View.block_low (v : View p g s f) {x : graph.Node} {e : graph.Expression}
-    {i : graph.Instance} (read : g.nodes.val[x.val]? = some e) (eq : e.term = .Block i) :
-    i.val < p.bodies.val.length := by
-  have term := v.terms e (List.mem_of_getElem? read)
-  rw [eq] at term
-  cases term with
-  | ordinary t => exact v.count ▸ t
 
 private theorem Mapped.step_runs (h : Mapped p g s f map) {x : graph.Node}
     (low : x.val < g.nodes.val.length) (mode : exposure.paths.Trail) :

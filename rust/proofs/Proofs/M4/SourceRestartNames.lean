@@ -1,4 +1,5 @@
 import Proofs.M4.SourceRestartCapacity
+import Proofs.M4.SourceRestartSource
 
 /-! Selection can start with the published interning table. The
 original traversal kept one spelling slot beyond all registrations,

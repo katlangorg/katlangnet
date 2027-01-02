@@ -166,129 +166,129 @@ mark_fun structure.solve.Changes.settle (self meter) at meter [budget.Meter.allo
   budget.Meter.read]
 mark_fun structure.queries.Facts.finished (self arena scopes site «name» meter) at meter
   [structure.solve.Changes.settle]
-mark_fun planned.exposure.Flow.edge (self «from» reader) at self [budget.Meter.spend]
-mark_fun planned.exposure.collect.Flow.bundle (self arena site reader rows work) at self
-  [budget.Meter.spend, exposure.Flow.slot, planned.exposure.Flow.edge]
-mark_loop planned.exposure.collect.Flow.descend_loop0 (i self arena reader n work) fixed (arena
+mark_fun exposure.Flow.edge (self «from» reader) at self [budget.Meter.spend]
+mark_fun exposure.collect.Flow.bundle (self arena site reader rows work) at self
+  [budget.Meter.spend, exposure.Flow.slot, exposure.Flow.edge]
+mark_loop exposure.collect.Flow.descend_loop0 (i self arena reader n work) fixed (arena
   reader n) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop1 (i self arena reader n b work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop1 (i self arena reader n b work) fixed (arena
   reader n b) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop2 (i self arena reader b work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop2 (i self arena reader b work) fixed (arena
   reader b) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop3 (i self arena reader work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop3 (i self arena reader work) fixed (arena
   reader) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop4 (i self arena reader n work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop4 (i self arena reader n work) fixed (arena
   reader n) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop5 (i self arena reader n work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop5 (i self arena reader n work) fixed (arena
   reader n) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop6 (i self arena reader work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop6 (i self arena reader work) fixed (arena
   reader) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop7 (i self arena reader n i1 i2 work) fixed
+mark_loop exposure.collect.Flow.descend_loop7 (i self arena reader n i1 i2 work) fixed
   (arena reader n i1 i2) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop8 (i self arena reader n n1 o o1 n2 work) fixed
+mark_loop exposure.collect.Flow.descend_loop8 (i self arena reader n n1 o o1 n2 work) fixed
   (arena reader n n1 o o1 n2) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop9 (i self arena reader n o work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop9 (i self arena reader n o work) fixed (arena
   reader n o) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop10 (i self arena reader k n work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop10 (i self arena reader k n work) fixed (arena
   reader k n) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop11 (i self arena reader k n n1 work) fixed
+mark_loop exposure.collect.Flow.descend_loop11 (i self arena reader k n n1 work) fixed
   (arena reader k n n1) over (i self work) at self [budget.Meter.spend]
-mark_loop planned.exposure.collect.Flow.descend_loop12 (i self arena reader n c work) fixed (arena
+mark_loop exposure.collect.Flow.descend_loop12 (i self arena reader n c work) fixed (arena
   reader n c) over (i self work) at self [budget.Meter.spend]
-mark_fun planned.exposure.collect.Flow.descend (self arena site reader term work) at self
-  [planned.exposure.Flow.edge, planned.exposure.collect.Flow.bundle,
-  planned.exposure.collect.Flow.descend_loop0, planned.exposure.collect.Flow.descend_loop1,
-  planned.exposure.collect.Flow.descend_loop2, planned.exposure.collect.Flow.descend_loop3,
-  planned.exposure.collect.Flow.descend_loop4, planned.exposure.collect.Flow.descend_loop5,
-  planned.exposure.collect.Flow.descend_loop6, planned.exposure.collect.Flow.descend_loop7,
-  planned.exposure.collect.Flow.descend_loop8, planned.exposure.collect.Flow.descend_loop9,
-  planned.exposure.collect.Flow.descend_loop10, planned.exposure.collect.Flow.descend_loop11,
-  planned.exposure.collect.Flow.descend_loop12]
-mark_fun planned.exposure.Flow.read (self arena m reader) at self [planned.exposure.Flow.edge]
-mark_fun planned.exposure.paths.Flow.crossing (self arena id reader mode) at self
-  [planned.exposure.Flow.edge]
-mark_loop planned.exposure.paths.Flow.opened_name_loop (current self arena scopes reader through m)
+mark_fun exposure.collect.Flow.descend (self arena site reader term work) at self
+  [exposure.Flow.edge, exposure.collect.Flow.bundle,
+  exposure.collect.Flow.descend_loop0, exposure.collect.Flow.descend_loop1,
+  exposure.collect.Flow.descend_loop2, exposure.collect.Flow.descend_loop3,
+  exposure.collect.Flow.descend_loop4, exposure.collect.Flow.descend_loop5,
+  exposure.collect.Flow.descend_loop6, exposure.collect.Flow.descend_loop7,
+  exposure.collect.Flow.descend_loop8, exposure.collect.Flow.descend_loop9,
+  exposure.collect.Flow.descend_loop10, exposure.collect.Flow.descend_loop11,
+  exposure.collect.Flow.descend_loop12]
+mark_fun exposure.Flow.read (self arena m reader) at self [exposure.Flow.edge]
+mark_fun exposure.paths.Flow.crossing (self arena id reader mode) at self
+  [exposure.Flow.edge]
+mark_loop exposure.paths.Flow.opened_name_loop (current self arena scopes reader through m)
   fixed (arena scopes reader through m) over (current self) at self [budget.Meter.read,
-  planned.exposure.Flow.edge, planned.exposure.Flow.read]
-mark_fun planned.exposure.paths.Flow.opened_name (self arena scopes site reader selected) at self
-  [planned.exposure.paths.Flow.opened_name_loop]
-mark_loop planned.exposure.paths.Flow.trail_loop0 (self arena scopes facts map site reader mode
+  exposure.Flow.edge, exposure.Flow.read]
+mark_fun exposure.paths.Flow.opened_name (self arena scopes site reader selected) at self
+  [exposure.paths.Flow.opened_name_loop]
+mark_loop exposure.paths.Flow.trail_loop0 (self arena scopes facts map site reader mode
   cursor cross) fixed (arena scopes facts map site reader mode) over (self cursor cross) at self
-  [budget.Meter.read, planned.exposure.Flow.read, planned.exposure.paths.Flow.crossing,
-  planned.exposure.paths.Flow.opened_name]
-mark_loop planned.exposure.paths.Flow.trail_loop1 (self arena scopes facts map site reader mode
+  [budget.Meter.read, exposure.Flow.read, exposure.paths.Flow.crossing,
+  exposure.paths.Flow.opened_name]
+mark_loop exposure.paths.Flow.trail_loop1 (self arena scopes facts map site reader mode
   cursor cross) fixed (arena scopes facts map site reader mode) over (self cursor cross) at self
-  [budget.Meter.read, planned.exposure.Flow.read, planned.exposure.paths.Flow.crossing,
-  planned.exposure.paths.Flow.opened_name]
-mark_fun planned.exposure.paths.Flow.trail (self arena scopes facts map site reader n mode) at self
-  [planned.exposure.Flow.edge, planned.exposure.paths.Flow.trail_loop0,
-  planned.exposure.paths.Flow.trail_loop1]
-mark_fun planned.exposure.paths.Flow.path (self arena scopes facts map «at» n) at self
-  [planned.exposure.paths.Flow.trail]
-mark_loop planned.exposure.collect.Flow.expression_loop (work self arena scopes facts map site)
+  [budget.Meter.read, exposure.Flow.read, exposure.paths.Flow.crossing,
+  exposure.paths.Flow.opened_name]
+mark_fun exposure.paths.Flow.trail (self arena scopes facts map site reader n mode) at self
+  [exposure.Flow.edge, exposure.paths.Flow.trail_loop0,
+  exposure.paths.Flow.trail_loop1]
+mark_fun exposure.paths.Flow.path (self arena scopes facts map «at» n) at self
+  [exposure.paths.Flow.trail]
+mark_loop exposure.collect.Flow.expression_loop (work self arena scopes facts map site)
   fixed (arena scopes facts map site) over (work self) at self [budget.Meter.spend,
-  exposure.collect.Flow.parameter_loop, planned.exposure.collect.Flow.bundle,
-  planned.exposure.collect.Flow.descend, planned.exposure.Flow.read,
-  planned.exposure.paths.Flow.opened_name, planned.exposure.paths.Flow.path]
-mark_fun planned.exposure.collect.Flow.expression (self arena scopes facts map «at» n) at self
-  [planned.exposure.collect.Flow.expression_loop]
-mark_fun planned.exposure.refused.Flow.value (self arena scopes «at» «name» found) at self
-  [exposure.settle.Flow.include, planned.exposure.Flow.read,
-  planned.exposure.paths.Flow.opened_name]
-mark_fun planned.exposure.refused.Flow.name (self arena scopes facts «at» «name») at self
-  [structure.queries.Facts.finished, planned.exposure.refused.Flow.value]
-mark_fun planned.exposure.refused.Flow.written (self arena scopes facts «at» «name») at self
-  [planned.exposure.Flow.read, planned.exposure.refused.Flow.name]
-mark_loop planned.exposure.refused.Flow.steps_loop (steps self arena scopes facts «at» block place
+  exposure.collect.Flow.parameter_loop, exposure.collect.Flow.bundle,
+  exposure.collect.Flow.descend, exposure.Flow.read,
+  exposure.paths.Flow.opened_name, exposure.paths.Flow.path]
+mark_fun exposure.collect.Flow.expression (self arena scopes facts map «at» n) at self
+  [exposure.collect.Flow.expression_loop]
+mark_fun exposure.refused.Flow.value (self arena scopes «at» «name» found) at self
+  [exposure.settle.Flow.include, exposure.Flow.read,
+  exposure.paths.Flow.opened_name]
+mark_fun exposure.refused.Flow.name (self arena scopes facts «at» «name») at self
+  [structure.queries.Facts.finished, exposure.refused.Flow.value]
+mark_fun exposure.refused.Flow.written (self arena scopes facts «at» «name») at self
+  [exposure.Flow.read, exposure.refused.Flow.name]
+mark_loop exposure.refused.Flow.steps_loop (steps self arena scopes facts «at» block place
   last navigated) fixed (arena scopes facts block) over (steps self «at» place last navigated) at
-  self [planned.exposure.Flow.read, planned.exposure.paths.Flow.crossing,
-  planned.exposure.refused.Flow.written]
-mark_fun planned.exposure.refused.Flow.steps (self arena scopes facts «at» head steps) at self
-  [structure.queries.Facts.finished, planned.exposure.refused.Flow.value,
-  planned.exposure.refused.Flow.steps_loop]
-mark_loop planned.exposure.refused.Flow.refused_loop (work self arena scopes facts i) fixed (arena
+  self [exposure.Flow.read, exposure.paths.Flow.crossing,
+  exposure.refused.Flow.written]
+mark_fun exposure.refused.Flow.steps (self arena scopes facts «at» head steps) at self
+  [structure.queries.Facts.finished, exposure.refused.Flow.value,
+  exposure.refused.Flow.steps_loop]
+mark_loop exposure.refused.Flow.refused_loop (work self arena scopes facts i) fixed (arena
   scopes facts i) over (work self) at self [budget.Meter.spend,
-  planned.exposure.collect.Flow.bundle, planned.exposure.collect.Flow.descend,
-  planned.exposure.refused.Flow.name, planned.exposure.refused.Flow.written,
-  planned.exposure.refused.Flow.steps]
-mark_fun planned.exposure.refused.Flow.refuses (self arena scopes facts id target) at self
-  [planned.exposure.refused.Flow.refused_loop]
-mark_loop planned.exposure.paths.Flow.opens_loop0 (iter self arena scopes facts map id) fixed (arena
-  scopes facts map id) over (iter self) at self [planned.exposure.paths.Flow.trail,
-  planned.exposure.refused.Flow.refuses]
-mark_fun planned.exposure.paths.Flow.opens (self arena scopes facts map id) at self
-  [planned.exposure.paths.Flow.opens_loop0]
-mark_fun planned.exposure.paths.Flow.reference (self arena scopes facts map id target) at self
-  [planned.exposure.paths.Flow.trail]
-mark_loop planned.exposure.collect.Flow.body_loop0 (iter self arena scopes facts map i root i1)
+  exposure.collect.Flow.bundle, exposure.collect.Flow.descend,
+  exposure.refused.Flow.name, exposure.refused.Flow.written,
+  exposure.refused.Flow.steps]
+mark_fun exposure.refused.Flow.refused (self arena scopes facts id target) at self
+  [exposure.refused.Flow.refused_loop]
+mark_loop exposure.paths.Flow.opens_loop0 (iter self arena scopes facts map id) fixed (arena
+  scopes facts map id) over (iter self) at self [exposure.paths.Flow.trail,
+  exposure.refused.Flow.refused]
+mark_fun exposure.paths.Flow.opens (self arena scopes facts map id) at self
+  [exposure.paths.Flow.opens_loop0]
+mark_fun exposure.paths.Flow.reference (self arena scopes facts map id target) at self
+  [exposure.paths.Flow.trail]
+mark_loop exposure.collect.Flow.body_loop0 (iter self arena scopes facts map i root i1)
   fixed (arena scopes facts map i i1) over (iter self root) at self [budget.Meter.spend,
-  exposure.Flow.slot, planned.exposure.Flow.edge, planned.exposure.collect.Flow.expression]
-mark_loop planned.exposure.collect.Flow.body_loop3 (iter self i) fixed (i) over (iter self) at self
-  [planned.exposure.Flow.edge]
+  exposure.Flow.slot, exposure.Flow.edge, exposure.collect.Flow.expression]
+mark_loop exposure.collect.Flow.body_loop3 (iter self i) fixed (i) over (iter self) at self
+  [exposure.Flow.edge]
 
-private theorem Kept.planned_exposure_collect_Flow_body {c : Mark} :
+private theorem Kept.exposure_collect_Flow_body {c : Mark} :
     ∀ self arena scopes facts map id root, holds c self →
-      Kept c (planned.exposure.collect.Flow.body self arena scopes facts map id root) := by
+      Kept c (exposure.collect.Flow.body self arena scopes facts map id root) := by
   intro self arena scopes facts map id root low
-  unfold planned.exposure.collect.Flow.body
+  unfold exposure.collect.Flow.body
   simp only [rows_same,arms_same]
   mark_open low
-  mark_walk [Kept.planned_exposure_Flow_read,Kept.planned_exposure_paths_Flow_opens,
-    Kept.planned_exposure_collect_Flow_body_loop0,Kept.planned_exposure_collect_Flow_body_loop3,
-    Kept.planned_exposure_collect_Flow_expression,Kept.planned_exposure_paths_Flow_reference]
+  mark_walk [Kept.exposure_Flow_read,Kept.exposure_paths_Flow_opens,
+    Kept.exposure_collect_Flow_body_loop0,Kept.exposure_collect_Flow_body_loop3,
+    Kept.exposure_collect_Flow_expression,Kept.exposure_paths_Flow_reference]
 
-mark_loop planned.exposure.collect.Flow.collect_loop0_loop0_loop0 (iter self arena v v1 i i1 v2 v3
+mark_loop exposure.collect.Flow.collect_loop0_loop0_loop0 (iter self arena v v1 i i1 v2 v3
   v4 i2 i3 i4 i5 v5 v6 facts map id holder) fixed (arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 facts
-  map id holder) over (iter self) at self [planned.exposure.collect.Flow.expression]
-mark_loop planned.exposure.collect.Flow.collect_loop0_loop0 (iter self arena v v1 i i1 v2 v3 v4 i2
+  map id holder) over (iter self) at self [exposure.collect.Flow.expression]
+mark_loop exposure.collect.Flow.collect_loop0_loop0 (iter self arena v v1 i i1 v2 v3 v4 i2
   i3 i4 i5 v5 v6 facts map id) fixed (arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 facts map id) over
-  (iter self) at self [planned.exposure.collect.Flow.collect_loop0_loop0_loop0]
-mark_loop planned.exposure.collect.Flow.collect_loop0 (iter self arena v v1 i i1 v2 v3 v4 i2 i3 i4
+  (iter self) at self [exposure.collect.Flow.collect_loop0_loop0_loop0]
+mark_loop exposure.collect.Flow.collect_loop0 (iter self arena v v1 i i1 v2 v3 v4 i2 i3 i4
   i5 v5 v6 facts map root) fixed (arena v v1 i i1 v2 v3 v4 i2 i3 i4 i5 v5 v6 facts map root) over
-  (iter self) at self [budget.Meter.spend, planned.exposure.collect.Flow.body,
-  planned.exposure.collect.Flow.collect_loop0_loop0]
-mark_fun planned.exposure.collect.Flow.collects (self arena scopes facts map root) at self
-  [planned.exposure.collect.Flow.collect_loop0]
+  (iter self) at self [budget.Meter.spend, exposure.collect.Flow.body,
+  exposure.collect.Flow.collect_loop0_loop0]
+mark_fun exposure.collect.Flow.collect (self arena scopes facts map root) at self
+  [exposure.collect.Flow.collect_loop0]
 mark_loop exposure.settle.Flow.propagate_loop (self «from» need i) fixed («from» need) over (self i)
   at self [budget.Meter.spend,exposure.settle.Flow.include]
 
@@ -318,10 +318,10 @@ private theorem solved_loop {c : Mark} : ∀ x : exposure.Flow, holds c x →
 /-- The collection and its solution keep the limit of the work and the levels. -/
 theorem solved_kept {g : graph.Graph} {s : scope.Scopes} {facts : «structure».Facts}
     {map : overlay.Map} {root : Option graph.Instance} {x y z : exposure.Flow}
-    (one : planned.exposure.collect.Flow.collects x g s facts map root = .ok y)
+    (one : exposure.collect.Flow.collect x g s facts map root = .ok y)
     (two : exposure.settle.Flow.solve y = .ok z) :
     z.clock.max_work = x.clock.max_work ∧ z.levels = x.levels := by
-  have low := (@Kept.planned_exposure_collect_Flow_collects ⟨x.clock.max_work,x.levels⟩ x g s facts
+  have low := (@Kept.exposure_collect_Flow_collect ⟨x.clock.max_work,x.levels⟩ x g s facts
     map root ⟨rfl,rfl⟩).run _ one
   unfold exposure.settle.Flow.solve at two
   obtain ⟨⟨l,v,v1,v2,i,i1,i2,i3,p,m⟩,loop,two⟩ := returned two

@@ -1,25 +1,25 @@
-import Proofs.M4.SourceRecording
+import Proofs.M4.SourceRecordingAddresses
+import Proofs.M4.SourceRecordingIdentify
+import Proofs.M4.SourceRecordingLists
+import Proofs.M4.SourceRecordingSingle
 import Proofs.M4.SourceRenewingRewritten
 import Proofs.M4.SourceReplayingSuffices
 import Proofs.M4.SourceScheduledReadingsMoves
 
-/-! The state after a resolution with the planned selection and the planned
-rewrite. After the one new extraction of the kernel `Solved` is what the
-calls of `resolve` return, as `SourceRecording.solved` shows today. -/
+/-! The input to the validation and publication proofs. It includes the
+rewrite call and the import-table bound after detection. -/
 
 namespace RustM4.Configured.SourceKeeping
 
 open Aeneas.Std Result katlang_kernel
 open SourceReplaying (Assured RowRoom)
 
-/-- What the calls of one resolution return, with the planned selection and the planned rewrite. The
-fields are those of `SourceRecording.Solved`. The detection reports change too. Another task proves
-that they keep the table of imports, so `filed` is a field here. -/
+/-- The recorded selection and rewrite, with the imports used by reporting. -/
 structure Solved (l : Loaded) (a b : Analysis) (k : «structure».solve.Layers) (m : budget.Meter)
     (g : graph.Graph) (t : overlay.Map) (h : graph.Graph) (c : signature.Selection)
     (n : budget.Meter) (e o : reports.Reports) : Prop where
   chosen : SourceReplaying.Decided l a b.scopes b.facts k m g t h c n
-  rewrote : planned.rewrite.apply h t b.scopes b.facts c n =
+  rewrote : katlang_kernel.rewrite.apply h t b.scopes b.facts c n =
     .ok (b.rewrites,b.program,b.map,b.meter)
   kept : materialization.Deferred.retain {a.deferred with layers := k} a.program b.scopes
     a.prelude = .ok b.deferred
@@ -30,7 +30,7 @@ structure Solved (l : Loaded) (a b : Analysis) (k : «structure».solve.Layers) 
   selection : b.selection = c
   root : b.root = a.root
 
-/-- A planned resolution within its limits. -/
+/-- A metered resolution within its limits. -/
 structure Stood (l : Loaded) (a b : Analysis) : Prop where
   solved : ∃ k m g t h c n e o, Solved l a b k m g t h c n e o
   clear : b.meter.failure = none

@@ -19,9 +19,9 @@ variable {g h k : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {t :
 
 private theorem drawn_lists (grouping : Grouping) (x : Awaited g s f t R W D T m)
     (start : signature.Selection.empty = .ok c) (clean : m.failure = none)
-    (run : planned.signature.complete g s f t c m = .ok (h,d,u)) (done : d.finished = true) :
+    (run : katlang_kernel.signature.complete g s f t c m = .ok (h,d,u)) (done : d.finished = true) :
     ∀ p ∈ d.plans.val, p.own = p.parameters → ∃ y ∈ g.bodies.val, p.parameters = y.parameters := by
-  unfold planned.signature.complete at run
+  unfold katlang_kernel.signature.complete at run
   obtain ⟨c1,one,run⟩ := returned run
   obtain ⟨_,_,_,idle,_⟩ := reopened_fields one
   split at run

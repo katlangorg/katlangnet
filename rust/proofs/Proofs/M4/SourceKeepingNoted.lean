@@ -4,7 +4,7 @@ import Proofs.M4.SourceKeepingRows
 import Proofs.M4.SourceKeepingPlans
 import Proofs.M4.SourceRenewingRoom
 
-/-! What a planned rewrite pays for its parameter lists. A new list of a body costs one unit of
+/-! What a metered rewrite pays for its parameter lists. A new list of a body costs one unit of
 storage for each name that the body did not have yet, and the name gets an entry in the table of
 lifted names. -/
 
@@ -63,7 +63,7 @@ private theorem Noted.move (a : Noted g0 h P e g x) (table : f.lifted = e.lifted
 /-- The walk of a new list lifts each name of it, or the meter stops. -/
 private theorem install_names (most : P ≤ 16777216) :
     ∀ (ys : List graph.Pattern) (w : walk.PatternWalk) (e : rewrite.Rewrites) (x : budget.Meter) q,
-      planned.rewrite.Rewrites.install_loop g e i x w = .ok q → Patterns.Ready g w ys →
+      katlang_kernel.rewrite.Rewrites.install_loop g e i x w = .ok q → Patterns.Ready g w ys →
       Aligned e.lifted → e.lifted.entries.val.length + left x ≤ P →
       Later x q.2 ∧ Aligned q.1.lifted ∧ q.1.lifted.entries.val.length + left q.2 ≤ P ∧
         (∀ j n z, Entry e.lifted j n z → Entry q.1.lifted j n z) ∧
@@ -75,15 +75,15 @@ private theorem install_names (most : P ≤ 16777216) :
   | nil =>
     intro w e x q run ready table paid
     obtain ⟨d,get,_⟩ := Patterns.advance ready
-    rw [planned.rewrite.Rewrites.install_loop.eq_def,get,bind_ok] at run
+    rw [katlang_kernel.rewrite.Rewrites.install_loop.eq_def,get,bind_ok] at run
     cases Result.ok_injective run
     exact ⟨.refl x,table,paid,fun _ _ _ hit => hit,fun _ => nofun⟩
   | cons a ys ih =>
     intro w e x q run ready table paid
     obtain ⟨d,get,next⟩ := Patterns.advance ready
-    rw [planned.rewrite.Rewrites.install_loop.eq_def,get,bind_ok] at run
+    rw [katlang_kernel.rewrite.Rewrites.install_loop.eq_def,get,bind_ok] at run
     simp only [uncurry_apply_pair,List.head?_cons,List.tail_cons] at next run
-    have skip (run : planned.rewrite.Rewrites.install_loop g e i x d = .ok q)
+    have skip (run : katlang_kernel.rewrite.Rewrites.install_loop g e i x d = .ok q)
         (here : ∀ b, a.kind = .Bind b → ∃ z, Entry e.lifted i b.name z) :
         Later x q.2 ∧ Aligned q.1.lifted ∧ q.1.lifted.entries.val.length + left q.2 ≤ P ∧
           (∀ j n z, Entry e.lifted j n z → Entry q.1.lifted j n z) ∧
@@ -158,8 +158,8 @@ private theorem Noted.install (a : Noted g0 h P e g x) (most : P ≤ 16777216)
       Patterns.Expansion h v.val ys)
     (free : ∀ p ∈ c.plans.val, p.own = p.parameters →
       ∃ b ∈ g0.bodies.val, p.parameters = b.parameters)
-    (run : planned.rewrite.Rewrites.install e g c i x = .ok (f,g1,y)) : Noted g0 h P f g1 y := by
-  unfold planned.rewrite.Rewrites.install at run
+    (run : katlang_kernel.rewrite.Rewrites.install e g c i x = .ok (f,g1,y)) : Noted g0 h P f g1 y := by
+  unfold katlang_kernel.rewrite.Rewrites.install at run
   obtain ⟨o,_,run⟩ := returned run
   cases o with
   | none => cases Result.ok_injective run; exact a
@@ -213,7 +213,7 @@ private theorem Noted.install (a : Noted g0 h P e g x) (most : P ≤ 16777216)
           exact .inl (free p mem (UScalar.eq_of_val_eq (by simpa using own)))
         · exact a.lists clean j d old
 
-/-- **Every step of a planned rewrite pays for the names that it lifts.** -/
+/-- **Every step of a metered rewrite pays for the names that it lifts.** -/
 theorem notes {fs : «structure».Facts} (most : P ≤ 16777216) (plans : ∀ x ∈ c.plans.val, Q x.parameters)
     (known : ∀ p ∈ c.plans.val, ∃ v ys, h.patterns.val[p.parameters.val]? = some v ∧
       Patterns.Expansion h v.val ys)

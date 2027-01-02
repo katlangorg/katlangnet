@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledReportsStage
+import Proofs.M4.SourceScheduleRefusals
 import Proofs.M4.SourceReplayingBegin
 
 /-! The selection stage of a real program. It returns for every meter, and the later stages can read the
@@ -15,12 +16,12 @@ open SourceAdmission.SourceBranches.Expansion.ParserJobs (source_parser_actions)
 
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
-/-- The stage with the planned functions. The text is that of `Schedule.Chosen`. -/
+/-- The selection step in the generated kernel. -/
 structure Decided (l : Loaded) (a : Analysis) (s : scope.Scopes) (f : «structure».Facts)
     (k : «structure».solve.Layers) (m : budget.Meter) (g : graph.Graph) (t : overlay.Map)
     (h : graph.Graph) (c : signature.Selection) (n : budget.Meter) : Prop
     extends Schedule.Mapped l a s f k m g t where
-  chosen : (a.structural = none → planned.signature.complete g s f t a.selection m = .ok (h,c,n)) ∧
+  chosen : (a.structural = none → katlang_kernel.signature.complete g s f t a.selection m = .ok (h,c,n)) ∧
     (a.structural ≠ none → h = g ∧ c = a.selection ∧ n = m)
 
 /-- The facts from other parts of the proof on which the assembly stands. -/
@@ -44,7 +45,7 @@ theorem starts_empty (input : Schedule.Input l) {old} (start : katlang_kernel.be
   exact ⟨opened'.choices,opened'.check⟩
 
 theorem Decided.selects (state : Decided l a s f k m g t h c n) : signature.Selection.empty = .ok a.selection ∧
-    planned.signature.complete g s f t a.selection m = .ok (h,c,n) := by
+    katlang_kernel.signature.complete g s f t a.selection m = .ok (h,c,n) := by
   obtain ⟨_,start⟩ := state.start
   obtain ⟨empty,sound⟩ := starts_empty state.input start
   exact ⟨empty,state.chosen.1 sound⟩
@@ -61,11 +62,11 @@ theorem mapped_firm (q : Assured) (state : Schedule.Mapped l a s f k m g t) : Fi
 
 /-- A failed meter skips the whole operation. -/
 theorem failed_runs (bodies : Firm g) (start : signature.Selection.empty = .ok c) (bad : m.failure ≠ none) :
-    planned.signature.complete g s f t c m ⦃ h d u => h = g ∧ u = m ∧ d.finished = false ∧ d.interrupted = none ⦄ := by
+    katlang_kernel.signature.complete g s f t c m ⦃ h d u => h = g ∧ u = m ∧ d.finished = false ∧ d.interrupted = none ⦄ := by
   have rest : Rested g t (fun _ => True) (fun _ => 0) c 0 0 := source_selection_rested start
   obtain ⟨c1,one,_⟩ := finishes (reopen_runs rest bodies)
   obtain ⟨_,_,_,idle,free⟩ := reopened_fields one
-  unfold planned.signature.complete
+  unfold katlang_kernel.signature.complete
   rw [one,bind_ok]
   cases f.settled with
   | false =>
@@ -81,7 +82,7 @@ theorem failed_runs (bodies : Firm g) (start : signature.Selection.empty = .ok c
 
 /-- **The selection returns.** -/
 theorem source_choice_runs (q : Assured) (state : Schedule.Mapped l a s f k m g t) :
-    ∃ y, planned.signature.complete g s f t a.selection m = .ok y := by
+    ∃ y, katlang_kernel.signature.complete g s f t a.selection m = .ok y := by
   obtain ⟨_,start⟩ := state.start
   obtain ⟨empty,_⟩ := starts_empty state.input start
   by_cases clean : m.failure = none
@@ -232,7 +233,7 @@ theorem Lasting.choice {R : graph.Node → Prop} {W : graph.Instance → Nat} (x
 
 /-! ### The stage -/
 
-/-- What the rewrite needs of a selection that the planned functions made. -/
+/-- What rewriting needs from selection. -/
 structure Electing : Prop where
   widened : ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → m.failure = none → Widened g h
   elected : ∀ l a s f k m g t h c n, Decided l a s f k m g t h c n → c.finished = true → Elected h c
@@ -287,7 +288,7 @@ theorem choices (q : Assured) (state : Decided l a s f k m g t h c n) (way : c.f
 /-- **The recovery of an interrupted selection.** It returns on its own meter. When that meter stays
 clean, the later stages can read the program and the selection that it leaves. -/
 theorem source_choice_recovers (q : Assured) (state : Decided l a s f k m g t h c n) (stop : c.interrupted ≠ none)
-    (apart : budget.Meter.apart n = .ok b) : planned.signature.prepare_rewrite h s f t c b ⦃ p d z =>
+    (apart : budget.Meter.apart n = .ok b) : katlang_kernel.signature.prepare_rewrite h s f t c b ⦃ p d z =>
       Widened g p ∧ (z.failure = none → Choice p d ∧ Walkable p s f t ∧ Elected p d ∧
         ∀ i ∈ d.system.order.val, i ∈ s.order.val) ⦄ := by
   obtain ⟨clean,bad,_,more,later,W,D,x,y⟩ := decided_stopped q state stop

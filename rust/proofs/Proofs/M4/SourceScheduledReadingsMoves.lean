@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledReadingsPicks
+import Proofs.M4.SourceReachedSettlementClose
 
 /-! Every call that moves a path. The clock ends the loops. A path for a
 receiver is started once for each view, which bounds the paths and the
@@ -65,6 +66,22 @@ private theorem record_loop {B : Nat} (few : P * B < Usize.max) (low : i.val < P
     · exact ih jt u true later inside next
     · exact ih jt u fresh later inside next
 
+/-- A paid call lowers the clock by its amount. -/
+theorem spends_runs (m : budget.Meter) (i : Usize) : budget.Meter.spend m i ⦃ b u =>
+    left u ≤ left m ∧ (b = true → left u + i.val ≤ left m) ⦄ := by
+  obtain ⟨⟨b,u⟩,run,ok,paid,_⟩ := finishes (SourceReachedSettlement.Agreed.spend_runs m i)
+  have work := ok.work
+  refine returns run ⟨?_,fun yes => ?_⟩
+  · simp only [left,ok.cap]
+    omega
+  · obtain ⟨_,eq,le⟩ := paid yes
+    simp only [left,ok.cap]
+    omega
+
+theorem Calm.spend {z : exposure.crossing.Crossings} {j : Nat} (h : Calm g P e z) (le : j ≤ e) :
+    Calm g P j z :=
+  ⟨h.known,h.marks,by have := h.room; omega,h.paths,h.pieces,h.owners⟩
+
 theorem record_runs (h : Calm g P e x) (own : x.limit.val = 0 ∨ Owners g a)
     (low : i.val < x.paths.val.length) {c : Selected} (ok : Chosen g c) :
     Crossings.record x a i c ⦃ y => Moved g P e x y ⦄ := by
@@ -87,15 +104,21 @@ theorem record_runs (h : Calm g P e x) (own : x.limit.val = 0 ∨ Owners g a)
   | some v =>
     dsimp only
     rw [deref_val] at same
+    go spends_runs x.clock (alloc.vec.Vec.len v) as ⟨paid,m⟩ ⟨le,_⟩
+    simp only [uncurry_apply_pair]
+    have charged : Moved g P e x {x with clock := m} := ⟨h.clock m,ticked le,rfl,rfl⟩
+    split
+    case isFalse => exact returns rfl charged
     go iter_runs v as it rest
     go record_loop few (h.low low) v.val it x.owners false rest
       (own v (List.mem_of_getElem? same.symm)) table as ⟨t,fresh⟩ next
     simp only [uncurry_apply_pair]
-    have base : Calm g P e {x with owners := t} :=
+    have base : Calm g P e {x with clock := m, owners := t} :=
       ⟨h.known,h.marks,h.room,h.paths,h.pieces,.inr ⟨next,few⟩⟩
-    have step : Moved g P e x {x with owners := t} := ⟨base,⟨rfl,rfl,le_rfl,le_rfl⟩,rfl,rfl⟩
+    have step : Moved g P e x {x with clock := m, owners := t} :=
+      ⟨base,⟨rfl,rfl,le_rfl,le⟩,rfl,rfl⟩
     split
-    · go edit_runs (x := {x with owners := t}) low as ⟨r,back⟩ ⟨again,eq⟩
+    · go edit_runs (x := {x with clock := m, owners := t}) low as ⟨r,back⟩ ⟨again,eq⟩
       simp only [uncurry_apply_pair]
       cases Option.some.inj (read.symm.trans again)
       have top : x.limit.val ≤ Usize.max := by scalar_tac

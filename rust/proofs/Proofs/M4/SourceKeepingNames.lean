@@ -157,7 +157,7 @@ private theorem Reached.lifted (R : Reached l a b k m g t h c n e o) (q : Assure
     refine ⟨_,last.table,?_,last.lists clear⟩
     have := last.paid
     omega
-  · unfold planned.rewrite.apply at run
+  · unfold katlang_kernel.rewrite.apply at run
     obtain ⟨_,_,run⟩ := returned run
     rw [ite_eq_right done] at run
     have one : h = b.program := congrArg (fun p => p.2.1) (Result.ok_injective run)

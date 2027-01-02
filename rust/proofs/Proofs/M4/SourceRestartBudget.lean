@@ -1,5 +1,5 @@
 import Proofs.M4.SourceSlotSteps
-import Proofs.M4.SourceRestartSource
+import Proofs.M4.SourceRestartOrigin
 
 /-! The submitted resources are registered once before loading and
 again on selection. Reserve a second copy of the spelling budget.

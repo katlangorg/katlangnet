@@ -1,5 +1,5 @@
 import Proofs.M4.SourceKeepingLoop
-import Proofs.M4.PlannedKernel
+import Generated.KatlangKernel
 
 /-! An occurrence and everything that it calls keep the table of lifted names. Only the change of a
 parameter list writes to it. -/
@@ -54,22 +54,22 @@ private theorem register (r k rows) : Keeps r (rewrite.Rewrites.register r k row
   unfold rewrite.Rewrites.register
   repeat' still
 
-private theorem suffix (r g m b ps t) : Keeps r (planned.rewrite.Rewrites.suffix r g m b ps t) := by
-  unfold planned.rewrite.Rewrites.suffix
+private theorem suffix (r g m b ps t) : Keeps r (katlang_kernel.rewrite.Rewrites.suffix r g m b ps t) := by
+  unfold katlang_kernel.rewrite.Rewrites.suffix
   repeat' first | apply register | still
 
 private theorem composed (r g m b ps t) :
-    Keeps r (planned.rewrite.Rewrites.composed r g m b ps t) := by
-  unfold planned.rewrite.Rewrites.composed
+    Keeps r (katlang_kernel.rewrite.Rewrites.composed r g m b ps t) := by
+  unfold katlang_kernel.rewrite.Rewrites.composed
   repeat' first | apply suffix | still
 
-private theorem share (r g m b c i d) : Keeps r (planned.rewrite.Rewrites.share r g m b c i d) := by
-  unfold planned.rewrite.Rewrites.share
+private theorem share (r g m b c i d) : Keeps r (katlang_kernel.rewrite.Rewrites.share r g m b c i d) := by
+  unfold katlang_kernel.rewrite.Rewrites.share
   repeat' first | apply register | apply composed | still
 
 private theorem demanded (r g m s c i z) :
-    Keeps r (planned.rewrite.Rewrites.demanded r g m s c i z) := by
-  unfold planned.rewrite.Rewrites.demanded
+    Keeps r (katlang_kernel.rewrite.Rewrites.demanded r g m s c i z) := by
+  unfold katlang_kernel.rewrite.Rewrites.demanded
   repeat' first | apply share | still
 
 private theorem insert_call (r g m i d n a) :
@@ -88,23 +88,23 @@ private theorem refused (r g s i d z) :
   repeat' first | apply ordinary | still
 
 private theorem arguments (r g s i d z) :
-    Keeps r (planned.rewrite.forward.Rewrites.arguments r g s i d z) := by
-  unfold planned.rewrite.forward.Rewrites.arguments
+    Keeps r (katlang_kernel.rewrite.forward.Rewrites.arguments r g s i d z) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.arguments
   repeat' first | apply refused | still
 
 private theorem forward (r g m s c i z) :
-    Keeps r (planned.rewrite.forward.Rewrites.forwards r g m s c i z) := by
-  unfold planned.rewrite.forward.Rewrites.forwards
+    Keeps r (katlang_kernel.rewrite.forward.Rewrites.forward r g m s c i z) := by
+  unfold katlang_kernel.rewrite.forward.Rewrites.forward
   repeat' first | apply arguments | still
 
 private theorem occurs (r g m s c i z) :
-    Keeps r (planned.rewrite.Rewrites.occurrence r g m s c i z) := by
-  unfold planned.rewrite.Rewrites.occurrence
+    Keeps r (katlang_kernel.rewrite.Rewrites.occurrence r g m s c i z) := by
+  unfold katlang_kernel.rewrite.Rewrites.occurrence
   repeat' first | apply forward | apply demanded | apply insert_call | still
 
 /-- An occurrence lifts no name. -/
 theorem occurrence {g m s c i z p}
-    (run : planned.rewrite.Rewrites.occurrence r g m s c i z = .ok p) : p.1.lifted = r.lifted :=
+    (run : katlang_kernel.rewrite.Rewrites.occurrence r g m s c i z = .ok p) : p.1.lifted = r.lifted :=
   occurs _ _ _ _ _ _ _ p run
 
 end RustM4.Configured.SourceKeeping.Booking

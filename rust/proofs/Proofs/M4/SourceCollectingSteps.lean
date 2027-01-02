@@ -2,7 +2,7 @@ import Proofs.M4.SourceCollectingWalks
 import Proofs.M4.SourceScheduledReadingsDenials
 import Proofs.M4.ChildOrder
 
-/-! Every task of the planned check, and its loop. One unit pays for each
+/-! Every task of the metered check, and its loop. One unit pays for each
 task, and no task adds more than one read, one list, one refusal, one path
 and two tasks without a payment of its own. -/
 
@@ -45,11 +45,11 @@ private theorem note_runs (o : Going g P n b (d+1) e u x) {t : Option Denied} (o
 private theorem stride_runs (z : Walked p g s f map a P) (o : Going g P n b d e u x)
     (at_ : site.val < g.bodies.val.length) (inside : from_.val < p.bodies.val.length)
     (pile : Pile (Stored g) M c w) :
-    planned.exposure.checks.Walk.stride x g ⟨s,f,map⟩ a site from_ w ⦃ v y t =>
+    katlang_kernel.exposure.checks.Walk.stride x g ⟨s,f,map⟩ a site from_ w ⦃ v y t =>
       Reported g v.2 ∧ Placed p v.1 ∧ Went g P n b d e u x y ∧
         (v.1 = none ∨ ∃ j, c = j+1 ∧ Pile (Stored g) M j t) ⦄ := by
   have still := o.went
-  unfold planned.exposure.checks.Walk.stride
+  unfold katlang_kernel.exposure.checks.Walk.stride
   go pile.pop_runs as ⟨t,w1⟩ ⟨_,each⟩
   simp only [uncurry_apply_pair]
   cases t with
@@ -99,12 +99,12 @@ private theorem waiting_loop (z : Walked p g s f map a P) (at_ : site.val < g.bo
     ∀ c (v : Option graph.Instance) (x : exposure.checks.Walk) (w : walk.Pending graph.Node)
       (t : Option Denied), Going g P n b d e u x → Placed p v → Pile (Stored g) M c w →
         Reported g t →
-          planned.exposure.checks.Walk.waiting_loop v x g s f map a site w t ⦃ y _ t' =>
+          katlang_kernel.exposure.checks.Walk.waiting_loop v x g s f map a site w t ⦃ y _ t' =>
             Reported g t' ∧ Went g P n b d e u x y ⦄ := by
   have stop : ∀ (x : exposure.checks.Walk) (w : walk.Pending graph.Node) (t : Option Denied),
-      planned.exposure.checks.Walk.waiting_loop none x g s f map a site w t = .ok (x,w,t) := by
+      katlang_kernel.exposure.checks.Walk.waiting_loop none x g s f map a site w t = .ok (x,w,t) := by
     intro x w t
-    rw [planned.exposure.checks.Walk.waiting_loop.eq_def]
+    rw [katlang_kernel.exposure.checks.Walk.waiting_loop.eq_def]
   intro c
   induction c with
   | zero =>
@@ -112,7 +112,7 @@ private theorem waiting_loop (z : Walked p g s f map a P) (at_ : site.val < g.bo
     cases v with
     | none => exact returns (stop x w t) ⟨ok,o.went⟩
     | some from_ =>
-      rw [planned.exposure.checks.Walk.waiting_loop.eq_def]
+      rw [katlang_kernel.exposure.checks.Walk.waiting_loop.eq_def]
       dsimp only
       go stride_runs z o at_ (placed from_ rfl) pile as ⟨⟨next,found⟩,y,w1⟩ ⟨good,_,on,last⟩
       simp only [uncurry_apply_pair]
@@ -126,7 +126,7 @@ private theorem waiting_loop (z : Walked p g s f map a P) (at_ : site.val < g.bo
     cases v with
     | none => exact returns (stop x w t) ⟨ok,o.went⟩
     | some from_ =>
-      rw [planned.exposure.checks.Walk.waiting_loop.eq_def]
+      rw [katlang_kernel.exposure.checks.Walk.waiting_loop.eq_def]
       dsimp only
       go stride_runs z o at_ (placed from_ rfl) pile as ⟨⟨next,found⟩,y,w1⟩
         ⟨good,placed1,on,last⟩
@@ -142,9 +142,9 @@ private theorem waiting_loop (z : Walked p g s f map a P) (at_ : site.val < g.bo
 
 private theorem waiting_runs (z : Walked p g s f map a P) (o : Going g P n b (d+1) e u x)
     (at_ : site.val < g.bodies.val.length) (low : Stored g i) (pile : Pile (Stored g) M c w) :
-    planned.exposure.checks.Walk.waiting x g ⟨s,f,map⟩ a site i w ⦃ y _ =>
+    katlang_kernel.exposure.checks.Walk.waiting x g ⟨s,f,map⟩ a site i w ⦃ y _ =>
       Went g P n b d e u x y ⦄ := by
-  unfold planned.exposure.checks.Walk.waiting
+  unfold katlang_kernel.exposure.checks.Walk.waiting
   go denoted_runs z.view low as v placed
   dsimp only
   go waiting_loop z at_ c v x w none o placed pile (reported_none g) as ⟨y,w1,t⟩ ⟨good,on⟩
@@ -156,9 +156,9 @@ private theorem waiting_runs (z : Walked p g s f map a P) (o : Going g P n b (d+
 private theorem dotted_runs (z : Walked p g s f map a P) (o : Going g P n b (d+1) e (u+1) x)
     (at_ : site.val < g.bodies.val.length) (low : Stored g outer)
     (inner : Nested g h (.inr receiver)) :
-    planned.exposure.checks.Walk.dotted x g ⟨s,f,map⟩ a site outer receiver ⦃ y =>
+    katlang_kernel.exposure.checks.Walk.dotted x g ⟨s,f,map⟩ a site outer receiver ⦃ y =>
       Went g P n b d e u x y ⦄ := by
-  unfold planned.exposure.checks.Walk.dotted
+  unfold katlang_kernel.exposure.checks.Walk.dotted
   go nested_head_runs inner as start ok
   have stored := ok.low_node
   go stored_runs stored as v _
@@ -201,10 +201,10 @@ private theorem argued {v : alloc.vec.Vec graph.Node}
 private theorem visits_runs (z : Walked p g s f map a P)
     (o : Going g P (n+1) (b+1) (d+1) e (u+1) x) (at_ : site.val < g.bodies.val.length)
     (inner : Nested g h (.inr i)) :
-    planned.exposure.checks.Walk.visit x g ⟨s,f,map⟩ a site i ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.visit x g ⟨s,f,map⟩ a site i ⦃ y => Went g P n b d e u x y ⦄ := by
   have low := inner.low_node
   have room := o.nodes.2
-  unfold planned.exposure.checks.Walk.visit
+  unfold katlang_kernel.exposure.checks.Walk.visit
   go insert_any o.nodes.1 site i () (by omega) as ⟨fresh,t⟩ ⟨ok,old,new⟩
   simp only [uncurry_apply_pair]
   have next : Going g P n (b+1) (d+1) e (u+1) {x with nodes := t} := o.node ok (by
@@ -321,11 +321,11 @@ private theorem denied_runs (z : Walked p g s f map a P) (o : Going g P n b d e 
 /-- What one task adds without a payment of its own. -/
 private theorem tasks_runs (z : Walked p g s f map a P)
     (o : Going g P (n+1) (b+1) (d+1) (e+1) (u+2) x) (held : Tasked g t) :
-    planned.exposure.checks.Walk.step x g ⟨s,f,map⟩ a t ⦃ y => Went g P n b d e u x y ⦄ := by
+    katlang_kernel.exposure.checks.Walk.step x g ⟨s,f,map⟩ a t ⦃ y => Went g P n b d e u x y ⦄ := by
   have rest : Going g P n b d e (u+2) x := o.less (Nat.le_succ n) (Nat.le_succ b) (Nat.le_succ d)
     (Nat.le_succ e) le_rfl
   obtain ⟨h,held⟩ := held
-  unfold planned.exposure.checks.Walk.step
+  unfold katlang_kernel.exposure.checks.Walk.step
   cases t with
   | Body i1 =>
     exact enters_runs z (o.less (Nat.le_succ n) le_rfl (Nat.le_succ d) (Nat.le_succ e)
@@ -374,7 +374,7 @@ private theorem tasks_runs (z : Walked p g s f map a P)
 stored reads. -/
 theorem walks_runs (z : Walked p g s f map a P) : ∀ N (x : exposure.checks.Walk),
     left x.paths.clock < N → Going g P 0 0 0 0 0 x →
-      planned.exposure.checks.Exposure.check_loop a.complete a.members a.provisional a.rows
+      katlang_kernel.exposure.checks.Exposure.check_loop a.complete a.members a.provisional a.rows
         a.levels a.solved g s.levels s.order s.earlier s.start s.regions s.unused s.sites
         s.properties s.captures s.inferred s.excluded s.indexed s.module_reads f map x
           ⦃ v _ => ∀ y ∈ v.val, Stored g y.read ⦄ := by
@@ -383,7 +383,7 @@ theorem walks_runs (z : Walked p g s f map a P) : ∀ N (x : exposure.checks.Wal
   | zero => intro x bad; omega
   | succ N ih =>
     intro x fuel o
-    rw [planned.exposure.checks.Exposure.check_loop.eq_def]
+    rw [katlang_kernel.exposure.checks.Exposure.check_loop.eq_def]
     obtain ⟨c,pile,room⟩ := o.work
     go pile.pop_runs as ⟨t,w⟩ ⟨_,each⟩
     simp only [uncurry_apply_pair]

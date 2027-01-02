@@ -1,6 +1,6 @@
 import Proofs.M4.SourceRenewingCalls
 
-/-! One occurrence of a planned rewrite. At its end it pays for the expressions and the rows that it
+/-! One occurrence of a metered rewrite. At its end it pays for the expressions and the rows that it
 added. -/
 
 namespace RustM4.Configured.SourceRenewing
@@ -49,7 +49,7 @@ private theorem demanded_runs (loose : Loose Q) (q : Reaches h sc used) (lists :
     (p : State Q h x y m g (i+pass+pass) (r+pass+pass+1+pass+1) c) (note : Booked K g t z)
     (titled : Titled m g) (low : id.val < h.bodies.val.length) (here : n.val < h.nodes.val.length)
     (room : z + 3 ≤ Usize.max) (paid : Paid t mt P) :
-    planned.rewrite.Rewrites.demanded t g m sc s (id,n) mt ⦃ o t' z' u m' => Booked K z' t' (z + 3) ∧
+    katlang_kernel.rewrite.Rewrites.demanded t g m sc s (id,n) mt ⦃ o t' z' u m' => Booked K z' t' (z + 3) ∧
       Later mt m' ∧ Paid t' m' P ∧ State Q h x y u z' i r c ∧ Moves m g u z' ∧ Swells g z' 0 ∧
       ∀ d a, o = some (d,a) → a.val < z'.rows.val.length ∧ d.reference.val < z'.nodes.val.length ∧
         d.patterns.val < z'.patterns.val.length ⦄ := by
@@ -63,7 +63,7 @@ private theorem demanded_runs (loose : Loose Q) (q : Reaches h sc used) (lists :
               d.patterns.val < z'.patterns.val.length ⦄ :=
     fun m' after => returns rfl ⟨note.move (.refl g) (by omega),after,paid.later after rfl,less,
       .refl m g,.same rfl,by simp⟩
-  unfold planned.rewrite.Rewrites.demanded
+  unfold katlang_kernel.rewrite.Rewrites.demanded
   simp only [uncurry_apply_pair]
   obtain ⟨usage,run,mem⟩ := finishes (usage_runs choose here)
   rw [run,bind_ok]
@@ -187,8 +187,8 @@ theorem extent_added (under : Under g k) : extent k = extent g + added g k := by
   omega
 
 private theorem records_runs (g : graph.Graph) :
-    planned.rewrite.records g ⦃ i => i.val = min Usize.max (extent g) ⦄ := by
-  unfold planned.rewrite.records
+    katlang_kernel.rewrite.records g ⦃ i => i.val = min Usize.max (extent g) ⦄ := by
+  unfold katlang_kernel.rewrite.records
   refine returns rfl ?_
   rw [Structural.saturated]
   rfl
@@ -223,13 +223,13 @@ theorem occurrence_runs (loose : Loose Q) (q : Reached h sc used) (lists : Views
     (titled : Titled m g) (mine : used id) (low : id.val < h.bodies.val.length)
     (here : n.val < h.nodes.val.length) (kept : K n) (room : z + 5 ≤ Usize.max) (paid : Paid t mt P)
     (most : P ≤ 16777216) (small : mt.failure = none → extent g ≤ 692060160) :
-    planned.rewrite.Rewrites.occurrence t g m sc s (id,n) mt ⦃ t' z' u m' =>
+    katlang_kernel.rewrite.Rewrites.occurrence t g m sc s (id,n) mt ⦃ t' z' u m' =>
       Booked K z' t' (z + 5) ∧ Later mt m' ∧ Paid t' m' P ∧ State Q h x y u z' i r c ∧
         Moves m g u z' ∧ Swells g z' 2 ∧
         (m'.failure = none → left m' + added g z' ≤ left mt) ⦄ := by
   have cost : nodesEach = 3 * pass + 8 := rfl
   have cost' : rowsEach = 4 * pass + 8 := rfl
-  unfold planned.rewrite.Rewrites.occurrence
+  unfold katlang_kernel.rewrite.Rewrites.occurrence
   simp only [uncurry_apply_pair]
   obtain ⟨before,run,first⟩ := finishes (records_runs g)
   rw [run,bind_ok]

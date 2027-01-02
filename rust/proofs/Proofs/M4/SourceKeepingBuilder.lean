@@ -1,6 +1,6 @@
 import Proofs.M4.SourceKeepingStates
 
-/-! The planned builder makes the arguments of a call. It fills its own row list and one for every
+/-! The metered builder makes the arguments of a call. It fills its own row list and one for every
 open pattern. Each list is closed before an expression lends it. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -107,10 +107,10 @@ private theorem made_group {P : Nat → Prop} {b} (state : Sited S N P g m) (row
       cases Option.some.inj (read.symm.trans at_)
       exact ⟨.refl state,rfl,good _ mem⟩
 
-private theorem emitted {self out : planned.rewrite.Builder} {kind : graph.PatternKind} {own : Bool}
+private theorem emitted {self out : katlang_kernel.rewrite.Builder} {kind : graph.PatternKind} {own : Bool}
     (work : Stack self.work ts) (F : Fill S N O g0 o ts g m) (here : Opened o ts p.val)
     (outer : ∀ r, O r → r < g0.rows.val.length)
-    (call : planned.rewrite.Builder.emit self g m kind own p = .ok (out,h,u)) :
+    (call : katlang_kernel.rewrite.Builder.emit self g m kind own p = .ok (out,h,u)) :
     ∃ ts', Stack out.work ts' ∧ Fill S N O g0 o ts' h u := by
   have nested {ps : graph.Patterns} {b : Bool} {c1 : graph.Rows} {g1 : graph.Graph}
       {w1 w2 : walk.Pending rewrite.Step}
@@ -121,7 +121,7 @@ private theorem emitted {self out : planned.rewrite.Builder} {kind : graph.Patte
     refine ⟨_,stack_pushed (stack_pushed work one) two,(F.open here outer bundle).item ?_⟩
     rw [opened_close]
     exact .inr rfl
-  unfold planned.rewrite.Builder.emit at call
+  unfold katlang_kernel.rewrite.Builder.emit at call
   cases kind with
   | Number | Text | Boolean =>
     cases Result.ok_injective call
@@ -177,12 +177,12 @@ private theorem emitted {self out : planned.rewrite.Builder} {kind : graph.Patte
       exact ⟨ts,work,next.1.put here next.2 put⟩
 
 private theorem part_loop {ps : graph.Patterns} {last : Usize}
-    (outer : ∀ r, O r → r < g0.rows.val.length) : ∀ (self : planned.rewrite.Builder) g m ts,
+    (outer : ∀ r, O r → r < g0.rows.val.length) : ∀ (self : katlang_kernel.rewrite.Builder) g m ts,
     Stack self.work ts → Fill S N O g0 o ts g m →
       Returns (fun q => Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2)
-        (planned.rewrite.Builder.part_loop self g m ps last) := by
-  apply planned.rewrite.Builder.part_loop.fixpoint_induct ps last
-    (motive := fun loop => ∀ (self : planned.rewrite.Builder) g m ts, Stack self.work ts →
+        (katlang_kernel.rewrite.Builder.part_loop self g m ps last) := by
+  apply katlang_kernel.rewrite.Builder.part_loop.fixpoint_induct ps last
+    (motive := fun loop => ∀ (self : katlang_kernel.rewrite.Builder) g m ts, Stack self.work ts →
       Fill S N O g0 o ts g m →
         Returns (fun q => Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2)
           (loop self g m))
@@ -202,7 +202,7 @@ private theorem part_loop {ps : graph.Patterns} {last : Usize}
         (push : walk.Pending.push w (.Item list i1 parent) = .ok w2)
         (call : (do
           let (self1,arena1,map1) ←
-            planned.rewrite.Builder.emit { self with work := w2 } g m kind own parent
+            katlang_kernel.rewrite.Builder.emit { self with work := w2 } g m kind own parent
           loop self1 arena1 map1) = .ok q) :
         Stack q.2.2.2.1 [] ∧ Fill S N O g0 o [] q.2.2.2.2.2.1 q.2.2.2.2.2.2 := by
       obtain ⟨⟨b1,g1,m1⟩,emit,call⟩ := returned call
@@ -251,11 +251,11 @@ private theorem part_loop {ps : graph.Patterns} {last : Usize}
     obtain ⟨step,rows,good⟩ := made_group F.placed row group
     exact ih _ g2 m1 ys rest ((F.step step rows).put here good put) q call
 
-theorem made_part {self out : planned.rewrite.Builder} {ps : graph.Patterns} {first last : Usize}
+theorem made_part {self out : katlang_kernel.rewrite.Builder} {ps : graph.Patterns} {first last : Usize}
     (P : Sited S N O g m) (work : Stack self.work [])
-    (call : planned.rewrite.Builder.part self g m ps first last = .ok (r,out,h,u)) :
+    (call : katlang_kernel.rewrite.Builder.part self g m ps first last = .ok (r,out,h,u)) :
     Stack out.work [] ∧ Laid S N O g r h u := by
-  unfold planned.rewrite.Builder.part at call
+  unfold katlang_kernel.rewrite.Builder.part at call
   obtain ⟨⟨o,g1⟩,bundle,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   obtain ⟨w,push,call⟩ := returned call
@@ -294,10 +294,10 @@ theorem made_part {self out : planned.rewrite.Builder} {ps : graph.Patterns} {fi
   exact this
 
 /-- A finished builder returns a closed row list of good expressions. -/
-theorem made_build {self out : planned.rewrite.Builder} {ps : graph.Patterns} (P : Sited S N O g m)
-    (work : Stack self.work []) (call : planned.rewrite.Builder.build self g m ps = .ok (r,out,h,u)) :
+theorem made_build {self out : katlang_kernel.rewrite.Builder} {ps : graph.Patterns} (P : Sited S N O g m)
+    (work : Stack self.work []) (call : katlang_kernel.rewrite.Builder.build self g m ps = .ok (r,out,h,u)) :
     Step S N O g h u ∧ Row S N O h r := by
-  unfold planned.rewrite.Builder.build at call
+  unfold katlang_kernel.rewrite.Builder.build at call
   obtain ⟨s,_,call⟩ := returned call
   exact (made_part P work call).2.closed P
 

@@ -144,8 +144,8 @@ private theorem holders : ∀ (zs : List scope.Row) (it : core.slice.iter.Iter s
     exact ih next g _ r later fit run
 
 /-- A new parameter list leaves the open rows alone. -/
-private theorem installed {w : rewrite.Rewrites} {c r}
-    (run : rewrite.Rewrites.install w g c id = .ok r) : Lasting g r.2 := by
+private theorem installed {w : rewrite.Rewrites} {c mt r}
+    (run : rewrite.Rewrites.install w g c id mt = .ok r) : Lasting g r.2.1 := by
   unfold rewrite.Rewrites.install at run
   obtain ⟨o,_,run⟩ := returned run
   cases o with
@@ -161,7 +161,7 @@ private theorem installed {w : rewrite.Rewrites} {c r}
       simp only [uncurry_apply_pair] at run
       split at run
       · obtain ⟨_,_,run⟩ := returned run
-        obtain ⟨_,_,run⟩ := returned run
+        obtain ⟨⟨_,_⟩,_,run⟩ := returned run
         cases Result.ok_injective run
         exact edited edit _ rfl
       cases Result.ok_injective run
@@ -240,7 +240,9 @@ private theorem kept_rows (loose : Loose Q) (q : Reaches h sc used) (lists : Rea
       rewrite.Rewrites.body_loop1 t g m sc s.finished s.system.units s.system.equations
         s.system.earlier s.system.uses s.system.signatures s.system.conflicts s.system.order
         s.system.rows s.plans s.forms s.bundles s.gates s.cycles s.answers s.refusals s.ranges
-        s.rounds s.classifications s.interrupted id mt order j = .ok out →
+        s.rounds s.classifications s.interrupted id mt.work mt.reads mt.entries mt.storage
+        mt.max_work mt.max_reads mt.max_entries mt.max_storage mt.failure mt.cancel_at order j =
+        .ok out →
       Final b sc T D K out.2.2.1 out.2.1 := by
   intro d
   induction d with
@@ -300,9 +302,9 @@ theorem selected (loose : Loose Q) (q : Reaches h sc used) (lists : Readable h)
     (run : rewrite.Rewrites.body w g m sc s id mt = .ok out) :
     Final b sc T D K out.2.2.1 out.2.1 := by
   unfold rewrite.Rewrites.body at run
-  obtain ⟨⟨t1,g1⟩,put,run⟩ := returned run
+  obtain ⟨⟨t1,g1,mt1⟩,put,run⟩ := returned run
   obtain ⟨_,put',note1,p1,move1⟩ := finishes (install_runs (id := id)
-    ⟨lists,same,p.under.stable.names⟩ choose p note low (by omega))
+    ⟨lists,same,p.under.stable.names⟩ choose p note low (by omega) mt)
   cases Result.ok_injective (put'.symm.trans put)
   dsimp only at note1 p1 move1
   simp only [uncurry_apply_pair,fetch,deref_val,bind_ok] at run
@@ -311,11 +313,19 @@ theorem selected (loose : Loose Q) (q : Reaches h sc used) (lists : Readable h)
   have titled1 : Titled m g1 :=
     ⟨titled.aligned,fun n hit => move1.under.written (titled.written n hit)⟩
   have final1 := final.move (.refl K m) (grows_of move1.under) (installed put)
-  obtain ⟨⟨t2,g2,m2,mt2⟩,loop,run⟩ := returned run
+  obtain ⟨w1,mark,run⟩ := returned run
+  have known : Noted g1 w1 (z + 268435456) := by
+    split at mark
+    · cases Result.ok_injective mark
+      exact ⟨note1.lifted,note1.ordinary,note1.arranged,note1.calls,note1.applications,
+        note1.issues,note1.omissions⟩
+    · cases Result.ok_injective mark
+      exact note1
+  obtain ⟨⟨t2,g2,m2,k1,k2,k3,k4,k5,k6,k7,k8,k9,k10⟩,loop,run⟩ := returned run
   have final2 := kept_rows (i := i) (r := r + 2 * (turns id id l.written.val + 1)) (c := c) loose q
     lists choose base mine low fit v (choose.nodes v (List.mem_of_getElem? row)) chosen v.val.length
-    (alloc.vec.Vec.len v) t1 g1 m mt (z + 268435456) _ (by simp) le_rfl
-    (move1.patterns.trans same) (p1.weaken (by omega) (by omega) (by omega)) note1 titled1 room
+    (alloc.vec.Vec.len v) w1 g1 m mt1 (z + 268435456) _ (by simp) le_rfl
+    (move1.patterns.trans same) (p1.weaken (by omega) (by omega) (by omega)) known titled1 room
     final1 loop
   simp only [uncurry_apply_pair] at run
   rw [(SourceScheduledTables.level_iff _).mpr read,bind_ok] at run

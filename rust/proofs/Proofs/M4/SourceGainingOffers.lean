@@ -12,7 +12,7 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {b n : Nat} {u : planned.«structure».gain.Uses} {e : «structure».gain.Evidence}
+  {b n : Nat} {u : katlang_kernel.«structure».gain.Uses} {e : «structure».gain.Evidence}
   {site : graph.Instance}
 
 private theorem raised (i : Usize) (low : i.val < Usize.max) :
@@ -23,15 +23,15 @@ private theorem raised (i : Usize) (low : i.val < Usize.max) :
 
 private theorem targets (v : Detector g p s f) (limit : z.max_storage.val ≤ 16777216)
     (one : site.val < g.bodies.val.length) (claim : Usize) : ∀ (k : Nat) (next : Option Usize)
-    (u : planned.«structure».gain.Uses) (e : «structure».gain.Evidence) (supplied : Bool),
+    (u : katlang_kernel.«structure».gain.Uses) (e : «structure».gain.Evidence) (supplied : Bool),
     (∀ j, next = some j → j.val < k) → Ready g s z b n u e →
-    planned.«structure».gain.Facts.offers_at_loop0_loop0 f p s u e claim site supplied next
+    katlang_kernel.«structure».gain.Facts.offers_at_loop0_loop0 f p s u e claim site supplied next
       ⦃ r => Ready g s z b n r.1 r.2.1 ⦄ := by
   intro k
   induction k with
   | zero =>
     intro next u e supplied low h
-    rw [planned.«structure».gain.Facts.offers_at_loop0_loop0.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.offers_at_loop0_loop0.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split
     · exact returns rfl h
@@ -40,7 +40,7 @@ private theorem targets (v : Detector g p s f) (limit : z.max_storage.val ≤ 16
     | some j => exact (Nat.not_lt_zero _ (low j rfl)).elim
   | succ k ih =>
     intro next u e supplied low h
-    rw [planned.«structure».gain.Facts.offers_at_loop0_loop0.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.offers_at_loop0_loop0.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split
     · exact returns rfl h
@@ -85,9 +85,9 @@ private theorem targets (v : Detector g p s f) (limit : z.max_storage.val ≤ 16
 private theorem providers (v : Detector g p s f) (few : total occurrences s.levels.val ≤ Usize.max)
     (limit : z.max_storage.val ≤ 16777216) (one : site.val < g.bodies.val.length) (claim : Usize)
     (word : graph.Name) (spelled : word.val < g.names.words.val.length) (last : Usize) :
-    ∀ (k : Nat) (i : Usize) (u : planned.«structure».gain.Uses) (e : «structure».gain.Evidence)
+    ∀ (k : Nat) (i : Usize) (u : katlang_kernel.«structure».gain.Uses) (e : «structure».gain.Evidence)
       (supplied : Bool), last.val - i.val ≤ k → Ready g s z b n u e →
-    planned.«structure».gain.Facts.offers_at_loop0 f p s u e claim site word supplied i last
+    katlang_kernel.«structure».gain.Facts.offers_at_loop0 f p s u e claim site word supplied i last
       ⦃ r => Ready g s z b n r.2.1 r.2.2 ⦄ := by
   have top := Nat.le_sub_one_of_lt last.hBounds
   have wide : last.val ≤ Usize.max := by simpa only [Usize.max,Usize.numBits] using top
@@ -95,7 +95,7 @@ private theorem providers (v : Detector g p s f) (few : total occurrences s.leve
   induction k with
   | zero =>
     intro i u e supplied left h
-    rw [planned.«structure».gain.Facts.offers_at_loop0.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.offers_at_loop0.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split
     · exact returns rfl h
@@ -106,7 +106,7 @@ private theorem providers (v : Detector g p s f) (few : total occurrences s.leve
     exact returns rfl h
   | succ k ih =>
     intro i u e supplied left h
-    rw [planned.«structure».gain.Facts.offers_at_loop0.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.offers_at_loop0.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split
     · exact returns rfl h
@@ -146,9 +146,9 @@ private theorem Ready.offers (h : Ready g s z b n u e) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) (limit : z.max_storage.val ≤ 16777216)
     (one : site.val < g.bodies.val.length) (claim : Usize) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) :
-    planned.«structure».gain.Facts.offers_at f p s u e (claim,site,word)
+    katlang_kernel.«structure».gain.Facts.offers_at f p s u e (claim,site,word)
       ⦃ r => Ready g s z b n r.2.1 r.2.2 ⦄ := by
-  unfold planned.«structure».gain.Facts.offers_at
+  unfold katlang_kernel.«structure».gain.Facts.offers_at
   simp only [uncurry_apply_pair]
   refine via _ (breadth_runs v.held one spelled) (fun last _ => ?_)
   exact providers v few limit one claim word spelled last _ 0#usize u e false le_rfl h
@@ -156,20 +156,20 @@ private theorem Ready.offers (h : Ready g s z b n u e) (v : Detector g p s f)
 private theorem upward (v : Detector g p s f) (few : total occurrences s.levels.val ≤ Usize.max)
     (limit : z.max_storage.val ≤ 16777216) (claim : Usize) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) {d : Nat} {o : Option graph.Instance}
-    (up : Climb s d o) : ∀ (u : planned.«structure».gain.Uses) (e : «structure».gain.Evidence)
+    (up : Climb s d o) : ∀ (u : katlang_kernel.«structure».gain.Uses) (e : «structure».gain.Evidence)
       (supplied : Bool), Ready g s z b n u e →
-    planned.«structure».gain.Facts.supplies_loop f p s u e claim word o supplied
+    katlang_kernel.«structure».gain.Facts.supplies_loop f p s u e claim word o supplied
       ⦃ r => Ready g s z b n r.2.1 r.2.2 ⦄ := by
   induction up with
   | top =>
     intro u e supplied h
-    rw [planned.«structure».gain.Facts.supplies_loop.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.supplies_loop.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split <;> exact returns rfl h
   | @up d i l read rest ih =>
     intro u e supplied h
     have low := Climb.inside v.ground (.up read rest)
-    rw [planned.«structure».gain.Facts.supplies_loop.eq_def]
+    rw [katlang_kernel.«structure».gain.Facts.supplies_loop.eq_def]
     refine via _ (known_runs e claim) (fun c _ => ?_)
     split
     · exact returns rfl h
@@ -191,9 +191,9 @@ theorem Ready.supplies (h : Ready g s z b n u e) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) (limit : z.max_storage.val ≤ 16777216)
     (one : site.val < g.bodies.val.length) (claim : Usize) (word : graph.Name)
     (spelled : word.val < g.names.words.val.length) :
-    planned.«structure».gain.Facts.supplies f p s u e (claim,site,word)
+    katlang_kernel.«structure».gain.Facts.supplies f p s u e (claim,site,word)
       ⦃ r => Ready g s z b n r.2.1 r.2.2 ⦄ := by
-  unfold planned.«structure».gain.Facts.supplies
+  unfold katlang_kernel.«structure».gain.Facts.supplies
   simp only [uncurry_apply_pair]
   exact upward v few limit claim word spelled (v.ground.climb site one) u e false h
 

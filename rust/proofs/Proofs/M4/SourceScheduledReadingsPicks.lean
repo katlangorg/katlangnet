@@ -101,7 +101,7 @@ theorem unresolved_runs (h : View p g s f) (low : id.val < p.bodies.val.length) 
     · go items_runs ok.2.2.1 as xs _
       refine via (fun _ => True) (returns rfl trivial) fun b _ => ?_
       split
-      · go only_runs ok.2.1 as o mem
+      · go SourceScheduledChecks.only_runs ok.2.1 as o mem
         cases o with
         | none => quick
         | some n =>
@@ -139,7 +139,7 @@ theorem holding_runs (h : View p g s f) (low : id.val < p.bodies.val.length) (w 
         split
         · refine via (fun _ => True) (returns rfl trivial) fun b _ => ?_
           split
-          · go only_runs ok.2.1 as o mem
+          · go SourceScheduledChecks.only_runs ok.2.1 as o mem
             cases o with
             | none => quick
             | some n =>

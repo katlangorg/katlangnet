@@ -223,7 +223,7 @@ private theorem made_share {s : signature.Selection} {i : graph.Instance} {d : s
       · exact built make
     exact ⟨all.1,registered all.2.1 all.2.2 keep,all.2.2⟩
 
-/-- Supplies change the sources and the key of a builder only. -/
+/-- Supplies can change the sources, the ordinary names and the key, keeping the work stack. -/
 theorem supplied_work {a : graph.Capture} {s : rewrite.Source} {i : Usize}
     (call : rewrite.forward.Builder.supply b a s i = .ok out) : out.work = b.work := by
   unfold rewrite.forward.Builder.supply at call
@@ -236,9 +236,14 @@ theorem supplied_work {a : graph.Capture} {s : rewrite.Source} {i : Usize}
     split at call
     · cases Result.ok_injective call
       rfl
-    · obtain ⟨v,_,call⟩ := returned call
-      cases Result.ok_injective call
-      rfl
+    · obtain ⟨⟨fresh,names⟩,_,call⟩ := returned call
+      simp only [uncurry_apply_pair] at call
+      split at call
+      · obtain ⟨v,_,call⟩ := returned call
+        cases Result.ok_injective call
+        rfl
+      · cases Result.ok_injective call
+        rfl
   · cases Result.ok_injective call
     rfl
 
@@ -247,6 +252,7 @@ theorem new_work {own : Bool} (call : rewrite.Builder.new own = .ok b) :
   unfold rewrite.Builder.new at call
   obtain ⟨k,_,call⟩ := returned call
   obtain ⟨i,_,call⟩ := returned call
+  obtain ⟨names,_,call⟩ := returned call
   obtain ⟨w,new,call⟩ := returned call
   cases Result.ok_injective call
   obtain ⟨s,run,stack⟩ := Stack.fresh rewrite.Step

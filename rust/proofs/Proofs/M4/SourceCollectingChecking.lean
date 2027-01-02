@@ -1,9 +1,10 @@
+import Proofs.M4.SourcePendingClock
 import Proofs.M4.SourceCollectingReadings
 import Proofs.M4.SourceCollectingSteps
 import Proofs.M4.SourceScheduledReadingsSilent
 import Proofs.M4.SourceScheduledReadingsOffers
 
-/-! The planned check of a derived program. The structural check bounds the
+/-! The check of a derived program. The structural check bounds the
 nesting of its parts, the exposure gives levels that end, and the clock
 bounds every table of the walk. -/
 
@@ -73,30 +74,36 @@ theorem source_planned_checking (cap : Capped) : SourceExposing.Checking := by
   obtain ⟨_,small,count,_⟩ := limits cap h
   have top : 4294967295 ≤ Usize.max := RustM3.Driver.platform
   have work : left m ≤ m.max_work.val := Nat.sub_le _ _
-  suffices all : planned.exposure.checks.Exposure.check e g
+  suffices all : exposure.checks.Exposure.check e g
       {scopes := s, facts := b.facts, map := b.map} b.selection i m ⦃ xs _ =>
         ∀ x ∈ xs.val, x.read.val < g.nodes.val.length ⦄ by
     obtain ⟨⟨xs,u⟩,run,low⟩ := finishes all
     exact ⟨xs,u,run,low⟩
   have empty : alloc.vec.Vec.is_empty s.regions = .ok (decide (s.regions.val.length = 0)) := by
     simp [alloc.vec.Vec.is_empty]
-  unfold planned.exposure.checks.Exposure.check
+  unfold exposure.checks.Exposure.check
   dsimp only
   rw [empty,bind_ok]
-  refine via (fun y : exposure.clause.Reads => Aligned y.pieces) ?_ fun reads fine => ?_
+  refine via (fun y : budget.Meter × exposure.clause.Reads =>
+    left y.1 = left m ∧ Aligned y.2.pieces) ?_ ?_
   · split
     · unfold exposure.clause.Reads.none
       obtain ⟨t,new,ok,_⟩ := Ownership.empty exposure.clause.Piece
-      rw [new,bind_ok]
-      exact returns rfl ok
-    · obtain ⟨y,run,ok⟩ := source_planned_reading cap l a b d g s r e m i h ends
-      exact returns run ok
+      rw [new,bind_ok,bind_ok]
+      exact returns rfl ⟨rfl,ok⟩
+    · obtain ⟨⟨q,t⟩,run,ok⟩ := source_planned_reading cap l a b d g s r e m i h ends
+      rw [run,bind_ok,uncurry_apply_pair]
+      have counters := congrArg left (PendingClock.source_pending_complete run).1
+      exact returns rfl ⟨counters,ok⟩
+  rintro ⟨time,reads⟩ ⟨same,fine⟩
+  change left time = left m at same
+  simp only [uncurry_apply_pair]
   go height_runs view.ground e.levels as n _
   simp only [lift,bind_ok]
   go pile_new (Checker.Tasked g) Usize.max as w none
   go kept_new Unit g.bodies.val.length 1 as u ⟨bodies,clear,_⟩
   go targets_aligned view.ground view.held h.facts.providers as ts offers
-  go crossings_runs (g := g) (m := m) (by omega) fine _ as x ⟨rich,calm⟩
+  go crossings_runs (g := g) (m := time) (by omega) fine _ as x ⟨rich,calm⟩
   go none.push_runs (rooted h) (by omega) le_rfl as w1 first
   have start : Checker.Going g Usize.max 0 0 0 0 0
       {work := w1, bodies := u, nodes := u, bundles := u, targets := ts

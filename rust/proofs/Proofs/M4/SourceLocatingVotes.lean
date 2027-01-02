@@ -49,7 +49,9 @@ private theorem Called.same {key : Usize} {x : Vote} {back} (h : Called w v)
 private theorem weighed {x y : Vote} {a b : Usize} (run : Vote.weight x a b = .ok y) :
     y.first = x.first := by
   rw [Vote.weight] at run
+  obtain ⟨_,_,run⟩ := returned run
   obtain ⟨o,_,run⟩ := returned run
+  obtain ⟨_,_,run⟩ := returned run
   obtain ⟨p,_,run⟩ := returned run
   cases o <;> cases p <;> simp only at run <;> first
     | (cases Result.ok_injective run; rfl)

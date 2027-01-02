@@ -10,18 +10,6 @@ namespace RustM4.Access.Placement
 
 open Aeneas.Std katlang_kernel SourceImage RustM3.Projection
 
-theorem native_roots {text d profile ops inputs l}
-    (image : Acquired text d profile ops inputs l)
-    (root : ∀ i, d.root = some i → ¬Holder l.program i.val) :
-    Roots l.program l.prelude l.root := by
-  obtain ⟨_,_,_,_,_,_,_,_,entry,_,_,_,_,_,_,_,_,_,_,_,_,_,cat,_⟩ := image
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,_,top,math,_⟩ := cat
-  obtain ⟨_,_,read,_,_,_,clear,_⟩ := top
-  obtain ⟨_,_,get,_,_,_,off,_⟩ := math
-  refine ⟨?_,?_,fun i eq => root i (entry.symm.trans eq)⟩
-  · simp [Holder,read,clear]
-  simp [Holder,get,off]
-
 structure Locations (l : Loaded) : Prop where
   safe : AllowsTraversal l
   authors : Authors l.program

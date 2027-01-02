@@ -1,4 +1,4 @@
-import Proofs.M4.AdmissionSequence
+import Proofs.M4.SourceDeclOrder
 import Proofs.M4.SourceSequence
 import Proofs.M4.PostedIndex
 import Proofs.M4.RootReturns

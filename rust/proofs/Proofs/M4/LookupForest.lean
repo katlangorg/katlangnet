@@ -9,12 +9,6 @@ namespace RustM4.Access.Placement
 
 open Aeneas.Std katlang_kernel RustM3.Projection SourceImage
 
-structure Deconstructions (l : Loaded) : Prop where
-  authors : Authors l.program
-  root : ∀ i, l.root = some i → ¬Holder l.program i.val
-  arms : ∀ a ∈ l.program.bodies.val, ∀ b ∈ a.arms.val, ¬Holder l.program b.body.val
-  blocks : ∀ x ∈ l.program.nodes.val, ∀ i, x.term = .Block i → ¬Holder l.program i.val
-
 theorem physical_from_origins {text cap profile ops policy inputs a id l s}
     (call : with_modules text cap profile ops policy inputs = .ok a)
     (root : a.root = some id) (ok : Eligible a)

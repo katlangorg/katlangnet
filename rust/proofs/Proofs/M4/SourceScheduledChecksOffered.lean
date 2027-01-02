@@ -328,11 +328,14 @@ theorem targets_runs (ground : Ground p s 302) (h : Held p f) (enough : Supplied
 
 /-- The reads of the loaded clauses, where the program has any. -/
 def loaded (g : graph.Graph) (around : signature.roles.References) (e : exposure.Exposure)
-    (c : signature.Selection) (m : budget.Meter) : Result exposure.clause.Reads := do
-  let none ← alloc.vec.Vec.is_empty around.scopes.regions
-  if none
-  then exposure.clause.Reads.none
-  else exposure.clause.read g around e c m
+    (c : signature.Selection) (m : budget.Meter) : Result (budget.Meter × exposure.clause.Reads) := do
+  let empty ← alloc.vec.Vec.is_empty around.scopes.regions
+  if empty then
+    let reads ← exposure.clause.Reads.none
+    .ok (m,reads)
+  else
+    let (reads,next) ← exposure.clause.read g around e c m
+    .ok (next,reads)
 
 /-- The loop of the check, from one state of its walk. -/
 def walked (g : graph.Graph) (around : signature.roles.References) (e : exposure.Exposure)
@@ -353,7 +356,8 @@ def Reading : Prop :=
 /-- The loop returns from its first state, and it denies stored reads. -/
 def Walking : Prop :=
   ∀ l a b d g s r e m i, Exposed l a b d g s r e m i →
-    ∀ reads, loaded g {scopes := s, facts := b.facts, map := b.map} e b.selection m = .ok reads →
+    ∀ next reads, loaded g {scopes := s, facts := b.facts, map := b.map} e b.selection m =
+        .ok (next,reads) →
       ∀ n, exposure.levels.Levels.height e.levels s = .ok n →
         ∀ ts, exposure.checks.targets s b.facts = .ok ts →
           ∀ u, scope.Index.new Unit = .ok u → ∀ k, scope.Index.new Usize = .ok k →
@@ -363,7 +367,7 @@ def Walking : Prop :=
                   { work := w, bodies := u, nodes := u, bundles := u, targets := ts
                     denied := alloc.vec.Vec.new exposure.checks.Denied
                     paths :=
-                      { clock := m, reads, limit := core.num.Usize.saturating_add n 1#usize
+                      { clock := next, reads, limit := core.num.Usize.saturating_add n 1#usize
                         paths := alloc.vec.Vec.new exposure.crossing.Path, known := k
                         owners := u } } = .ok (xs,c) ∧
                 ∀ x ∈ xs.val, x.read.val < g.nodes.val.length
@@ -374,17 +378,20 @@ theorem checking (read : Reading) (loops : Walking) : Checking := by
   have v := h.toJudged.toCovered.view
   have empty : alloc.vec.Vec.is_empty s.regions = .ok (decide (s.regions.val.length = 0)) := by
     simp [alloc.vec.Vec.is_empty]
-  obtain ⟨reads,given⟩ : ∃ y, loaded g {scopes := s, facts := b.facts, map := b.map} e
-      b.selection m = .ok y := by
+  obtain ⟨t,reads,given⟩ : ∃ t y, loaded g {scopes := s, facts := b.facts, map := b.map} e
+      b.selection m = .ok (t,y) := by
     unfold loaded
     dsimp only
     rw [empty,bind_ok]
     split
     · obtain ⟨t,new,_⟩ := Ownership.empty exposure.clause.Piece
       unfold exposure.clause.Reads.none
-      rw [new,bind_ok]
-      exact ⟨_,rfl⟩
-    · next some' => exact read l a b d g s r e m i h (by simpa using some')
+      rw [new,bind_ok,bind_ok]
+      exact ⟨_,_,rfl⟩
+    · next some' =>
+        obtain ⟨⟨q,t⟩,call⟩ := read l a b d g s r e m i h (by simpa using some')
+        rw [call,bind_ok]
+        exact ⟨t,q,rfl⟩
   obtain ⟨n,high,_⟩ := finishes (height_runs v.ground e.levels)
   obtain ⟨ts,all,_⟩ := finishes (targets_runs v.ground v.held h.facts.providers)
   obtain ⟨u,one,_⟩ := Ownership.empty Unit
@@ -396,14 +403,14 @@ theorem checking (read : Reading) (loops : Walking) : Checking := by
   obtain ⟨w,task,_⟩ := finishes (SourceScheduledSettlement.push_runs start
     (by have := SourceScheduledSettlement.small_max; omega) (y := .Body i) trivial)
   obtain ⟨xs,c,run,low⟩ :=
-    loops l a b d g s r e m i h reads given n high ts all u one k two w (same ▸ task)
+    loops l a b d g s r e m i h t reads given n high ts all u one k two w (same ▸ task)
   refine ⟨xs,c.clock,?_,low⟩
   unfold loaded at given
   unfold walked at run
   unfold exposure.checks.Exposure.check exposure.crossing.Crossings.new
   dsimp only at given run ⊢
   rw [empty,bind_ok] at given ⊢
-  rw [given,bind_ok,high,bind_ok]
+  rw [given,bind_ok,uncurry_apply_pair,high,bind_ok]
   simp only [lift,bind_ok]
   rw [made,bind_ok,one,bind_ok,all,bind_ok,two]
   simp only [bind_ok]

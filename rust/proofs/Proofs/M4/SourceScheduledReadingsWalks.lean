@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledReadingsHeaps
+import Proofs.M4.SourceScheduledReadingsStructure
 import Proofs.M4.SourceScheduledReadingsEntries
 
 /-! The walk enters a body, a bundle and a read at one site only once. The
@@ -45,10 +46,6 @@ structure Going (g : graph.Graph) (P n b d e : Nat) (x : Walk) : Prop where
   denied : x.denied.val.length + d ≤ Usize.max
   reads : ∀ y ∈ x.denied.val, Stored g y.read
   paths : Calm g P e x.paths
-
-theorem Calm.spend {z : exposure.crossing.Crossings} {j : Nat} (h : Calm g P e z) (le : j ≤ e) :
-    Calm g P j z :=
-  ⟨h.known,h.marks,by have := h.room; omega,h.paths,h.pieces,h.owners⟩
 
 theorem Going.less {n' b' d' e' : Nat} (o : Going g P n b d e x) (one : n' ≤ n) (two : b' ≤ b)
     (three : d' ≤ d) (four : e' ≤ e) : Going g P n' b' d' e' x :=
@@ -165,21 +162,6 @@ private theorem contents_loop (cap : m ≤ Usize.max) {v : alloc.vec.Vec graph.A
       obtain ⟨y,run,ok⟩ := finishes (ih _ {x with work := z} less (by omega) next (o.task z))
       exact returns run ok
     · next no => exact absurd (by scalar_tac) no
-
-/-- The parts of a body, one level below it. -/
-structure Parts (g : graph.Graph) (h : Nat) (b : graph.Algorithm) : Prop where
-  opens : ∀ v, g.rows.val[b.opens.val]? = some v → ∀ n ∈ v.val, Nested g h (.inr n)
-  members : ∀ m ∈ b.properties.val, ∀ q, g.members.val[m.val]? = some q → Nested g h (.inl q.body)
-  output : rowed b.kind = true → ∀ v, g.rows.val[b.output.val]? = some v →
-    ∀ n ∈ v.val, Nested g h (.inr n)
-  arms : b.kind = .Family → ∀ x ∈ b.arms.val, Nested g h (.inl x.body)
-  target : ∀ t r w, b.kind = .Alias t r w → Nested g h (.inr t)
-
-theorem Nested.parts (t : Nested g h (.inl id)) :
-    ∃ j b, h = j + 1 ∧ g.bodies.val[id.val]? = some b ∧ Parts g j b := by
-  cases t with
-  | @body j _ b read opens members output arms target =>
-    exact ⟨j,b,rfl,read,opens,members,output,arms,target⟩
 
 private theorem body_is {c : graph.Algorithm} (read : g.bodies.val[id.val]? = some c) :
     graph.Graph.body g id = .ok c := (Admit.body_iff ..).mpr read

@@ -1,4 +1,5 @@
 import Proofs.M4.SourceSchedulePrefix
+import Proofs.M4.SourceScheduleWrapper
 
 /-! The structural and declaration prefixes of root admission reduce
 to graph storage and the validator after both declaration checks.

@@ -1,4 +1,5 @@
 import Proofs.M4.SourceScheduledChecksQuery
+import Proofs.M4.SourceScheduledChecksGrow
 
 /-! Names, crossings and trails of the collection. The clock pays for each
 level and for each step of a path. What is pushed after the last paid step

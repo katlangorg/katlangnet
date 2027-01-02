@@ -4,7 +4,7 @@ import Proofs.M4.SourceKeepingFrames
 import Proofs.M4.SourceRecordingBodies
 import Proofs.M4.SourceLocatingFinal
 
-/-! The bodies of a planned rewrite. A body gets new row lists for its opens and its output, its
+/-! The bodies of a metered rewrite. A body gets new row lists for its opens and its output, its
 selected parameters and maybe the form of an alias. The entries of the open rows stay as they are. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -27,8 +27,8 @@ private theorem body_read (call : graph.Graph.body g i = .ok a) : g.bodies.val[i
 /-- The names of a new list change no row list that the rewrite keeps. -/
 private theorem installed_same : ∀ (e : rewrite.Rewrites) x c,
     Returns (fun q => q.1.bundles = e.bundles ∧ q.1.arranged = e.arranged)
-      (planned.rewrite.Rewrites.install_loop g e i x c) := by
-  apply planned.rewrite.Rewrites.install_loop.fixpoint_induct g i
+      (katlang_kernel.rewrite.Rewrites.install_loop g e i x c) := by
+  apply katlang_kernel.rewrite.Rewrites.install_loop.fixpoint_induct g i
     (motive := fun loop => ∀ (e : rewrite.Rewrites) x c,
       Returns (fun q => q.1.bundles = e.bundles ∧ q.1.arranged = e.arranged) (loop e x c))
   · frame_admissible
@@ -61,9 +61,9 @@ private theorem installed_same : ∀ (e : rewrite.Rewrites) x c,
 /-- The selected parameters of a body. -/
 theorem pass_install (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
     (plans : ∀ x ∈ s.plans.val, Q x.parameters)
-    (call : planned.rewrite.Rewrites.install e g s i x = .ok (f,h,y)) :
+    (call : katlang_kernel.rewrite.Rewrites.install e g s i x = .ok (f,h,y)) :
     (Pass S N Q g0 h m ∧ Kept S N Shut h f) ∧ Longer g h := by
-  unfold planned.rewrite.Rewrites.install at call
+  unfold katlang_kernel.rewrite.Rewrites.install at call
   obtain ⟨o,_,call⟩ := returned call
   cases o with
   | none =>
@@ -179,7 +179,7 @@ abbrev Passing (S : graph.Node → Prop) (N : Nat) (Q : graph.Patterns → Prop)
     (e : rewrite.Rewrites) (g : graph.Graph) (m : overlay.Map) : Prop :=
   Pass S N Q g0 g m ∧ Kept S N Shut g e
 
-/-- Every step of a planned rewrite keeps the pass over good expressions. -/
+/-- Every step of a metered rewrite keeps the pass over good expressions. -/
 theorem passes {fs : «structure».Facts} (plans : ∀ x ∈ s.plans.val, Q x.parameters) :
     Carries (fun n => n.val < N) sc fs s (fun e g m _ => Passing S N Q g0 e g m) where
   occurrence := fun ⟨T,K⟩ low call => by
@@ -208,16 +208,16 @@ theorem blank_kept (new : rewrite.Rewrites.empty = .ok e) : Kept S N Shut g e :=
   cases Result.ok_injective table
   exact ⟨by simp,by simp⟩
 
-/-- **The program of a planned rewrite.** -/
+/-- **The program of a metered rewrite.** -/
 theorem applied_pass {fs : «structure».Facts} (P : Sited S N Shut g m)
     (blank : Row S N Shut g 0#usize)
     (low : s.finished = true → ∀ v ∈ s.system.rows.val, ∀ n ∈ v.val, n.val < N)
     (plans : s.finished = true → ∀ x ∈ s.plans.val, Q x.parameters)
-    (call : planned.rewrite.apply g m sc fs s x = .ok (e,h,u,y)) : Pass S N Q g h u := by
+    (call : katlang_kernel.rewrite.apply g m sc fs s x = .ok (e,h,u,y)) : Pass S N Q g h u := by
   by_cases done : s.finished = true
   · exact ((passes (plans done)).applied (fun _ ⟨T,K⟩ => ⟨T,K.same rfl rfl⟩) low
       (fun _ new => ⟨.start P blank,blank_kept new⟩) call).1
-  · unfold planned.rewrite.apply at call
+  · unfold katlang_kernel.rewrite.apply at call
     obtain ⟨_,_,call⟩ := returned call
     rw [ite_eq_right done] at call
     cases Result.ok_injective call

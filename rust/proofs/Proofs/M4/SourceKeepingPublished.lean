@@ -2,6 +2,7 @@ import Proofs.M4.SourceKeepingDepth
 import Proofs.M4.SourceKeepingStanding
 import Proofs.M4.SourceRecordingAddresses
 import Proofs.M4.SourceRecordingSingle
+import Proofs.M4.GateAdmission
 
 /-! The storage premise of the publication. The admitted program is the resolved one with other
 identities and one more expression, the block of the root. -/
@@ -34,9 +35,9 @@ private theorem wrapped (nodes : g.nodes.val <+: ns.val) {last x es} (read : Chi
 
 /-- A complete rewrite follows a finished selection. -/
 private theorem asked {t sc f c n r p u z}
-    (run : planned.rewrite.apply h t sc f c n = .ok (r,p,u,z)) (done : r.complete = true) :
+    (run : katlang_kernel.rewrite.apply h t sc f c n = .ok (r,p,u,z)) (done : r.complete = true) :
     c.finished = true := by
-  unfold planned.rewrite.apply at run
+  unfold katlang_kernel.rewrite.apply at run
   obtain ⟨e,new,run⟩ := returned run
   have empty : e.complete = false := by
     unfold rewrite.Rewrites.empty at new

@@ -12,12 +12,12 @@ open SourceScheduledSettlement SourceScheduledResolution SourceScheduledReports
 local infixl:65 (priority := high) " + " => HAdd.hAdd
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {b n : Nat} {u : planned.«structure».gain.Uses} {e : «structure».gain.Evidence}
+  {b n : Nat} {u : katlang_kernel.«structure».gain.Uses} {e : «structure».gain.Evidence}
 
 private theorem answers (v : Detector g p s f) (few : total occurrences s.levels.val ≤ Usize.max)
     (limit : z.max_storage.val ≤ 16777216) (behind : Bool) : ∀ (n : Nat)
-    (u : planned.«structure».gain.Uses) (e : «structure».gain.Evidence), Ready g s z b n u e →
-    ∃ y w, planned.«structure».gain.Evidence.settle_loop1 e p s f u behind =
+    (u : katlang_kernel.«structure».gain.Uses) (e : «structure».gain.Evidence), Ready g s z b n u e →
+    ∃ y w, katlang_kernel.«structure».gain.Evidence.settle_loop1 e p s f u behind =
         .ok (y.absent,y.bound,y.rows,y.supplied,y.claims,y.reasons,y.todo,y.ready,w) ∧
       Ready g s z b n w y := by
   intro n
@@ -29,26 +29,26 @@ private theorem answers (v : Detector g p s f) (few : total occurrences s.levels
     | cons t ts => simp at few1
     | nil =>
       refine ⟨e,u,?_,h⟩
-      rw [planned.«structure».gain.Evidence.settle_loop1.eq_def,good.todo.nil,bind_ok]
+      rw [katlang_kernel.«structure».gain.Evidence.settle_loop1.eq_def,good.todo.nil,bind_ok]
       rfl
   | succ n ih =>
     intro u e h
     obtain ⟨ts,rs,good,few1⟩ := h.proof
-    have on : ∀ (w : planned.«structure».gain.Uses) (y : «structure».gain.Evidence),
+    have on : ∀ (w : katlang_kernel.«structure».gain.Uses) (y : «structure».gain.Evidence),
         Ready g s z b n w y →
-        planned.«structure».gain.Evidence.settle_loop1 y p s f w behind ⦃ r => ∃ y1 w1,
+        katlang_kernel.«structure».gain.Evidence.settle_loop1 y p s f w behind ⦃ r => ∃ y1 w1,
           r = (y1.absent,y1.bound,y1.rows,y1.supplied,y1.claims,y1.reasons,y1.todo,y1.ready,w1) ∧
           Ready g s z b (n+1) w1 y1 ⦄ := by
       intro w y h1
       obtain ⟨y1,w1,run,h2⟩ := ih w y h1
       obtain ⟨ts1,rs1,good1,few2⟩ := h2.proof
       exact returns run ⟨y1,w1,rfl,h2.uses,h2.paid,ts1,rs1,good1,few2.trans (Nat.le_succ n)⟩
-    suffices goal : planned.«structure».gain.Evidence.settle_loop1 e p s f u behind ⦃ r => ∃ y1 w1,
+    suffices goal : katlang_kernel.«structure».gain.Evidence.settle_loop1 e p s f u behind ⦃ r => ∃ y1 w1,
         r = (y1.absent,y1.bound,y1.rows,y1.supplied,y1.claims,y1.reasons,y1.todo,y1.ready,w1) ∧
         Ready g s z b (n+1) w1 y1 ⦄ by
       obtain ⟨_,run,y,w,rfl,last⟩ := finishes goal
       exact ⟨y,w,run,last⟩
-    rw [planned.«structure».gain.Evidence.settle_loop1.eq_def]
+    rw [katlang_kernel.«structure».gain.Evidence.settle_loop1.eq_def]
     cases ts with
     | nil =>
       rw [good.todo.nil,bind_ok]
@@ -154,11 +154,11 @@ private theorem verdict (e : «structure».gain.Evidence) : ∀ (xs : List Usize
 theorem Ready.settle (h : Ready g s z b n u e) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) (limit : z.max_storage.val ≤ 16777216)
     (behind : Bool) (needs : Slice «structure».gain.Check) (ok : ∀ c ∈ needs.val, Asked g c) :
-    planned.«structure».gain.Evidence.settle e p s f u behind needs
+    katlang_kernel.«structure».gain.Evidence.settle e p s f u behind needs
       ⦃ r => Ready g s z b n r.2.2 r.2.1 ⦄ := by
   obtain ⟨ts,rs,good,few1⟩ := h.proof
   have space := small limit
-  unfold planned.«structure».gain.Evidence.settle
+  unfold katlang_kernel.«structure».gain.Evidence.settle
   dsimp only
   refine via _ (h.uses.clock.allocate _) ?_
   rintro ⟨c,m⟩ ⟨clock,more,paid⟩
@@ -193,6 +193,6 @@ theorem Ready.settle (h : Ready g s z b n u e) (v : Detector g p s f)
     refine via _ (h2.propagate limit) (fun y1 h3 => ?_)
     refine via _ (iter_runs roots) (fun it rest => ?_)
     refine via _ (verdict y1 _ it true rest) (fun fixed _ => ?_)
-    exact returns rfl h3
+    split <;> exact returns rfl h3
 
 end RustM4.Configured.SourceGaining

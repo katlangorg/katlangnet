@@ -2075,65 +2075,48 @@ an empty selection, the [grouping proof](proofs/Proofs/M4/SourceRooting.lean)
 supplies the facts about recursive groups. A finished selection has a
 clear meter and no interruption. An interruption leaves a failed meter
 and an unfinished selection. The [closing steps, plans and marks](proofs/Proofs/M4/SourceSealing.lean)
-finish for every meter. The [application to a parsed program](proofs/Proofs/M4/SourceReplayingStages.lean)
-still depends on the proof of the resolution trace.
+finish for every meter. The [selection of a parsed program](proofs/Proofs/M4/SourceReplayingStages.lean)
+starts from this same empty selection. [The work cap](proofs/Proofs/M4/SourceExposing.lean)
+leaves room for settlement. On a 32-bit target
+[settlement](proofs/Proofs/M4/SourceScheduledResolutionSettle.lean)
+still requires that at most six dots of an ordered level share a fallback.
+[The source guard](proofs/Proofs/M4/SourceGraphBounds.lean) counts each row
+container twice, including empty containers. A clean settlement therefore
+starts with at most 134,217,728 containers. The host meter keeps its own
+node and link counts.
 
-The remaining proofs of selection, rewriting and classification still
-use intermediate declarations in [PlannedKernel](proofs/Proofs/M4/PlannedKernel.lean)
-or [PlannedExposure](proofs/Proofs/M4/PlannedExposure.lean). They need
-to be checked against the regenerated kernel before they support a
-production claim.
-[The whole selection](proofs/Proofs/M4/SourceReplayingAssured.lean) then
-needs only the new limit of the work and the second bound that settlement
-needs on 32 bit. The selection and its recovery also keep
-[the limits that the new rewrite needs](proofs/Proofs/M4/SourceReplayingSuffices.lean).
-[The new rewrite](proofs/Proofs/M4/SourceRenewing.lean) returns for every
-meter and on both word sizes. Within its limits it leaves a program with
-spare capacity. Even after a stop
+[Resolution](proofs/Proofs/M4/SourceMeteredResolution.lean) now uses the
+regenerated kernel throughout. [Selection and recovery](proofs/Proofs/M4/SourceReplayingAssured.lean)
+supply [the limits for rewriting](proofs/Proofs/M4/SourceReplayingSuffices.lean).
+[The rewrite](proofs/Proofs/M4/SourceRenewing.lean) returns for every meter
+under those bounds. Even after a stop
 [the reports can read what it leaves](proofs/Proofs/M4/SourceReplayingPrinted.lean).
-[Saving the headers of waiting clauses and the reports](proofs/Proofs/M4/SourceScheduledReports.lean)
-return as well. Saving needs no premise. The reports need a program and
-a selection that hold valid addresses, and bounded walks over their
-bodies. [A settlement records valid addresses](proofs/Proofs/M4/SourceLocating.lean),
-and [so does the detection after it](proofs/Proofs/M4/SourceReplayingHandles.lean).
-[Diagnostic detection](proofs/Proofs/M4/SourceGainingPatrolled.lean)
-uses the regenerated search. Given the traversal, import table and
-address bounds, it returns either the original meter or its first work
-or storage failure. A stopped search cannot establish a positive answer.
-The earlier names for common diagnostic facts now refer to the same
-proofs. The [full set of hypotheses for the search](proofs/Proofs/M4/SourceGaining.lean)
-still depends on the intermediate kernel. The temporary copy of
-[the evidence functions](proofs/Proofs/M4/PlannedEvidence.lean) is outside
-this detection proof.
-[The two stages after resolution](proofs/Proofs/M4/SourceScheduledChecks.lean)
-return on every state with certain facts. [A resolution within its limits has them](proofs/Proofs/M4/SourceSettlingStanding.lean)
-on 64 bit, if its selection holds valid addresses and its open rows stay
-shallow. [The open rows stay shallow](proofs/Proofs/M4/SourceLocatingTargets.lean)
-if the rows that the selection orders do. On 64 bit [the number of imports
-and the weight of the stored lists stay in bounds](proofs/Proofs/M4/SourceRecording.lean),
-a program with pending regions can be identified a second time, and every
-table of a completed analysis holds valid addresses. The conditions on the
-selection are still open for the present kernel.
-For the [planned resolution](proofs/Proofs/M4/SourceKeepingStates.lean)
-the selection and rewrite need their work and row bounds, and detection
-must preserve the import table. On a run within its limits,
-[counting each bound name once per list](proofs/Proofs/M4/SourceKeepingNames.lean)
+[Saving the headers of waiting clauses](proofs/Proofs/M4/SourceScheduledReports.lean)
+needs no further premise. [Settlement](proofs/Proofs/M4/SourceLocating.lean)
+and [detection](proofs/Proofs/M4/SourceReplayingHandles.lean) give the
+address facts used by reporting. [Diagnostic detection](proofs/Proofs/M4/SourceGainingReports.lean)
+receives the meter returned by the rewrite. It preserves any earlier
+failure and can record the first work or storage failure. A stopped
+search cannot establish a positive answer.
+
+[Validation and classification](proofs/Proofs/M4/SourceMeteredChecks.lean)
+read a resolution with a clear final meter. The proof recovers the actual
+selection and rewrite and bounds the import table, even when reporting
+was skipped. [Counting each bound name once per list](proofs/Proofs/M4/SourceKeepingNames.lean)
 suffices for [scope completion](proofs/Proofs/M4/SourceKeepingCovering.lean)
-after identification on both word sizes. The stronger bound on all
-patterns used for [publication addresses](proofs/Proofs/M4/SourceKeepingPublished.lean)
-is [proved on 64 bit](proofs/Proofs/M4/SourceKeepingLists.lean).
-[The intermediate declarations](proofs/Proofs/M4/PlannedKernel.lean)
-model the cell sum and source work arithmetic. They predate the separate
-member limit and the final placement of the work cap. Host proofs use the
-original generated meter. No source guard is a premise of host admission. [Classification](proofs/Proofs/M4/SourceScheduledReadings.lean)
-reads the clauses, collects the requirements and checks the reads. On 64
-bit each of these steps returns, if the selection holds valid addresses and
-every stored list of the resolved program is short. The bound on the lists
-is still open. With an approved change of the kernel the stage pays for
-every entry before it stores it. [One file](proofs/Proofs/M4/PlannedExposure.lean)
-holds the declarations that this change gives.
-[With them the stage returns](proofs/Proofs/M4/SourceCollecting.lean) on
-both word sizes and needs no such bound.
+after identification. [Checking exposure](proofs/Proofs/M4/SourceCollecting.lean)
+uses the metered collection and clause reader. A reader can return
+incomplete evidence only with a failed operation meter.
+On a 64-bit target `source_metered_stages_wide` proves that resolution,
+validation and classification return. On 32 bits the fallback bound
+above and [the space for parameter lists and captures](proofs/Proofs/M4/SourceKeepingStates.lean)
+remain premises. The [list bound on 64 bits](proofs/Proofs/M4/SourceKeepingLists.lean)
+uses the addresses of the resolved program.
+Some earlier proofs still need repair. The proofs of
+[reader edges](proofs/Proofs/M4/SourceScheduledChecksGrow.lean) and
+[waiting rows](proofs/Proofs/M4/SourceScheduledReadingsWalks.lean)
+assume an unchanged clock across a new charge. The three stage results
+use the metered proofs directly.
 [Publication](proofs/Proofs/M4/SourceScheduleSaves.lean) checks an eligible
 root before recording fresh regions. [The admission proof](proofs/Proofs/M4/SourceScheduleBlock.lean)
 uses storage bounds on the graph with its new root expression.
@@ -2153,9 +2136,10 @@ preserves these bounds, so they are needed only on a
 [completed rewrite](proofs/Proofs/M4/SourceScheduleSegment.lean).
 [The combined proof](proofs/Proofs/M4/SourceScheduleApplications.lean)
 gives the scheduled roots, totality and the source verdict together.
-Besides that storage it still requires the interval and address facts
-above, and return proofs for resolution, validation and classification
-on the states each can reach.
+It still needs the interval and address facts above, the storage
+bound after a completed rewrite and the two 32-bit premises. Its
+[resolution trace](proofs/Proofs/M4/ResolutionTrace.lean) still needs
+to account for exhaustion during reporting.
 [Execution after preparation](proofs/Proofs/M4/RunPlan.lean) follows
 from the actual parser and the historical projection. [The projection](proofs/Proofs/M4/ProjectionPlan.lean) checks the
 actual published root, operands, callee and binding. [Production
@@ -3024,7 +3008,7 @@ the modules installed at two sites. Only the dependency digest of
 comparison must change `StructuralAgreement`. Making `Plain` impossible
 must affect both host verdicts. The [historical theorem inventory](proofs/M4-theorems.tsv)
 pins 376 statements and their local dependencies. The current [audit
-roots](proofs/KatLangRust.lean) require 6457 M4 theorems. The expanded
+roots](proofs/KatLangRust.lean) require 6471 M4 theorems. The expanded
 inventory still requires comparison and review. Adding a false
 premise to `FixedMiss.Receiver.miss` must change its direct digest.
 Review still has to establish the adequacy of the statements.

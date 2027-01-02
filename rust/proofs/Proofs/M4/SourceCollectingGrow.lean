@@ -1,7 +1,7 @@
 import Proofs.M4.SourceExposing
 import Proofs.M4.SourceChoosingClock
 
-/-! The flow of the planned collection. Every edge, slot and shared bundle
+/-! The flow of the metered collection. Every edge, slot and shared bundle
 is paid by one unit of work before it is stored. So a unit grants two
 entries of each table, and `N` bounds the tables from the start. Only
 accepted facts are paid after they are stored. A running clock has paid for
@@ -152,8 +152,8 @@ private theorem Grows.short (h : Grows g s paths N F (j+1) d) :
 /-- An edge pays for its reader and adds it to one slot. -/
 theorem Grows.edge_runs (h : Grows g s paths N F j d) {i r : Slot}
     (at_ : i.val < F.sets.val.length) (inside : r.val < F.sets.val.length) :
-    planned.exposure.Flow.edge F i r ⦃ t => After g s paths N F j d t ⦄ := by
-  unfold planned.exposure.Flow.edge
+    katlang_kernel.exposure.Flow.edge F i r ⦃ t => After g s paths N F j d t ⦄ := by
+  unfold katlang_kernel.exposure.Flow.edge
   obtain ⟨⟨b,u⟩,run,plain,paid⟩ := finishes (h.spend_runs 1#usize)
   rw [run,bind_ok]
   simp only [uncurry_apply_pair]

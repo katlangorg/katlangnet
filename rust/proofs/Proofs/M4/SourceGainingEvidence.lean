@@ -10,15 +10,15 @@ open SourceScheduledSettlement SourceScheduledReports
 
 /-- Both kinds of evidence pay from one meter, the meter of the uses. -/
 private structure Fit (g : graph.Graph) (s : scope.Scopes) (z : budget.Meter)
-    (x : planned.«structure».gain.Gains) : Prop where
+    (x : katlang_kernel.«structure».gain.Gains) : Prop where
   uses : Indexed g s z x.uses
   free : ∃ ts rs, Backed g x.uses.meter.storage.val x.free ts rs
   behind : ∃ ts rs, Backed g x.uses.meter.storage.val x.behind ts rs
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {z : budget.Meter}
-  {x : planned.«structure».gain.Gains}
+  {x : katlang_kernel.«structure».gain.Gains}
 
-private theorem moved {u w : planned.«structure».gain.Uses} {e y : «structure».gain.Evidence} {n : Nat}
+private theorem moved {u w : katlang_kernel.«structure».gain.Uses} {e y : «structure».gain.Evidence} {n : Nat}
     (h : Ready g s z u.meter.storage.val n w y)
     (good : ∃ ts rs, Backed g u.meter.storage.val e ts rs) :
     Indexed g s z w ∧ (∃ ts rs, Backed g w.meter.storage.val y ts rs) ∧
@@ -44,7 +44,7 @@ theorem source_gained_evidence (v : Detector g p s f)
     obtain ⟨u,two,uses,same⟩ := Indexed.new g s clock
     have paid : Backed g u.meter.storage.val e [] [] := good.weaken (Nat.zero_le _)
     refine ⟨⟨e,e,u⟩,?_,uses,⟨[],[],paid⟩,[],[],paid⟩
-    unfold planned.«structure».gain.Gains.new
+    unfold katlang_kernel.«structure».gain.Gains.new
     rw [one,bind_ok,apart,bind_ok,two,bind_ok]
   · obtain ⟨n,start⟩ := ready h.uses h.free
     obtain ⟨⟨b,e,u⟩,run,last⟩ := finishes (start.settle v few limit false needs ok)
@@ -55,12 +55,11 @@ theorem source_gained_evidence (v : Detector g p s f)
     obtain ⟨uses,mine,other⟩ := moved last h.free
     exact ⟨b,e,u,run,uses,other,mine⟩
 
-/-- Stopped evidence answers that a module can still decide, and stays as it
-is. -/
-theorem source_gained_stop (x : planned.«structure».gain.Gains) (stopped : x.uses.meter.failure ≠ none)
+/-- A stopped walk cannot establish a fixed answer. It keeps its state. -/
+theorem source_gained_stop (x : katlang_kernel.«structure».gain.Gains) (stopped : x.uses.meter.failure ≠ none)
     (site : graph.Instance) (word : graph.Name) (through : Option graph.Instance) :
-    planned.«structure».gain.Gains.settled x p s f site word through = .ok (false,x) := by
-  unfold planned.«structure».gain.Gains.settled planned.«structure».gain.Gains.stopped
+    katlang_kernel.«structure».gain.Gains.settled x p s f site word through = .ok (false,x) := by
+  unfold katlang_kernel.«structure».gain.Gains.settled katlang_kernel.«structure».gain.Gains.stopped
   rw [bind_ok]
   cases h : x.uses.meter.failure with
   | none => exact (stopped h).elim

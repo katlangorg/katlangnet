@@ -1,4 +1,4 @@
-import Proofs.M4.SourceScheduledChecksGrow
+import Proofs.M4.SourceScheduledChecksAllowance
 import Proofs.M4.SourceScheduledChecksTargets
 
 /-! The queries of the collection. Its map names the analyzed expression

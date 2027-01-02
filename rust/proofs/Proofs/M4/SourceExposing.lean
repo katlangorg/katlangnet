@@ -1,21 +1,25 @@
-import Proofs.M4.PlannedExposure
+import Generated.KatlangKernel
+import Proofs.M4.SourceRootMeter
 import Proofs.M4.SourceReplayingBegin
 import Proofs.M4.SourceScheduledReadingsDenials
 import Proofs.M4.SourceScheduledReadingsRoom
 
-/-! The classification stage on the declarations that the planned changes
-of the kernel give. There every stored entry is paid first, and sixteen
-times the limit of the work fits into an address. So the work alone bounds
-all tables, on both word sizes. -/
+/-! The production source meter leaves room for sixteen times its work limit
+on either word size. The collector charges before storing each new entry. -/
 
 namespace RustM4.Configured.SourceExposing
 
 open Aeneas.Std Result katlang_kernel SourceAdmission.SourceBranches
 open SourceScheduledChecks (Stood Judged)
 
-/-- The limit that an opened meter gets with the planned change. -/
+/-- The work limit of a newly opened source meter. -/
 def Capped : Prop := ∀ l a old, Schedule.Input l →
   katlang_kernel.begin l = .ok (a,old,l.root) → 16 * a.meter.max_work.val ≤ Usize.max
+
+theorem source_meter_capped : Capped := by
+  intro l a old _ start
+  have bound := (RootClock.from_begin start).result.2.2.2
+  omega
 
 /-- A resolution works with the limit of its opening. -/
 theorem Capped.stood (cap : Capped) {l : Loaded} {a b : Analysis} (h : Stood l a b) :
@@ -33,13 +37,13 @@ theorem order_few {l : Loaded} {a b : Analysis} (h : Stood l a b) :
 
 /-- The exposure of a judged program is derived. -/
 def Deriving : Prop := ∀ l a b d g s r, Judged l a b d g s r →
-  ∃ y, planned.exposure.derive g s b.facts b.map b.root true b.meter = .ok y
+  ∃ y, katlang_kernel.exposure.derive g s b.facts b.map b.root true b.meter = .ok y
 
 /-- The state whose reads the last call checks. -/
 structure Derived (l : Loaded) (a b : Analysis) (d : materialization.Deferred) (g : graph.Graph)
     (s : scope.Scopes) (r : reports.Reports) (e : exposure.Exposure) (m : budget.Meter)
     (i : graph.Instance) : Prop extends Judged l a b d g s r where
-  derived : planned.exposure.derive g s b.facts b.map b.root true b.meter = .ok (e,m)
+  derived : katlang_kernel.exposure.derive g s b.facts b.map b.root true b.meter = .ok (e,m)
   whole : e.complete = true
   clean : r.errors = 0#usize
   finished : b.selection.finished = true
@@ -61,14 +65,14 @@ def Emitting : Prop := ∀ l a b d g s r e m i, Derived l a b d g s r e m i → 
 /-- The reader of the clauses returns with an aligned table of pieces. -/
 def Reading : Prop := ∀ l a b d g s r e m i, Derived l a b d g s r e m i →
   SourceScheduledReadings.Ending b.program →
-    ∃ y, planned.exposure.clause.read g {scopes := s, facts := b.facts, map := b.map}
-        e b.selection m = .ok y ∧ Ownership.Aligned y.pieces
+    ∃ y, exposure.clause.read g {scopes := s, facts := b.facts, map := b.map}
+        e b.selection m = .ok y ∧ Ownership.Aligned y.1.pieces
 
 /-- The check of the derived program returns, and it denies stored reads.
 The receiver chains of the stored aliases must end. -/
 def Checking : Prop := ∀ l a b d g s r e m i, Derived l a b d g s r e m i →
   SourceScheduledReadings.Ending b.program →
-    ∃ xs u, planned.exposure.checks.Exposure.check e g {scopes := s, facts := b.facts, map := b.map}
+    ∃ xs u, exposure.checks.Exposure.check e g {scopes := s, facts := b.facts, map := b.map}
         b.selection i m = .ok (xs,u) ∧
       ∀ x ∈ xs.val, x.read.val < g.nodes.val.length
 

@@ -171,14 +171,14 @@ theorem Pass.publish (T : Pass S N Q g0 g m) (call : overlay.Map.publish m g i =
     exact (T1.longer.trans T2.longer).trans (longer_bodies g2 v)
 
 /-- The selected parameters of a body. -/
-private theorem installed_same : ∀ (e : rewrite.Rewrites) c,
-    Returns (fun q => q.bundles = e.bundles ∧ q.arranged = e.arranged)
-      (rewrite.Rewrites.install_loop g e i c) := by
+private theorem installed_same : ∀ (e : rewrite.Rewrites) x c,
+    Returns (fun q => q.1.bundles = e.bundles ∧ q.1.arranged = e.arranged)
+      (rewrite.Rewrites.install_loop g e i x c) := by
   apply rewrite.Rewrites.install_loop.fixpoint_induct g i
-    (motive := fun loop => ∀ (e : rewrite.Rewrites) c,
-      Returns (fun q => q.bundles = e.bundles ∧ q.arranged = e.arranged) (loop e c))
+    (motive := fun loop => ∀ (e : rewrite.Rewrites) x c,
+      Returns (fun q => q.1.bundles = e.bundles ∧ q.1.arranged = e.arranged) (loop e x c))
   · frame_admissible
-  intro loop ih e c q call
+  intro loop ih e x c q call
   dsimp only at call
   obtain ⟨⟨o,c1⟩,_,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
@@ -190,16 +190,23 @@ private theorem installed_same : ∀ (e : rewrite.Rewrites) c,
     cases kind : p.kind with
     | Bind a =>
       simp only [kind] at call
-      obtain ⟨⟨_,i1⟩,_,call⟩ := returned call
-      simp only [uncurry_apply_pair] at call
-      exact ih { e with lifted := i1 } _ q call
+      obtain ⟨o,_,call⟩ := returned call
+      split at call
+      · obtain ⟨⟨paid,x1⟩,_,call⟩ := returned call
+        simp only [uncurry_apply_pair] at call
+        split at call
+        · obtain ⟨⟨_,i1⟩,_,call⟩ := returned call
+          simp only [uncurry_apply_pair] at call
+          exact ih { e with lifted := i1 } x1 c1 q call
+        · exact ih e x1 c1 q call
+      · exact ih e x c1 q call
     | _ =>
       simp only [kind] at call
-      exact ih _ _ q call
+      exact ih e x c1 q call
 
 private theorem Pass.install (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
     (plans : ∀ x ∈ s.plans.val, Q x.parameters)
-    (call : rewrite.Rewrites.install e g s i = .ok (f,h)) :
+    (call : rewrite.Rewrites.install e g s i x = .ok (f,h,y)) :
     Pass S N Q g0 h m ∧ Kept S N Shut h f := by
   unfold rewrite.Rewrites.install at call
   obtain ⟨o,_,call⟩ := returned call
@@ -228,9 +235,9 @@ private theorem Pass.install (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
         exact longer_bodies g v
     split at call
     · obtain ⟨c,_,call⟩ := returned call
-      obtain ⟨e1,walk,call⟩ := returned call
+      obtain ⟨⟨e1,x1⟩,walk,call⟩ := returned call
       cases Result.ok_injective call
-      obtain ⟨one,two⟩ := installed_same _ _ _ walk
+      obtain ⟨one,two⟩ := installed_same _ _ _ _ walk
       exact ⟨next.1,(K.grow next.2.any).same one two⟩
     · cases Result.ok_injective call
       exact ⟨next.1,K.grow next.2.any⟩
@@ -359,22 +366,28 @@ private theorem published2 {c : Usize} (xs : List scope.Row) : ∀ it g d h, Res
     · exact ih _ _ _ _ rest T call
 
 /-- The result of a pass over occurrences. -/
-private abbrev Went (S : graph.Node → Prop) (N : Nat) (Q : graph.Patterns → Prop) (g0 : graph.Graph)
-    (q : rewrite.Rewrites × graph.Graph × overlay.Map × budget.Meter) : Prop :=
+private abbrev Went {α : Type} (S : graph.Node → Prop) (N : Nat) (Q : graph.Patterns → Prop) (g0 : graph.Graph)
+    (q : rewrite.Rewrites × graph.Graph × overlay.Map × α) : Prop :=
   Pass S N Q g0 q.2.1 q.2.2.1 ∧ Kept S N Shut q.2.1 q.1
 
+-- The curried loop now takes all ten fields of the meter separately.
+set_option synthInstance.maxSize 32768 in
 set_option maxHeartbeats 1000000 in
 private theorem occurrences (low : ∀ n ∈ (v : alloc.vec.Vec graph.Node).val, n.val < N)
     (c v0 v1 i0 v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o) :
-    ∀ e g m x j, Pass S N Q g0 g m → Kept S N Shut g e → Returns (Went S N Q g0)
+    ∀ e g m work reads entries storage maxWork maxReads maxEntries maxStorage failure cancel j,
+      Pass S N Q g0 g m → Kept S N Shut g e → Returns (Went S N Q g0)
       (rewrite.Rewrites.body_loop1 e g m sc c v0 v1 i0 v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4
-        o i x v j) := by
+        o i work reads entries storage maxWork maxReads maxEntries maxStorage failure cancel v j) := by
   apply rewrite.Rewrites.body_loop1.fixpoint_induct sc c v0 v1 i0 v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9
     v10 v11 i3 i4 o i v
-    (motive := fun loop => ∀ e g m x j, Pass S N Q g0 g m → Kept S N Shut g e →
-      Returns (Went S N Q g0) (loop e g m x j))
+    (motive := fun loop => ∀ e g m work reads entries storage maxWork maxReads maxEntries maxStorage
+      failure cancel j, Pass S N Q g0 g m → Kept S N Shut g e →
+      Returns (Went S N Q g0) (loop e g m work reads entries storage maxWork maxReads maxEntries
+        maxStorage failure cancel j))
   · frame_admissible
-  intro loop ih e g m x j T K q call
+  intro loop ih e g m work reads entries storage maxWork maxReads maxEntries maxStorage failure
+    cancel j T K q call
   dsimp only at call
   split at call
   swap
@@ -387,14 +400,15 @@ private theorem occurrences (low : ∀ n ∈ (v : alloc.vec.Vec graph.Node).val,
   obtain ⟨j1,_,call⟩ := returned call
   simp only [fetch,bind_ok,deref_val] at call
   split at call
-  · exact ih _ _ _ _ _ T K q call
+  · exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ _ T K q call
   · rename_i n here
     obtain ⟨⟨e1,g1,m1,x1⟩,occurrence,call⟩ := returned call
     simp only [uncurry_apply_pair] at call
     obtain ⟨T1,K1⟩ := made_occurrence T.placed K (low n (List.mem_of_getElem? here)) occurrence
     split at call
-    · exact ih { e1 with stopped := some (i,some j1) } _ _ _ _ (T.step T1) (K1.same rfl rfl) q call
-    · exact ih _ _ _ _ _ (T.step T1) K1 q call
+    · exact ih { e1 with stopped := some (i,some j1) } _ _ _ _ _ _ _ _ _ _ _ _ _
+        (T.step T1) (K1.same rfl rfl) q call
+    · exact ih _ _ _ _ _ _ _ _ _ _ _ _ _ _ (T.step T1) K1 q call
 
 /-- One rewritten body. -/
 private theorem Pass.body (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
@@ -403,7 +417,7 @@ private theorem Pass.body (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
     (call : rewrite.Rewrites.body e g m sc s i x = .ok (f,h,u,y)) :
     Pass S N Q g0 h u ∧ Kept S N Shut h f := by
   unfold rewrite.Rewrites.body at call
-  obtain ⟨⟨e1,g1⟩,install,call⟩ := returned call
+  obtain ⟨⟨e1,g1,x1⟩,install,call⟩ := returned call
   simp only [uncurry_apply_pair] at call
   obtain ⟨T1,K1⟩ := T.install K plans install
   simp only [fetch,bind_ok,deref_val] at call
@@ -417,10 +431,19 @@ private theorem Pass.body (T : Pass S N Q g0 g m) (K : Kept S N Shut g e)
     obtain ⟨T3,G3⟩ := T2.publish publish
     exact ⟨T3,K1.grow (G2.trans G3).any⟩
   · rename_i v here
-    obtain ⟨⟨e2,g2,m2,x2⟩,walk,call⟩ := returned call
+    obtain ⟨e0,mark,call⟩ := returned call
+    have K0 : Kept S N Shut g1 e0 := by
+      split at mark
+      · cases Result.ok_injective mark
+        exact K1.same rfl rfl
+      · cases Result.ok_injective mark
+        exact K1
+    obtain ⟨⟨e2,g2,m2,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10⟩,walk,call⟩ := returned call
     simp only [uncurry_apply_pair] at call
-    obtain ⟨T2,K2⟩ := occurrences (low v (List.mem_of_getElem? here)) _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-      _ _ _ _ _ _ _ _ _ T1 K1 _ walk
+    obtain ⟨T2,K2⟩ := occurrences (low v (List.mem_of_getElem? here))
+      _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+      e0 g1 m x1.work x1.reads x1.entries x1.storage x1.max_work x1.max_reads x1.max_entries
+      x1.max_storage x1.failure x1.cancel_at _ T1 K0 _ walk
     obtain ⟨l,_,call⟩ := returned call
     simp only [core.slice.Slice.iter,bind_ok] at call
     obtain ⟨g3,loop,call⟩ := returned call

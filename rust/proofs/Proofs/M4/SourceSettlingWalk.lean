@@ -1,3 +1,4 @@
+import Proofs.M4.RootSettle
 import Proofs.M4.SourceSettlingSole
 import Proofs.M4.SourceSettlingQuiet
 import Proofs.M4.SourceScheduledSettlementTrace
@@ -984,20 +985,8 @@ private theorem finished {entry} (part : Sole g bodies nodes side up write) (sha
 theorem begin_fields {l : Loaded} {a : Analysis} {old root}
     (run : katlang_kernel.begin l = .ok (a,old,root)) : a.program = l.program ∧ a.root = l.root ∧
       a.prelude = l.prelude := by
-  unfold katlang_kernel.begin at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨_,_⟩,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  exact ⟨rfl,rfl,rfl⟩
+  have entry := Route.begin_frame run
+  exact ⟨entry.program,entry.stored,entry.prelude⟩
 
 private theorem tracked_kin (kept : Settlement.Tracks t s) : Kin s t := by
   have pairs : List.Forall₂ (fun old now => Settlement.position old = Settlement.position now)

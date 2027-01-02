@@ -2,7 +2,7 @@ import Proofs.M4.SourceKeepingBodies
 import Proofs.M4.SourceKeepingStages
 import Proofs.M4.SourceRecordingCarried
 
-/-! Detection and planned rewrite together. What they put into the bodies leads to loaded
+/-! Detection and metered rewrite together. What they put into the bodies leads to loaded
 expressions, and the parameter lists of the bodies stay short. -/
 
 namespace RustM4.Configured.SourceKeeping
@@ -33,7 +33,7 @@ private theorem sound_onto {S' : graph.Node → Prop} {N' : Nat} {x : graph.Algo
   ⟨row_onto sound.opens onto,row_onto sound.output onto,
     fun n p q eq => onto n (sound.target n p q eq)⟩
 
-/-- Both passes of a planned resolution within its limits. -/
+/-- Both passes of a metered resolution within its limits. -/
 theorem Reached.carried {k m g t h c n e o} (R : Reached l a b k m g t h c n e o) (q : Assured)
     (closed : ∀ n, S n → n.val < a.program.nodes.val.length ∧ ∃ e,
       a.program.nodes.val[n.val]? = some e ∧ Fine S a.program.nodes.val.length Shut a.program e.term)

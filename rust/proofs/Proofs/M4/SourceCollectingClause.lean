@@ -1,7 +1,7 @@
 import Proofs.M4.SourceCollectingMoves
 import Proofs.M4.SourceScheduledReadingsReader
 
-/-! The state of the planned clause reader. Each unit that its clock still
+/-! The state of the metered clause reader. Each unit that its clock still
 grants is good for one path, two parts and three edges. The holders, the
 targets and the items of a list are paid before the first one is used, so
 only a fixed number for each body comes on top. -/

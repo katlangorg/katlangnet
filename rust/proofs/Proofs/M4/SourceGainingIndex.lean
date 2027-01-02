@@ -42,7 +42,7 @@ private theorem count_le {xs : List Nat} {k : Nat} (once : xs.Nodup) (low : ∀ 
 
 /-- The index of an operation with the meter `z`, and the levels in it. -/
 structure Indexed (g : graph.Graph) (s : scope.Scopes) (z : budget.Meter)
-    (u : planned.«structure».gain.Uses) : Prop where
+    (u : katlang_kernel.«structure».gain.Uses) : Prop where
   clock : Clocked z u.meter
   filed : Shelved g u.by_name u.by_provider u.edges u.targets
   sound : Aligned u.seen
@@ -53,16 +53,16 @@ structure Indexed (g : graph.Graph) (s : scope.Scopes) (z : budget.Meter)
     u.targets.val.length ≤ (ids.map (recorded s)).sum
 
 variable {g p : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {i : graph.Instance}
-  {z : budget.Meter} {u : planned.«structure».gain.Uses}
+  {z : budget.Meter} {u : katlang_kernel.«structure».gain.Uses}
 
 theorem Indexed.meter (h : Indexed g s z u) {m : budget.Meter} (clock : Clocked z m) :
     Indexed g s z {u with meter := m} := ⟨clock,h.filed,h.sound,h.levels⟩
 
 theorem Indexed.new (g : graph.Graph) (s : scope.Scopes) {m : budget.Meter} (clock : Clocked z m) :
-    ∃ u, planned.«structure».gain.Uses.new m = .ok u ∧ Indexed g s z u ∧ u.meter = m := by
+    ∃ u, katlang_kernel.«structure».gain.Uses.new m = .ok u ∧ Indexed g s z u ∧ u.meter = m := by
   obtain ⟨t,one,good,nil,_⟩ := Ownership.empty Unit
   obtain ⟨n,two,table⟩ := Table.empty
-  unfold planned.«structure».gain.Uses.new
+  unfold katlang_kernel.«structure».gain.Uses.new
   rw [one,bind_ok,two,bind_ok]
   refine ⟨_,rfl,⟨clock,⟨⟨?_,?_,?_⟩,⟨?_,?_,?_⟩⟩,good,[],?_⟩,rfl⟩
   · simpa using table
@@ -76,7 +76,7 @@ theorem Indexed.new (g : graph.Graph) (s : scope.Scopes) {m : budget.Meter} (clo
 /-- A level adds its uses when the evidence first asks about it. -/
 theorem Indexed.index (h : Indexed g s z u) (v : Detector g p s f)
     (few : total occurrences s.levels.val ≤ Usize.max) (low : i.val < g.bodies.val.length) :
-    planned.«structure».gain.Uses.index u p s f i ⦃ t => Indexed g s z t ∧ t.meter = u.meter ⦄ := by
+    katlang_kernel.«structure».gain.Uses.index u p s f i ⦃ t => Indexed g s z t ∧ t.meter = u.meter ⦄ := by
   obtain ⟨ids,once,inside,present,size,edges,targets⟩ := h.levels
   have here : i.val < s.levels.val.length := v.ground.levels ▸ low
   have short := count_le once inside
@@ -85,7 +85,7 @@ theorem Indexed.index (h : Indexed g s z u) (v : Detector g p s f)
     have := v.ground.levels
     omega
   obtain ⟨fresh,w,put,good,new,law⟩ := Ownership.insert h.sound i 0#usize () room
-  unfold planned.«structure».gain.Uses.index
+  unfold katlang_kernel.«structure».gain.Uses.index
   rw [put,bind_ok]
   simp only [uncurry_apply_pair]
   cases fresh with
@@ -128,13 +128,13 @@ theorem Indexed.index (h : Indexed g s z u) (v : Detector g p s f)
 
 /-- The newest use of a name, and the newest target of a provider. -/
 theorem Indexed.first_use (h : Indexed g s z u) (i : graph.Instance) (k : graph.Name) :
-    planned.«structure».gain.Uses.first_use u i k
+    katlang_kernel.«structure».gain.Uses.first_use u i k
       ⦃ o => ∀ j, o = some j → j.val < u.edges.val.length ⦄ := by
   obtain ⟨o,run,low⟩ := h.filed.edges.table.get i k
   exact returns (first_use_runs run) low
 
 theorem Indexed.first_target (h : Indexed g s z u) (i j : graph.Instance) :
-    planned.«structure».gain.Uses.first_target u i j
+    katlang_kernel.«structure».gain.Uses.first_target u i j
       ⦃ o => ∀ k, o = some k → k.val < u.targets.val.length ⦄ := by
   obtain ⟨o,run,low⟩ := h.filed.targets.table.get i j
   exact returns (first_target_runs run) low

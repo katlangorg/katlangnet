@@ -1,6 +1,6 @@
 import Proofs.M4.SourceRenewingRoom
 
-/-! Build the arguments of a generated call with the planned builder. The builder walks one short
+/-! Build the arguments of a generated call with the metered builder. The builder walks one short
 list. Each pattern costs at most two expressions and one entry of a row, and a group costs one new
 row. So no new row is longer than the walk. -/
 
@@ -38,7 +38,7 @@ private theorem Tasks.more {ps W til lo hi hi' ts n e f} (t : Tasks g ps W til l
   | close new low _ ih => exact .close new (by omega) ih
 
 /-- A builder between two walks. -/
-structure Supplied (b : planned.rewrite.Builder) (e : Nat) : Prop where
+structure Supplied (b : katlang_kernel.rewrite.Builder) (e : Nat) : Prop where
   source : Aligned b.source
   ordinary : Aligned b.ordinary
   work : Stack b.work []
@@ -46,7 +46,7 @@ structure Supplied (b : planned.rewrite.Builder) (e : Nat) : Prop where
   names : b.ordinary.entries.val.length ≤ e
   symbols : b.key.symbols.val.length ≤ e
 
-theorem Supplied.more {w : planned.rewrite.Builder} (a : Supplied w e) (le : e ≤ d) : Supplied w d :=
+theorem Supplied.more {w : katlang_kernel.rewrite.Builder} (a : Supplied w e) (le : e ≤ d) : Supplied w d :=
   ⟨a.source,a.ordinary,a.work,a.entries.trans le,a.names.trans le,a.symbols.trans le⟩
 
 /-- A walk that may still add `n` expressions and `d` rows or entries. Every new row has room for
@@ -223,7 +223,7 @@ private theorem Busy.group {n' d e f} (s : Busy Q b x y m0 g0 o L m g i r c (n'+
     exact make _ (.ordinary low)
 
 /-- What one pattern adds to the open steps. -/
-private theorem emitted {n' e' W : Nat} {w : planned.rewrite.Builder} {ts : List rewrite.Step}
+private theorem emitted {n' e' W : Nat} {w : katlang_kernel.rewrite.Builder} {ts : List rewrite.Step}
     {ps til t q' f} (s : Busy Q b x y m0 g0 o L m g i r c n' n' e' f) (source : Aligned w.source)
     (stack : Stack w.work ts)
     (tasks : Tasks h ps W til g0.rows.val.length g.rows.val.length ts t q' f) {p : graph.Pattern}
@@ -235,7 +235,7 @@ private theorem emitted {n' e' W : Nat} {w : planned.rewrite.Builder} {ts : List
     (free : ∀ j l, Q j (.Forwarding l)) {q : graph.Rows} (new : g0.rows.val.length ≤ q.val)
     (named : ∀ a, p.kind = .Bind a → a.name.val < g.names.words.val.length)
     (apart : ∀ l, child p = some l → l ≠ ps) (flag : Bool) :
-    planned.rewrite.Builder.emit w g m p.kind flag q ⦃ e z u => ∃ us t' q'' f', e.source = w.source ∧
+    katlang_kernel.rewrite.Builder.emit w g m p.kind flag q ⦃ e z u => ∃ us t' q'' f', e.source = w.source ∧
       e.key = w.key ∧ e.ordinary = w.ordinary ∧ e.own = w.own ∧ Stack e.work us ∧
       3 * t' + us.length < 3 * n' + ts.length ∧
       Tasks h ps W til g0.rows.val.length z.rows.val.length us t' q'' f' ∧
@@ -287,7 +287,7 @@ private theorem emitted {n' e' W : Nat} {w : planned.rewrite.Builder} {ts : List
     · exact (congrArg graph.Graph.patterns (graph_rows made)).trans same
     · have eq := congrArg graph.Graph.names (graph_rows made)
       exact eq
-  unfold planned.rewrite.Builder.emit
+  unfold katlang_kernel.rewrite.Builder.emit
   cases kind : p.kind with
   | Number _ | Text _ | Boolean _ => exact calm
   | Sequence items => exact open_ items _ (by simp [child,kind])
@@ -366,11 +366,11 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
     (named : ∀ v ∈ h.patterns.val, ∀ p ∈ v.val, ∀ a, p.kind = .Bind a →
       a.name.val < h.names.words.val.length)
     (all : ∀ v, h.patterns.val[ps.val]? = some v → ∃ ys, Expansion h v.val ys ∧ ys.length = W) :
-    ∀ d n' e' f (w : planned.rewrite.Builder) (m : overlay.Map) (g : graph.Graph)
+    ∀ d n' e' f (w : katlang_kernel.rewrite.Builder) (m : overlay.Map) (g : graph.Graph)
       (ts : List rewrite.Step), 3 * n' + ts.length = d → d ≤ 2415919105 → Aligned w.source → Stack w.work ts →
       Tasks h ps W til.val g0.rows.val.length g.rows.val.length ts n' e' f →
       Busy Q b x y m0 g0 o L m g i r c n' n' e' f → g.patterns = h.patterns → g.names = h.names →
-      planned.rewrite.Builder.part_loop w g m ps til ⦃ src key ord work _own z u => src = w.source ∧
+      katlang_kernel.rewrite.Builder.part_loop w g m ps til ⦃ src key ord work _own z u => src = w.source ∧
         key = w.key ∧ ord = w.ordinary ∧ Stack work [] ∧ State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
           o.val < z.rows.val.length ∧ Fresh g0 z L ∧ Fresh g0 z (added g0 z) ⦄ := by
   intro d
@@ -378,7 +378,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
   | _ d ih =>
     intro n' e' f w m g ts size few source stack tasks s same words
     have large := RustM3.Driver.platform
-    rw [planned.rewrite.Builder.part_loop.eq_def]
+    rw [katlang_kernel.rewrite.Builder.part_loop.eq_def]
     cases tasks with
     | nil =>
       rw [Stack.nil stack,bind_ok]
@@ -408,7 +408,7 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
       have at_ : g.patterns.val[q.val]? = some v := by rw [same]; exact read
       have mem := List.mem_of_getElem? read
       -- a list that is done
-      have over : planned.rewrite.Builder.part_loop {w with work := work} g m ps til
+      have over : katlang_kernel.rewrite.Builder.part_loop {w with work := work} g m ps til
           ⦃ src key ord work _own z u => src = w.source ∧ key = w.key ∧ ord = w.ordinary ∧
             Stack work [] ∧ State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
               o.val < z.rows.val.length ∧ Fresh g0 z L ∧ Fresh g0 z (added g0 z) ⦄ :=
@@ -420,8 +420,8 @@ private theorem walked {ps : graph.Patterns} {til : Usize} {W : Nat}
             (rewrite.Step.Item q (core.num.Usize.saturating_add j 1#usize) p) = .ok w2 →
           (do
             let (self1,arena1,map1) ←
-              planned.rewrite.Builder.emit {w with work := w2} g m a.kind flag p
-            planned.rewrite.Builder.part_loop self1 arena1 map1 ps til)
+              katlang_kernel.rewrite.Builder.emit {w with work := w2} g m a.kind flag p
+            katlang_kernel.rewrite.Builder.part_loop self1 arena1 map1 ps til)
           ⦃ src key ord work _own z u => src = w.source ∧ key = w.key ∧ ord = w.ordinary ∧
             Stack work [] ∧ State Q b x y u z i r c ∧ Moves m0 g0 u z ∧
               o.val < z.rows.val.length ∧ Fresh g0 z L ∧ Fresh g0 z (added g0 z) ⦄ := by
@@ -499,9 +499,9 @@ def pass : Nat := 805306368
 
 /-- A part of one list becomes one new row. -/
 theorem part_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding l)) (built : ∀ j, Q j .Rebuilt)
-    (p : State Q b x y m g (i+pass) (r+pass+1) c) {w : planned.rewrite.Builder} {e : Nat}
+    (p : State Q b x y m g (i+pass) (r+pass+1) c) {w : katlang_kernel.rewrite.Builder} {e : Nat}
     (s : Supplied w e) {ps : graph.Patterns} (tight : Tight h ps) («from» til : Usize) :
-    planned.rewrite.Builder.part w g m ps «from» til ⦃ o w' z u => o.val = g.rows.val.length ∧
+    katlang_kernel.rewrite.Builder.part w g m ps «from» til ⦃ o w' z u => o.val = g.rows.val.length ∧
       o.val < z.rows.val.length ∧ Supplied w' e ∧ State Q b x y u z i r c ∧ Moves m g u z ∧
         Fresh g z 402653184 ∧ Fresh g z (added g z) ⦄ := by
   obtain ⟨v,ys,read,full,few⟩ := tight
@@ -510,7 +510,7 @@ theorem part_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding l)) (built :
   have big := p.left.nodes
   have small := p.left.small
   have long : pass = 805306368 := rfl
-  unfold planned.rewrite.Builder.part
+  unfold katlang_kernel.rewrite.Builder.part
   obtain ⟨⟨o,z⟩,run,here,next,move,nodes,at_,eq⟩ := finishes
     (State.row (r := r+pass) p (v := alloc.vec.Vec.new graph.Node) (by simp) (by simp; omega))
   have names := congrArg graph.Graph.names (graph_rows run)
@@ -552,12 +552,12 @@ theorem part_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding l)) (built :
     seven,eight⟩
 
 theorem build_runs (q : Views h g) (free : ∀ j l, Q j (.Forwarding l)) (built : ∀ j, Q j .Rebuilt)
-    (p : State Q b x y m g (i+pass) (r+pass+1) c) {w : planned.rewrite.Builder} {e : Nat}
+    (p : State Q b x y m g (i+pass) (r+pass+1) c) {w : katlang_kernel.rewrite.Builder} {e : Nat}
     (s : Supplied w e) {ps : graph.Patterns} (tight : Tight h ps) :
-    planned.rewrite.Builder.build w g m ps ⦃ o _w z u => o.val < z.rows.val.length ∧
+    katlang_kernel.rewrite.Builder.build w g m ps ⦃ o _w z u => o.val < z.rows.val.length ∧
       State Q b x y u z i r c ∧ Moves m g u z ∧ Fresh g z 402653184 ∧ Fresh g z (added g z) ⦄ := by
   obtain ⟨v,_,_,run⟩ := q.items tight.low
-  unfold planned.rewrite.Builder.build
+  unfold katlang_kernel.rewrite.Builder.build
   rw [run,bind_ok]
   obtain ⟨⟨o,w',z,u⟩,run,_,low,_,three,four,five⟩ := finishes
     (part_runs q free built p s tight 0#usize (Slice.len (alloc.vec.Vec.deref v)))
