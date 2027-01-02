@@ -57,17 +57,17 @@ scoped macro "flow_step" : tactic => `(tactic|
   | split
   | simp only [Pass.pair,Function.uncurry])
 
-theorem installLoop (arena owner) : ∀ self cursor, Backed s self →
-    Preserves s (rewrite.Rewrites.install_loop arena self owner cursor) := by
+theorem installLoop (arena owner) : ∀ self meter cursor, Backed s self →
+    Preserves s (rewrite.Rewrites.install_loop arena self owner meter cursor) := by
   apply rewrite.Rewrites.install_loop.fixpoint_induct arena owner
-    (motive := fun loop => ∀ self cursor, Backed s self → Preserves s (loop self cursor))
+    (motive := fun loop => ∀ self meter cursor, Backed s self → Preserves s (loop self meter cursor))
   · frame_admissible
-  intro loop ih self cursor prior
+  intro loop ih self meter cursor prior
   dsimp only
   repeat' first | (apply ih; assumption) | flow_step
 
-theorem install (self g choices id) (prior : Backed s self) :
-    Preserves s (rewrite.Rewrites.install self g choices id) := by
+theorem install (self g choices id meter) (prior : Backed s self) :
+    Preserves s (rewrite.Rewrites.install self g choices id meter) := by
   unfold rewrite.Rewrites.install
   repeat' first | (apply installLoop; assumption) | flow_step
 

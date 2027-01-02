@@ -35,20 +35,7 @@ theorem acquired {t d profile ops policy inputs l}
 
 theorem initial {l a old root} (call : katlang_kernel.begin l = .ok (a,old,root)) :
     a.deferred = l.deferred := by
-  rw [katlang_kernel.begin] at call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  rfl
+  exact (Route.begin_frame call).deferred
 
 theorem retained {d g s p u} (call : materialization.Deferred.retain d g s p = .ok u) :
     u.admitted = d.admitted := by
@@ -65,22 +52,7 @@ theorem retained {d g s p u} (call : materialization.Deferred.retain d g s p = .
 
 theorem reported {a b} (call : report_prefix a = .ok b) :
     b.deferred = a.deferred := by
-  rw [report_prefix] at call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  simp only [uncurry_apply_pair] at call
-  split at call
-  · obtain ⟨⟨_,_,_,_⟩,_,call⟩ := returned call
-    simp only [uncurry_apply_pair] at call
-    obtain ⟨_,_,call⟩ := returned call
-    split at call
-    · obtain ⟨_,_,call⟩ := returned call
-      cases Result.ok_injective call
-      rfl
-    cases Result.ok_injective call
-    rfl
-  cases Result.ok_injective call
-  rfl
+  exact (Route.recovery_frame call).1
 
 theorem resolved {a root b} (call : resolve a root = .ok b) :
     b.deferred.admitted = a.deferred.admitted := by

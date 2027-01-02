@@ -11,17 +11,18 @@ open Aeneas.Std katlang_kernel
 
 theorem limit_result (a : Analysis) :
     ∃ r, check_limits a = .ok {a with reports := r} := by
-  obtain ⟨r,wrote⟩ := report a.reports .Analysis none .StaticLimit .Error
-  have preserve : {a.meter with failure := a.meter.failure} = a.meter := rfl
-  cases h : a.meter.failure with
-  | none =>
-    exact ⟨a.reports,by simp [check_limits,h,core.option.Option.is_some]⟩
+  rw [check_limits]
+  cases a.meter.failure with
+  | none => exact ⟨a.reports,rfl⟩
   | some stop =>
-    rw [h] at preserve
-    cases stop <;>
-      simp only [check_limits,h,core.option.Option.is_some,Option.isSome_some,
-        bind_ok,uncurry_apply_pair,Bool.false_eq_true,↓reduceIte,reports.Reports.error,
-        wrote,preserve] <;> exact ⟨_,rfl⟩
+    cases stop with
+    | Cancelled => exact ⟨a.reports,rfl⟩
+    | Unconfirmed i =>
+      obtain ⟨r,wrote⟩ := report a.reports .Analysis none (.Unconfirmed i) .Error
+      exact ⟨r,by simp only [reports.Reports.error,wrote,bind_ok]⟩
+    | _ =>
+      obtain ⟨r,wrote⟩ := report a.reports .Analysis none .StaticLimit .Error
+      exact ⟨r,by simp only [reports.Reports.error,wrote,bind_ok]⟩
 
 theorem structural_result (r : reports.Reports) (f : preflight.Rejection) :
     ∃ t, reports.Reports.structure r f = .ok t := by

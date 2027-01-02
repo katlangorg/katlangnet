@@ -1,3 +1,4 @@
+import Proofs.M4.SourceSelectionGuard
 import Proofs.M4.SourceClauseExit
 import Proofs.M4.ClauseFrame
 
@@ -64,10 +65,25 @@ private theorem close_selection {P : Analysis → Prop} {mark : Attempt} {spread
     have eq : {a with admission := some code} = a := by rw [←v]
     cases code <;> first | exact (yes v).elim | simp [eq,run]
 
-theorem resume_selection {a first : Analysis} {r : materialization.Request}
+theorem resume_when_small {a first : Analysis} {r : materialization.Request}
     {table : Inputs} {P : Analysis → Prop} (start : materialization.begin a r = .ok first)
-    (fresh : r.item.refused = none) (rest : Resume P r table first) :
+    (fresh : r.item.refused = none)
+    (rest : Configured.SourceGraphRoom.Fits first.program first.deferred.policy →
+      Resume P r table first) :
     ∃ b, materialization.select a r table = .ok b ∧ (b.admission = some .Admitted → P b) := by
+  obtain ⟨over,checked,eq⟩ := Configured.SourceGraphRoom.source_guard first.program first.deferred.policy
+  by_cases big : over = true
+  · have size : ¬Configured.SourceGraphRoom.Fits first.program first.deferred.policy :=
+      fun h => Bool.false_ne_true ((eq.mpr h).symm.trans big)
+    obtain ⟨z,began,_,program,_,deferred,_⟩ := source_clause_begin a r
+    cases Result.ok_injective (began.symm.trans start)
+    rw [program,deferred] at size
+    obtain ⟨b,run,_,_,_,_,_,no,_⟩ :=
+      Configured.SourceGraphRoom.source_selection_excess a r table fresh size
+    exact ⟨b,run,by simp [no]⟩
+  have small := Bool.eq_false_iff.mpr big
+  specialize rest (eq.mp small)
+  rw [small] at checked
   obtain ⟨item,second,third,copy,load,yes,no⟩ := rest
   have orig := loaded (copied (started start) copy) load
   let mark := checkpoint first.modules r.item.owner
@@ -90,7 +106,8 @@ theorem resume_selection {a first : Analysis} {r : materialization.Request}
     simp [ok]
   obtain ⟨stage,prepare,gate,stable⟩ := advance
   obtain ⟨b,decide,test⟩ := Route.decision stage
-  rw [materialization.select,start,bind_ok,fresh,attempt,bind_ok,copy,bind_ok,
+  rw [materialization.select,start,bind_ok,fresh,checked,bind_ok,ite_eq_right Bool.false_ne_true,
+    attempt,bind_ok,copy,bind_ok,
     uncurry_apply_pair,load,bind_ok,prepare,bind_ok,decide,bind_ok]
   cases b with
   | false =>
@@ -104,5 +121,11 @@ theorem resume_selection {a first : Analysis} {r : materialization.Request}
     obtain ⟨checked,run,done⟩ := gate.1 (test.mp rfl)
     simp only [↓reduceIte,run,bind_ok,uncurry_apply_pair]
     exact close_selection done
+
+theorem resume_selection {a first : Analysis} {r : materialization.Request}
+    {table : Inputs} {P : Analysis → Prop} (start : materialization.begin a r = .ok first)
+    (fresh : r.item.refused = none) (rest : Resume P r table first) :
+    ∃ b, materialization.select a r table = .ok b ∧ (b.admission = some .Admitted → P b) :=
+  resume_when_small start fresh (fun _ => rest)
 
 end RustM4.Clauses

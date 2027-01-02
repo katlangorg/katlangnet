@@ -1,3 +1,4 @@
+import Proofs.M4.SourceOpeningBudget
 import Proofs.M4.HostMeasure
 import Proofs.M4.SourceScheduledSettlementState
 
@@ -133,39 +134,18 @@ theorem opened_meter {l a old root} (run : katlang_kernel.begin l = .ok (a,old,r
     (clean : a.meter.failure = none) :
     a.meter.max_storage.val ≤ 16777216 ∧ a.meter.storage.val = 0 ∧
       linkUnits l.program ≤ 134217728 := by
-  rw [katlang_kernel.begin] at run
-  obtain ⟨⟨_,_,_⟩,_,run⟩ := returned run
-  obtain ⟨m,made,run⟩ := returned run
-  obtain ⟨m1,stop,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨⟨m2,_⟩,pick,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  obtain ⟨_,_,run⟩ := returned run
-  cases Result.ok_injective run
-  dsimp only at clean ⊢
-  have same : m2 = m1 := by
-    split at pick
-    · cases Result.ok_injective pick; rfl
-    obtain ⟨_,_,pick⟩ := returned pick
-    cases Result.ok_injective pick
-    rfl
-  subst same
-  have kept : m2 = m := by
-    split at stop
-    · exact ((stopped stop).1 clean).elim
-    · exact (Result.ok_injective stop).symm
-  subst kept
-  rw [budget.Meter.new] at made
-  obtain ⟨z,size,made⟩ := returned made
+  obtain ⟨z,_,size,made,live,frame,_⟩ := opening_budget run clean
   obtain ⟨z',size',_,edges⟩ := Cost.measure l.program
   cases Result.ok_injective (size.symm.trans size')
   obtain ⟨top,zero,few⟩ := sized_limits made
-  have := few clean
-  have : 134217728 < Usize.max := by scalar_tac
+  have := few live
+  have : 134217728 < Usize.max := by
+    rcases Usize.bounds_eq with small|large
+    · rw [small,U32.max_eq]
+      decide
+    rw [large,U64.max_eq]
+    decide
+  rw [frame]
   exact ⟨top,zero,by omega⟩
 
 end RustM4.Configured.SourceScheduledSettlement

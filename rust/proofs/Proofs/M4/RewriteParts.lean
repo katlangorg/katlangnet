@@ -8,9 +8,9 @@ namespace RustM4.Access.Placement.Keep
 open Aeneas.Std katlang_kernel Root
 
 set_option maxHeartbeats 350000 in
-theorem install : ∀ self arena choices id,
-    Keeps arena (rewrite.Rewrites.install self arena choices id) := by
-  intro self arena choices id
+theorem install : ∀ self arena choices id meter,
+    Keeps arena (rewrite.Rewrites.install self arena choices id meter) := by
+  intro self arena choices id meter
   unfold rewrite.Rewrites.install
   repeat' keep_step
 
@@ -89,9 +89,9 @@ namespace RustM4.Access.Placement.Pass
 
 open Aeneas.Std katlang_kernel
 
-theorem install : ∀ self arena choices id,
-    Preserves arena (rewrite.Rewrites.install self arena choices id) :=
-  fun self arena choices id => Keep.stable (Keep.install self arena choices id)
+theorem install : ∀ self arena choices id meter,
+    Preserves arena (rewrite.Rewrites.install self arena choices id meter) :=
+  fun self arena choices id meter => Keep.stable (Keep.install self arena choices id meter)
 
 theorem earlierRows (map i) : ∀ iter arena i1,
     Preserves arena (rewrite.Rewrites.body_loop0 iter arena map i i1) :=

@@ -79,15 +79,24 @@ theorem occurrence : ∀ self arena map scopes choices «at» meter,
 
 set_option maxHeartbeats 1200000 in
 private theorem bodyLoop (scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10 v11 i3 i4 o i5 order) : ∀
-    self arena map meter j,
+    self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 j,
     Keeps arena (rewrite.Rewrites.body_loop1 self arena map scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t
-      i2 v8 v9 v10 v11 i3 i4 o i5 meter order j) := by
-  apply rewrite.Rewrites.body_loop1.fixpoint_induct scopes b v v1 i v2 v3 v4 v5 v6 v7 i1 t i2 v8 v9 v10
-    v11 i3 i4 o i5 order
-    (motive := fun loop => ∀ self arena map meter j, Keeps arena (loop self arena map meter j))
-  · frame_admissible
-  · intro loop ih self arena map meter j
-    dsimp only
+      i2 v8 v9 v10 v11 i3 i4 o i5 i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 order j) := by
+  intro self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 j
+  generalize eq : j.val = k
+  induction k generalizing self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 j with
+  | zero =>
+    have zero : ¬ j > 0#usize := by simp [UScalar.lt_equiv,eq]
+    rw [rewrite.Rewrites.body_loop1.eq_def,ite_eq_right zero]
+    keep_step
+  | succ k step =>
+    have low : 0#usize < j := by simp [UScalar.lt_equiv,eq]
+    have dec : (core.num.Usize.saturating_sub j 1#usize).val = k := by
+      simp [RustM3.sub_val,eq]
+    have ih := fun self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 =>
+      step self arena map i6 i7 i8 i9 i10 i11 i12 i13 o1 o2 _ dec
+    rw [rewrite.Rewrites.body_loop1.eq_def,ite_eq_left low]
+    simp only [lift,bind_ok]
     repeat' first | apply ih | apply occurrence | keep_step
 
 private theorem laterRows (map i) : ∀ iter arena i1,

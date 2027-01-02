@@ -54,6 +54,73 @@ private theorem recovered {a b : Analysis} (h : report_prefix a = .ok b) :
   cases Result.ok_injective h
   exact ⟨_,_,_,_,_,_,rfl⟩
 
+/-- The stored root and the root passed to scope construction have
+different lifetimes. Only the latter is suppressed on refusal. -/
+structure BeginFrame (l : Loaded) (a : Analysis) (old : Option reports.Reports)
+    (root : Option graph.Instance) : Prop where
+  document : a.document = l.document
+  deferred : a.deferred = l.deferred
+  program : a.program = l.program
+  stored : a.root = l.root
+  prelude : a.prelude = l.prelude
+  region : a.region = l.region
+  modules : a.modules = l.modules
+  provisional : a.provisional = l.modules.missing
+  clause : a.clause = none
+  withheld : a.withheld = none
+  admission : a.admission = none
+  original : old = if l.modules.missing then some l.initial else none
+  initial : l.modules.missing = false → a.reports = l.initial
+  tested : preflight.source l.program l.root l.modules.enabled = .ok a.structural
+  admitted : root = if a.structural.isSome then none else
+    if a.meter.failure.isSome then none else l.root
+  scopes : scope.build l.program l.prelude root = .ok a.scopes
+  facts : «structure».Facts.empty l.prelude = .ok a.facts
+  map : overlay.Map.empty = .ok a.map
+  selection : signature.Selection.empty = .ok a.selection
+  rewrites : rewrite.Rewrites.empty = .ok a.rewrites
+  exposure : exposure.Exposure.withheld = .ok a.exposure
+
+theorem begin_frame {l a old root} (call : katlang_kernel.begin l = .ok (a,old,root)) :
+    BeginFrame l a old root := by
+  rw [katlang_kernel.begin] at call
+  obtain ⟨⟨d,r,o⟩,read,call⟩ := returned call
+  have sinks : d = l.document ∧ o = (if l.modules.missing then some l.initial else none) ∧
+      (l.modules.missing = false → r = l.initial) := by
+    split at read
+    · rename_i missing
+      obtain ⟨_,_,read⟩ := returned read
+      cases Result.ok_injective read
+      simp [missing]
+    rename_i present
+    cases Result.ok_injective read
+    simp [present]
+  iterate 4 obtain ⟨_,_,call⟩ := returned call
+  obtain ⟨m,_,call⟩ := returned call
+  obtain ⟨pre,test,call⟩ := returned call
+  obtain ⟨⟨meter,start⟩,gate,call⟩ := returned call
+  have admitted : start = if pre.isSome then none else
+      if meter.failure.isSome then none else l.root := by
+    cases hp : pre.isSome <;> cases hm : m.failure.isSome <;>
+      simp only [core.option.Option.is_some,hp,hm,Bool.false_eq_true,↓reduceIte,bind_ok] at gate <;>
+      cases Result.ok_injective gate <;> simp [hm]
+  obtain ⟨_,built,call⟩ := returned call
+  obtain ⟨_,facts,call⟩ := returned call
+  obtain ⟨_,map,call⟩ := returned call
+  obtain ⟨_,selection,call⟩ := returned call
+  obtain ⟨_,rewrites,call⟩ := returned call
+  obtain ⟨_,exposure,call⟩ := returned call
+  cases Result.ok_injective call
+  exact ⟨sinks.1,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,sinks.2.1,sinks.2.2,
+    test,admitted,built,facts,map,selection,rewrites,exposure⟩
+
+/-- Diagnostic recovery may update the meter. It cannot grant an
+admission, replace a deferred table or select a different root. -/
+theorem recovery_frame {a b} (call : report_prefix a = .ok b) :
+    b.deferred = a.deferred ∧ b.scopes = a.scopes ∧ b.root = a.root := by
+  obtain ⟨_,_,_,_,_,_,rfl⟩ := recovered call
+  exact ⟨rfl,rfl,rfl⟩
+
 /-- Diagnostic recovery can rebuild the earlier clauses. It preserves
 the submitted document, module context, root and withheld sink. -/
 private theorem resolution_context {a root b} (h : resolve a root = .ok b) :
@@ -190,22 +257,8 @@ theorem retains {l a} (h : passes l = .ok a) :
     a.admission = none := by
   rw [passes] at h
   obtain ⟨⟨base,old,root⟩,init,h⟩ := returned h
-  rw [katlang_kernel.begin] at init
-  obtain ⟨⟨d,r,o⟩,read,init⟩ := returned init
-  have original : d = l.document := by
-    split at read
-    · obtain ⟨_,_,read⟩ := returned read
-      exact (congrArg Prod.fst (Result.ok_injective read)).symm
-    exact (congrArg Prod.fst (Result.ok_injective read)).symm
-  iterate 6 obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨⟨_,_⟩,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  obtain ⟨_,_,init⟩ := returned init
-  cases Result.ok_injective init
+  have frame₀ := begin_frame init
+
   obtain ⟨a₀,res,h⟩ := returned h
   obtain ⟨⟨_,_⟩,_,h⟩ := returned h
   obtain ⟨_,_,h⟩ := returned h
@@ -222,10 +275,11 @@ theorem retains {l a} (h : passes l = .ok a) :
     obtain ⟨_,_,h⟩ := returned h
     cases Result.ok_injective h
     rfl
-  have kept : source a = (d,l.modules.missing,l.modules,l.region,l.prelude,none) :=
+  have kept : source a = source base :=
     frame.trans ((from_limits lim).trans ((from_classify cl).trans
-      (show source a₀ = _ from from_resolve res)))
-  simpa only [source,original,Prod.mk.injEq] using kept
+      (show source a₀ = source base from from_resolve res)))
+  simpa only [source,frame₀.document,frame₀.provisional,frame₀.modules,frame₀.region,frame₀.prelude,
+    frame₀.admission,Prod.mk.injEq] using kept
 
 theorem decision (a : Analysis) :
     ∃ b, eligible a = .ok b ∧ (b = true ↔ Eligible a) := by

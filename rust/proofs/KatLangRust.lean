@@ -110,6 +110,7 @@ import Proofs.M4.SourceSheetWidths
 import Proofs.M4.SourceCopyExtent
 import Proofs.M4.SourceSheetPrograms
 import Proofs.M4.SourceFinalPlans
+import Proofs.M4.SourceGraphRoom
 import Proofs.M4.SourceRewriteSpace
 import Proofs.M4.SourceBodyPrefix
 import Proofs.M4.SourcePrefixPrice
@@ -1675,6 +1676,11 @@ example : RustM4.AdmittedExecution := RustM4.admitted_execution
 #print axioms RustM4.Configured.SourceFinalPlans.source_plans_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_ready_at_root
 #print axioms RustM4.Configured.SourceFinalPlans.source_rooted_of_survey
+#print axioms RustM4.Clauses.resume_when_small
+#print axioms RustM4.Configured.SourceGraphRoom.copy_load_room
+#print axioms RustM4.Configured.SourceGraphRoom.failed_request
+#print axioms RustM4.Route.begin_frame
+#print axioms RustM4.Route.recovery_frame
 #print axioms RustM4.Configured.SourceGraphRoom.source_alias_extent
 #print axioms RustM4.Configured.SourceGraphRoom.source_body_budget
 #print axioms RustM4.Configured.SourceGraphRoom.source_body_trail
