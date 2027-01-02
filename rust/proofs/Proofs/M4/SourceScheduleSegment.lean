@@ -25,10 +25,10 @@ private theorem initial_state (actions : Expansion.ParserJobs.Actions) {l : Load
   exact ⟨_,_,eq,Applied.initial_selection start.choices⟩
 
 private theorem last_program {x a : Analysis} (last : check_limits x = .ok a) :
-    a.program = x.program ∧ a.rewrites = x.rewrites := by
+    a.program = x.program ∧ a.rewrites = x.rewrites ∧ a.exposure = x.exposure := by
   obtain ⟨_,call⟩ := limit_result x
   cases Result.ok_injective (last.symm.trans call)
-  exact ⟨rfl,rfl⟩
+  exact ⟨rfl,rfl,rfl⟩
 
 theorem arenas (actions : Expansion.ParserJobs.Actions) (source : Rewritten) : Arenas := by
   intro l input a pass yes has
@@ -42,20 +42,22 @@ theorem arenas (actions : Expansion.ParserJobs.Actions) (source : Rewritten) : A
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨_,classifyStep,pass⟩ := returned pass
-  obtain ⟨_,_,_,_,_,rfl,_⟩ := Applied.classified classifyStep
+  obtain ⟨e,_,_,_,derive,rfl,_⟩ := Applied.classified classifyStep
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨_,limit,pass⟩ := returned pass
   have same := last_program limit
-  have eq : a.program = g ∧ a.rewrites = b.rewrites := by
+  have eq : a.program = g ∧ a.rewrites = b.rewrites ∧ a.exposure = e := by
     split at pass
     · cases Result.ok_injective pass
       exact same
     obtain ⟨_,_,pass⟩ := returned pass
     cases Result.ok_injective pass
     exact same
-  rw [eq.2] at done
-  have settled := Applied.resolution solve empty done
+  rw [eq.2.1] at done
+  have exposed : e.complete = true := by rw [← eq.2.2]; exact yes.2.2.2.2.2.2
+  have clean := (Access.derived derive exposed).2.clean
+  have settled := Applied.resolution solve empty done clean
   have ok := source l input root x old first b solve settled done
   simp only [settled.clear,core.option.Option.is_none,Option.isNone,ite_true] at mark
   obtain ⟨_,_,mark⟩ := returned mark

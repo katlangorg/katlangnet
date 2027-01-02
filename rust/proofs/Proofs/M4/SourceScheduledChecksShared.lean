@@ -194,7 +194,13 @@ theorem Mapped.bundle_runs (h : Mapped p g s f map) (v : Grows g s paths c F n)
     · exact returns rfl ⟨good.weaken (by omega),stack.weaken (Nat.le_add_right m k)⟩
   | none =>
     dsimp only
-    go v.slot_runs (by omega) (o := .At i) (by
+    go work_charge F.clock (Slice.len (alloc.vec.Vec.deref xs)) as ⟨paid,clock⟩ bill
+    simp only [uncurry_apply_pair]
+    have charged := v.later bill.later
+    cases paid
+    · exact returns rfl ⟨charged.weaken (by omega),stack.weaken (Nat.le_add_right m k)⟩
+    simp only [↓reduceIte]
+    go charged.flow.slot_runs (by omega) (o := .At i) (by
       change i.val < F.levels.links.val.length
       rw [v.links,wide,h.count]
       exact site) as ⟨x,t⟩ ⟨one,at_,size⟩
@@ -204,7 +210,7 @@ theorem Mapped.bundle_runs (h : Mapped p g s f map) (v : Grows g s paths c F n)
     simp only [uncurry_apply_pair]
     go two.flow.edge_runs (by omega) (i := x) (j := j) here (inside.trans_le one.size)
       as z ⟨three,same,_⟩
-    have all := (one.then two).then three
+    have all := ((charged.then one).then two).then three
     simp only [SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter,
       bind_ok]
     go items_pushed (P := Queued Q z) x xs.val (it := ⟨alloc.vec.Vec.deref xs,0⟩)

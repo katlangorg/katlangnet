@@ -25,18 +25,18 @@ variable {g : graph.Graph} {r : rewrite.Rewrites} {a : graph.Algorithm}
 variable {plan : signature.seal.Plan}
 
 private theorem choose (read : s.system.signatures.val[id.val]? = some sig)
-    (g : graph.Graph) (r : rewrite.Rewrites) :
-    rewrite.Rewrites.install r g s id =
+    (g : graph.Graph) (r : rewrite.Rewrites) (m : budget.Meter) :
+    rewrite.Rewrites.install r g s id m =
       (match chosen sig s.plans.val with
-      | none => .ok (r,g)
+      | none => .ok (r,g,m)
       | some p => do
         let (body,back) ← graph.Graph.edit g id
         let h := back {body with parameters := p.parameters}
         if p.own != p.parameters then
           let c ← walk.PatternWalk.start p.parameters
-          let u ← rewrite.Rewrites.install_loop h r id c
-          Result.ok (u,h)
-        else Result.ok (r,h)) := by
+          let (u,z) ← rewrite.Rewrites.install_loop h r id m c
+          Result.ok (u,h,z)
+        else Result.ok (r,h,m)) := by
   have access : signature.System.signature s.system id = .ok sig := by
     simp [signature.System.signature,fetch,read]
   rw [rewrite.Rewrites.install,signature.System.key,access,bind_ok]
@@ -50,14 +50,15 @@ private theorem choose (read : s.system.signatures.val[id.val]? = some sig)
   | _ => simp [chosen]
 
 theorem unchosen (read : s.system.signatures.val[id.val]? = some sig)
-    (miss : chosen sig s.plans.val = none) (g : graph.Graph) (r : rewrite.Rewrites) :
-    rewrite.Rewrites.install r g s id = .ok (r,g) := by rw [choose read,miss]
+    (miss : chosen sig s.plans.val = none) (g : graph.Graph) (r : rewrite.Rewrites) (m : budget.Meter) :
+    rewrite.Rewrites.install r g s id m = .ok (r,g,m) := by rw [choose read,miss]
 
 theorem unchanged (read : s.system.signatures.val[id.val]? = some sig)
     (pick : chosen sig s.plans.val = some plan)
     (address : g.bodies.val[id.val]? = some a)
-    (own : plan.own = plan.parameters) (r : rewrite.Rewrites) :
-    rewrite.Rewrites.install r g s id = .ok (r,Lowering.put g id {a with parameters := plan.parameters}) := by
+    (own : plan.own = plan.parameters) (r : rewrite.Rewrites) (m : budget.Meter) :
+    rewrite.Rewrites.install r g s id m =
+      .ok (r,Lowering.put g id {a with parameters := plan.parameters},m) := by
   rw [choose read,pick]
   simp [Lowering.edit address,own]
 
@@ -69,8 +70,8 @@ theorem register (read : s.system.signatures.val[id.val]? = some sig)
     (stored : g.patterns.val[plan.parameters.val]? = some v)
     (tree : Patterns.Expansion g v.val ps)
     (index : Aligned r.lifted)
-    (room : r.lifted.entries.val.length + ps.length ≤ Usize.max) :
-    ∃ u h, rewrite.Rewrites.install r g s id = .ok (u,h) ∧ Aligned u.lifted ∧ Extends id ps r u ∧
+    (room : r.lifted.entries.val.length + ps.length ≤ Usize.max) (m : budget.Meter) :
+    ∃ u h z, rewrite.Rewrites.install r g s id m = .ok (u,h,z) ∧ Installation id ps r m u z ∧
       h.bodies.val[id.val]? = some {a with parameters := plan.parameters} ∧
       (∀ j : graph.Instance, j ≠ id → h.bodies.val[j.val]? = g.bodies.val[j.val]?) ∧
       h.patterns = g.patterns := by
@@ -78,8 +79,8 @@ theorem register (read : s.system.signatures.val[id.val]? = some sig)
   have eq : h.patterns = g.patterns := rfl
   have heads : Patterns.Expansion h v.val ps := Patterns.rebase eq tree
   obtain ⟨c,start,visit⟩ := Patterns.start (g := h) stored heads
-  obtain ⟨u,walk,ok,extend⟩ := install_all visit index room id
-  refine ⟨u,h,?_,ok,extend,Lowering.put_self address _,fun j ne => Lowering.put_other g ne _,eq⟩
+  obtain ⟨u,z,walk,ok⟩ := install_all visit index room id m
+  refine ⟨u,h,z,?_,ok,Lowering.put_self address _,fun j ne => Lowering.put_other g ne _,eq⟩
   rw [choose read,pick]
   simp [Lowering.edit address,bne_iff_ne,added,start,walk,h]
 

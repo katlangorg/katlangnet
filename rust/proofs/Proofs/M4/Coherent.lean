@@ -45,19 +45,8 @@ set_option maxHeartbeats 3200000 in
 theorem join {l a} (run : passes l = .ok a) (eligible : Eligible a) : Join l a := by
   rw [passes] at run
   obtain ⟨⟨base,old,root₀⟩,opening,run⟩ := returned run
-  rw [katlang_kernel.begin] at opening
-  obtain ⟨⟨d,r,o⟩,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨pre,input,opening⟩ := returned opening
-  obtain ⟨⟨meter,start⟩,startup,opening⟩ := returned opening
-  obtain ⟨initial,build,opening⟩ := returned opening
-  obtain ⟨facts,first,opening⟩ := returned opening
-  obtain ⟨map,blank,opening⟩ := returned opening
-  obtain ⟨sel,beginAt,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  obtain ⟨_,_,opening⟩ := returned opening
-  cases Result.ok_injective opening
+  have frame := Route.begin_frame opening
+
   obtain ⟨result,res,run⟩ := returned run
   obtain ⟨⟨ids,g⟩,installed,run⟩ := returned run
   obtain ⟨err,check,run⟩ := returned run
@@ -101,23 +90,15 @@ theorem join {l a} (run : passes l = .ok a) (eligible : Eligible a) : Join l a :
   simp only [done,↓reduceIte] at reported
   have earlier : more = result.reports := (congrArg Prod.fst (Result.ok_injective reported)).symm
   subst more
-  have stages := resolution res (initial_selection beginAt) done
-  have startClean : meter.failure = none := stages.clean
-  have structural : result.structural = pre := stages.structural
-  have original : result.root = l.root := stages.root
-  have accepted : pre = none := by
-    cases bad : pre with
-    | none => rfl
-    | some =>
-      simp [structural,bad,core.option.Option.is_none] at check
-  clear structural
-  subst pre
-  have structural : result.structural = none := stages.structural
-  simp [core.option.Option.is_some] at startup
-  obtain ⟨_,init,startup⟩ := returned startup
-  cases Result.ok_injective startup
-  simp only [startClean] at init
-  cases Result.ok_injective init
+  obtain ⟨stages,accepted⟩ := starting res (initial_selection frame.selection) done derived.clean
+  have original := stages.root.trans frame.stored
+  have structural := stages.structural.trans accepted
+  have input := frame.tested
+  rw [accepted] at input
+  have admitted := frame.admitted
+  simp [accepted,stages.clean] at admitted
+  subst root₀
+
   simp only [stages.clear,structural,core.option.Option.is_none] at installed check validate
   obtain ⟨access,empty,identified⟩ := returned installed
   obtain ⟨_,complete,validate⟩ := returned validate
@@ -125,8 +106,9 @@ theorem join {l a} (run : passes l = .ok a) (eligible : Eligible a) : Join l a :
   cases Result.ok_injective validate
   rw [original] at check
   simp only [↓reduceIte,core.option.Option.is_none,original] at derive derived
-  exact ⟨original,_,_,_,_,_,_,_,_,_,_,_,input,build,first,blank,beginAt,
-    rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,res,stages,rfl,rfl,rfl,rfl,empty,identified,
+  exact ⟨original,_,_,_,_,_,_,_,_,_,_,_,input,frame.scopes,frame.facts,frame.map,frame.selection,
+    frame.program,frame.prelude,frame.stored,frame.deferred,rfl,rfl,rfl,rfl,rfl,
+    res,stages,rfl,rfl,rfl,rfl,empty,identified,
     check,complete,review,derive,derived⟩
 
 end RustM4.Applied

@@ -42,20 +42,8 @@ private theorem acquired {t d profile ops policy inputs l}
 private theorem opened {l a old root}
     (call : katlang_kernel.begin l = .ok (a,old,root)) :
     a.prelude = l.prelude ∧ a.deferred = l.deferred := by
-  rw [katlang_kernel.begin] at call
-  obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  cases Result.ok_injective call
-  exact ⟨rfl,rfl⟩
+  have h := Route.begin_frame call
+  exact ⟨h.prelude,h.deferred⟩
 
 /-- A promotion and an exclusion each write one table of names. An
 uncertain open writes one level. The regions stay as they were built. -/
@@ -139,7 +127,7 @@ theorem source_text_route {t cap profile ops policy inputs a v}
   obtain ⟨_,_,l,_,_,_,_,load,pass,ready,pub,_⟩ := Access.source_entry call verdict
   obtain ⟨_,first,_,_,staged,enter,solve,built,empty,program,_,rewrites,_,_,whole⟩ :=
     Access.inspected pass
-  obtain ⟨trace,plain⟩ := Applied.starting solve (Applied.initial_selection empty)
+  obtain ⟨_,_,_,trace,plain,_⟩ := Applied.reported solve (Applied.initial_selection empty)
     (rewrites ▸ ready.2.2.2.2.2.1)
   obtain ⟨layers,_,_,_,_,_,_,_,_,settle,keep,_⟩ := trace.stages
   obtain ⟨prelude,deferred⟩ := opened enter

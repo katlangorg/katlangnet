@@ -29,7 +29,7 @@ private theorem members_loop (z : Walked p g s f map a P m l q) {v : alloc.vec.V
     ∀ j (i : Usize) (x : Walk), i.val = j → j ≤ v.val.length →
       Room g m k h (u + j * (l+1)) x.work → Going g P n (b + j) d e x →
         Walk.enter_loop0 x g id v i ⦃ y => Room g m k h u y.work ∧ Going g P n b d e y ∧
-          y.paths = x.paths ⦄ := by
+          PathCharge x.paths y.paths ⦄ := by
   intro j
   induction j with
   | zero =>
@@ -37,7 +37,7 @@ private theorem members_loop (z : Walked p g s f map a P m l q) {v : alloc.vec.V
     rw [Walk.enter_loop0.eq_def]
     split
     · next more => exact absurd more (by scalar_tac)
-    · exact returns rfl ⟨r.less (by omega),o,rfl⟩
+    · exact returns rfl ⟨r.less (by omega),o,.refl _⟩
   | succ j ih =>
     intro i x eq le r o
     rw [Walk.enter_loop0.eq_def]
@@ -56,7 +56,7 @@ private theorem members_loop (z : Walked p g s f map a P m l q) {v : alloc.vec.V
       go declaration_runs (u := u + j * (l+1)) (b := b + j) z
         (r.less (by rw [Nat.succ_mul]; omega)) o low (each m0 mem v0 at_) as y ⟨r',o',same⟩
       obtain ⟨y',run,r2,o2,same2⟩ := finishes (ih _ y less (by omega) r' o')
-      exact returns run ⟨r2,o2,same2.trans same⟩
+      exact returns run ⟨r2,o2,same.trans same2⟩
     · next no => exact absurd (by scalar_tac) no
 
 private theorem blocks_loop (cap : m ≤ Usize.max) {items : Slice graph.Node}
@@ -136,7 +136,7 @@ private theorem openings_loop (cap : m ≤ Usize.max) (low : id.val < g.bodies.v
 theorem enters_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (reach l q) x.work)
     (o : Going g P n b d e x) (inner : Nested g (h+1) (.inl id)) :
     Walk.enter x g s id ⦃ y => Room g m k h 0 y.work ∧ Going g P n b d e y ∧
-      y.paths = x.paths ⦄ := by
+      PathCharge x.paths y.paths ⦄ := by
   obtain ⟨j,c,height,read,parts⟩ := inner.parts
   obtain rfl : h = j := by omega
   have mem := List.mem_of_getElem? read
@@ -147,7 +147,7 @@ theorem enters_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (reach 
   unfold Walk.enter
   go before_runs s id as b0 _
   split
-  · exact returns rfl ⟨r.less (Nat.zero_le _),o,rfl⟩
+  · exact returns rfl ⟨r.less (Nat.zero_le _),o,.refl _⟩
   go o.bodies.insert_runs (b := 0#usize) () low (by simp) (by omega) as ⟨fresh,t⟩ ⟨kept,old,new⟩
   simp only [uncurry_apply_pair]
   split
@@ -165,10 +165,25 @@ theorem enters_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (reach 
       (u := 2 * l + c.properties.val.length * (l+1)) z (r.less (by omega)) next read parts
       as x1 ⟨r1,o1,same1⟩
     rw [(Admit.body_iff ..).mpr read,bind_ok]
-    go members_loop (u := 2 * l) (b := b) z low (z.view.declared c mem) parts.members
-      c.properties.val.length (alloc.vec.Vec.len c.properties) x1 (by simp) le_rfl r1 o1
-      as x2 ⟨r2,o2,same2⟩
     go bundle_runs (z.view.bodies c mem).1 as xs ⟨v,at_,same⟩
+    go work_charge x1.paths.clock (alloc.vec.Vec.len c.properties) as ⟨props,first⟩ paid
+    simp only [uncurry_apply_pair]
+    have moved := same1.trans (.tick paid)
+    have fewer : Going g P n b d e x1 := o1.less le_rfl (by omega) le_rfl le_rfl
+    cases props
+    · exact returns rfl ⟨r1.less (Nat.zero_le _),fewer.path (o1.paths.clock first),moved⟩
+    simp only [↓reduceIte]
+    go work_charge first (Slice.len xs) as ⟨openings,second⟩ charged
+    simp only [uncurry_apply_pair]
+    have advanced := moved.trans (.tick charged)
+    cases openings
+    · exact returns rfl ⟨r1.less (Nat.zero_le _),fewer.path (o1.paths.clock second),advanced⟩
+    simp only [↓reduceIte]
+    go members_loop (u := 2 * l) (b := b) z low (z.view.declared c mem) parts.members
+      c.properties.val.length (alloc.vec.Vec.len c.properties)
+      {x1 with paths := {x1.paths with clock := second}} (by simp) le_rfl r1
+      (o1.path (o1.paths.clock second)) as x2 ⟨r2,o2,same2⟩
+
     have short := z.thin.rows v (List.mem_of_getElem? at_)
     have each : ∀ n ∈ xs.val, Nested g h (.inr n) := by rw [same]; exact parts.opens v at_
     rw [← same] at short
@@ -176,10 +191,12 @@ theorem enters_runs (z : Walked p g s f map a P m l q) (r : Room g m k h (reach 
       (r2.less (by omega)) o2 as x3 ⟨r3,o3,same3⟩
     obtain ⟨y,run,r4,o4,same4⟩ := finishes (openings_loop (u := 0) z.top low each xs.val.length
       (Slice.len xs) x3 (by simp) le_rfl (r3.less (by omega)) o3)
-    exact returns run ⟨r4,o4,same4.trans (same3.trans (same2.trans same1))⟩
+    refine returns run ⟨r4,o4,?_⟩
+    rw [same4,same3]
+    exact advanced.trans same2
   · next no =>
     have same := old (by simpa using no)
     subst same
-    exact returns rfl ⟨r.less (Nat.zero_le _),o,rfl⟩
+    exact returns rfl ⟨r.less (Nat.zero_le _),o,.refl _⟩
 
 end RustM4.Configured.SourceScheduledReadings

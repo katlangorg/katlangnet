@@ -44,7 +44,7 @@ theorem signature_at (read : parser.parse t cap profile = .ok d)
     (next : resolve a none = .ok b) (trace : Resolved a b)
     (scopes : scope.build l.program l.prelude none = .ok b.scopes) : SignatureAt b := by
   obtain ⟨clock,ready,held⟩ := prepared read fit run idle
-  have clearAt := (initial_stop ready.start).trans active
+  have clearAt := (source_initial_stop ready.start).trans active
   have safe := readable read fit run idle.image idle.requests idle.pending
   have cat := acquired_catalogue idle.image
   obtain ⟨_,_,outer⟩ := ready.outer
@@ -54,9 +54,11 @@ theorem signature_at (read : parser.parse t cap profile = .ok d)
     ready_to_resolve run cat safe ready held clearAt
   have same := (Prod.mk.inj (Result.ok_injective (entry.symm.trans first))).1
   subst x
-  have full := (Applied.starting next (Applied.initial_selection init.choices) trace.rewrites.done).1
+  obtain ⟨_,_,_,full,_⟩ := Applied.reported next (Applied.initial_selection init.choices)
+    trace.rewrites.done
   obtain ⟨_,_,_,_,_,_,_,_,_,actual,_⟩ := full.stages
   have facts := (Prod.mk.inj (Prod.mk.inj (Result.ok_injective (actual.symm.trans step))).2).1
+  dsimp only at facts
   have entries : Vacant b.program ⟨b.scopes,b.facts,b.map⟩ :=
     ⟨by rw [trace.graph,init.table];exact grace_order read fit idle,
      by rw [trace.graph,init.table];exact safe,trace.written init.map,

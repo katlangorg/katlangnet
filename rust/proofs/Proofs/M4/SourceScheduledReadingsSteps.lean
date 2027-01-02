@@ -121,10 +121,10 @@ theorem visits_runs (z : Walked p g s f map a P m l q) (o : Going g P (n+1) (b+1
         le_rfl (Nat.le_succ d) le_rfl) at_ stored z.thin (fun v2 at2 => by
           cases Option.some.inj (at1.symm.trans at2)
           exact argued fun z1 hit => each z1 (List.mem_cons_of_mem _ hit))
-        as x1 ⟨r1,o1,same1⟩
+        as x1 ⟨r1,o1,same1,_⟩
       go Room.push_runs (u := 0) r1 z.top (t := .Expression site f1)
         ⟨at_,each _ List.mem_cons_self⟩ as w1 more
-      exact returns rfl ⟨more,o1.task w1,by dsimp only; rw [same1]; exact .refl _⟩
+      exact returns rfl ⟨more,o1.task w1,same1.onward⟩
     case Dot receiver member o1 args k1 =>
       dsimp only
       rw [eq] at list
@@ -137,25 +137,25 @@ theorem visits_runs (z : Walked p g s f map a P m l q) (o : Going g P (n+1) (b+1
           obtain ⟨v1,at1,same⟩ := Option.map_eq_some_iff.mp list
           subst same
           exact each _ List.mem_cons_self
-      refine via (fun y => Room g m k h 1 y.work ∧ Going g P n b (d+1) e y ∧ y.paths = x.paths)
+      refine via (fun y => Room g m k h 1 y.work ∧ Going g P n b (d+1) e y ∧ PathCharge x.paths y.paths)
         ?_ fun x1 ⟨r1,o1,same1⟩ => ?_
       · cases args with
         | none =>
-          exact returns rfl ⟨r.less (by omega),next.less le_rfl (Nat.le_succ b) le_rfl le_rfl,rfl⟩
+          exact returns rfl ⟨r.less (by omega),next.less le_rfl (Nat.le_succ b) le_rfl le_rfl,.refl _⟩
         | some args =>
           dsimp only
           obtain ⟨v1,at1,same⟩ := Option.map_eq_some_iff.mp list
           subst same
           have stored : args.val < g.rows.val.length := (List.getElem?_eq_some_iff.mp at1).choose
-          obtain ⟨y,run,ok⟩ := finishes (wait_runs (x := {x with nodes := t}) (u := 1) z.top
+          obtain ⟨y,run,room,going,path,_⟩ := finishes (wait_runs (x := {x with nodes := t}) (u := 1) z.top
             (r.less (by omega)) next at_ stored z.thin (fun v2 at2 => by
               cases Option.some.inj (at1.symm.trans at2)
               exact argued fun z1 hit =>
                 each z1 (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ hit))))
-          exact returns run ok
+          exact returns run ⟨room,going,path⟩
       · obtain ⟨y,run,ok⟩ := finishes (dotted_runs (u := 0) z o1
-          (by unfold Owned at own ⊢; rw [same1]; exact own) r1 at_ low inner1)
-        exact returns run ⟨ok.work,ok.going,by have := ok.on; rwa [same1] at this⟩
+          (by unfold Owned at own ⊢; rw [same1.onward.limit]; exact own) r1 at_ low inner1)
+        exact returns run ⟨ok.work,ok.going,same1.onward.trans ok.on⟩
     all_goals
       dsimp only
       go r.again_runs z.top (t := .Children site i 0#usize) ⟨at_,whole⟩ as w1 more

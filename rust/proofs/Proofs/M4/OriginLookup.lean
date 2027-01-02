@@ -23,7 +23,7 @@ theorem source_queries {t cap profile ops policy inputs a}
           Queries l.program s) := by
   obtain ⟨d,l,first,_,_,_,parse,load,_,_,_,rwrt,facts,_,build,_,_,trace⟩ :=
     Applied.receipt call room
-  obtain ⟨actual,eq⟩ := trace (rwrt ▸ done)
+  obtain ⟨⟨_,_,_,actual,_⟩,eq⟩ := trace (rwrt ▸ done)
   rw [eq] at build
   exact ⟨d,l,parse,load,by rw [facts]; exact actual.settled,
     first.scopes,build,fun bounds => queries bounds build⟩

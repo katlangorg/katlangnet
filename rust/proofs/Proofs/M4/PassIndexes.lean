@@ -30,42 +30,36 @@ theorem published_index {a b} (call : katlang_kernel.publish a = .ok b) :
 
 private theorem limited {a b} (h : check_limits a = .ok b) :
     b.scopes = a.scopes ∧ b.program = a.program := by
-  rw [check_limits] at h
-  split at h
-  · obtain ⟨⟨_,_⟩,_,h⟩ := returned h
-    simp only [uncurry_apply_pair] at h
-    split at h
-    · cases Result.ok_injective h
-      exact ⟨rfl,rfl⟩
-    obtain ⟨_,_,h⟩ := returned h
-    cases Result.ok_injective h
-    exact ⟨rfl,rfl⟩
-  cases Result.ok_injective h
+  obtain ⟨_,rfl,_⟩ := Route.limits_frame h
   exact ⟨rfl,rfl⟩
 
 set_option maxHeartbeats 2600000 in
-theorem after_resolution {l z a old root b}
+theorem after_resolution {l z a old root b exit}
     (pass : passes l = .ok z)
     (start : katlang_kernel.begin l = .ok (a,old,root))
-    (next : resolve a root = .ok b) (trace : Applied.Resolution a b) :
+    (next : resolve a root = .ok b) (trace : Applied.Resolution a {b with meter := exit}) :
     Stable a.program z.program ∧
     (z.scopes = b.scopes ∨ scope.Scopes.complete b.scopes z.program = .ok z.scopes) := by
   simp only [passes,start,bind_ok,uncurry_apply_pair,next] at pass
   obtain ⟨⟨_,g⟩,identify,pass⟩ := returned pass
   have shape : Stable a.program g := by
-    simp only [trace.clear,core.option.Option.is_none] at identify
-    obtain ⟨_,_,identify⟩ := returned identify
-    exact (resolved trace).trans (identity_frame identify)
+    split at identify
+    · obtain ⟨_,_,identify⟩ := returned identify
+      exact (resolved trace).trans (identity_frame identify)
+    cases Result.ok_injective identify
+    exact resolved (b := {b with meter := exit}) trace
   obtain ⟨_,_,pass⟩ := returned pass
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨⟨s,_⟩,index,pass⟩ := returned pass
   have copy : s = b.scopes ∨ scope.Scopes.complete b.scopes g = .ok s := by
     split at index
-    · simp only [trace.clear,core.option.Option.is_none] at index
-      obtain ⟨_,build,index⟩ := returned index
-      obtain ⟨_,_,index⟩ := returned index
+    · split at index
+      · obtain ⟨_,build,index⟩ := returned index
+        obtain ⟨_,_,index⟩ := returned index
+        cases Result.ok_injective index
+        exact .inr build
       cases Result.ok_injective index
-      exact .inr build
+      exact .inl rfl
     cases Result.ok_injective index
     exact .inl rfl
   obtain ⟨_,step,pass⟩ := returned pass

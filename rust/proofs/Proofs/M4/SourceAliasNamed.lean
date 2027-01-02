@@ -1,5 +1,6 @@
 import Proofs.M4.SourceAliasSurvey
 import Proofs.M4.SourceRunsChecks
+import Proofs.M4.SourceRunsWritten
 
 /-! Inspect a direct read on the returned graph. Follow its written
 origin and prelude member to the endpoint, independently of the callee

@@ -41,7 +41,7 @@ theorem receipt {t cap profile ops policy inputs a}
       a.rewrites = staged.rewrites ∧ a.facts = staged.facts ∧ a.map = staged.map ∧
       scope.build l.program l.prelude root = .ok first.scopes ∧
       first.program = l.program ∧ signature.Selection.empty = .ok first.selection ∧
-      (staged.rewrites.complete = true → Resolution first staged ∧ root = l.root) := by
+      (staged.rewrites.complete = true → Reported first root staged ∧ root = l.root) := by
   rw [Route.normal room] at call
   obtain ⟨d,parse,call⟩ := returned call
   obtain ⟨l,load,call⟩ := returned call
@@ -53,8 +53,10 @@ theorem receipt {t cap profile ops policy inputs a}
   refine ⟨d,l,first,old,root,staged,parse,load,init,res,p.trans sel,q.trans rwrt,
     r.trans facts,s.trans map,build,g,empty,?_⟩
   intro done
-  obtain ⟨trace,clear⟩ := starting res (initial_selection empty) done
-  exact ⟨trace,fullRoot clear trace.clean⟩
+  have route := reported res (initial_selection empty) done
+  refine ⟨route,?_⟩
+  obtain ⟨_,_,_,trace,clear,_⟩ := route
+  exact fullRoot clear trace.clean
 
 theorem settled {t cap profile ops policy inputs a}
     (call : with_modules t cap profile ops policy inputs = .ok a)
@@ -62,7 +64,7 @@ theorem settled {t cap profile ops policy inputs a}
     a.facts.settled = true ∧ a.selection.finished = true ∧
       Lifting.blocked a.selection 0#usize = false := by
   obtain ⟨_,_,_,_,_,_,_,_,_,_,sel,rwrt,facts,_,_,_,_,trace⟩ := receipt call room
-  have reached := (trace (rwrt ▸ done)).1
+  obtain ⟨_,_,_,reached,_⟩ := (trace (rwrt ▸ done)).1
   rw [sel,facts]
   exact ⟨reached.settled,reached.finished,reached.accepted⟩
 

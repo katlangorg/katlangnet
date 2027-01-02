@@ -37,7 +37,7 @@ theorem passed (actions : Expansion.ParserJobs.Actions) {l : Loaded} {a : Analys
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨⟨s,_⟩,index,pass⟩ := returned pass
   obtain ⟨_,judge,pass⟩ := returned pass
-  obtain ⟨_,_,_,_,_,rfl,_⟩ := Applied.classified judge
+  obtain ⟨e,_,_,_,derive,rfl,_⟩ := Applied.classified judge
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨⟨_,_⟩,_,pass⟩ := returned pass
   obtain ⟨_,limit,pass⟩ := returned pass
@@ -50,7 +50,9 @@ theorem passed (actions : Expansion.ParserJobs.Actions) {l : Loaded} {a : Analys
     cases yes.2.2.2.1
   | none =>
     cases Result.ok_injective pass
-    have trace := Applied.resolution solve empty yes.2.2.2.2.2.1
+    have full : e.complete = true := yes.2.2.2.2.2.2
+    have clean := (Access.derived derive full).2.clean
+    have trace := Applied.resolution solve empty yes.2.2.2.2.2.1 clean
     simp only [trace.clear,core.option.Option.is_none,Option.isNone_none,↓reduceIte] at mark index
     obtain ⟨_,same,mark⟩ := returned mark
     cases Result.ok_injective same

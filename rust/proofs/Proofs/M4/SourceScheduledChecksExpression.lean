@@ -12,36 +12,48 @@ open Aeneas Aeneas.Std Result katlang_kernel RustM2 Ownership SourceScheduledSet
 variable {p g : graph.Graph} {s : scope.Scopes} {f : «structure».Facts} {map : overlay.Map}
   {paths : Access.Site} {F T : Access.Flow} {c n k : Nat} {Q : graph.Node → Prop}
 
-/-- Every copy of the child loop pushes the children in order. -/
-private theorem descend_steps {e : graph.Term} {xs : List Address}
-    (ordered : children g e = some xs) (j : exposure.Slot)
-    {P : graph.Node × exposure.Slot → Prop}
-    {L : Usize → walk.Pending (graph.Node × exposure.Slot) →
-      Result (walk.Pending (graph.Node × exposure.Slot))}
-    (step : ∀ i w, L i w = (do
+private abbrev ChildLoop := Usize → Access.Flow → walk.Pending (graph.Node × exposure.Slot) →
+  Result (Access.Flow × walk.Pending (graph.Node × exposure.Slot))
+
+private def ChildStep (g : graph.Graph) (e : graph.Term) (j : exposure.Slot)
+    (L : ChildLoop) : Prop :=
+  ∀ i f w, L i f w = (do
       let o ← walk.child g e i
       match o with
-      | none => ok w
+      | none => ok (f,w)
       | some x =>
         let (node,_) := x
-        let w1 ← walk.Pending.push w (node,j)
-        let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
-        L i1 w1)) (all : ∀ x ∈ xs, P (x.1,j)) (top : xs.length ≤ Usize.max) (r : Nat) :
-    ∀ (i : Usize) {w : walk.Pending (graph.Node × exposure.Slot)} {m : Nat},
+        let (b,m) ← budget.Meter.spend f.clock 1#usize
+        if b then
+          let w1 ← walk.Pending.push w (node,j)
+          let i1 ← lift (core.num.Usize.saturating_add i 1#usize)
+          L i1 {f with clock := m} w1
+        else ok ({f with clock := m},w))
+
+/-- The clock is charged before each child is pushed. A refusal keeps
+the stack from just before that child. -/
+private theorem descend_steps {e : graph.Term} {xs : List Address}
+    (ordered : children g e = some xs) (j : exposure.Slot)
+    {P : graph.Node × exposure.Slot → Prop} {L : ChildLoop}
+    (step : ChildStep g e j L)
+    (all : ∀ x ∈ xs, P (x.1,j)) (top : xs.length ≤ Usize.max) (r : Nat) :
+    ∀ (i : Usize) {w : walk.Pending (graph.Node × exposure.Slot)} {m : Nat} {f : Access.Flow},
       i.val + r = xs.length → SourceScheduledSettlement.Stack P m w → m + r ≤ Usize.max →
-        L i w ⦃ z => SourceScheduledSettlement.Stack P (m+r) z ⦄ := by
+        Grows g s paths c f n → L i f w ⦃ t z => After g s paths c f n t ∧
+          SourceScheduledSettlement.Stack P (m+r) z ⦄ := by
   induction r with
   | zero =>
-    intro i w m eq stack _
+    intro i w m f eq stack _ flow
     rw [step]
+
     obtain ⟨o,run,at_⟩ := child_order ordered i
     rw [run,bind_ok]
     rw [List.getElem?_eq_none (by omega)] at at_
     cases o with
-    | none => exact returns rfl stack
+    | none => exact returns rfl ⟨flow.still,stack⟩
     | some x => cases at_
   | succ r ih =>
-    intro i w m eq stack room
+    intro i w m f eq stack room flow
     rw [step]
     obtain ⟨o,run,at_⟩ := child_order ordered i
     rw [run,bind_ok]
@@ -58,14 +70,20 @@ private theorem descend_steps {e : graph.Term} {xs : List Address}
         exact one
       dsimp only
       simp only [uncurry_apply_pair]
+      go work_charge f.clock 1#usize as ⟨paid,time⟩ bill
+      simp only [uncurry_apply_pair]
+      have debited := flow.later bill.later
+      cases paid
+      · exact returns rfl ⟨debited,stack.weaken (by omega)⟩
+      simp only [↓reduceIte]
       go push_runs stack (by omega) ok' as z next
       simp only [lift,bind_ok]
-      obtain ⟨y,last,good⟩ := finishes (ih (core.num.Usize.saturating_add i 1#usize) (w := z)
+      obtain ⟨⟨t,y⟩,last,after,good⟩ := finishes (ih (core.num.Usize.saturating_add i 1#usize) (w := z)
         (m := m+1) (by
           have one : (1#usize : Usize).val = 1 := rfl
           rw [RustM3.add_val _ _ (by omega)]
-          omega) next (by omega))
-      exact returns last (good.weaken (by omega))
+          omega) next (by omega) debited.flow)
+      exact returns last ⟨debited.then after,good.weaken (by omega)⟩
 
 /-- One step into a term adds at most `k+2` tasks. -/
 theorem Mapped.descend_runs (h : Mapped p g s f map) (thin : Narrow g k)
@@ -79,12 +97,14 @@ theorem Mapped.descend_runs (h : Mapped p g s f map) (thin : Narrow g k)
     exposure.collect.Flow.descend F g i j e w ⦃ t z => After g s paths c F (n+3) t ∧
       SourceScheduledSettlement.Stack (Queued Q t) (m+(k+2)) z ⦄ := by
   obtain ⟨xs,ordered,long,_⟩ := h.children_listed thin low
-  have still := (v.weaken (Nat.le_add_right n 3)).still
-  have steps := fun (L : Usize → walk.Pending (graph.Node × exposure.Slot) →
-      Result (walk.Pending (graph.Node × exposure.Slot))) step =>
-    descend_steps ordered j (P := Queued Q F) (L := L) step
-      (fun x hit => ⟨own xs ordered x hit,inside⟩) (by omega) xs.length 0#usize (w := w) (m := m)
-      (by simp) stack (by omega)
+  have steps (L : ChildLoop) (step : ChildStep g e j L) :
+      L 0#usize F w ⦃ t z => After g s paths c F (n+3) t ∧
+        SourceScheduledSettlement.Stack (Queued Q t) (m+(k+2)) z ⦄ := by
+    obtain ⟨⟨t,z⟩,run,next,held⟩ := finishes (descend_steps ordered j (P := Queued Q F)
+      (L := L) step (fun x hit => ⟨own xs ordered x hit,inside⟩) (by omega) xs.length
+      0#usize (w := w) (m := m) (by simp) stack (by omega) v)
+    exact returns run ⟨next.weaken (by omega),(carried held next.size).weaken (by omega)⟩
+
   have bundled {r : graph.Rows} (at_ : r.val < g.rows.val.length) (eq : rowed e = some r)
       {w : walk.Pending (graph.Node × exposure.Slot)} {l : Nat}
       (stack : SourceScheduledSettlement.Stack (Queued Q F) l w) (le : l ≤ m + 1) :
@@ -126,69 +146,56 @@ theorem Mapped.descend_runs (h : Mapped p g s f map) (thin : Narrow g k)
     exact bundled at_ rfl next le_rfl
   case Number a =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop0 i g j a w)
-      (fun i w => exposure.collect.Flow.descend_loop0.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop0 i flow g j a w)
+      (fun i flow w => exposure.collect.Flow.descend_loop0.eq_def ..)
   case Text a b =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop1 i g j a b w)
-      (fun i w => exposure.collect.Flow.descend_loop1.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop1 i flow g j a b w)
+      (fun i flow w => exposure.collect.Flow.descend_loop1.eq_def ..)
   case Boolean a =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop2 i g j a w)
-      (fun i w => exposure.collect.Flow.descend_loop2.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop2 i flow g j a w)
+      (fun i flow w => exposure.collect.Flow.descend_loop2.eq_def ..)
   case Empty =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop3 i g j w)
-      (fun i w => exposure.collect.Flow.descend_loop3.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop3 i flow g j w)
+      (fun i flow w => exposure.collect.Flow.descend_loop3.eq_def ..)
   case Read a =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop4 i g j a w)
-      (fun i w => exposure.collect.Flow.descend_loop4.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop4 i flow g j a w)
+      (fun i flow w => exposure.collect.Flow.descend_loop4.eq_def ..)
   case Parameter a =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop5 i g j a w)
-      (fun i w => exposure.collect.Flow.descend_loop5.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop5 i flow g j a w)
+      (fun i flow w => exposure.collect.Flow.descend_loop5.eq_def ..)
   case Hole =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop6 i g j w)
-      (fun i w => exposure.collect.Flow.descend_loop6.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop6 i flow g j w)
+      (fun i flow w => exposure.collect.Flow.descend_loop6.eq_def ..)
   case Grace a b d =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop7 i g j a b d w)
-      (fun i w => exposure.collect.Flow.descend_loop7.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop7 i flow g j a b d w)
+      (fun i flow w => exposure.collect.Flow.descend_loop7.eq_def ..)
   case Dot a b d x y =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop8 i g j a b d x y w)
-      (fun i w => exposure.collect.Flow.descend_loop8.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop8 i flow g j a b d x y w)
+      (fun i flow w => exposure.collect.Flow.descend_loop8.eq_def ..)
   case Spread a b =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop9 i g j a b w)
-      (fun i w => exposure.collect.Flow.descend_loop9.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop9 i flow g j a b w)
+      (fun i flow w => exposure.collect.Flow.descend_loop9.eq_def ..)
   case Unary a b =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop10 i g j a b w)
-      (fun i w => exposure.collect.Flow.descend_loop10.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop10 i flow g j a b w)
+      (fun i flow w => exposure.collect.Flow.descend_loop10.eq_def ..)
   case Binary a b d =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop11 i g j a b d w)
-      (fun i w => exposure.collect.Flow.descend_loop11.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop11 i flow g j a b d w)
+      (fun i flow w => exposure.collect.Flow.descend_loop11.eq_def ..)
   case Comparison a b =>
     dsimp only
-    go steps (fun i w => exposure.collect.Flow.descend_loop12 i g j a b w)
-      (fun i w => exposure.collect.Flow.descend_loop12.eq_def ..) as z ok
-    exact returns rfl ⟨still,ok.weaken (by omega)⟩
+    exact steps (fun i flow w => exposure.collect.Flow.descend_loop12 i flow g j a b w)
+      (fun i flow w => exposure.collect.Flow.descend_loop12.eq_def ..)
 
 /-- The walk ends because every task is paid. -/
 private theorem Mapped.expression_steps (h : Mapped p g s f map) (thin : Narrow g k)

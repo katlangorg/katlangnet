@@ -16,26 +16,15 @@ private theorem scheduled_test {l a old}
   cases root : l.root with
   | none => rfl
   | some i =>
-    rw [katlang_kernel.begin] at call
-    obtain ⟨⟨_,_,_⟩,_,call⟩ := returned call
-    obtain ⟨_,_,call⟩ := returned call
-    obtain ⟨_,_,call⟩ := returned call
-    obtain ⟨why,test,call⟩ := returned call
-    rw [root] at test
-    cases why with
-    | none => exact test
-    | some e =>
-      obtain ⟨⟨_,_⟩,admitRoot,call⟩ := returned call
-      simp only [core.option.Option.is_some,Option.isSome_some,ite_true] at admitRoot
-      cases Result.ok_injective admitRoot
-      obtain ⟨_,_,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
-      obtain ⟨_,_,call⟩ := returned call
-      rw [root] at call
-      cases Result.ok_injective call
+    have frame := Route.begin_frame call
+    have clean : a.structural = none := by
+      cases h : a.structural with
+      | none => rfl
+      | some stop =>
+        have gate := frame.admitted
+        simp [root,h] at gate
+    rw [←clean]
+    simpa only [root] using frame.tested
 
 theorem passed_entry {t cap profile ops policy inputs d l a}
     (read : parser.parse t cap profile = .ok d)
@@ -47,7 +36,7 @@ theorem passed_entry {t cap profile ops policy inputs d l a}
     Applied.receipt call within
   cases Result.ok_injective (get.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
-  obtain ⟨trace,rfl⟩ := ready (by rwa [←changes])
+  obtain ⟨⟨_,_,_,trace,_⟩,rfl⟩ := ready (by rwa [←changes])
   obtain ⟨clear,quiet⟩ := entry_failure entry trace.clean
   rw [(Idle.settings run).1] at clear
   exact ⟨clear,quiet,scheduled_test entry⟩

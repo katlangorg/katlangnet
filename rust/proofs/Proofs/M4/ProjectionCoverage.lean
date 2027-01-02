@@ -27,7 +27,7 @@ theorem native_analysis (scheduledAt : Scheduled) (t : Text)
     obtain ⟨_,z,_,done,_⟩ := Absent.stopped_source read fit run decision
     exact ⟨z,done⟩
   | none =>
-    obtain ⟨later,fits⟩ := Absent.clear_iff.mp decision
+    obtain ⟨later,fits⟩ := Absent.clear_limits decision
     obtain ⟨a,ok⟩ := scheduled.mpr scheduledAt t cap profile ops policy fit later d l read run fits
     exact ⟨a,by simp [with_modules,read,run,ok]⟩
 

@@ -46,7 +46,7 @@ theorem active_scan {t cap profile ops policy inputs d l a}
     Applied.receipt call within
   cases Result.ok_injective (get.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
-  obtain ⟨trace,rfl⟩ := ready (by rwa [←rewrites])
+  obtain ⟨⟨_,_,_,trace,_⟩,rfl⟩ := ready (by rwa [←rewrites])
   obtain ⟨_,_,_,_,_,_,_,_,_,settle,_⟩ := trace.stages
   have start := starting_facts entry
   rw [graph] at settle

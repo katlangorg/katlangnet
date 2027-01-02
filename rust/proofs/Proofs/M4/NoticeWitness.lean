@@ -15,26 +15,10 @@ def NeedsCount (a : Analysis) : Prop :=
 
 private theorem current {l a root} (call : katlang_kernel.begin l = .ok (a,none,root)) :
     l.modules.missing = false := by
-  rw [katlang_kernel.begin] at call
-  obtain ⟨⟨_,_,old⟩,read,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨⟨_,_⟩,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  obtain ⟨_,_,call⟩ := returned call
-  have empty : old = none := congrArg (fun p => p.2.1) (Result.ok_injective call)
-  subst old
+  have original := (Route.begin_frame call).original
   cases h : l.modules.missing with
   | false => rfl
-  | true =>
-    simp only [h,↓reduceIte] at read
-    obtain ⟨_,_,read⟩ := returned read
-    cases Result.ok_injective read
+  | true => simp [h] at original
 
 private theorem missing {t cap profile ops policy inputs a l}
     (call : with_modules t cap profile ops policy inputs = .ok a)
@@ -75,7 +59,9 @@ theorem observed {t cap profile ops policy inputs a}
     ∃ early late, RustM3.Retains a.document.diagnostics early (min cap.val 1000) ∧
       Summary a.reports early late (min cap.val 1000) ∧
       (∀ stop, a.meter.failure = some stop → stop ≠ .Cancelled →
-        ∃ notice ∈ late, notice.reason = .StaticLimit) ∧
+        ∃ notice ∈ late, notice.reason = (match stop with
+          | .Unconfirmed i => .Unconfirmed i
+          | _ => .StaticLimit)) ∧
       (a.document.diagnostics.errors.val > 0 →
         Loading.Skipped a.modules true ∧ a.admission = none) :=
   history run fits (fun l read => census run fits read (fun need => check need l read)) room

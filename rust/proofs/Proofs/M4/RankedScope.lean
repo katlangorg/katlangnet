@@ -14,10 +14,10 @@ open Aeneas.Std katlang_kernel Ownership Access
 
 variable {l : Loaded} {a b x z : Analysis} {s : scope.Scopes}
 
-theorem preserved_parents {root old}
+theorem preserved_parents {root old exit}
     (pass : passes l = .ok z) (pub : publish z = .ok a)
     (start : katlang_kernel.begin l = .ok (x,old,root)) (same : x.program = l.program)
-    (next : resolve x root = .ok b) (trace : Applied.Resolution x b)
+    (next : resolve x root = .ok b) (trace : Applied.Resolution x {b with meter := exit})
     (aligned : Tables x.scopes)
     (size : x.scopes.levels.val.length = l.program.bodies.val.length) :
     Lineage x.scopes a.scopes l.program ∧ a.program.names = l.program.names ∧
@@ -74,7 +74,7 @@ theorem ranked_submission {t cap profile ops policy inputs d}
     Applied.receipt call within
   cases Result.ok_injective (parse.symm.trans read)
   cases Result.ok_injective (take.symm.trans run)
-  obtain ⟨trace,rfl⟩ := ready (by rwa [←changes])
+  obtain ⟨⟨_,_,_,trace,_⟩,rfl⟩ := ready (by rwa [←changes])
   cases Result.ok_injective (get.symm.trans build)
   obtain ⟨size,_,rank⟩ := ordered_origins source
   rw [Route.normal within,read,bind_ok,run,bind_ok,katlang_kernel.complete] at call
